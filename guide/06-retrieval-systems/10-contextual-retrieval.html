@@ -188,6 +188,9 @@
   .chunk{font-family:Menlo,Consolas,monospace;font-size:13px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:8px 12px;margin:6px 0;white-space:pre-wrap;line-height:1.5}
   .toc a{display:inline-block}
 
+  .pic{overflow-x:auto}
+  .pic svg{display:block;margin:0 auto;max-width:100%;height:auto}
+  .pic .pcap{font-size:14px;color:#555;line-height:1.5;margin:8px 0 0}
 </style>
 </head>
 <body>
@@ -199,12 +202,12 @@
   </div>
 <div class="text">
   <p class="lede"><dfn>Contextual Retrieval</dfn> is a step you run while you load documents into a search system. Before a chunk of text is stored, a language model writes one or two sentences that say where the chunk comes from and what it is about, and those sentences are stuck on the front of the chunk. The guide says this fixes the most common cause of failure in <dfn>RAG</dfn> (retrieval-augmented generation, where a system first searches your documents and then lets a language model answer from what it found): chunks that lose their meaning once they are cut out of their document. Anthropic introduced the method in late 2024, and the guide calls it a production standard for high-precision retrieval.</p>
-  <p>Anthropic measured the effect. Adding context to both the embeddings and the keyword index cut failures in the top 20 search results by 49%. Adding a reranker on top cut them by 67%. This page explains each of those words and shows the arithmetic. Click each card to see its main idea.</p>
+  <p>Anthropic measured the effect. Adding context to both the embeddings and the keyword index cut failures in the top 20 search results by 49%. Adding a reranker on top cut them by 67%. This page explains each of those words and shows the arithmetic. One word first: sizes are counted in <dfn>tokens</dfn>, which are words or parts of words. Click each card to see its main idea.</p>
   <div class="cards" data-activity>
     <div class="flip"><div class="front"><div class="icon">✂️</div><div class="t">Context dilution</div>Why do chunks get lost?</div><div class="back">A chunk such as "It costs $200/month." never says <b>what</b> costs $200, so a search for "Acme Standard plan price" does not find it.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">📝</div><div class="t">Prepend a context</div>What does the fix do?</div><div class="back">An LLM reads the whole document and the chunk, then writes 50 to 100 tokens of context. That context is placed in front of the chunk before indexing.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">🔎</div><div class="t">Two indexes</div>Where is the enriched chunk used?</div><div class="back">In the <b>vector index</b> (contextual embeddings, 35% fewer failures) and in the <b>BM25 keyword index</b> (49% together).</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">💸</div><div class="t">Pay once</div>When is the cost paid?</div><div class="back">At ingestion time, once per chunk. Prompt caching cuts the document part of that cost by about 85%.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔎</div><div class="t">Two indexes</div>Where is the enriched chunk used?</div><div class="back">In the <b>vector index</b>, which finds chunks by meaning (contextual embeddings, 35% fewer failures), and in the <b>BM25 keyword index</b>, which finds chunks by shared words (49% together).</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">💸</div><div class="t">Pay once</div>When is the cost paid?</div><div class="back">At ingestion time, when documents are loaded, once per chunk. Prompt caching, where the provider stores the document after the first call and rereads it cheaply, cuts the document part of that cost by about 85%.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🧩</div><div class="t">Cheaper cousins</div>Are there lighter options?</div><div class="back">Chunk headers (free, structural), late chunking, and hosted contextual embedding models such as voyage-context-4.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">⚖️</div><div class="t">When to skip</div>Is it always worth it?</div><div class="back">No. Skip it for chunks that already stand alone (FAQ pairs), tiny corpora under 100 chunks, or ingestion that must finish in under 1 second per document.</div><span class="hint">click to flip</span></div>
   </div>
@@ -225,7 +228,7 @@
 Chunk 17: "It costs $200/month."
 Chunk 18: "The Enterprise plan includes SSO and audit
            logs for $800/month."</div>
-  <p>Now picture a user who searches "How much does Acme Standard plan cost?". Chunk 17 holds the answer, but the words "Acme", "Standard" and "plan" do not appear in chunk 17. An <dfn>embedding</dfn> is a list of numbers that a model computes from a text so that texts with similar meaning get similar lists. The embedding of "It costs $200/month" sits far away from the embedding of the question, so the search will probably miss chunk 17.</p>
+  <p>(SSO, single sign-on, lets staff log in once with their company account.) Now picture a user who searches "How much does Acme Standard plan cost?". Chunk 17 holds the answer, but the words "Acme", "Standard" and "plan" do not appear in chunk 17. An <dfn>embedding</dfn> is a list of numbers that a model computes from a text so that texts with similar meaning get similar lists. The embedding of "It costs $200/month" sits far away from the embedding of the question, so the search will probably miss chunk 17.</p>
   <p>Anthropic's research measured how often this happens. With ordinary chunking, the right chunk was missing from the top 20 results in <b>5.7%</b> of queries. That is about 1 query in 18, because 100 ÷ 5.7 = 17.5. Those queries fail even though the answer is in the knowledge base.</p>
   <p>The walkthrough below plays the example out step by step.</p>
 </div>
@@ -532,8 +535,8 @@ def process_document(document: str, chunks: List[str]) -&gt; List[str]:
   <p><b>Best practice:</b> use a small model for contextualization. The context strings are short and factual. A frontier model adds cost, and on the newest Claude models it also adds reasoning tokens, which are on by default and cannot be turned off on Opus 5.5, without a measurable quality gain. Combine the small model with prompt caching. When a backfill (re-processing an existing corpus) can wait, run it through a <dfn>Batch API</dfn>, which runs requests later at 50% off list price at both Anthropic and OpenAI.</p>
   <p><b>Claude Haiku 5.5</b> (generally available October 7, 2026) is the default pick for this job on Claude. It costs a tenth of Haiku 4.5's price for prompts up to 100K tokens ($0.10 against $1 input), and it has the same list price as GPT-6 Luna. It is not a drop-in swap, for four reasons:</p>
   <ul>
-    <li>The settings <code>temperature</code>, <code>top_p</code>, <code>top_k</code>, <code>budget_tokens</code> and assistant prefill all return a 400 error.</li>
-    <li>The new tokenizer changes every token count you budgeted.</li>
+    <li>The settings <code>temperature</code>, <code>top_p</code>, <code>top_k</code>, <code>budget_tokens</code> and assistant prefill (sampling controls, a thinking budget, and pre-writing the start of the reply) all return a 400 error, which means the API rejects the request.</li>
+    <li>The new tokenizer (the part that cuts text into tokens) changes every token count you budgeted.</li>
     <li>The context strings it writes will differ from Haiku 4.5's, so re-run the retrieval <dfn>golden set</dfn> (a fixed list of test questions with known right answers) before re-contextualizing a corpus.</li>
     <li>Haiku 4.5 is still Active on the Claude API with no deprecation notice. Anthropic gives at least 60 days' notice, so it will not retire before mid-February 2027. Microsoft Foundry lists February 22, 2027 for it.</li>
   </ul>
@@ -608,7 +611,8 @@ Late Chunking:
 
   <h2 id="prod">9. Production Architecture</h2>
   <h3 class="sub" id="ref-arch">Reference Architecture: Contextual RAG at Scale</h3>
-  <p>The guide's reference design has an <b>ingestion service</b> and a <b>query service</b>. A <dfn>queue</dfn> holds work waiting to be done, and <dfn>workers</dfn> are processes that take jobs from the queue; here N workers make LLM calls in parallel, with the prompt cache. The walkthrough builds the design one box at a time.</p>
+  <p>The guide's reference design has an <b>ingestion service</b> and a <b>query service</b>. A <dfn>queue</dfn> holds work waiting to be done, and <dfn>workers</dfn> are processes that take jobs from the queue; here N workers make LLM calls in parallel, with the prompt cache. The picture shows the whole design; the walkthrough under it builds the design one box at a time and then follows a new document, a query and a document update through it.</p>
+  <figure class="box pic"><div id="p-arch"></div><figcaption class="pcap">Top zone: the ingestion service, which runs when documents are loaded. Bottom zone: the query service, which runs for every question. The dashed line is the query service reading the store the ingestion service filled.</figcaption></figure>
 </div>
 <div id="w-arch"></div>
 <div class="text">
@@ -1095,16 +1099,16 @@ flowWalk('w-late','Walkthrough: Contextual Retrieval versus late chunking',600,3
 ]);
 
 /* ===== W9: production architecture ===== */
-flowWalk('w-arch','Walkthrough: contextual RAG at scale',620,470,{
+archFlow('p-arch','w-arch','Walkthrough: contextual RAG at scale',620,470,{
   ds:[20,40,120,34,['Document store']],ch:[170,40,100,34,['Chunker']],qu:[300,40,170,34,['Contextualization queue']],
   wk:[320,95,130,44,['Workers + cache','N parallel LLM calls']],
   raw:[170,160,100,34,['Raw chunks']],ctx:[320,160,130,34,['Contextual chunks']],
-  eb:[320,210,130,34,['Embed + BM25']],md:[150,262,140,34,['Metadata DB']],vd:[310,262,190,34,['Vector DB + BM25 index']],
+  eb:[320,210,130,34,['Embed + BM25']],md:[150,256,140,40,['Metadata DB','raw chunk + model ID']],vd:[310,262,190,34,['Vector DB + BM25 index']],
   q:[20,330,90,34,['Query']],vs:[140,315,130,30,['Vector search']],bs:[140,355,130,30,['BM25 search']],
   rrf:[300,335,90,30,['RRF → top 25']],rr:[410,306,200,66,['Reranker','Cohere Rerank 5,','Voyage rerank-3, or a','self-hosted cross-encoder'],{fs2:10,lh:13}],
   t5:[410,395,90,30,['Top 5']],gen:[520,390,90,44,['LLM','generation']]
 },{a1:[140,57,170,57],a2:[270,57,300,57],a3:[385,74,385,95],a4:'M220,74 L220,160',a5:[385,139,385,160],a6:[385,194,385,210],a7:'M220,194 L220,262',a8:[385,244,400,262],
-  b1:[110,340,140,330],b2:[110,352,140,368],b3:[270,330,300,345],b4:[270,370,300,355],b5:[390,350,410,345],b6:[490,372,460,395],b7:[500,410,520,412]},[
+  b1:[110,340,140,330],b2:[110,352,140,368],b3:[270,330,300,345],b4:[270,370,300,355],b5:[390,350,410,345],b6:[490,372,460,395],b7:[500,410,520,412],c1:'~M330,296 C330,306 205,302 205,313'},[
   {add:['ds'],c:'Ingestion starts at the document store.'},
   {add:['ch','a1'],c:'The chunker cuts each document into chunks.'},
   {add:['qu','a2'],c:'Each chunk becomes a job on the contextualization queue.'},
@@ -1119,8 +1123,12 @@ flowWalk('w-arch','Walkthrough: contextual RAG at scale',620,470,{
   {add:['rrf','b3','b4'],c:'RRF fuses the two lists into the top 25 chunks.'},
   {add:['rr','b5'],c:'A reranker such as Cohere Rerank 5, Voyage rerank-3 or a self-hosted cross-encoder re-scores them.'},
   {add:['t5','b6'],c:'The top 5 chunks survive.'},
-  {add:['gen','b7'],c:'The LLM generates the answer from those 5 chunks.'}
-]);
+  {add:['gen','b7'],c:'The LLM generates the answer from those 5 chunks.'},
+  {add:['ing','qry','c1'],hot:['ing','qry','c1'],c:'The two services meet at one store: the query service searches the vector DB and BM25 index that the ingestion service filled.',p:F(['Ingestion: once per document','Query: once per question'],'*')},
+  {hot:['ds','ch','a1','qu','a2','wk','a3','ctx','a5','eb','a6','vd','a8','raw','a4','md','a7'],c:'Trace 1, a new report: it is chunked, every chunk gets a context string from the workers, and the contextual chunks are embedded and indexed while the raw chunks and the model ID go to the metadata DB.',p:F(['30 chunks, one cache write, 29 cache reads'],0)},
+  {hot:['q','b1','b2','vs','bs','c1','vd','b3','b4','rrf','b5','rr','b6','t5','b7','gen'],c:'Trace 2, the question "How much does Acme Standard plan cost?": both searches now find chunk 17 through its context, RRF and the reranker keep it, and the LLM answers $200/month.',p:F(['Top 50 from each search → top 25 → top 5'],0)},
+  {hot:['ch','qu','wk','ctx','eb','vd'],c:'Trace 3, a document is edited: only its changed chunks go back through the queue, and the vector DB and BM25 index are updated together for that document.',p:F(['Re-contextualize changed chunks only','Update both indexes atomically'],'*')}
+],{ing:[10,18,600,284,'Ingestion service'],qry:[10,304,604,160,'Query service']});
 
 /* ===== Try it: shared words ===== */
 (function(){const STOP=new Set('how much does the a an is it of for to in on what and or do i'.split(' '));
@@ -1188,6 +1196,20 @@ quiz('#quiz','#quiz-score',[
  ['What does late chunking NOT help?',['Dense retrieval','BM25 keyword search','Long documents','Token embeddings'],1,'It adds no text, so the keyword index sees nothing new.'],
  ['What should you store next to every generated context string?',['The user ID','The contextualizer model ID and prompt version','The BM25 score','The reranker output'],1,'Model IDs retire; the record tells you which model wrote each string.'],
  ['The guide\'s sensible 2026 default for the BM25 side is:',['LLM contextualization for every chunk','Deterministic chunk headers','HyDE','No BM25 at all'],1,'Contextual chunk embeddings for the dense side, chunk headers for BM25, the LLM only where both still miss.']]);
+/* ===== static pictures (added in the teaching pass) ===== */
+function pic(id,W,H,svg){const el=document.getElementById(id);if(!el)return;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  el.innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${svg.replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`}
+
+/* ===== architecture: a static diagram plus the flow walkthrough (added in the teaching pass) ===== */
+function archFlow(picId,id,title,W,H,N,E,steps,R={}){
+  const on=[];steps.forEach(st=>(st.add||[]).forEach(k=>{if(!on.includes(k))on.push(k)}));let g='';
+  on.forEach(k=>{if(R[k]){const [x,y,w,h,t,o]=R[k];g+=region(x,y,w,h,t,false,o||{})}});
+  on.forEach(k=>{if(E[k]){let e=E[k],dash=false;if(typeof e==='string'&&e[0]==='~'){dash=true;e=e.slice(1)}if(Array.isArray(e)&&e[4]==='~')dash=true;g+=typeof e==='string'?pathArrow(e,false,dash):arrow(e[0],e[1],e[2],e[3],false,dash)}});
+  on.forEach(k=>{if(N[k]){const [x,y,w,h,l,o]=N[k];g+=box(x,y,w,h,l,false,o||{})}});
+  steps.forEach(st=>{if(st.extraAll)g+=st.extraAll});
+  pic(picId,W,H,g);return flowWalk(id,title,W,H,N,E,steps,R)}
+
 initBasics("g06-10-contextual");
 initCode();
 

@@ -187,6 +187,9 @@
   @media (max-width:900px){.stage{flex-direction:column}.cards{grid-template-columns:1fr 1fr}.outline{columns:1}}
   .row .radios label{flex:0 0 auto}
 
+  .pic{overflow-x:auto}
+  .pic svg{display:block;margin:0 auto;max-width:100%;height:auto}
+  .pic .pcap{font-size:14px;color:#555;line-height:1.5;margin:8px 0 0}
 </style>
 </head>
 <body>
@@ -200,12 +203,12 @@
 
   <h2 id="about">What this chapter is about</h2>
   <p><dfn>Dense retrieval</dfn> (also called semantic search) turns the query and each document into an <dfn>embedding</dfn>, a list of numbers that stands for meaning, and finds the closest ones. <dfn>Sparse retrieval</dfn> (keyword search) scores documents by the words they share with the query. It is called sparse because each document is described by a long list of word counts that are mostly zero. <dfn>Hybrid search</dfn> combines the two.</p>
-  <p>The source calls hybrid search the baseline for production <dfn>RAG</dfn> (retrieval-augmented generation: finding passages and handing them to a language model). Elasticsearch's <code>rrf</code> and <code>linear</code> retrievers, OpenSearch hybrid search, Weaviate, Qdrant, Milvus, and Foundry IQ (formerly Azure AI Search) all ship native hybrid pipelines. Pinecone added BM25 full-text search (generally available September 9, 2026), but each request ranks by one scoring type, so you fuse the keyword and vector results on the client side.</p>
+  <p>The source calls hybrid search the baseline for production <dfn>RAG</dfn> (retrieval-augmented generation: finding passages and handing them to a language model). The search engines Elasticsearch (through its <code>rrf</code> and <code>linear</code> retrievers) and OpenSearch, the vector databases Weaviate, Qdrant and Milvus, and Microsoft's hosted search service Foundry IQ (formerly Azure AI Search) all ship native hybrid pipelines. Pinecone added BM25 full-text search (generally available September 9, 2026), but each request ranks by one scoring type, so you fuse the keyword and vector results on the client side, which means in your own application code.</p>
   <p>Six ideas come back again and again on this page. Click each card to flip it.</p>
   <div class="cards">
     <div class="flip"><div class="front"><div class="icon">⚖️</div><div class="t">Two strengths</div>Why run two searches?</div><div class="back">Dense search understands paraphrases. Keyword search catches exact codes, names and version numbers. Neither wins on every query.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🥇</div><div class="t">RRF</div>How are two ranked lists merged?</div><div class="back">Reciprocal Rank Fusion gives each document 1 ÷ (k + rank) from each list and adds them. It ignores raw scores, so one engine's big numbers cannot dominate.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">📏</div><div class="t">Normalize first</div>Can you add the raw scores?</div><div class="back">Not safely. Cosine similarity sits between −1 and 1, while BM25 has no upper limit. Scale both to a common range before adding.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">📏</div><div class="t">Normalize first</div>Can you add the raw scores?</div><div class="back">Not safely. Dense search scores with cosine similarity, which sits between −1 and 1. Keyword search scores with BM25, a word-matching formula that has no upper limit. Scale both to a common range before adding.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🎚️</div><div class="t">Alpha</div>How do you set the balance?</div><div class="back">alpha is the weight of the dense side. About 0.3 to 0.4 for code and technical docs, 0.5 for general text, 0.7 to 0.9 for chat. Tune it on labelled queries.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🌱</div><div class="t">SPLADE</div>Can a keyword index understand synonyms?</div><div class="back">A learned sparse model such as SPLADE adds small weights for related words, so "CPU" also matches "processor", in one sparse vector.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">⏱️</div><div class="t">Latency</div>How long does hybrid take?</div><div class="back">About 60 to 100 ms in total, when the dense and sparse searches run in parallel.</div><span class="hint">click to flip</span></div>
@@ -243,7 +246,7 @@ Dense search may miss this because:
 - "NVIDIA_VISIBLE_DEVICES" might tokenize poorly
 - Semantic embedding does not capture exact string matching
 - Training data may not have this specific term</pre>
-  <p>To <dfn>tokenize</dfn> is to cut text into the pieces a model reads. A name like NVIDIA_VISIBLE_DEVICES can be cut into many fragments. Sparse search with <dfn>BM25</dfn>, the standard keyword-scoring formula, finds this document immediately because the exact token matches.</p>
+  <p>An <dfn>environment variable</dfn> is a named setting that a program reads when it starts. To <dfn>tokenize</dfn> is to cut text into the pieces a model reads. A name like NVIDIA_VISIBLE_DEVICES can be cut into many fragments. Sparse search with <dfn>BM25</dfn>, the standard keyword-scoring formula, finds this document immediately because the exact token matches.</p>
 </div>
 <div id="w-gap"></div>
 <div class="text">
@@ -297,7 +300,7 @@ Dense search may miss this because:
 </div>
 <div id="w-a1"></div>
 <div class="text">
-  <p><b>Pros:</b> clear separation; you can use the best product for each side (for example Pinecone plus Algolia) and tune each one on its own. <b>Cons:</b> two separate systems to maintain, and higher latency, because you must wait for the slower engine.</p>
+  <p><b>Pros:</b> clear separation; you can use the best product for each side (for example Pinecone, a hosted vector database, plus Algolia, a hosted keyword-search service) and tune each one on its own. <b>Cons:</b> two separate systems to maintain, and higher latency, because you must wait for the slower engine.</p>
   <h3 class="sub" id="s-a2">3.2 Architecture 2: Native Hybrid (Single System)</h3>
   <p>Some vector databases support hybrid search natively, inside one system:</p>
   <pre class="show"># Weaviate (Python client v4)
@@ -330,6 +333,7 @@ results = client.query_points(
     <tr><td>FusionQuery(fusion=Fusion.RRF)</td><td>Qdrant fuses the two candidate lists with RRF on the server.</td></tr>
     <tr><td>limit=10</td><td>Return the 10 best after fusion.</td></tr>
   </table>
+  <figure class="box pic"><div id="p-nat"></div><figcaption class="pcap">Architecture 2 in one picture: both arms and the fusion run inside the same database, so the application makes one call and gets one list back. Compare the two separate systems of Architecture 1 above.</figcaption></figure>
   <p><b>Pros:</b> one system, simpler operations, lower latency. <b>Cons:</b> limited control over fusion, and less freedom to scale the keyword and vector parts separately.</p>
   <h3 class="sub" id="s-a3">3.3 Architecture 3: Staged Retrieval</h3>
   <p>Each stage narrows the list with a slower, more careful method: sparse search (fast, broad) keeps the top 1,000, dense reranking keeps the top 100, and a <dfn>cross-encoder</dfn> (a model that reads the query and a document together) keeps the top 10.</p>
@@ -487,9 +491,9 @@ class SpladeEncoder:
     <tr><td>encode_query / encode_document</td><td>Queries and documents are encoded with separate methods, because the model treats them differently.</td></tr>
     <tr><td>self.model.decode(emb)[0]</td><td>Turns the sparse vector back into (word, weight) pairs, for example {"cpu": 2.1, "processor": 0.6}.</td></tr>
   </table>
-  <p>The model needs to download weights, so it cannot run in this page. Note the licence: <code>naver/splade-v3</code> is gated and licensed CC BY-NC-SA 4.0 (non-commercial), as is the older SPLADE++ checkpoint. Check the licence, or pick a commercially licensed learned-sparse model, before you ship it.</p>
+  <p>The model needs to download weights, so it cannot run in this page. Note the licence: <code>naver/splade-v3</code> is gated (you must accept its terms before you can download it) and licensed CC BY-NC-SA 4.0, a Creative Commons licence that forbids commercial use, as is the older SPLADE++ checkpoint. Check the licence, or pick a commercially licensed learned-sparse model, before you ship it.</p>
   <p><b>When to use SPLADE instead of BM25 plus dense hybrid.</b> SPLADE produces a sparse vector that can be stored in modern vector databases (such as Milvus or Qdrant) next to the dense vector. That allows hybrid search in a single pass, without a separate Elasticsearch or BM25 index. Stick with BM25 if your data has extremely rare, non-linguistic tokens (such as unique serial numbers) that a neural model may never have seen in training.</p>
-  <p><b>Sparse indexes caught up.</b> Learned sparse vectors have far more non-zero terms per document than BM25, which used to make them slow on <dfn>inverted indexes</dfn> (word-to-document lookup tables) built for keyword search. Milvus 3.0 rebuilt its sparse index around SINDI, Block-Max WAND and Block-Max MaxScore, which are algorithms that skip documents that cannot make the top results. Milvus reports its compressed BM25 index at roughly a third of its 2.6 size, and SINDI at up to about 10 times the QPS of MaxScore on learned sparse vectors (vendor benchmarks). Qdrant 1.20.3 (December 1, 2026) made sparse search 1.7 to 4.9 times faster (project-reported).</p>
+  <p><b>Sparse indexes caught up.</b> Learned sparse vectors have far more non-zero terms per document than BM25, which used to make them slow on <dfn>inverted indexes</dfn> (word-to-document lookup tables) built for keyword search. Milvus 3.0 rebuilt its sparse index around SINDI, Block-Max WAND and Block-Max MaxScore, which are algorithms that skip documents that cannot make the top results. Milvus reports its compressed BM25 index at roughly a third of its 2.6 size, and SINDI at up to about 10 times the QPS (queries per second) of MaxScore on learned sparse vectors (vendor benchmarks). Qdrant 1.20.3 (December 1, 2026) made sparse search 1.7 to 4.9 times faster (project-reported).</p>
 
   <!-- ============ 6 ============ -->
   <h2 id="s-impl">6. Implementation Patterns</h2>
@@ -533,7 +537,7 @@ class HybridSearcher:
             for hit in response["hits"]["hits"]
         ]</pre>
   <table class="expl">
-    <tr><td>asyncio.gather(...)</td><td>Starts both searches at once and waits for both, so the total wait is the slower of the two instead of their sum.</td></tr>
+    <tr><td>asyncio.gather(...)</td><td>asyncio is Python's built-in library for running several waiting tasks at once. gather starts both searches at once and waits for both, so the total wait is the slower of the two instead of their sum.</td></tr>
     <tr><td>top_k * 3</td><td>Each side fetches 3 times the final number, 30 for a top 10, so fusion has candidates to choose from.</td></tr>
     <tr><td>reciprocal_rank_fusion([...ids...])</td><td>RRF from section 4.1, on the two id lists.</td></tr>
     <tr><td>query={"match": {"content": query}}</td><td>An Elasticsearch full-text match on the content field, scored with BM25.</td></tr>
@@ -565,7 +569,7 @@ def hybrid_search_weaviate(
   <!-- ============ 7 ============ -->
   <h2 id="s-tune">7. Tuning and Optimization</h2>
   <h3 class="sub" id="s-lex">7.1 Fix the Lexical Baseline First</h3>
-  <p>The <dfn>lexical</dfn> (keyword) arm must get a fair test before you credit dense retrieval with a win. A November 2026 study of code search (Repo-Premium, arXiv 2611.20455, 91 repositories, six languages) found that much of dense retrieval's lead over BM25 came from evaluation choices. Two examples: files were chunked for BM25, and edited tests were counted as relevant. The rest came from queries that lacked the code's <dfn>identifiers</dfn> (the names of functions, variables and flags). Expanding the query with identifiers written by an LLM let BM25 match dense retrieval in every Python pool.</p>
+  <p>The <dfn>lexical</dfn> (keyword) arm must get a fair test before you credit dense retrieval with a win. A November 2026 study of code search (Repo-Premium, arXiv 2611.20455, 91 repositories, six languages) found that much of dense retrieval's lead over BM25 came from evaluation choices. Two examples: files were chunked for BM25, and edited tests were counted as relevant. The rest came from queries that lacked the code's <dfn>identifiers</dfn> (the names of functions, variables and flags). Expanding the query with identifiers written by an LLM let BM25 match dense retrieval in every Python pool, meaning every test set built from Python repositories.</p>
   <p>In practice:</p>
   <ul>
     <li>Index whole files for BM25, or tune its chunk size separately. The dense arm's chunks are not automatically right for the sparse arm.</li>
@@ -629,7 +633,7 @@ def hybrid_search_weaviate(
   <h3 class="sub" id="s-div">7.4 Diversity and Business Rules</h3>
   <p>Fusion optimizes relevance per document, so near-duplicate chunks from the same source can fill the whole top-k. Two controls that used to live in application code are now generally available engine features in Weaviate 1.39 (August 2026):</p>
   <ul>
-    <li><b>MMR (maximal marginal relevance)</b> for hybrid and vector search. Its balance parameter, between 0.0 and 1.0, trades relevance against diversity (Python client 4.23.0 or later for hybrid). Each next pick maximizes λ × relevance − (1 − λ) × (similarity to what is already picked).</li>
+    <li><b>MMR (maximal marginal relevance)</b> for hybrid and vector search. Its balance parameter, between 0.0 and 1.0, trades relevance against diversity (Python client 4.23.0 or later for hybrid). Each next pick maximizes λ × relevance − (1 − λ) × (similarity to what is already picked). A worked pick with λ = 0.5 and example values: a near-copy with relevance 0.90 and similarity 0.95 to the first pick scores 0.5 × 0.90 − 0.5 × 0.95 = −0.025. A different chunk with relevance 0.70 and similarity 0.20 scores 0.5 × 0.70 − 0.5 × 0.20 = 0.25. So MMR picks the different chunk next, though it is less relevant.</li>
     <li><b>Boost API:</b> query-time rescoring that promotes or demotes results by filter match, property value, time decay or numeric decay, without filtering anything out. Use it for freshness and "prefer official docs" rules instead of hard filters that can empty the result set.</li>
   </ul>
   <div class="box tryit" data-activity id="t-mmr">
@@ -655,7 +659,7 @@ def hybrid_search(query: str, final_k: int = 10):
   <!-- ============ 8 ============ -->
   <h2 id="s-prod">8. Production Considerations</h2>
   <h3 class="sub" id="s-lat">8.1 Latency Budget</h3>
-  <p>The source's typical breakdown: dense embedding 30 to 50 ms, dense retrieval 30 to 50 ms, sparse retrieval 20 to 40 ms (in parallel with the dense side), fusion 1 to 5 ms, total 60 to 100 ms.</p>
+  <p>The source's typical breakdown: dense embedding 30 to 50 ms, dense retrieval 30 to 50 ms, sparse retrieval 20 to 40 ms (in parallel with the dense side), fusion 1 to 5 ms, total 60 to 100 ms. Because the two searches run at the same time, only the slower one counts: fast end 30 + max(30, 20) + 1 = 61 ms, slow end 50 + max(50, 40) + 5 = 105 ms, which rounds to the source's 60 to 100 ms.</p>
 </div>
 <div id="w-lat"></div>
 <div class="text">
@@ -709,6 +713,12 @@ def hybrid_search(query: str, final_k: int = 10):
         return dense_search(query, top_k=top_k)</pre>
   <table class="expl"><tr><td>except DenseSearchError</td><td>If the vector side fails, answer with keyword search alone.</td></tr><tr><td>except SparseSearchError</td><td>If the keyword side fails, answer with vector search alone. Users get worse results instead of an error.</td></tr></table>
 
+  <h3 class="sub" id="s-arch">8.5 The production service in one picture</h3>
+  <p>Sections 7 and 8 add a cache, an alpha picker, a retrieval depth, diversity rules and a fallback around the fusion step. The diagram puts all of them in one service, and the walkthrough builds it box by box before following three queries through it: a cache miss, a cache hit and a failed dense arm.</p>
+  <figure class="box pic"><div id="p-arch"></div><figcaption class="pcap">The times are the source's typical ranges. The dashed lines are reads from the two stores; the dashed stub from the fallback marks that it can replace either arm.</figcaption></figure>
+</div>
+<div id="w-arch"></div>
+<div class="text">
   <!-- ============ 9 ============ -->
   <h2 id="s-iq">9. Interview Questions</h2>
   <section class="qcard" id="q1"><div class="qhead"><span class="qn">Q1</span><h3>When would you use hybrid search over pure dense search?</h3></div><div class="qbody">
@@ -1268,6 +1278,61 @@ classifyGame('g-qt',['Dense','Sparse','Hybrid'],[
   ['"How much does the voyage-4-lite model cost per token?"',2,'A mixed query: a model name plus a conceptual ask.'],
   ['"ways to cut cloud spend" against a doc titled "Reducing infrastructure costs"',0,'Paraphrase: the same meaning in different words.'],
   ['"What does HTTP 503 mean?"',1,'Acronyms and codes favour sparse retrieval.']]);
+
+/* ===== architecture: one static diagram plus a box-by-box walkthrough (added in the teaching pass) ===== */
+function zone(x,y,w,h,label,hot){return `<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${hot?'#fff0f6':'#fafafa'}" stroke="${hot?'#e91e63':'#bbb'}" stroke-dasharray="5 4"/><text x="${x+8}" y="${y+14}" font-size="11" font-weight="600" fill="${hot?'#e91e63':'#777'}">${esc(label)}</text></g>`}
+function archBoth(picId,walkId,title,W,H,items,steps){
+  const all=[];steps.forEach(st=>(st.add||[]).forEach(k=>{if(!all.includes(k))all.push(k)}));
+  const zs=all.filter(k=>k.startsWith('z')),rest=all.filter(k=>!k.startsWith('z'));
+  pic(picId,W,H,[...zs,...rest].map(k=>items[k](false)).join(''));
+  return sceneWalk(walkId,title,W,H,items,steps)}
+/* ===== static pictures (added in the teaching pass) ===== */
+function pic(id,W,H,svg){const el=document.getElementById(id);if(!el)return;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  el.innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${svg.replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`}
+/* ===== P-nat: Architecture 2, native hybrid in one system ===== */
+(function(){let s='';
+  s+=box(10,70,110,48,['Query','text + its vectors'],false)+arrow(120,94,168,94);
+  s+=zone(170,8,450,170,'One database (for example Qdrant or Weaviate)',false);
+  s+=box(190,36,170,44,['Dense arm','vector index, top 40'],false,{fill:'#e3f2fd',stroke:'#64b5f6'})+box(190,110,170,44,['Sparse arm','keyword index, top 40'],false,{fill:'#e3f2fd',stroke:'#64b5f6'});
+  s+=path('M170,94 C180,94 180,58 188,58',false)+path('M170,94 C180,94 180,132 188,132',false);
+  s+=arrow(360,58,428,86)+arrow(360,132,428,102)+box(430,70,170,48,['Fusion on the server','RRF or relative score'],false);
+  s+=arrow(620,94,650,94)+box(650,70,100,48,['Top 10','one list back'],false,{fill:'#e8f5e9',stroke:'#43a047'});
+  pic('p-nat',760,186,s)})();
+/* ===== Architecture: a production hybrid search service ===== */
+(function(){const I={};
+  I.zS=h=>zone(10,8,720,340,'Hybrid search service',h);
+  I.zX=h=>zone(10,360,720,96,'Stores the service reads',h);
+  I.q=h=>box(22,44,110,48,['Query','"HTTP 429 limits"'],h);
+  I.ca=h=>arrow(132,68,158,68,h)+box(160,44,140,48,['Result cache','TTL 300 s'],h,{fill:'#fff8e6',stroke:'#e0b44c'});
+  I.al=h=>arrow(300,68,328,68,h)+lbl(314,60,'miss',h,{a:'middle'})+box(330,44,150,48,['Alpha picker','by query type'],h);
+  I.emb=h=>path('M405,92 L405,112 L250,112 L250,128',h)+box(170,130,160,48,['Embed the query','30 to 50 ms'],h);
+  I.den=h=>arrow(250,178,250,206,h)+box(170,208,160,48,['Dense retrieval','30 to 50 ms, fetch 40'],h);
+  I.spa=h=>path('M460,92 L460,206',h)+lbl(466,150,'in parallel',h)+box(380,208,160,48,['Sparse retrieval','BM25, 20 to 40 ms, fetch 40'],h);
+  I.fu=h=>arrow(260,256,320,288,h)+arrow(460,256,410,288,h)+box(280,290,170,46,['Fusion','RRF, 1 to 5 ms'],h);
+  I.div=h=>arrow(450,313,548,313,h)+box(550,290,170,46,['MMR and Boost','drop near-copies'],h);
+  I.out=h=>arrow(635,290,635,94,h)+box(550,44,170,48,['Top 10 results','stored in the cache'],h,{fill:'#e8f5e9',stroke:'#43a047'});
+  I.fb=h=>box(22,204,136,56,['Fallback','if one arm fails,','use the other'],h,{fill:'#ffebee',stroke:'#e53935'})+path('M158,232 L168,232',h,{dash:true,noarrow:true});
+  I.vdb=h=>path('M190,256 L190,388',h,{dash:true})+box(100,390,190,48,['Vector database','dense vectors'],h,{fill:'#e3f2fd',stroke:'#64b5f6'});
+  I.bm=h=>path('M510,256 L510,305',h,{dash:true,noarrow:true})+path('M510,321 L510,388',h,{dash:true})+box(400,390,220,48,['BM25 index','per-tenant IDF where supported'],h,{fill:'#e3f2fd',stroke:'#64b5f6'});
+  archBoth('p-arch','w-arch','A production hybrid search service, built box by box',740,464,I,[
+    {add:['zS'],cap:'Section 8 adds the production parts around fusion, and this diagram puts them in one service.',panel:F(['Latency budget, cache, fallback, tenants'],0)},
+    {add:['q'],cap:'A query arrives, for example one asking about HTTP 429 rate limits.',panel:F(['Codes like 429 favour the sparse arm'],0)},
+    {add:['ca'],cap:'The result cache is checked first, and a repeat of the same query within 300 seconds is answered from it with no search.',panel:F(['TTL = time to live = 300 s'],0)},
+    {add:['al'],cap:'On a cache miss, the alpha picker sets the dense weight from the query type, for example 0.4 for a query with numbers.',panel:F(['quotes or code 0.3, numbers 0.4, long question 0.7, else 0.5'],0)},
+    {add:['emb'],cap:'The dense arm first embeds the query, which takes 30 to 50 ms.',panel:F(['Dense embedding: 30 to 50 ms'],0)},
+    {add:['zX','vdb'],cap:'The vector database holds the document embeddings.',panel:F(['Searched by meaning'],0)},
+    {add:['den'],cap:'Dense retrieval fetches 40 candidates from the vector database in 30 to 50 ms.',panel:F(['fetch_k = 10 × 4 = 40'],0)},
+    {add:['bm'],cap:'The BM25 index holds the keyword statistics, per tenant where the engine supports it.',panel:F(['Shared IDF leaks across tenants'],0)},
+    {add:['spa'],cap:'Sparse retrieval fetches 40 BM25 candidates in 20 to 40 ms, at the same time as the dense arm.',panel:F(['Parallel: wait for the slower arm only'],0)},
+    {add:['fu'],cap:'Fusion merges the two lists of 40 with RRF in 1 to 5 ms.',panel:F(['1 ÷ (k + rank) from each list'],0)},
+    {add:['div'],cap:'MMR and Boost rules stop near-copies of one paragraph from filling the top 10, and promote official docs.',panel:F(['Weaviate 1.39: MMR and Boost GA'],0)},
+    {add:['out'],cap:'The top 10 go back to the caller and into the cache.',panel:F(['Next identical query: cache hit'],0)},
+    {add:['fb'],cap:'If one arm throws an error, the fallback answers with the other arm alone, so users get worse results instead of an error.',panel:F(['DenseSearchError → sparse only'],0)},
+    {hot:['q','ca','al','emb','den','spa','fu','div','out'],cap:'Trace 1, a cache miss, with example times picked from the source\'s ranges: 40 ms to embed, then the slower arm at 40 ms, then 3 ms of fusion, about 83 ms in all.',panel:F(['40 + max(40, 30) + 3 = 83 ms'],0)},
+    {hot:['q','ca','out'],cap:'Trace 2, the same query a minute later: the cache answers it, with no search at all.',panel:F(['Within the 300-second TTL'],0)},
+    {hot:['q','ca','al','spa','fb','out'],cap:'Trace 3, the vector database is down: the dense arm fails and the sparse arm alone answers.',panel:F(['Degraded, not broken'],0)}]);
+})();
 
 initPage();
 </script>

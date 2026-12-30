@@ -325,7 +325,7 @@ def cached_eval(trace, eval_fn, judge_version):
   <h3 class="sub" id="s5">Strategy 5: Batch and prompt-cache offline runs</h3>
   <p>Offline judge runs don't need instant answers. A <dfn>batch API</dfn> takes many requests at once and returns results later. Batch APIs at Anthropic, OpenAI and Google cost 50% of list price (Sonnet 5.5 and GPT-6.2 Sol batch are both $1/$5 per 1 million tokens), with results within 24 hours.</p>
   <p>The judge prompt (rubric plus few-shot examples) is also a stable <dfn>prefix</dfn>, the same opening text on every call. Put it first and the trace last, and <dfn>prompt caching</dfn> bills the repeated prefix at 0.1 times the base input price on most current models. On Claude Opus 5.5, Claude Sonnet 5.5, GPT-6.2 Sol and Gemini 4 it is 0.05 times.</p>
-  <p>Two details from the source. On GPT-6.2 and later, keep the rubric in a first <code>developer</code> message: top-level <code>instructions</code> in the Responses API bill uncached even on a cache hit. From January 12, 2027 (scheduled), Gemini 4 also bills cache writes at 1.25 times by default, with Batch exempt for now.</p>
+  <p>Two details from the source. On GPT-6.2 and later, keep the rubric in a first <code>developer</code> message (the message slot for the app developer's instructions): top-level <code>instructions</code> in the Responses API (OpenAI's main request format) bill uncached even on a cache hit. From January 12, 2027 (scheduled), Gemini 4 also bills cache writes at 1.25 times by default, with Batch exempt for now.</p>
   <div class="eq">Worked example (Sonnet 5.5, the source's 2,000 input and 300 output tokens):
 list price    = 2,000 × $2/M + 300 × $10/M = $0.004 + $0.003 = $0.007 per judgement → $7 per 1,000
 batch (50%)   = 2,000 × $1/M + 300 × $5/M  = $0.002 + $0.0015 = $0.0035 → $3.50 per 1,000
@@ -347,6 +347,9 @@ with output   = $0.00115 + $0.003 = $0.00415 per judgement → $4.15 per 1,000</
     <div class="row"><label>Model reply time, ms (example value)</label><input type="range" id="lt-m" min="200" max="5000" step="100" value="1200"><span class="val" id="lt-m-v"></span></div>
     <div class="bars" id="lt-bars"></div><div class="say" id="lt-say"></div></div>
 
+  <h3 class="sub">A cost-aware eval system in one picture</h3>
+  <p>The five strategies and the latency table fit together into one system. The architecture walkthrough below draws it with the parts this chapter names: the real-time checks on the reply path, and the offline tiers, cache and batch runs behind them. It ends by tracing one example day of 50,000 traces through it.</p>
+  <div id="w-arch-lw4"></div>
   <h2 id="ch14">2. Chapter 14: Practical implementation guide</h2>
   <h3 class="sub" id="two">Your first two weeks with evals</h3>
   <p>The walkthrough runs through the plan day by day. The details of each day follow it.</p>
@@ -362,7 +365,7 @@ langwatch.setup()  # reads LANGWATCH_API_KEY
 client = OpenAI()  # Auto-traced</pre></div></div>
   <p>Then instrument your app (Chapter 2 in Part 1 has full examples). <b>Deliverable:</b> every AI interaction is logged and visible in your observability UI.</p>
   <h4 class="sub" id="d3">Day 3: Manual error analysis (3 hours)</h4>
-  <p><b>Goal:</b> review 100 traces and take notes. Open your trace viewer (LangWatch or Langfuse), browse the traces, and note problems in a spreadsheet or CSV file. Budget 30 to 60 seconds per trace. <b>Deliverable:</b> 40 to 50 error notes from 100 traces.</p>
+  <p><b>Goal:</b> review 100 traces and take notes. Open your trace viewer (LangWatch or Langfuse), browse the traces, and note problems in a spreadsheet or CSV file (a plain-text table with commas between the columns). Budget 30 to 60 seconds per trace. <b>Deliverable:</b> 40 to 50 error notes from 100 traces.</p>
   <h4 class="sub" id="d4">Day 4: Categorise errors (2 hours)</h4>
   <p><b>Goal:</b> group your notes into 5 or 6 categories. Export your notes; use an LLM to suggest categories; refine them to be specific and actionable; label each note; count. <b>Deliverable:</b> a prioritised list of what is broken, with frequencies.</p>
   <h4 class="sub" id="d57">Day 5-7: Build your first eval (6 hours)</h4>
@@ -406,7 +409,7 @@ if check_for_degradation(today_failure_rate, avg_failure_rate):
     <div class="row"><label>Today's failure rate</label><input type="range" id="dg-t" min="0" max="30" step="0.1" value="6.5"><span class="val" id="dg-t-v"></span></div>
     <div class="row"><label>Threshold multiplier</label><input type="range" id="dg-k" min="1" max="3" step="0.1" value="1.5"><span class="val" id="dg-k-v"></span></div>
     <div class="say" id="dg-say"></div></div>
-  <p><b>LangWatch</b> has built-in alerts by email, Slack or webhook when a metric crosses a threshold or a monitor's evaluation result matches a condition. <b>Langfuse</b> has built-in alerts on observation metrics or score averages over a window you choose (for a boolean score, the average is the pass rate). They notify Slack, trigger GitHub Actions, or call a webhook; self-hosted deployments need Langfuse v4. Comparisons against a rolling baseline, like the function above, still live in your own code.</p>
+  <p><b>LangWatch</b> has built-in alerts by email, Slack or webhook when a metric crosses a threshold or a monitor's evaluation result matches a condition. <b>Langfuse</b> has built-in alerts on observation metrics or score averages over a window you choose (for a boolean score, the average is the pass rate). They notify Slack, trigger GitHub Actions (automatic jobs that run on a code repository), or call a webhook; self-hosted deployments need Langfuse v4. Comparisons against a rolling baseline, like the function above, still live in your own code.</p>
   <h4 class="sub" id="d1214">Day 12-14: Dashboard</h4>
   <p><b>LangWatch:</b> a built-in analytics dashboard, with no setup. <b>Langfuse:</b> ready-made latency, cost and usage dashboards. Build a custom dashboard in the UI for score trends, or pull scores through the API:</p>
   <pre class="script"># Fetch recent scores (Scores API v3, Python SDK 4.8.1 to 4.x; the v1/v2 score
@@ -454,13 +457,13 @@ plot_dashboard(failure_rates)</pre>
    <tr><td><b>LangWatch</b></td><td>Open source, cloud or self-hosted</td><td>Simple setup, ready-made evaluators, great analytics</td><td>Free tier + paid</td></tr>
    <tr><td><b>Langfuse</b></td><td>Open source, cloud or self-hosted</td><td>Custom pipelines, maximum flexibility, large community</td><td>Free tier + paid</td></tr>
    <tr><td><b>Braintrust</b></td><td>Cloud (self-hosting on Enterprise)</td><td>Excellent UI, team collaboration</td><td>Free tier + paid</td></tr>
-   <tr><td><b>LangSmith</b></td><td>Cloud (self-hosted or hybrid on Enterprise)</td><td>LangChain and LangGraph users</td><td>Free tier + paid</td></tr>
+   <tr><td><b>LangSmith</b></td><td>Cloud (self-hosted or hybrid on Enterprise)</td><td>LangChain and LangGraph users (two libraries for building LLM apps and agents)</td><td>Free tier + paid</td></tr>
    <tr><td><b>Build your own</b></td><td>Custom</td><td>Learning, custom needs</td><td>Free</td></tr></table>
   <p><b>Ownership and retention are selection criteria now.</b> The source lists these changes:</p>
-  <ul><li>Langfuse has been part of ClickHouse since January 2026 and remains MIT open source.</li><li>Promptfoo is now part of OpenAI. It stays MIT and says it will keep supporting other providers.</li><li>Dynatrace completed its $915M acquisition of Arize, the maker of Phoenix, on October 1, 2026, and says Phoenix stays available. Phoenix ships under the source-available Elastic-2.0 licence.</li><li>LangSmith SaaS keeps extended-retention traces for at most 180 days as of September 14, 2026 (self-hosted and BYOC, "bring your own cloud", are unchanged).</li><li>On October 1, 2026 LangSmith replaced per-run and uptime pricing with usage-based pricing in LangChain Standard Units (1 LSU = $1), so re-forecast your bill from trace volume before renewing.</li></ul>
+  <ul><li>Langfuse has been part of ClickHouse since January 2026 and remains MIT open source (the MIT licence lets anyone use, change and resell the code).</li><li>Promptfoo is now part of OpenAI. It stays MIT and says it will keep supporting other providers.</li><li>Dynatrace completed its $915M acquisition of Arize, the maker of Phoenix, on October 1, 2026, and says Phoenix stays available. Phoenix ships under the source-available Elastic-2.0 licence (you can read and run the code, but may not offer it to others as a hosted service).</li><li>LangSmith SaaS (software as a service: the vendor hosts it and you use it over the web) keeps extended-retention traces for at most 180 days as of September 14, 2026 (self-hosted and BYOC, "bring your own cloud", are unchanged).</li><li>On October 1, 2026 LangSmith replaced per-run and uptime pricing with usage-based pricing in LangChain Standard Units (1 LSU = $1), so re-forecast your bill from trace volume before renewing.</li></ul>
   <p>The source's advice: treat any SaaS trace store as a working set and keep your audit archive elsewhere. Prefer OpenTelemetry-native instrumentation, so you can export or switch, and copy what compliance needs into storage you own.</p>
   <h3 class="sub" id="fw">Eval frameworks</h3>
-  <ul><li><b>LangWatch Evaluators</b>: more than 30 ready-made evaluators covering safety, quality and RAG, plus LLM-judge templates for your own criteria.</li><li><b>Langfuse Evals</b>: managed LLM judges from templates, decision-model evaluators, and custom evaluators through the SDK.</li><li><b>Promptfoo</b>: an open-source (MIT) eval and <dfn>red-teaming</dfn> (deliberate attack testing) command-line tool, now part of OpenAI. It is OpenAI's recommended migration target for its hosted Evals platform, which shut down November 30, 2026. Since version 0.127.0 it needs Node 22.22.2+, 24.15+ or 26+.</li><li><b>Simple Evals</b> (OpenAI): frozen since July 2025, with no new models or results. It still hosts reference implementations of HealthBench, BrowseComp and SimpleQA.</li><li><b>Ragas</b>: specialised for RAG evaluation. Use 0.4.4 or later, which fixes a broken fresh install and CVE-2026-6587 (a published security flaw).</li><li><b>DeepEval</b>: a comprehensive eval framework.</li></ul>
+  <ul><li><b>LangWatch Evaluators</b>: more than 30 ready-made evaluators covering safety, quality and RAG, plus LLM-judge templates for your own criteria.</li><li><b>Langfuse Evals</b>: managed LLM judges from templates, decision-model evaluators, and custom evaluators through the SDK.</li><li><b>Promptfoo</b>: an open-source (MIT) eval and <dfn>red-teaming</dfn> (deliberate attack testing) command-line tool, now part of OpenAI. It is OpenAI's recommended migration target for its hosted Evals platform, which shut down November 30, 2026. Since version 0.127.0 it needs Node (the runtime that runs JavaScript programs outside a browser) 22.22.2+, 24.15+ or 26+.</li><li><b>Simple Evals</b> (OpenAI): frozen since July 2025, with no new models or results. It still hosts reference implementations of HealthBench, BrowseComp and SimpleQA.</li><li><b>Ragas</b>: specialised for RAG evaluation. Use 0.4.4 or later, which fixes a broken fresh install and CVE-2026-6587 (a published security flaw).</li><li><b>DeepEval</b>: a comprehensive eval framework.</li></ul>
   <h3 class="sub" id="libs">Key libraries</h3>
   <ul><li><b>judgy</b>: statistical bias correction for LLM judges (github.com/ai-evals-course/judgy).</li><li><b>rank_bm25</b>: BM25 retrieval for RAG systems.</li><li><b>litellm</b>: one interface for many model APIs. Pin it by hash, and never install 1.82.7, 1.82.8 or 1.107.0, which were compromised. If you run its proxy, take 1.113.5 or later (the guide's patching chapter lists the minimum versions).</li></ul>
   <h3 class="sub" id="matrix">Platform comparison matrix</h3>
@@ -878,6 +881,38 @@ classifyGame('mk-game',['#1','#2','#4','#6','#7','#10'],[
 classifyGame('ty-game',['Code-based','LLM judge'],[
  ['No markdown in SMS',0,'Format checking is code.'],['Answer matches the sources',1,'Factual accuracy needs a judge.'],['Tour confirmation has a date and time',0,'Required fields are code.'],
  ['Response is helpful',1,'Subjective quality needs a judge.'],['Called the correct function',0,'Tool selection is code.'],['Handoff requirements met',1,'Policy compliance needs a judge.'],['Under 500 characters',0,'Response length is code.']]);
+
+/* -- w-arch-lw4: architecture of a cost-aware eval system (added) -- */
+flowWalk('w-arch-lw4','Architecture: a cost-aware eval system, real time and offline',600,350,{
+  U:{x:14,y:34,w:118,h:50,t:['User request']},
+  M:{x:152,y:34,w:130,h:50,t:['Model reply','about 1,200 ms (example)']},
+  RT:{x:302,y:34,w:150,h:56,t:['Real-time checks','code < 1 ms, embeddings 10 to 50 ms']},
+  OUT:{x:472,y:34,w:116,h:50,t:['Reply sent']},
+  TR:{x:14,y:150,w:118,h:56,t:['Stored traces','50,000 a day (example)']},
+  T1:{x:152,y:150,w:130,h:56,t:['Tier 1: code check','every trace, $0']},
+  CA:{x:302,y:150,w:150,h:56,t:['Eval cache','key = hash of judge version, input and output']},
+  T2:{x:472,y:150,w:116,h:56,t:['Tier 2: small judge','$0.35 per 1,000']},
+  T3:{x:302,y:262,w:150,h:56,t:['Tier 3: frontier judge','500-trace sample, $14 per 1,000']},
+  BA:{x:472,y:262,w:116,h:56,t:['Batch API + prompt cache','50% of list price']},
+  RS:{x:152,y:262,w:130,h:56,t:['Daily results','alerts and dashboard']}},[
+  {add:['U'],cap:'Start on the reply path, with a user request.'},
+  {add:['M','U>M'],cap:'The model writes the reply. In the latency budget example it takes about 1,200 ms.'},
+  {add:['RT','M>RT'],cap:'Only fast checks can sit here: code checks take under 1 ms and embedding similarity 10 to 50 ms. A typed decision model adds 0.09 to 0.21 s and is often acceptable.'},
+  {add:['OUT','RT>OUT'],cap:'Then the reply goes out. A full LLM judge, at about 2 to 3 seconds, never sits on this path.'},
+  {add:['TR','M>TR|trace'],cap:'Every request is also stored as a trace. In this example there are 50,000 a day.'},
+  {add:['T1','TR>T1'],cap:'Offline, Tier 1 runs the free code check on every trace.'},
+  {add:['CA','T1>CA'],cap:'Traces that pass go to the eval cache first. Its key is a SHA-256 hash of the judge version, the input and the output, so a repeat costs nothing and a changed judge never reuses old verdicts.'},
+  {add:['T2','CA>T2'],cap:'On a cache miss, Tier 2 runs a small judge at about $0.35 per 1,000 traces.'},
+  {add:['T3','CA>T3|sample'],cap:'Tier 3 runs the frontier judge only on a random sample of 500 of the Tier 1 passes, at about $14 per 1,000.'},
+  {add:['BA','T3>BA','T2>BA'],cap:'Both judges send their calls through a batch API, at 50% of list price, and put the judge prompt first so prompt caching bills it at 0.1 or 0.05 times.'},
+  {add:['RS','T3>RS','T1>RS|fails'],cap:'The verdicts feed the daily results, with an alert when today\'s failure rate passes 1.5 times the historical average.'},
+  {hot:['U','U>M','M','M>RT','RT','RT>OUT','OUT'],cap:'Trace 1, one request in real time: 1,200 ms for the model plus about 30 ms of checks, so the user waits about 1.23 seconds.'},
+  {hot:['TR','TR>T1','T1','T1>RS|fails','RS'],cap:'Trace 2, the example day: 50,000 traces pass through Tier 1 for $0, and the 10% that fail, 5,000 traces, skip the LLM tiers.'},
+  {hot:['T1','T1>CA','CA','CA>T2','T2'],cap:'The other 45,000 reach Tier 2: 45 × $0.35 = $15.75.'},
+  {hot:['CA','CA>T3|sample','T3','T3>RS','RS'],cap:'500 of them also go to Tier 3: 0.5 × $14 = $7. The day costs $0 + $15.75 + $7 = $22.75, against 50 × $14 = $700 for the frontier judge on everything.'},
+  {hot:['T3','T2','CA'],cap:'The source\'s warning: the tiers save money but buy little accuracy, because judges tend to fail on the same cases. Spend the savings on human labels for the test set.'}],
+  {geom:{'M>TR|trace':[180,84,100,147],'T1>CA':[282,178,300,178],'CA>T2':[452,178,470,178],'CA>T3|sample':[377,206,377,259],'T3>BA':[452,290,470,290],'T2>BA':[530,206,530,259],'T3>RS':[302,290,284,290],'T1>RS|fails':[217,206,217,259]},
+   bg:'<rect x="6" y="10" width="588" height="96" rx="10" fill="#fbfaff" stroke="#d6d0f5" stroke-dasharray="5 4"/><text x="14" y="100" font-size="10.5" font-weight="600" fill="#5e35b1">Real time: on the reply path</text><rect x="6" y="128" width="588" height="216" rx="10" fill="#fffaf2" stroke="#f3d58a" stroke-dasharray="5 4"/><text x="14" y="338" font-size="10.5" font-weight="600" fill="#a86b00">Offline: on stored traces</text>'});
 
 initPage('gx3-evals-p4');
 </script>

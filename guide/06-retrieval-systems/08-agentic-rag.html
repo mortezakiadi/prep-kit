@@ -187,6 +187,9 @@
   @media (max-width:900px){.stage{flex-direction:column}.cards{grid-template-columns:1fr 1fr}.outline{columns:1}}
   .row .radios label{flex:0 0 auto}
 
+  .pic{overflow-x:auto}
+  .pic svg{display:block;margin:0 auto;max-width:100%;height:auto}
+  .pic .pcap{font-size:14px;color:#555;line-height:1.5;margin:8px 0 0}
 </style>
 </head>
 <body>
@@ -200,13 +203,13 @@
 
   <h2 id="about">What this chapter is about</h2>
   <p><dfn>RAG (retrieval-augmented generation)</dfn> finds passages in your documents and gives them to a <dfn>large language model (LLM)</dfn> with the question. An <dfn>agent</dfn> is an LLM that can call tools, such as a search, and choose its own next step. <dfn>Agentic RAG</dfn> turns RAG from a linear pipeline into a reasoning loop: instead of retrieving once, the agent decides <i>when</i> and <i>what</i> to retrieve until the question is resolved.</p>
-  <p>The source names the dominant production patterns: Self-RAG (the model emits reflection tokens), Corrective RAG (a retrieval evaluator routes to corrections), Adaptive RAG (a classifier picks how deep the pipeline goes), <dfn>ReAct</dfn> over documents (the model alternates reasoning steps and tool calls), and multi-hop query decomposition. LangGraph is the most common runtime for stateful loops, and LlamaIndex Workflows is common for single-pipeline, retrieval-heavy variants. In 2026, managed search services started shipping the adaptive part as a setting, and a "compile the knowledge once" alternative appeared for workloads where the loop itself is the cost problem.</p>
+  <p>The source names the dominant production patterns: Self-RAG (the model emits reflection tokens, special words that grade its own work), Corrective RAG (a retrieval evaluator routes to corrections), Adaptive RAG (a classifier, a small model that sorts each query into a type, picks how deep the pipeline goes), <dfn>ReAct</dfn> over documents (the model alternates reasoning steps and tool calls), and multi-hop query decomposition. LangGraph and LlamaIndex Workflows are software frameworks for building these loops. LangGraph is the most common runtime (the software that runs the loop) for stateful loops, which remember what happened in earlier steps, and LlamaIndex Workflows is common for single-pipeline, retrieval-heavy variants. In 2026, managed search services started shipping the adaptive part as a setting, and a "compile the knowledge once" alternative appeared for workloads where the loop itself is the cost problem.</p>
   <p>Six ideas come back again and again on this page. Click each card to flip it.</p>
   <div class="cards">
     <div class="flip"><div class="front"><div class="icon">🔄</div><div class="t">A loop</div>What changes from linear RAG?</div><div class="back">The model can check its evidence and search again. Quality rises on hard questions, and latency becomes variable: a 3 to 4 step loop takes about 8 to 12 s.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🪞</div><div class="t">Self-RAG and CRAG</div>How does the loop check itself?</div><div class="back">Self-RAG emits critic tokens such as Relevant and Supported. CRAG grades retrieval as correct, ambiguous or incorrect and routes to web search when it is weak.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🚦</div><div class="t">Adaptive effort</div>Must every query pay for the loop?</div><div class="back">No. A cheap first pass and a sufficiency check send easy queries straight to an answer; only the rest escalate, up to a cap.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">⚠️</div><div class="t">Silent failures</div>Can a search say "OK" and be wrong?</div><div class="back">Yes. 11 of 15 public research APIs ignored part of a request and still returned HTTP 200. Check results in the harness code as well as in the prompt.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">⚠️</div><div class="t">Silent failures</div>Can a search say "OK" and be wrong?</div><div class="back">Yes. 11 of 15 public research APIs ignored part of a request and still returned HTTP 200, the web's "success" code. Check results in the harness, the code around the model that runs its tool calls, as well as in the prompt.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">📦</div><div class="t">Compile once</div>Is there an alternative to the loop?</div><div class="back">Compile the corpus once into summaries, extracts and graphs, then query those. It pays when the same kinds of question repeat.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🤝</div><div class="t">Co-cheating</div>What goes wrong in self-training?</div><div class="back">A question writer and an answerer that judge each other drift into shared errors. Keep an independent verifier and audit labels by hand.</div><span class="hint">click to flip</span></div>
   </div>
@@ -226,7 +229,7 @@
   <p class="callout"><b>Principle from the source.</b> Use Agentic RAG when the query needs a "synthesized proof", an answer assembled from several pieces of evidence, rather than a single document match. Budget for it: a loop of 3 to 4 iterations typically takes 8 to 12 s end to end. If your product needs answers in under 3 s, route easy queries to a fast path (Adaptive RAG, section 6).</p>
   <div class="box tryit" data-activity id="t-lat">
     <h4>What does the mix of queries do to latency?</h4>
-    <p class="sub">The share of easy queries and the per-iteration time are example values; 8 to 12 s for 3 to 4 iterations is about 2.9 s per iteration, which we use as the default. The fast path is one iteration.</p>
+    <p class="sub">The share of easy queries and the per-iteration time are example values; 8 to 12 s for 3 to 4 iterations is about 2.9 s per iteration (the middles: 10 s ÷ 3.5 iterations = 2.86 s), which we use as the default. The fast path is one iteration.</p>
     <div class="row"><label>Easy queries (one retrieval is enough)</label><input type="range" id="lt-e" min="0" max="100" value="70"><span class="val" id="lt-e-v"></span></div>
     <div class="row"><label>Iterations for a hard query</label><input type="range" id="lt-n" min="2" max="6" value="4"><span class="val" id="lt-n-v"></span></div>
     <div class="row"><label>Seconds per iteration</label><input type="range" id="lt-s" min="10" max="50" value="29"><span class="val" id="lt-s-v"></span></div>
@@ -236,9 +239,9 @@
 
   <!-- ============ 2 ============ -->
   <h2 id="s-self">2. Self-RAG (Self-Reflection)</h2>
-  <p>Introduced by Asai et al. (2023, published at ICLR 2024), <dfn>Self-RAG</dfn> trains the model to emit <dfn>critic tokens</dfn>, special output words that grade its own work.</p>
+  <p>Introduced by Asai et al. (2023, published at ICLR 2024, a major machine-learning conference), <dfn>Self-RAG</dfn> trains the model to emit <dfn>critic tokens</dfn>, special output words that grade its own work.</p>
   <ol>
-    <li><b>Retrieve:</b> the model pulls the top-K chunks.</li>
+    <li><b>Retrieve:</b> the model pulls the top-K chunks, the K best-matching passages.</li>
     <li><b>Evaluate:</b> is the information relevant? The critic token is <code>Relevant</code>.</li>
     <li><b>Generate:</b> is the answer supported by the chunks? The critic token is <code>Supported</code>.</li>
     <li><b>Iterate:</b> if the answer is not supported, the model <i>automatically</i> triggers a broader search.</li>
@@ -299,7 +302,7 @@
   <ul>
     <li>Instead of one big retrieval, the agent writes a plan: "First I will check our internal database for X, then I will look at the public API for Y."</li>
     <li><b>Revised planning:</b> if step 1 fails, the agent <i>rewrites</i> step 2.</li>
-    <li><b>Know when a step failed.</b> A search tool can ignore part of a request and still return <dfn>HTTP 200</dfn>, the "success" status code. A November 2026 study (arXiv 2611.20595) found that 11 of 15 public research APIs did this, inflating counts by up to 691 times. Showing the model a warning left about 70% of answers on the injected faults wrong. Withholding the faulty result cut that to under 2%. So enforce it in the <dfn>harness</dfn>, the code around the model that runs its tool calls: reject filter names that are not in the tool's schema, and check that a filtered count never exceeds the unfiltered one. See <a href="../07-agentic-systems/07-error-handling-and-recovery.html">Error Handling and Recovery</a>.</li>
+    <li><b>Know when a step failed.</b> A search tool can ignore part of a request and still return <dfn>HTTP 200</dfn>, the "success" status code. A November 2026 study (arXiv 2611.20595) found that 11 of 15 public research APIs did this, inflating counts by up to 691 times. Showing the model a warning left about 70% of answers on the injected faults wrong. Withholding the faulty result cut that to under 2%. So enforce it in the <dfn>harness</dfn>, the code around the model that runs its tool calls: reject filter names that are not in the tool's schema (the list of parameter names and types the tool accepts), and check that a filtered count never exceeds the unfiltered one. See <a href="../07-agentic-systems/07-error-handling-and-recovery.html">Error Handling and Recovery</a>.</li>
   </ul>
 </div>
 <div id="w-plan"></div>
@@ -318,13 +321,13 @@
   <!-- ============ 6 ============ -->
   <h2 id="s-adapt">6. Adaptive Retrieval Effort</h2>
   <p>The cost problem with agentic RAG is that every query pays for the loop, including the simple ones that a single retrieval would have answered. <dfn>Adaptive RAG</dfn> fixes this with a router, and in 2026 the router became a managed setting.</p>
-  <p><b>Foundry IQ</b> (named Azure AI Search until a November 2026 rename) is the clearest example. Its timeline, by REST API version:</p>
+  <p><b>Foundry IQ</b> (named Azure AI Search until a November 2026 rename) is the clearest example. Its timeline, by REST API version (each dated version of the service's web interface):</p>
   <div class="tabs box">
     <div class="tabbar"><button class="on">2026-04-01</button><button>2026-10-01</button><button>2026-11-01-preview</button><button>Knowledge sources</button></div>
     <div class="tabpane on"><p>Extractive retrieval became generally available (GA).</p></div>
     <div class="tabpane"><p>LLM query planning, answer synthesis, and the <code>low</code> and <code>medium</code> efforts became GA. The <code>auto</code> effort (<code>"retrievalReasoningEffort": {"kind": "auto"}</code>) is still preview and is not supported in this version. Indexed Azure SQL is GA in this version.</p></div>
     <div class="tabpane"><p>The <code>auto</code> effort needs two models on the knowledge base: Microsoft Retriever 1 plus one external planning model. It runs a lightweight retrieval pass first, and escalates to LLM query planning (up to medium effort) only when grounding is insufficient. Query hints, also introduced in preview, let the planner generate filters and boosts.</p></div>
-    <div class="tabpane"><p>Knowledge sources added in June 2026 (MCP servers, Fabric, Azure SQL) let one retrieve call fan out beyond search indexes. Check every source other than indexed Azure SQL for preview or GA status before you depend on it.</p></div>
+    <div class="tabpane"><p>Knowledge sources added in June 2026 (MCP servers, which offer tools to agents in a standard way; Fabric, Microsoft's data analytics platform; and Azure SQL, Microsoft's hosted SQL database) let one retrieve call fan out beyond search indexes. Check every source other than indexed Azure SQL for preview or GA status before you depend on it.</p></div>
   </div>
   <p>The source's flow for adaptive effort is drawn in the walkthrough. <dfn>Grounding</dfn> here means the retrieved evidence that supports an answer.</p>
 </div>
@@ -354,7 +357,7 @@
   <h2 id="s-compile">7. Compile-Once Knowledge</h2>
   <p>Agentic RAG re-derives structure from raw chunks on every query. <dfn>Knowledge compilation</dfn> moves that work to <dfn>ingestion</dfn>, the time documents are loaded: compile the corpus once into structured artifacts, then let agents query the artifacts.</p>
   <div class="ccards">
-    <div class="ccard"><div class="h">Pinecone Nexus</div><p>Public preview July 1, GA August 6, 2026. A subject-matter expert's description of the work becomes a <dfn>Manifest</dfn> (entities, relationships, answer shapes). Nexus compiles source documents into summaries, structured extracts and entity-relationship graphs, and agents query them in one call through the KnowQL language. The data plane runs in the customer's AWS, GCP or Azure account, and the compiled layer can be exported.</p><p class="k">Vendor-reported: on tau-Knowledge, GPT-5.5 with Nexus held accuracy (47.4% against 46.4% without) at 77% lower cost per task with about 35% fewer model calls. In the preview, an EU case-law test reached 87% against 45% for an agentic RAG baseline, with about 9 times fewer tokens.</p></div>
+    <div class="ccard"><div class="h">Pinecone Nexus</div><p>Public preview July 1, GA August 6, 2026. A subject-matter expert's description of the work becomes a <dfn>Manifest</dfn> (entities, relationships, answer shapes). Nexus compiles source documents into summaries, structured extracts and entity-relationship graphs, and agents query them in one call through the KnowQL language. The data plane, the part that stores and serves the data, runs in the customer's AWS, GCP or Azure account, and the compiled layer can be exported.</p><p class="k">Vendor-reported: on tau-Knowledge, GPT-5.5 with Nexus held accuracy (47.4% against 46.4% without) at 77% lower cost per task with about 35% fewer model calls. In the preview, an EU case-law test reached 87% against 45% for an agentic RAG baseline, with about 9 times fewer tokens.</p></div>
     <div class="ccard"><div class="h">Cohere Compass Cloud</div><p>Private beta, September 25, 2026. A managed stack that parses, embeds (dense plus sparse), indexes, retrieves with permissions and reranks. It is exposed through a dedicated <dfn>MCP server</dfn> (a standard way of offering tools to agents), so agents can narrow the corpus step by step.</p></div>
   </div>
   <table class="plain"><tr><th>Dimension</th><th>Agentic RAG loop</th><th>Compile-once knowledge</th></tr>
@@ -385,9 +388,10 @@
   <p>Teams that train their own retrieval agents with <dfn>RL (reinforcement learning)</dfn>, where a model learns from a reward signal, increasingly use <dfn>self-evolution</dfn>. A proposer model writes questions from documents, a solver learns to answer them, and agreement between the two is the reward. "False Frontiers" (arXiv 2609.39102, September 30, 2026) shows the two <b>co-cheat</b>: they converge on shared errors, so the in-loop reward rises while externally audited label correctness stagnates or falls.</p>
   <ul>
     <li><b>Multi-sample verification barely helps.</b> The <dfn>false-agreement mass</dfn>, the share of cases where proposer and solver agree on a wrong answer, drops only from 6.1% to 5.7% (4B model) and from 8.8% to 7.2% (9B).</li>
-    <li><b>CrossFit</b> splits the document set in two. Questions from one half are scored by an auxiliary solver trained only on the other half, so it cannot share the proposer's errors. False agreement falls to 3.0% and 3.7%. At Qwen3.5-4B and 9B it improves the average across seven search benchmarks by 8.8 and 8.4 points over coupled self-evolution, and by 8.7 and 7.8 points over Search-R1.</li>
+    <li><b>CrossFit</b> splits the document set in two. Questions from one half are scored by an auxiliary solver trained only on the other half, so it cannot share the proposer's errors. False agreement falls to 3.0% and 3.7%. At Qwen3.5-4B and 9B it improves the average across seven search benchmarks by 8.8 and 8.4 points over coupled self-evolution, and by 8.7 and 7.8 points over Search-R1, an earlier search agent trained with RL.</li>
   </ul>
-  <p><b>Simulation helps on the cost side.</b> Ai2's DR Tulu 2 (arXiv 2612.02821, December 2026) trained in simulated search environments and cut the search wait per <dfn>rollout</dfn> (one practice attempt) 233 times, with no observed gap to real search across three domains. Its 4B model led open deep-research agents on 9 of 10 benchmarks (author-reported).</p>
+  <figure class="box pic"><div id="p-cf"></div><figcaption class="pcap">CrossFit in one picture. The judge that scores the proposer's questions learned only from the other half of the documents, so it cannot have learned the same mistakes.</figcaption></figure>
+  <p><b>Simulation helps on the cost side.</b> Ai2 (the Allen Institute for AI) built DR Tulu 2 (arXiv 2612.02821, December 2026), which was trained in simulated search environments. That cut the search wait per <dfn>rollout</dfn> (one practice attempt) 233 times, with no observed gap to real search across three domains. Its 4B model led open deep-research agents (agents that search many sources and write a report) on 9 of 10 benchmarks (author-reported).</p>
   <p class="callout"><b>The general lesson for any loop that trains on data it made itself.</b> Never let the component that generates the labels also be the only judge of them. Hold out an independent verifier, and audit a sample of labels by hand.</p>
 </div>
 <div id="w-cheat"></div>
@@ -401,6 +405,12 @@
     <div class="lines" id="cf-lines"></div>
   </div>
 
+  <h3 class="sub" id="s-arch">8.1 An agentic RAG system in one picture</h3>
+  <p>Sections 1 to 8 each describe one part: the adaptive gate and its sufficiency check, the agent loop with its state object, the retrieval evaluator, the harness checks, the turn budget, and the tools. The diagram shows them as one system. The walkthrough builds it box by box and follows three questions through it.</p>
+  <figure class="box pic"><div id="p-arch"></div><figcaption class="pcap">The agent loop usually runs on a framework such as LangGraph. Red boxes are limits: the harness checks every tool call, and the turn budget forces a final answer.</figcaption></figure>
+</div>
+<div id="w-arch"></div>
+<div class="text">
   <!-- ============ 9 ============ -->
   <h2 id="s-iq">9. Interview Questions</h2>
   <section class="qcard" id="q1"><div class="qhead"><span class="qn">Q1</span><h3>What is the "Reasoning-Retrieval Balance" in Agentic RAG?</h3></div><div class="qbody">
@@ -434,7 +444,7 @@
     <ol class="bs">
       <li><b>Non-deterministic.</b> The model decides its path at every step.</li>
       <li><b>The effect.</b> A small change in the user query can make the agent pick a different tool or search strategy, which leads to a different answer format.</li>
-      <li><b>The mitigation.</b> <dfn>Constrained agent frameworks</dfn> such as LangGraph or DSPy strictly define the graph of possible paths, even though the choice <i>between</i> those paths is still <dfn>stochastic</dfn> (random to some degree).</li>
+      <li><b>The mitigation.</b> <dfn>Constrained agent frameworks</dfn> such as LangGraph or DSPy (a framework that builds LLM pipelines from declared steps) strictly define the graph of possible paths, even though the choice <i>between</i> those paths is still <dfn>stochastic</dfn> (random to some degree).</li>
     </ol>
     <h4>Follow-ups interviewers ask</h4>
     <div class="cards two">
@@ -842,6 +852,63 @@ classifyGame('g-crag',['Self-RAG','CRAG'],[
   ['Weak retrieval is supplemented with a web-search tool',1,'CRAG routes ambiguous retrieval to web search.'],
   ['The model triggers a broader search when its own answer is unsupported',0,'Self-RAG\'s iterate step.'],
   ['The context is discarded and fallback logic takes over',1,'CRAG\'s route for incorrect retrieval.']]);
+
+/* ===== architecture: one static diagram plus a box-by-box walkthrough (added in the teaching pass) ===== */
+function zone(x,y,w,h,label,hot){return `<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${hot?'#fff0f6':'#fafafa'}" stroke="${hot?'#e91e63':'#bbb'}" stroke-dasharray="5 4"/><text x="${x+8}" y="${y+14}" font-size="11" font-weight="600" fill="${hot?'#e91e63':'#777'}">${esc(label)}</text></g>`}
+function archBoth(picId,walkId,title,W,H,items,steps){
+  const all=[];steps.forEach(st=>(st.add||[]).forEach(k=>{if(!all.includes(k))all.push(k)}));
+  const zs=all.filter(k=>k.startsWith('z')),rest=all.filter(k=>!k.startsWith('z'));
+  pic(picId,W,H,[...zs,...rest].map(k=>items[k](false)).join(''));
+  return sceneWalk(walkId,title,W,H,items,steps)}
+/* ===== static pictures (added in the teaching pass) ===== */
+function pic(id,W,H,svg){const el=document.getElementById(id);if(!el)return;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  el.innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${svg.replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`}
+/* ===== P-cf: CrossFit splits the documents ===== */
+(function(){let s='';
+  s+=box(10,60,130,56,['Document set'],false,{fill:'#fff8e6',stroke:'#e0b44c'})+path('M140,80 C160,80 160,40 178,40',false)+path('M140,96 C160,96 160,136 178,136',false);
+  s+=box(180,16,110,48,['Half A'],false,{fill:'#fff8e6',stroke:'#e0b44c'})+box(180,112,110,48,['Half B'],false,{fill:'#fff8e6',stroke:'#e0b44c'});
+  s+=arrow(290,40,328,40)+box(330,16,170,48,['Proposer','writes questions from A'],false);
+  s+=arrow(290,136,328,136)+box(330,112,170,48,['Auxiliary solver','trained only on B'],false);
+  s+=arrow(500,40,548,64)+arrow(500,136,548,100)+lbl(520,120,'scores',false,{a:'middle'})+box(550,56,170,56,['Reward','from a judge that never','saw the proposer\'s half'],false,{fill:'#e8f5e9',stroke:'#43a047'});
+  pic('p-cf',730,170,s)})();
+/* ===== Architecture: an agentic RAG system ===== */
+(function(){const I={};
+  I.zG=h=>zone(10,8,730,104,'Adaptive gate: every query',h);
+  I.zL=h=>zone(10,124,730,214,'Agent loop: hard queries only',h);
+  I.zT=h=>zone(10,350,730,84,'Tools',h);
+  I.q=h=>box(22,44,100,48,['Question','from a user'],h);
+  I.cp=h=>arrow(122,68,148,68,h)+box(150,44,170,48,['Cheap first pass','hybrid search + rerank'],h);
+  I.sc=h=>arrow(320,68,348,68,h)+box(350,44,170,48,['Sufficiency check','"insufficient" is an option'],h,{fill:'#fff8e6',stroke:'#e0b44c'});
+  I.ans=h=>arrow(520,68,568,68,h)+lbl(544,60,'enough',h,{a:'middle'})+box(570,44,160,48,['Answer','with its sources'],h,{fill:'#e8f5e9',stroke:'#43a047'});
+  I.ag=h=>path('M435,92 L435,120 L250,120 L250,146',h)+lbl(345,116,'not enough: escalate',h,{a:'middle'})+box(160,148,180,52,['Agent (an LLM)','plans the next sub-step'],h);
+  I.st=h=>arrow(160,174,132,174,h)+box(22,148,108,52,['State object','facts + sub-goal'],h,{fill:'#fff8e6',stroke:'#e0b44c'});
+  I.ha=h=>arrow(250,200,250,226,h)+box(160,228,180,52,['Harness','checks every tool call'],h,{fill:'#ffebee',stroke:'#e53935'});
+  I.ev=h=>box(390,148,170,52,['Retrieval evaluator','correct, ambiguous, incorrect'],h)+arrow(440,226,440,202,h)+arrow(390,174,342,174,h);
+  I.bud=h=>box(590,148,140,52,['Turn budget','3 to 5 turns, then answer'],h,{fill:'#ffebee',stroke:'#e53935'})+path('M590,174 L562,174',h,{dash:true,noarrow:true});
+  I.rs=h=>box(390,228,170,52,['Results back','checked by the harness'],h)+arrow(340,254,388,254,h);
+  I.cap=h=>path('M660,148 L660,100',h,{dash:true})+lbl(668,130,'final answer',h);
+  I.t1=h=>path('M200,280 L200,370',h)+box(22,372,200,48,['Document index','hybrid + rerank'],h,{fill:'#e3f2fd',stroke:'#64b5f6'});
+  I.t2=h=>path('M250,280 L250,330 L345,330 L345,370',h)+box(240,372,210,48,['Web search tool','for ambiguous retrievals'],h,{fill:'#e3f2fd',stroke:'#64b5f6'});
+  I.t3=h=>path('M300,280 L300,320 L575,320 L575,370',h)+box(470,372,260,48,['Public APIs and databases','may return HTTP 200 and be wrong'],h,{fill:'#e3f2fd',stroke:'#64b5f6'});
+  archBoth('p-arch','w-arch','An agentic RAG system, built box by box',750,442,I,[
+    {add:['zG','q'],cap:'Every question first meets the adaptive gate, so easy questions never pay for the loop.',panel:F(['Adaptive RAG: a cheap first pass in front'],0)},
+    {add:['cp'],cap:'The cheap first pass is one hybrid search plus a rerank.',panel:F(['One retrieval, a few hundred ms'],0)},
+    {add:['sc'],cap:'A sufficiency check decides whether that evidence is enough, and it may answer "insufficient evidence".',panel:F(['Lenient check = linear RAG again'],0)},
+    {add:['ans'],cap:'If the evidence is enough, the system answers at once, with its sources.',panel:F(['Fast path'],0)},
+    {add:['zL','ag'],cap:'If not, the question escalates to the agent loop, where an LLM plans the next sub-step.',panel:F(['Escalations are capped'],0)},
+    {add:['st'],cap:'The agent keeps a state object: the facts found so far and the current sub-goal.',panel:F(['{"facts": [...], "subgoal": "..."}'],0)},
+    {add:['ha'],cap:'Every tool call goes through the harness, the code around the model that runs its tool calls and checks them.',panel:F(['Reject unknown filter names','Filtered count ≤ unfiltered count'],'*')},
+    {add:['zT','t1'],cap:'The first tool is the document index, searched with hybrid search and a reranker.',panel:F(['Internal knowledge'],0)},
+    {add:['t2'],cap:'A web search tool supplements retrievals that the evaluator grades as ambiguous.',panel:F(['CRAG: ambiguous → add web search'],0)},
+    {add:['t3'],cap:'Public APIs and databases can ignore part of a request and still return HTTP 200, which is why the harness checks them.',panel:F(['11 of 15 research APIs did this'],0)},
+    {add:['rs'],cap:'Results come back through the harness, which withholds a faulty result instead of passing it with a warning.',panel:F(['Warning: ~70% still wrong','Withholding: under 2% wrong'],'*')},
+    {add:['ev'],cap:'A retrieval evaluator grades each result as correct, ambiguous or incorrect, and the agent revises its plan if a step failed.',panel:F(['Self-RAG critic: Relevant? Supported?'],0)},
+    {add:['bud','cap'],cap:'A turn budget of 3 to 5 turns forces a final answer, so a chain that never completes still stops.',panel:F(['3 to 4 turns ≈ 8 to 12 s'],0)},
+    {hot:['q','cp','sc','ans'],cap:'Trace 1, an easy question: the cheap pass finds the answer, the check passes, and the user gets it in one retrieval.',panel:F(['No loop, no extra cost'],0)},
+    {hot:['q','sc','ag','st','ha','t1','rs','ev','cap','ans'],cap:'Trace 2, "Who is the CEO of the company that acquired GitHub?": hop 1 finds Microsoft, the sub-goal becomes "CEO of Microsoft", hop 2 finds Satya Nadella.',panel:F(['2 hops, then the answer'],0)},
+    {hot:['ag','ha','t3'],cap:'Trace 3, a silent failure: the agent sends the filter name "yr", which is not in the tool\'s schema, so the harness rejects the call before the API can ignore it.',panel:F(['Plan revised: retry with "year"'],0)}]);
+})();
 
 initPage();
 </script>

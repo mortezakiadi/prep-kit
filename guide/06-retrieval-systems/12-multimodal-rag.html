@@ -188,6 +188,9 @@
   .chunk{font-family:Menlo,Consolas,monospace;font-size:13px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:8px 12px;margin:6px 0;white-space:pre-wrap;line-height:1.5}
   .toc a{display:inline-block}
 
+  .pic{overflow-x:auto}
+  .pic svg{display:block;margin:0 auto;max-width:100%;height:auto}
+  .pic .pcap{font-size:14px;color:#555;line-height:1.5;margin:8px 0 0}
 </style>
 </head>
 <body>
@@ -199,13 +202,13 @@
   </div>
 <div class="text">
   <p class="lede"><dfn>Multi-modal RAG</dfn> extends retrieval-augmented generation (search your documents first, then let a model answer from what it found) beyond plain text. It handles images, tables, charts, audio and documents with mixed layouts. Production systems now routinely load PDFs with diagrams, slide decks, scanned invoices and research papers, where the visual layout <i>is</i> the meaning.</p>
-  <p>The guide names three dominant designs. The first captions visual content and indexes the captions. The second uses one embedding space for text and images (Cohere Embed 5, Voyage-Multimodal-3.5, Gemini Embedding 2, Nemotron 3.5 Embed). The third treats each page as an image and scores it with late interaction (ColPali, ColQwen2.5, ColNomic). Video is the newest modality with its own cost model, because Gemini and GPT-6.3 Astra can now choose which segments to watch instead of sampling every frame. Click each card to see its main idea.</p>
+  <p>The guide names three dominant designs. The first captions visual content and indexes the captions. The second uses one embedding space for text and images (Cohere Embed 5, Voyage-Multimodal-3.5, Gemini Embedding 2, Nemotron 3.5 Embed). The third treats each page as an image and scores it with late interaction, which compares many small vectors of the query with many small vectors of the page (ColPali, ColQwen2.5, ColNomic). Video is the newest modality with its own cost model, because Gemini and GPT-6.3 Astra can now choose which segments to watch instead of sampling every frame. Sizes and prices here are counted in <dfn>tokens</dfn>, the small units (word pieces, or slices of an image or video) that models read. Click each card to see its main idea.</p>
   <div class="cards" data-activity>
     <div class="flip"><div class="front"><div class="icon">📊</div><div class="t">Text-only fails</div>What does plain text RAG miss?</div><div class="back">Charts, diagrams, table structure and images. The guide says enterprise documents are 40 to 60% non-textual content.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🧭</div><div class="t">Three patterns</div>How can you index visuals?</div><div class="back">One shared embedding space, separate indexes per modality with fusion, or every page as an image (vision-first).</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">🖼</div><div class="t">ColPali</div>What if you skip OCR entirely?</div><div class="back">Render each page as an image, cut it into 1,024 patches, give each patch a 128-number vector, and score with MaxSim.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🖼</div><div class="t">ColPali</div>What if you skip OCR entirely?</div><div class="back">OCR is turning a picture of text into characters. ColPali skips it: render each page as an image, cut it into 1,024 small squares called patches, give each patch a 128-number vector, and score with MaxSim (for each query token, its best-matching patch, added up).</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">📋</div><div class="t">Tables are atomic</div>How should tables be chunked?</div><div class="back">As complete units with metadata. Never split a table across chunks.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">🎞</div><div class="t">Agentic video</div>Does video cost scale with length?</div><div class="back">With static 1 FPS sampling, yes: about 360K tokens per hour. With agentic processing, cost scales with how much video the question needs.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🎞</div><div class="t">Agentic video</div>Does video cost scale with length?</div><div class="back">With static sampling at 1 FPS (one frame per second), yes: about 360K tokens per hour. With agentic processing, cost scales with how much video the question needs.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">💰</div><div class="t">Single vector first</div>Is ColPali always worth it?</div><div class="back">Test a single-vector multimodal embedder plus a reranker first: 1 vector per page instead of 1,024.</div><span class="hint">click to flip</span></div>
   </div>
   <div class="toc"><b>On this page:</b>
@@ -277,7 +280,7 @@
 <div id="w-loss"></div>
 <div class="text">
   <ul>
-    <li><b>SigLIP 2 (2025)</b> adds captioning decoders, self-distillation and masked prediction. It was trained on more than 10B images across 109 languages.</li>
+    <li><b>SigLIP 2 (2025)</b> adds captioning decoders (a part that writes captions), self-distillation (the model learns from its own stronger copy) and masked prediction (guessing hidden parts of an image). It was trained on more than 10B images across 109 languages.</li>
     <li><b>Key win:</b> it beats CLIP at small batch sizes (4k to 8k) and gives denser, more dependable features.</li>
     <li><b>Production use:</b> the National Library of Norway, e-commerce visual search, and AI art curation.</li>
   </ul>
@@ -335,7 +338,7 @@
   <div class="tabs" data-activity>
     <div class="tabbar"><button class="on">Claude Opus 5.5 / Sonnet 5.5</button><button>GPT-6.3 Astra / GPT-6.2 Sol</button><button>Gemini 4 Hydrogen / Gemini 3.8 Flash</button></div>
     <div class="tabpane on"><ul><li><b>Price per 1M (in / out):</b> $4 / $20; $2 / $10.</li><li><b>Context:</b> 1M, flat price up to 1M.</li><li><b>Structured output:</b> native (<code>output_config.format</code>).</li><li><b>Watch-outs:</b> thinking is always on (Opus 5.5) or on by default (Sonnet 5.5); parse the text block, not <code>content[0]</code>.</li></ul></div>
-    <div class="tabpane"><ul><li><b>Price per 1M (in / out):</b> $8 / $40; $2 / $10.</li><li><b>Context:</b> 1.05M; above 272K input the whole request bills at long-context rates.</li><li><b>Structured output:</b> native.</li><li><b>Watch-outs:</b> 6.2 and 6.3 take no sampling parameters and have no <code>none</code> effort; set effort explicitly.</li></ul></div>
+    <div class="tabpane"><ul><li><b>Price per 1M (in / out):</b> $8 / $40; $2 / $10.</li><li><b>Context:</b> 1.05M; above 272K input the whole request bills at long-context rates.</li><li><b>Structured output:</b> native.</li><li><b>Watch-outs:</b> 6.2 and 6.3 take no sampling parameters (settings such as temperature that control randomness) and have no <code>none</code> effort; set effort explicitly.</li></ul></div>
     <div class="tabpane"><ul><li><b>Price per 1M (in / out):</b> $1.50 / $7.50; $0.75 / $3.75 until December 31, 2026, then $1.50 / $7.50.</li><li><b>Context:</b> 1M shared by input and output; 1,048,576 in / 65,536 out.</li><li><b>Structured output:</b> native.</li><li><b>Watch-outs:</b> from January 1 the two cost the same, so evaluate Hydrogen first. Its cache writes bill 1.25× from January 12, 2027 (scheduled, on by default): opt out for single-use pages.</li></ul></div>
   </div>
   <p>Re-run image evals after a vendor fix, not only after a model change. On September 25, 2026 OpenAI fixed an image-encoding bug in GPT-6 Sol and GPT-6 Luna under the same model IDs.</p>
@@ -379,7 +382,7 @@
   <ul>
     <li><b>ColPali (v1):</b> PaliGemma-3B backbone. The original. A <dfn>backbone</dfn> is the pretrained model a retriever is built on.</li>
     <li><b>ColQwen2 / ColQwen2.5:</b> Qwen2-VL and Qwen2.5-VL backbones. Better multilingual support, improved on Asian-language documents.</li>
-    <li><b>ColSmol:</b> smaller variants for edge deployment, under 1B parameters.</li>
+    <li><b>ColSmol:</b> smaller variants for edge deployment (running on small local devices instead of a data centre), under 1B parameters.</li>
   </ul>
   <h3 class="sub" id="vidore">ViDoRe Benchmark Results</h3>
   <p>ColPali does very well on visually complex benchmarks: <b>InfographicVQA</b> tests infographics, <b>ArxivQA</b> tests figures, and <b>TabFQuAD</b> tests tables. It beats traditional text-based pipelines even on text-centric documents.</p>
@@ -413,7 +416,7 @@ def extract_tables_from_page(page_image: bytes) -&gt; list[dict]:
   <h3 class="sub" id="ts2">Strategy 2: Specialized Table Parsers</h3>
   <div class="cards two" data-activity>
     <div class="flip"><div class="front"><div class="t">Tabula / Camelot</div></div><div class="back">Rule-based PDF table extraction. Fast but brittle on complex layouts.</div><span class="hint">click</span></div>
-    <div class="flip"><div class="front"><div class="t">Table Transformer (DETR-based)</div></div><div class="back">Detects table boundaries and cell structure from images.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Table Transformer (built on DETR, a transformer model that detects objects in images)</div></div><div class="back">Detects table boundaries and cell structure from images.</div><span class="hint">click</span></div>
     <div class="flip"><div class="front"><div class="t">Unstructured.io</div></div><div class="back">Combines heuristics with ML models for layout-aware parsing.</div><span class="hint">click</span></div>
     <div class="flip"><div class="front"><div class="t">Document-parsing VLMs</div></div><div class="back">Cohere Parse, MinerU 4.x, and Docling with pluggable VLM backends. They emit tables inline as HTML or Markdown together with bounding boxes and reading order, which keeps table-to-page citations intact.</div><span class="hint">click</span></div>
   </div>
@@ -477,7 +480,8 @@ def extract_tables_from_page(page_image: bytes) -&gt; list[dict]:
 
   <h2 id="prod">9. Production Architecture</h2>
   <h3 class="sub" id="full">Full Multi-Modal RAG Pipeline</h3>
-  <p>The guide's full pipeline classifies each document at ingestion and each query at retrieval. A <dfn>cross-modal reranker</dfn> re-scores text, table and image results on one scale. The walkthrough builds it.</p>
+  <p>The guide's full pipeline classifies each document at ingestion and each query at retrieval. A <dfn>cross-modal reranker</dfn> re-scores text, table and image results on one scale. The diagram shows the whole pipeline with its two zones and its stores. The walkthrough builds it and then follows two queries and one new document through it.</p>
+  <figure class="box pic"><div id="p-prod"></div><figcaption class="pcap">Dashed lines are reads from stores: each search reads its own index, and context assembly fetches page images from object storage, where the guide says to keep them.</figcaption></figure>
 </div>
 <div id="w-prod"></div>
 <div class="text">
@@ -487,7 +491,7 @@ def extract_tables_from_page(page_image: bytes) -&gt; list[dict]:
     <div class="tabpane on"><p>ColPali stores about 1,024 vectors per page, so 1M pages is about 1B vectors (1,000,000 × 1,024 = 1,024,000,000).</p><p>Use quantization (binary, or <dfn>PQ</dfn>, product quantization, which stores short codes instead of full vectors), MUVERA-style single-vector encodings for candidate generation (Milvus 3.0; Weaviate 1.31+), or fewer vectors per page (the "Compressing the Vectors Themselves" part of the Late Interaction &amp; ColBERT page).</p></div>
     <div class="tabpane"><p>Frontier VLM extraction is slow, about 2 to 5 seconds per page. Specialist parsers are faster: jina-ocr-v1 runs 2.57 pages per second on one A100 at concurrency 32, and Cohere reports 4.5 pages per second per GPU for Parse (both vendor-reported). Use async workers.</p></div>
     <div class="tabpane"><p>Fanning out to several indexes adds latency. Use parallel retrieval and aggressive top-k pruning.</p></div>
-    <div class="tabpane"><p>Ingestion is one-time, so spread it over query volume. At December 2026 list prices, assuming about 1.7K input and 800 output tokens per page: about $0.0006 per page on GPT-6 Luna, about $0.0086 on Gemini 4 Hydrogen (Gemini 3.8 Flash is half that until December 31, then the same), about $0.011 on Claude Sonnet 5.5 or GPT-6.2 Sol, before reasoning tokens. Batch APIs halve them. Cohere Parse lists $1.50 per 1,000 pages. The calculator below reproduces these.</p></div>
+    <div class="tabpane"><p>Ingestion is one-time, so spread it over query volume. At December 2026 list prices, assuming about 1.7K input and 800 output tokens per page: about $0.0006 per page on GPT-6 Luna (1,700 × $0.10 ÷ 1,000,000 + 800 × $0.50 ÷ 1,000,000 = $0.00017 + $0.00040 = $0.00057), about $0.0086 on Gemini 4 Hydrogen (Gemini 3.8 Flash is half that until December 31, then the same), about $0.011 on Claude Sonnet 5.5 or GPT-6.2 Sol, before reasoning tokens. Batch APIs halve them. Cohere Parse lists $1.50 per 1,000 pages. The calculator below reproduces these.</p></div>
     <div class="tabpane"><p>Store page images in object storage (S3). Store embeddings in the vector DB. Store text in the search index.</p></div>
   </div>
   <div class="box" data-activity>
@@ -1088,15 +1092,15 @@ flowWalk('w-ingest','Walkthrough: the VLM-augmented ingestion pipeline',620,440,
  buildWalk('w-video','Walkthrough: static sampling versus agentic processing for one hour',600,240,b,render)})();
 
 /* ===== W8: production pipeline ===== */
-flowWalk('w-prod','Walkthrough: the full multi-modal RAG pipeline',620,450,{
+archFlow('p-prod','w-prod','Walkthrough: the full multi-modal RAG pipeline',620,450,{
   raw:[20,40,90,32,['Raw docs']],cls:[130,40,110,32,['Doc classifier']],
   th:[270,10,330,28,['Text-heavy → chunking + text embeddings'],{fs:10.5}],vh:[270,44,330,28,['Visual-heavy → page render + ColPali'],{fs:10.5}],mx:[270,78,330,28,['Mixed → VLM extraction + hybrid'],{fs:10.5}],
   ix1:[150,130,130,30,['Text index']],ix2:[300,130,130,30,['Image index']],ix3:[450,130,130,30,['Table index']],
   q:[20,230,80,32,['Query']],qa:[120,230,120,32,['Query analyzer']],
   r1:[270,200,330,28,['Text: BM25 + dense search'],{fs:10.5}],r2:[270,234,330,28,['Image: CLIP / ColPali search'],{fs:10.5}],r3:[270,268,330,28,['Table: metadata-filtered dense'],{fs:10.5}],
-  rr:[20,330,150,40,['Cross-modal reranker']],ca:[190,330,130,40,['Context assembly']],vlm:[340,330,80,40,['VLM']],out:[440,330,120,40,['Response']]
+  rr:[20,330,150,40,['Cross-modal reranker']],ca:[190,330,130,40,['Context assembly']],vlm:[340,330,80,40,['VLM']],out:[440,330,120,40,['Response']],obj:[440,388,160,40,['Object storage','page images (S3)'],{fill:'#fff8e6',stroke:'#e0b44c'}],lab:[372,168,230,16,['each search reads its own index'],{fill:'none',stroke:'none',fs:10.5,color:'#666'}]
 },{a1:[110,56,130,56],a2:[240,50,270,24],a3:[240,56,270,58],a4:[240,62,270,92],a5:[435,106,435,130],
-  b1:[100,246,120,246],b2:[240,240,270,214],b3:[240,246,270,248],b4:[240,252,270,282],b5:'M435,296 L435,315 L95,315 L95,330',b6:[170,350,190,350],b7:[320,350,340,350],b8:[420,350,440,350]},[
+  b1:[100,246,120,246],b2:[240,240,270,214],b3:[240,246,270,248],b4:[240,252,270,282],b5:'M435,296 L435,315 L95,315 L95,330',b6:[170,350,190,350],b7:[320,350,340,350],b8:[420,350,440,350],c1:'~M365,160 L365,198',c2:'~M440,408 L255,408 L255,372'},[
   {add:['raw'],c:'Ingestion starts with raw documents.'},
   {add:['cls','a1'],c:'A document classifier decides what kind each document is.'},
   {add:['th','a2'],c:'Text-heavy documents get ordinary chunking and text embeddings.'},
@@ -1110,8 +1114,12 @@ flowWalk('w-prod','Walkthrough: the full multi-modal RAG pipeline',620,450,{
   {add:['r3','b4'],c:'Tables are searched with dense search filtered by metadata.'},
   {add:['rr','b5'],c:'A cross-modal reranker puts all results on one scale.'},
   {add:['ca','b6'],c:'Context assembly builds the prompt with the chosen text, tables and images.'},
-  {add:['vlm','out','b7','b8'],c:'The VLM reads that context and writes the response.'}
-]);
+  {add:['vlm','out','b7','b8'],c:'The VLM reads that context and writes the response.'},
+  {add:['ing','ret','c1','lab','obj','c2'],hot:['ing','ret','c1','obj','c2'],c:'The two zones meet at the stores: each search reads its own index, and context assembly fetches the original page images from object storage.',p:F(['Images in object storage (S3)','Embeddings in the vector DB','Text in the search index'],'*')},
+  {hot:['q','b1','qa','b2','r1','c1','b5','rr','b6','ca','b7','vlm','b8','out'],c:'Trace 1, "what was APAC revenue?": the text search finds the chart\'s stored description ("APAC: $2.8M"), and the VLM answers from it.',p:F(['Text path: the dual-representation description'],0)},
+  {hot:['q','b1','qa','b3','r2','b5','rr','b6','ca','c2','obj','b7','vlm','out'],c:'Trace 2, "show me the revenue chart": the image search finds the chart, and context assembly fetches its page image for the VLM.',p:F(['Image path: the original picture'],0)},
+  {hot:['raw','a1','cls','a3','vh','a5','ix2'],c:'Trace 3, a scanned invoice arrives: the classifier marks it visual-heavy, so its pages are rendered and indexed with ColPali into the image index.',p:F(['1 page → 1,024 patch vectors'],0)}
+],{ing:[8,2,604,166,'Ingestion'],ret:[8,186,604,250,'Retrieval']});
 
 /* ===== Try it: flatten table ===== */
 (function(){const H=['Region','Q2','Q3'],R=[['North America','$3.7M','$4.2M'],['Europe','$3.0M','$3.1M'],['APAC','$2.9M','$2.8M']];let mode='t';
@@ -1181,6 +1189,27 @@ quiz('#quiz','#quiz-score',[
  ['Before committing to a multi-vector index for document pages, the guide suggests:',['Testing a single-vector multimodal embedder plus a reranker','Adding OCR','Using CLIP only','Skipping evaluation'],0,'One vector per page is far cheaper to serve than 1,024.'],
  ['In a cross-modal question, what do minimum quotas guarantee?',['Lower cost','Results from several modalities in every retrieval set','Faster OCR','Fewer tokens'],1,'At least 2 text, 2 table and 1 visual result.'],
  ['Why should video answers include timestamped citations?',['They are required by the API','The model chooses what to watch, so you must check it watched the right segment','They lower cost','They replace the index'],1,'A fluent answer from the wrong segment is the video version of a retrieval miss.']]);
+/* ===== architecture: a static diagram plus the flow walkthrough (added in the teaching pass) ===== */
+function archFlow(picId,id,title,W,H,N,E,steps,R={}){
+  const on=[];steps.forEach(st=>(st.add||[]).forEach(k=>{if(!on.includes(k))on.push(k)}));let g='';
+  on.forEach(k=>{if(R[k]){const [x,y,w,h,t,o]=R[k];g+=region(x,y,w,h,t,false,o||{})}});
+  on.forEach(k=>{if(E[k]){let e=E[k],dash=false;if(typeof e==='string'&&e[0]==='~'){dash=true;e=e.slice(1)}if(Array.isArray(e)&&e[4]==='~')dash=true;g+=typeof e==='string'?pathArrow(e,false,dash):arrow(e[0],e[1],e[2],e[3],false,dash)}});
+  on.forEach(k=>{if(N[k]){const [x,y,w,h,l,o]=N[k];g+=box(x,y,w,h,l,false,o||{})}});
+  steps.forEach(st=>{if(st.extraAll)g+=st.extraAll});
+  pic(picId,W,H,g);return flowWalk(id,title,W,H,N,E,steps,R)}
+/* ===== static pictures (added in the teaching pass) ===== */
+function pic(id,W,H,svg){const el=document.getElementById(id);if(!el)return;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  el.innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${svg.replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`}
+/* ===== architecture: a static diagram plus the flow walkthrough (added in the teaching pass) ===== */
+function archFlow(picId,id,title,W,H,N,E,steps,R={}){
+  const on=[];steps.forEach(st=>(st.add||[]).forEach(k=>{if(!on.includes(k))on.push(k)}));let g='';
+  on.forEach(k=>{if(R[k]){const [x,y,w,h,t,o]=R[k];g+=region(x,y,w,h,t,false,o||{})}});
+  on.forEach(k=>{if(E[k]){let e=E[k],dash=false;if(typeof e==='string'&&e[0]==='~'){dash=true;e=e.slice(1)}if(Array.isArray(e)&&e[4]==='~')dash=true;g+=typeof e==='string'?pathArrow(e,false,dash):arrow(e[0],e[1],e[2],e[3],false,dash)}});
+  on.forEach(k=>{if(N[k]){const [x,y,w,h,l,o]=N[k];g+=box(x,y,w,h,l,false,o||{})}});
+  steps.forEach(st=>{if(st.extraAll)g+=st.extraAll});
+  pic(picId,W,H,g);return flowWalk(id,title,W,H,N,E,steps,R)}
+
 initBasics("g06-12-multimodal");
 initCode();
 

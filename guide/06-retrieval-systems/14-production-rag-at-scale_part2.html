@@ -188,6 +188,9 @@
   .chunk{font-family:Menlo,Consolas,monospace;font-size:13px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:8px 12px;margin:6px 0;white-space:pre-wrap;line-height:1.5}
   .toc a{display:inline-block}
 
+  .pic{overflow-x:auto}
+  .pic svg{display:block;margin:0 auto;max-width:100%;height:auto}
+  .pic .pcap{font-size:14px;color:#555;line-height:1.5;margin:8px 0 0}
 </style>
 </head>
 <body>
@@ -205,9 +208,9 @@
     <div class="flip"><div class="front"><div class="icon">⛓</div><div class="t">Failures compound</div>Why is 95% per stage not enough?</div><div class="back">Three stages at 95% each give 0.95 × 0.95 × 0.95 = 0.86 overall.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🔍</div><div class="t">Debug in order</div>Where do you look first?</div><div class="back">Retrieval, then chunking, then reranking, then generation. Many retrieval failures are really chunking failures.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">📈</div><div class="t">Four monitoring layers</div>What do you watch?</div><div class="back">Infrastructure, pipeline, quality and business metrics, all tied together by one trace per request.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">🗄</div><div class="t">Scale</div>What changes at 100M documents?</div><div class="back">About 1B chunks and 5 TB of index: sharding, read replicas, quantized vectors in RAM and full ones on disk.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🗄</div><div class="t">Scale</div>What changes at 100M documents?</div><div class="back">About 1B chunks and 5 TB of index. That needs sharding (splitting the index across machines), read replicas (read-only copies that answer queries), and quantized vectors (stored in fewer bits) in RAM with the full ones on disk.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🔒</div><div class="t">Tenant isolation</div>Is a tenant filter enough?</div><div class="back">It stops cross-tenant results, but shared BM25 statistics, caches, batch memory and engine bugs can still leak signals.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">💵</div><div class="t">10K QPS</div>What does it cost?</div><div class="back">864M queries a day; even with a 50% cache hit rate and a 70/30 model split it is about $1.2M a day.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">💵</div><div class="t">10K QPS</div>What does it cost?</div><div class="back">10,000 queries per second (QPS) × 86,400 seconds = 864M queries a day; even with a 50% cache hit rate and a 70/30 model split it is about $1.2M a day.</div><span class="hint">click to flip</span></div>
   </div>
   <div class="toc"><b>On this page:</b>
     <a href="#fail">Failure Modes and Debugging</a><a href="#mon">Monitoring and Alerting</a><a href="#scale">Scaling to Millions</a><a href="#tenant">Multi-Tenant Isolation</a><a href="#ex">Real-World Examples</a><a href="#questions">Interview Angle</a><a href="#quiz">Quiz</a><a href="#refs">References</a></div>
@@ -459,14 +462,14 @@
   <p>A mandatory <code>tenant_id</code> filter stops cross-tenant <i>results</i>. It does not stop cross-tenant <i>signals</i>. <dfn>IDF</dfn> (inverse document frequency) is the part of BM25 that makes rare words count more; it is computed from the whole index. A <dfn>timing oracle</dfn> is a way to learn something from how long a request takes. Open each channel.</p>
   <div class="cards two" data-activity>
     <div class="flip"><div class="front"><div class="t">Shared BM25 statistics</div></div><div class="back"><b>Leak:</b> in a pooled index, IDF is computed over every tenant's documents, so one tenant's vocabulary shifts another's ranking and scores reflect corpus-wide term frequencies. <b>Mitigation:</b> per-tenant IDF (Qdrant 1.19 added it for sparse/BM25 search), or a siloed lexical index.</div><span class="hint">click</span></div>
-    <div class="flip"><div class="front"><div class="t">Inference prefix cache</div></div><div class="back"><b>Leak:</b> on self-hosted engines a shared prefix cache is a timing oracle for whether another tenant sent the same prefix. <b>Mitigation:</b> a per-tenant cache salt on every code path. vLLM GHSA-935w-9g4m-p28p (fixed in 0.30.0) was one path that dropped the salt; run vLLM 0.35.0 or later, the current security floor.</div><span class="hint">click</span></div>
-    <div class="flip"><div class="front"><div class="t">Shared batch memory</div></div><div class="back"><b>Leak:</b> a 32-bit offset overflow in vLLM's CUDA kernels can read or write another user's activations in the same batch, once tokens × hidden size reaches 2<sup>32</sup> (about 524,000 tokens at hidden size 8,192; 4,294,967,296 ÷ 8,192 = 524,288). <b>Mitigation:</b> vLLM 0.35.0 (GHSA-mcj5-2fwq-8jq4), plus a cap on request length.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Inference prefix cache</div></div><div class="back"><b>Leak:</b> on self-hosted engines a shared prefix cache is a timing oracle for whether another tenant sent the same prefix. <b>Mitigation:</b> a per-tenant cache salt on every code path. vLLM (an open-source model serving engine) advisory GHSA-935w-9g4m-p28p (fixed in 0.30.0) was one path that dropped the salt; run vLLM 0.35.0 or later, the current security floor.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Shared batch memory</div></div><div class="back"><b>Leak:</b> a 32-bit offset overflow in vLLM's CUDA kernels (the code that runs on NVIDIA GPUs) can read or write another user's activations (the model's intermediate numbers for that request) in the same batch, once tokens × hidden size reaches 2<sup>32</sup> (about 524,000 tokens at hidden size 8,192; 4,294,967,296 ÷ 8,192 = 524,288). <b>Mitigation:</b> vLLM 0.35.0 (GHSA-mcj5-2fwq-8jq4), plus a cap on request length.</div><span class="hint">click</span></div>
     <div class="flip"><div class="front"><div class="t">Semantic response cache</div></div><div class="back"><b>Leak:</b> an answer built from Tenant A's documents is served to Tenant B's similar query. <b>Mitigation:</b> key the cache by tenant and ACL set, never globally.</div><span class="hint">click</span></div>
-    <div class="flip"><div class="front"><div class="t">Engine vulnerabilities</div></div><div class="back"><b>Leak:</b> bugs reachable by any role allowed to build indexes. <b>Mitigation:</b> pgvector 0.8.7 (October 1, 2026) fixes CVE-2026-103484, an IVFFlat build overflow that can lead to code execution (0.8.6 and below). Do not grant index creation to app roles, and confirm your managed Postgres has shipped the patch.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Engine vulnerabilities</div></div><div class="back"><b>Leak:</b> bugs reachable by any role allowed to build indexes. <b>Mitigation:</b> pgvector 0.8.7 (October 1, 2026) fixes CVE-2026-103484 (a CVE is an entry in the public list of known security bugs), an IVFFlat build overflow that can lead to code execution (0.8.6 and below). Do not grant index creation to app roles, and confirm your managed Postgres has shipped the patch.</div><span class="hint">click</span></div>
     <div class="flip"><div class="front"><div class="t">Vector store admin port</div></div><div class="back"><b>Leak:</b> Milvus's management API on port 9091 can switch authentication off, which removes the tenant boundary. Upgrading alone does not fix it. <b>Mitigation:</b> 3.0.7 plus <code>common.security.adminAuthEnabled</code>, and block 9091; see the Vector Databases chapter's patching section.</div><span class="hint">click</span></div>
     <div class="flip"><div class="front"><div class="t">Filter injection</div></div><div class="back"><b>Leak:</b> caller-controlled filter values rewrite the tenant predicate (LangChain4j CVE-2026-145153, December 2026). <b>Mitigation:</b> take <code>tenant_id</code> from the session, validate filter value types, patch the client library.</div><span class="hint">click</span></div>
   </div>
-  <p><dfn>ACL</dfn> means access control list: who may read a document. Silo can also mean the customer's own cloud account now: <b>Pinecone BYOC</b> (bring your own cloud; GA September 23, 2026, on AWS, Google Cloud and Azure) runs the data plane, including vectors, documents, metadata and request payloads, in the customer's cloud, while the vendor control plane manages it through outbound calls only.</p>
+  <p><dfn>ACL</dfn> means access control list: who may read a document. Silo can also mean the customer's own cloud account now: <b>Pinecone BYOC</b> (bring your own cloud; GA September 23, 2026, on AWS, Google Cloud and Azure) runs the data plane, including vectors, documents, metadata and request payloads, in the customer's cloud, while the vendor control plane (the vendor's management service) manages it through outbound calls only.</p>
   <div class="box" data-activity>
     <h4>Try it: how shared IDF leaks</h4>
     <p class="sub">IDF = log(N ÷ df), where N is the number of documents and df is how many contain the word. The counts are <span class="ex">example values</span>. Tenant B uploads documents that use the word "merger"; watch Tenant A's IDF for that word change although A's own documents did not.</p>
@@ -480,7 +483,7 @@
   <h3 class="sub" id="tingest">Tenant-Aware Ingestion</h3>
   <p>Tenant context must be carried through every stage, from ingestion to generation. For a document uploaded by Tenant A: validate that the document belongs to Tenant A; chunk and embed it, attaching <code>tenant_id</code> to every chunk; index it with metadata such as <code>{"tenant_id": "A", "doc_id": "..."}</code>; then invalidate Tenant A's cache entries for the affected documents.</p>
   <h3 class="sub" id="noisy">Noisy Neighbor Prevention</h3>
-  <p>In the pool model, one tenant's heavy usage can slow down every other tenant. This is the <dfn>noisy neighbour</dfn> problem. The guide's rate limiter gives each tier a queries-per-second limit and a daily limit: free 5 QPS and 500 a day, pro 50 QPS and 10,000 a day, enterprise 200 QPS and 100,000 a day. It counts in Redis with a 1-second window for QPS and an 86,400-second (1-day) window for the daily count. The runnable version swaps Redis for a small in-memory stand-in with a controllable clock.</p>
+  <p>In the pool model, one tenant's heavy usage can slow down every other tenant. This is the <dfn>noisy neighbour</dfn> problem. The guide's rate limiter gives each tier a queries-per-second limit and a daily limit: free 5 QPS and 500 a day, pro 50 QPS and 10,000 a day, enterprise 200 QPS and 100,000 a day. It counts in Redis (an in-memory data store) with a 1-second window for QPS and an 86,400-second (1-day) window for the daily count. The runnable version swaps Redis for a small in-memory stand-in with a controllable clock.</p>
   <div class="code" data-src="py-rate" data-name="tenant_rate_limiter.py"></div>
   <pre class="show">class TenantRateLimiter:
     """Per-tenant rate limiting and resource quotas."""
@@ -530,6 +533,7 @@
   </div>
   <h3 class="sub" id="ex2">Example 2: Enterprise Knowledge Platform</h3>
   <p>The flow: auth and tenant resolution → a query router → per-domain indexes for docs, wiki and tickets (all tenant-filtered) → a cross-encoder reranker → tiered LLM generation, which checks a <b>permission filter</b> with document-level ACLs → the response plus an audit trail.</p>
+  <figure class="box pic"><div id="p-ex2"></div><figcaption class="pcap">Example 2 drawn from the guide's diagram. Each step hands the request to the next; the ACL check makes sure a user only sees documents they may read.</figcaption></figure>
   <ul>
     <li><b>Scale:</b> 200 tenants, 10M documents in total, 500K queries a day.</li>
     <li><b>Isolation:</b> the bridge model, with 5 enterprise silos plus a shared pool.</li>
@@ -566,6 +570,9 @@
     <div class="row"><label>Share sent to the small model</label><input type="range" id="iq-s" min="0" max="100" value="70"><span class="val" id="iq-s-v"></span></div>
     <div class="f" id="iq-work"></div>
   </div>
+  <p>The answer above names every part of the design; the diagram puts the four layers together, and the walkthrough builds them one box at a time before following two tenants' queries and the daily bill through them.</p>
+  <figure class="box pic"><div id="p-q1"></div><figcaption class="pcap">Each dashed zone is one layer of the answer. Only cache misses reach Layer 2, and only the generation step in Layer 3 carries most of the cost.</figcaption></figure>
+  <div id="w-q1"></div>
   <h4>Follow-ups interviewers ask</h4>
   <div class="cards two">
     <div class="flip"><div class="front"><div class="t">Which single lever cuts the bill most?</div></div><div class="back">The cache-hit rate and the small/mid split: the mid-tier share costs about $1.06M of the $1.2M.</div><span class="hint">click</span></div>
@@ -1159,6 +1166,74 @@ quiz('#quiz','#quiz-score',[
  ['What does a mandatory tenant_id filter NOT stop?',['Cross-tenant results','Shared BM25 statistics shifting rankings','Wrong-tenant chunks in results','Missing tenant_id'],1,'It stops results, not signals such as shared IDF.'],
  ['A free-tier tenant sends 8 queries in one second. The rate limiter allows:',['8','5','1','0'],1,'The free tier allows 5 QPS.'],
  ['In the legal example, which step uses a 1M-token context?',['Metadata search','Section retrieval','Long-context synthesis of the 43 sections','None'],2,'Retrieve the sections first, then reason across them in long context.']]);
+/* ===== architecture: a static diagram plus the flow walkthrough (added in the teaching pass) ===== */
+function archFlow(picId,id,title,W,H,N,E,steps,R={}){
+  const on=[];steps.forEach(st=>(st.add||[]).forEach(k=>{if(!on.includes(k))on.push(k)}));let g='';
+  on.forEach(k=>{if(R[k]){const [x,y,w,h,t,o]=R[k];g+=region(x,y,w,h,t,false,o||{})}});
+  on.forEach(k=>{if(E[k]){let e=E[k],dash=false;if(typeof e==='string'&&e[0]==='~'){dash=true;e=e.slice(1)}if(Array.isArray(e)&&e[4]==='~')dash=true;g+=typeof e==='string'?pathArrow(e,false,dash):arrow(e[0],e[1],e[2],e[3],false,dash)}});
+  on.forEach(k=>{if(N[k]){const [x,y,w,h,l,o]=N[k];g+=box(x,y,w,h,l,false,o||{})}});
+  steps.forEach(st=>{if(st.extraAll)g+=st.extraAll});
+  pic(picId,W,H,g);return flowWalk(id,title,W,H,N,E,steps,R)}
+/* ===== static pictures (added in the teaching pass) ===== */
+function pic(id,W,H,svg){const el=document.getElementById(id);if(!el)return;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  el.innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${svg.replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`}
+/* ===== architecture: a static diagram plus the flow walkthrough (added in the teaching pass) ===== */
+function archFlow(picId,id,title,W,H,N,E,steps,R={}){
+  const on=[];steps.forEach(st=>(st.add||[]).forEach(k=>{if(!on.includes(k))on.push(k)}));let g='';
+  on.forEach(k=>{if(R[k]){const [x,y,w,h,t,o]=R[k];g+=region(x,y,w,h,t,false,o||{})}});
+  on.forEach(k=>{if(E[k]){let e=E[k],dash=false;if(typeof e==='string'&&e[0]==='~'){dash=true;e=e.slice(1)}if(Array.isArray(e)&&e[4]==='~')dash=true;g+=typeof e==='string'?pathArrow(e,false,dash):arrow(e[0],e[1],e[2],e[3],false,dash)}});
+  on.forEach(k=>{if(N[k]){const [x,y,w,h,l,o]=N[k];g+=box(x,y,w,h,l,false,o||{})}});
+  steps.forEach(st=>{if(st.extraAll)g+=st.extraAll});
+  pic(picId,W,H,g);return flowWalk(id,title,W,H,N,E,steps,R)}
+/* ===== Picture: Example 2, the enterprise knowledge platform ===== */
+(function(){let s='';const r=[['Auth + tenant','resolution'],['Query router',''],['Per-domain indexes','docs, wiki, tickets'],['Cross-encoder','reranker'],['Tiered LLM','+ document ACL check'],['Response','+ audit trail']];
+  r.forEach((l,i)=>{const x=10+i*122;s+=box(x,40,110,48,l.filter(Boolean),false,i===2?{fill:'#e3f2fd',stroke:'#64b5f6'}:i===5?{fill:'#e8f5e9',stroke:'#43a047'}:{});if(i)s+=arrow(x-12,64,x,64,false)});
+  s+=label(254,30,'every index is tenant-filtered',{fs:11,fill:'#666'});
+  s+=region(240,104,140,46,'Bridge isolation',false)+label(252,138,'5 silos + 1 pool',{fs:11});
+  s+=label(10,178,'Kafka feeds about 50K new documents a day into the indexes, asynchronously.',{fs:11.5,fill:'#555'});
+  pic('p-ex2',740,190,s)})();
+/* ===== Architecture: the Q1 design, 10,000 QPS across 500 tenants ===== */
+archFlow('p-q1','w-q1','Walkthrough: the 10,000 QPS, 500-tenant design, layer by layer',640,470,{
+  q:[24,42,110,40,['Requests','10,000 per second']],
+  rt:[160,42,130,40,['Query router','direct, simple, complex']],
+  ca:[316,42,150,40,['Three-tier cache','exact, semantic, document'],{fill:'#fff8e6',stroke:'#e0b44c'}],
+  hit:[492,42,130,40,['Cached answer','40 to 50% of traffic'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  rl:[24,134,130,44,['Tenant rate limiter','per-tier QPS + daily cap'],{fill:'#ffebee',stroke:'#e53935'}],
+  silo:[180,124,140,40,['Silo indexes','top 20 enterprise tenants'],{fill:'#e3f2fd',stroke:'#64b5f6'}],
+  pool:[180,174,140,40,['Pooled index','480 tenants, tenant_id filter'],{fill:'#e3f2fd',stroke:'#64b5f6'}],
+  hy:[346,140,130,52,['Hybrid search','vector + BM25','in parallel']],
+  rrf:[500,146,122,40,['RRF fusion']],
+  sm:[160,262,150,44,['Small model','70% of generations']],
+  mid:[336,262,150,44,['Mid-tier model','30%, Sonnet 5.5 or Sol']],
+  out:[500,262,122,44,['Answer'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  tr:[24,358,150,44,['Trace per query','latency, scores, cost'],{fill:'#fff8e6',stroke:'#e0b44c'}],
+  nq:[200,358,170,44,['Nightly check','500 sampled queries']],
+  al:[396,358,226,44,['Alerts','p95 > 3 s or faithfulness < 0.85'],{fill:'#ffebee',stroke:'#e53935'}]
+},{a1:[134,62,160,62],a2:[290,62,316,62],a3:[466,62,492,62],a4:'M391,82 L391,100 L140,100 L140,132',
+  a5:[154,150,178,144],a6:[154,162,178,194],a7:[320,144,344,160],a8:[320,194,344,176],a9:[476,166,500,166],
+  a10:'M561,186 L561,226 L290,226 L290,260',a11:'M411,226 L411,260',a12:[486,284,500,284],a13:'M235,306 L235,318 L540,318 L540,306',
+  o1:'~M160,320 L160,356',o2:[174,380,200,380],o3:[370,380,396,380]},[
+  {add:['l1','q'],c:'Layer 1 takes the load: 10,000 queries a second, which is 864 million a day.',p:F(['10,000 × 86,400 s = 864,000,000'],0)},
+  {add:['rt','a1'],c:'A query router classifies each query: direct LLM, simple RAG or complex RAG.',p:F(['Not every query needs retrieval'],0)},
+  {add:['ca','a2'],c:'A three-tier cache (exact match, semantic, document) is checked next.',p:F(['Exact, then same meaning, then same documents'],0)},
+  {add:['hit','a3'],c:'The cache answers roughly 40 to 50% of traffic, so only 5,000 to 6,000 QPS reach retrieval.',p:F(['10,000 × 0.5 = 5,000; 10,000 × 0.6 = 6,000'],0)},
+  {add:['l2','rl','a4'],c:'Layer 2 starts with a per-tenant rate limiter, so one heavy tenant cannot slow the other 499.',p:F(['Noisy-neighbour protection'],0)},
+  {add:['silo','a5'],c:'The bridge model gives the top 20 enterprise tenants their own silo indexes.',p:F(['Strongest isolation where it is paid for'],0)},
+  {add:['pool','a6'],c:'The other 480 tenants share one pooled index, and every query carries a mandatory tenant_id filter.',p:F(['WHERE tenant_id = ?'],0)},
+  {add:['hy','a7','a8'],c:'Hybrid search runs vector and BM25 search in parallel on the tenant\'s index, on a cluster sharded by tenant tier and replicated for reads.',p:F(['Shard by tier, replicate for throughput'],0)},
+  {add:['rrf','a9'],c:'Reciprocal Rank Fusion merges the two result lists.',p:F(['1 ÷ (k + rank) from each list'],0)},
+  {add:['l3','sm','a10'],c:'Layer 3 generates: simple queries go to a small model such as GPT-6 Luna, about $0.0004 per request.',p:F(['2.6K input + 300 output tokens'],0)},
+  {add:['mid','a11'],c:'Complex queries go to a mid-tier model such as Claude Sonnet 5.5 or GPT-6.2 Sol, about $0.008 per request.',p:F(['20 times the small model\'s price'],0)},
+  {add:['out','a12','a13'],c:'Either model returns the answer.',p:F(['The 70/30 split sets the bill'],0)},
+  {add:['l4','tr','o1'],c:'Layer 4 observes: every query writes a trace with its latency breakdown, retrieval scores and cost.',p:F(['One trace per request ID'],0)},
+  {add:['nq','o2'],c:'A nightly check samples 500 queries and scores faithfulness and relevancy.',p:F(['Catch drift before users do'],0)},
+  {add:['al','o3'],c:'Alerts fire if p95 latency passes 3 seconds or faithfulness drops below 0.85.',p:F(['p95 = 95% of requests are faster'],0)},
+  {hot:['q','a1','rt','a2','ca','a4','rl','a6','pool','a8','hy','a9','rrf','a10','sm','a13','out'],c:'Trace 1, a small tenant\'s simple question: cache miss, rate limit passed, pooled index with its tenant filter, hybrid search and RRF, then the small model.',p:F(['About $0.0004 to generate'],0)},
+  {hot:['q','rt','ca','rl','a5','silo','a7','hy','rrf','a11','mid','a12','out'],c:'Trace 2, an enterprise tenant\'s complex question: its own silo index, then the mid-tier model.',p:F(['About $0.008 to generate'],0)},
+  {hot:['sm','mid','hit'],c:'Trace 3, the daily bill: 432M generations after a 50% cache rate; 70% at $0.00041 is about $124K and 30% at $0.0082 is about $1.06M, roughly $1.2M a day.',p:F(['864M × 0.5 = 432M','0.7 × 432M × $0.00041 ≈ $124K','0.3 × 432M × $0.0082 ≈ $1.06M'],'*')}
+],{l1:[10,20,620,72,'Layer 1: routing and caching'],l2:[10,108,620,118,'Layer 2: retrieval'],l3:[146,240,486,90,'Layer 3: generation'],l4:[10,338,620,72,'Layer 4: observability']});
+
 initBasics("g06-14-prod-p2");
 initCode();
 

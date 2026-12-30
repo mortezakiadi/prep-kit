@@ -355,10 +355,10 @@ RETURN YOUR EVALUATION IN JSON FORMAT:
   <p>For models that still accept sampling settings, the source recommends these temperatures. <dfn>Temperature</dfn> controls how random the wording is: 0 is the least random.</p>
   <table class="plain"><tr><th>Use case</th><th>Temperature</th><th>Rationale</th></tr><tr><td>Binary classification (Pass/Fail)</td><td>0.0</td><td>Lowest variance, most reproducible</td></tr><tr><td>Likert scale scoring (1-5)</td><td>0.0-0.3</td><td>Low variance, consistent</td></tr><tr><td>Generating diverse critiques</td><td>0.5-0.7</td><td>Some creativity for different angles</td></tr><tr><td>Brainstorming failure modes</td><td>0.7-1.0</td><td>High creativity for exploration</td></tr></table>
   <p>A <dfn>Likert scale</dfn> is a rating from, for example, 1 to 5. <b>Many current judge models no longer take a temperature.</b></p>
-  <ul><li>Since Anthropic API version <code>2026-10-21</code>, which all eight of its new SDK and CLI major versions (Python and TypeScript included) send by default, <code>temperature</code>, <code>top_p</code> and <code>top_k</code> return a 400 error on every Claude model, even at their default values. Under earlier versions, Claude 4.7 and later models already rejected non-default values, and Python SDK 1.0 (August 20, 2026) had removed the three settings from the Messages methods.</li><li>Google deprecated the same settings in the Gemini API on July 21, 2026, and Gemini 4 Carbon ignores them without an error.</li><li>GPT-6.2 and GPT-6.3 accept no temperature, top_p or logprobs.</li></ul>
+  <ul><li>Since Anthropic API version <code>2026-10-21</code>, which all eight of its new SDK and CLI (command-line tool) major versions (Python and TypeScript included) send by default, <code>temperature</code>, <code>top_p</code> and <code>top_k</code> return a 400 error on every Claude model, even at their default values. Under earlier versions, Claude 4.7 and later models already rejected non-default values, and Python SDK 1.0 (August 20, 2026) had removed the three settings from the Messages methods.</li><li>Google deprecated the same settings in the Gemini API on July 21, 2026, and Gemini 4 Carbon ignores them without an error.</li><li>GPT-6.2 and GPT-6.3 accept no temperature, top_p or logprobs (logprobs are the model's probability for each token it wrote).</li></ul>
   <p>On these models, reproducibility comes from pinning everything else:</p>
   <ul><li>The exact model ID (a dated snapshot where the vendor offers one) and the reasoning effort or thinking level.</li><li>The judge prompt version and few-shot set.</li><li>A structured output schema, so parsing never varies.</li><li>Repeated scoring: run each dev item 3 times, track the judge's <dfn>self-agreement rate</dfn> (how often its own runs agree), and take a majority vote on borderline cases.</li></ul>
-  <p>Temperature 0 was never a guarantee of identical output, because batching and floating-point effects leak through. So the source says measuring the judge's self-consistency is the right habit on every model.</p>
+  <p>Temperature 0 was never a guarantee of identical output, because batching and floating-point effects leak through (the server groups requests differently from run to run, and computer arithmetic on decimals rounds slightly differently in a different order). So the source says measuring the judge's self-consistency is the right habit on every model.</p>
   <div class="box tryit" id="param-box"><h4>Will this judge setting work?</h4><p class="sub">Pick a judge model and the setting your harness sends. The page applies the source's rules above.</p>
     <div class="row"><label>Judge model</label><select id="pm-m"><option value="claude">Any Claude model, API version 2026-10-21</option><option value="carbon">Gemini 4 Carbon</option><option value="gpt62">GPT-6.2 or GPT-6.3</option><option value="old">A model that still accepts sampling settings</option></select></div>
     <div class="row"><label>Setting sent</label><select id="pm-s"><option value="t0">temperature = 0</option><option value="tdef">temperature at its default value</option><option value="none">no sampling settings, pinned model and effort</option></select></div>
@@ -411,7 +411,7 @@ RETURN YOUR EVALUATION IN JSON FORMAT:
    <tr><td><b>Frontier:</b> Claude Opus 5.5, GPT-6.3 Astra</td><td>High-stakes evals, complex reasoning, setting the ceiling</td><td>Highest agreement on nuanced criteria; slowest and most expensive</td></tr>
    <tr><td><b>Mid:</b> GPT-6.2 Sol, Claude Sonnet 5.5, Gemini 4 Hydrogen</td><td>Most production judges once validated</td><td>Often matches the ceiling on well-specified rubrics</td></tr>
    <tr><td><b>Small:</b> Claude Haiku 5.5, Gemini 3.8 Flash, GPT-6 Luna</td><td>Cost-sensitive, high-volume evals</td><td>Good on clear-cut criteria; check TNR closely</td></tr>
-   <tr><td><b>Open-weight:</b> Qwen4-35B-A3B (Apache 2.0), GLM-5.3-Flash (MIT), DeepSeek V4.1-Flash-1214 (MIT)</td><td>Self-hosted, privacy-sensitive</td><td>Widest variance by task; validate before trusting</td></tr>
+   <tr><td><b>Open-weight:</b> Qwen4-35B-A3B (35 billion weights, of which about 3 billion are active per token; Apache 2.0, an open licence), GLM-5.3-Flash (MIT), DeepSeek V4.1-Flash-1214 (MIT)</td><td>Self-hosted, privacy-sensitive</td><td>Widest variance by task; validate before trusting</td></tr>
    <tr><td><b>Typed decision model:</b> OpenAI Decisions API, Gemini Decision 2, TypeSafe Jev</td><td>Checklist or reference-based criteria on all traffic</td><td>For Jev, no significant accuracy difference from LLM rubric judges in 19 of 27 paired comparisons (arXiv 2609.29769); weaker on ordinal scales, lenient without a reference, no rationale</td></tr></table>
   <p>An <dfn>open-weight</dfn> model is one whose trained weights you can download and run on your own servers. The 19 of 27 here is the other side of Part 4's "significant difference in only 8 of 27": 27 − 8 = 19. The source's rule: your own TPR and TNR on a held-out test set is the only accuracy number that matters, because published judge accuracies don't transfer across tasks.</p>
   <div class="key"><b>Tip:</b> start with the most capable model to set a performance ceiling. Then test whether a cheaper model can match it for your use case. The source says it often can, especially with good few-shot examples.</div>
@@ -447,6 +447,9 @@ langfuse.create_prompt(
 )</pre><p>Creating a prompt under an existing name adds a new version. The <code>config</code> stores the model and effort with that version. The "staging" label marks it as not yet trusted; you move the "production" label to it after validation.</p></div></div>
   <div id="w-ver"></div>
 
+  <h3 class="sub">A versioned judge in one picture</h3>
+  <p>Tips 5 to 10 describe the parts that sit around a judge in production: a versioned prompt store, a pinned model, a fixed output format, repeated dev runs and scores written back to the platform. The architecture walkthrough below assembles them, using only parts this page names, and traces a production verdict, a new prompt version and a malformed reply through it.</p>
+  <div id="w-arch-lw5"></div>
   <h2 id="appf">4. Appendix F: Platform methods reference (LangWatch and Langfuse)</h2>
   <p>The signatures below match the released LangWatch Python SDK 1.4.0 and Langfuse Python SDK 4.16.0. A <dfn>signature</dfn> is a function's name and the arguments it takes. Pin <code>langfuse&lt;5</code>: version 5, released October 14, 2026, removed <code>api.scores_v3</code>, <code>api.legacy.*</code> and <code>api.trace.*</code>. For LangWatch, pin <code>langwatch&gt;=1.4.1,&lt;2</code>; 2.0.0 shipped November 18, 2026. Where a vendor's docs and its released SDK disagree (LangWatch's <code>prompts.create(model=...)</code> is one case), trust the SDK signature, and re-check both before upgrading.</p>
   <p>Pick a platform and a task. Each panel holds the source's code and a line on what it does.</p>
@@ -1085,6 +1088,36 @@ classifyGame('bias-game',['Leniency','Verbosity','Position','Sycophancy','Anchor
  ['The judge passes 98% of traces while humans fail 20%.',0,'Add explicit failure examples; "when in doubt, FAIL".'],
  ['The judge decides from the first ingredient and ignores a later violation.',4,'Tell it to consider ALL evidence before concluding.'],
  ['A small judge grades a frontier model\'s answers and rates almost all of them excellent.',5,'Keep a human-labelled slice when the judge is not clearly stronger.']]);
+
+/* -- w-arch-lw5: architecture of a versioned judge (added) -- */
+flowWalk('w-arch-lw5','Architecture: a versioned LLM judge and the platform around it',600,340,{
+  TR:{x:14,y:34,w:120,h:62,fs:10.5,t:['Trace to judge','query, restriction, response']},
+  PS:{x:14,y:136,w:120,h:56,t:['Prompt store','"dietary-judge" v1, v2, v3']},
+  RN:{x:160,y:34,w:140,h:56,t:['Judge runner','fills the template']},
+  JM:{x:326,y:34,w:130,w:112,h:62,fs:10.5,t:['Judge model','pinned ID + effort']},
+  LB:{x:160,y:136,w:140,h:56,t:['Labels','production → v2, staging → v3']},
+  OS:{x:476,y:34,w:112,h:62,fs:10.5,t:['Output check','JSON: explanation, label']},
+  SC:{x:476,y:136,w:112,h:62,fs:10.5,t:['Score on the trace','with prompt version']},
+  DV:{x:14,y:246,w:120,h:56,t:['Dev set','each item run 3 times']},
+  SA:{x:160,y:246,w:140,h:56,t:['Self-agreement + vote','TPR and TNR per version']},
+  HL:{x:476,y:246,w:112,h:62,fs:10.5,t:['Human-labelled slice','checks the judge']}},[
+  {add:['TR'],cap:'Start with a trace that needs a verdict: the query, the dietary restriction and the recipe reply.'},
+  {add:['PS'],cap:'The judge prompt lives in a prompt store under one handle, "dietary-judge", with every version kept: its text, few-shot set, model ID and effort.'},
+  {add:['LB','PS>LB'],cap:'Labels point at versions. Code asks for "production", which here means v2; v3 is marked "staging" until it is validated.'},
+  {add:['RN','TR>RN','LB>RN|production'],cap:'The judge runner fetches the production version and fills its template with the trace, exactly as .format() would.'},
+  {add:['JM','RN>JM'],cap:'The judge model is pinned: an exact model ID and a reasoning effort, with no temperature, because many current models reject it.'},
+  {add:['OS','JM>OS'],cap:'The reply must be JSON with the explanation first and the label last. The output check parses it and checks each field.'},
+  {add:['SC','OS>SC|valid'],cap:'A valid verdict is written as a score on the trace, together with the prompt version that produced it, so you can always tell which prompt judged what.'},
+  {add:['DV'],cap:'Before a version is trusted, it runs on the dev set, each item 3 times.'},
+  {add:['SA','DV>SA'],cap:'The runs give a self-agreement rate and a majority vote for split items, plus the version\'s TPR and TNR, which are recorded with that version.'},
+  {add:['SA>LB|promote'],cap:'Only a version whose dev metrics clear 80% gets the production label moved to it.'},
+  {add:['HL','SC>HL'],cap:'A human-labelled slice of scored traces keeps checking the judge, since a judge can overrate answers from models as strong as itself.'},
+  {hot:['TR','TR>RN','RN','LB>RN|production','LB','RN>JM','JM','JM>OS','OS','OS>SC|valid','SC'],cap:'Trace 1, a production verdict: v2 judges a "vegan" recipe with honey; the explanation names honey first, the label FAIL follows, and the score is stored with "v2".'},
+  {hot:['PS','LB','DV','DV>SA','SA','SA>LB|promote'],cap:'Trace 2, a new version: v3 adds a "NOT a failure" section, runs 3 times on dev, reaches TPR 91% and TNR 84% (example values), and the production label moves from v2 to v3.'},
+  {hot:['JM','JM>OS','OS'],cap:'Trace 3, a malformed reply: the judge returns the label without the explanation field, so the output check rejects it and nothing is stored.'},
+  {hot:['LB','PS'],cap:'If v3 misbehaves later, v2 is still stored: move the production label back and the next verdicts come from v2 again.'}],
+  {geom:{'LB>RN|production':[230,136,230,93],'OS>SC|valid':[532,90,532,133],'SA>LB|promote':[230,246,230,195],'SC>HL':[532,192,532,243]},
+   bg:'<rect x="6" y="226" width="588" height="108" rx="10" fill="#fffaf2" stroke="#f3d58a" stroke-dasharray="5 4"/><text x="586" y="328" text-anchor="end" font-size="10.5" font-weight="600" fill="#a86b00">Validation, before and after promotion</text>'});
 
 initPage('gx3-evals-p5');
 </script>

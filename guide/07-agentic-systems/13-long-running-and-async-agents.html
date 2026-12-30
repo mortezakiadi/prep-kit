@@ -412,7 +412,7 @@ def answer_repeat(call, call_id):
   <h3 class="sub" id="cachecost">Waiting Has a Cache Cost</h3>
   <p>A wait that outlives the cache lifetime makes the next step rebuild the prefix. The guide's example is a 200K-token prefix on Claude Opus 5.5. A cache read costs $0.20 per 1M tokens; a 5-minute cache write costs 1.25 times the $4 input price, so $5.00 per 1M.</p>
   <div class="eq">Prefix still cached: 200,000 × $0.20 ÷ 1,000,000 = <b>$0.04</b><br>Prefix expired and rewritten: 200,000 × $5.00 ÷ 1,000,000 = <b>$1.00</b></div>
-  <p>Anthropic documents a fix: resend the previous request with <code>max_tokens: 0</code> before the cache expires. Each refresh costs $0.04, so keeping a 5-minute cache warm pays for about 24 refreshes, a little under two hours. Past that, let it expire.</p>
+  <p>Anthropic documents a fix: resend the previous request with <code>max_tokens: 0</code> before the cache expires. Each refresh costs $0.04, so keeping a 5-minute cache warm pays for about 24 refreshes, a little under two hours. The working: the $1.00 rewrite pays for $1.00 ÷ $0.04 = 25 cache reads; one of them is the read when the next step finally runs, which leaves 24 refreshes. At one refresh every 5 minutes, 24 refreshes cover 24 × 5 = 120 minutes, and each must land just before its 5 minutes run out, so a little under two hours. Past that, let it expire.</p>
   <div class="box" data-activity>
     <h4>Try it: keep the cache warm, or let it expire?</h4>
     <p class="sub">Prices are the guide's Opus 5.5 figures. The prefix size and wait are <span class="ex">example values</span>. One refresh every 5 minutes is assumed.</p>
@@ -424,7 +424,7 @@ def answer_repeat(call, call_id):
   <h2 id="events">7. Waking Up: Agents on MCP Events</h2>
   <p>Async tools cover work the agent started. Events cover everything else: an incident opens, a pull request lands, an invoice arrives. The <dfn>MCP Events extension</dfn> (<code>io.modelcontextprotocol/events</code>) is in Beta; its proposal, SEP-3415, went Final on November 19, 2026. It requires protocol revision 2026-07-28. A server lists event types with <code>events/list</code> and delivers them in up to three ways:</p>
   <table class="plain"><tr><th>Mode</th><th>Method</th><th>Best for</th><th>Ordering</th></tr>
-    <tr><td>Poll</td><td><code>events/poll</code></td><td>Serverless servers, clients behind NAT</td><td>In order per subscription</td></tr>
+    <tr><td>Poll</td><td><code>events/poll</code></td><td>Serverless servers, clients behind NAT (a router setup that hides machines behind one shared address, so outside servers cannot call them)</td><td>In order per subscription</td></tr>
     <tr><td>Push</td><td><code>events/stream</code></td><td>Local servers, clients that stay connected</td><td>In order per subscription</td></tr>
     <tr><td>Webhook</td><td><code>events/subscribe</code></td><td>Remote servers waking a sleeping agent</td><td>Best effort; sort by <code>timestamp</code></td></tr></table>
   <p>Check support before you design around it. The community client matrix lists ChatGPT, OpenClaw, Hermes Agent and Vercel Eve for webhooks, OpenCode and Docker Agent for push, and fast-agent for poll and push, and warns that most of these follow the draft and not the Final text.</p>
@@ -910,7 +910,13 @@ function initCode(){$$('.code').forEach(el=>{const src=document.getElementById(e
   {add:['j','k'],c:'Some tools start <b>slow jobs</b>: CI runs, exports, people.',p:''},
   {add:['v','o','p'],c:'A late result passes <b>result checks</b> (job match, invariants) before it reaches the driver and the model.',p:''},
   {add:['l','q1','rf'],c:'The executor writes an <b>append-only log</b> of everything that ran, including refusals.',p:''},
-  {add:['r','n','r1','s1'],c:'The <b>report builder</b> works from the executor log. Every run ends as done, blocked, or budget exhausted.',p:P('The model explains','<p>It does not get to say what happened.</p>')}])})();
+  {add:['r','n','r1','s1'],c:'The <b>report builder</b> works from the executor log. Every run ends as done, blocked, or budget exhausted.',p:P('The model explains','<p>It does not get to say what happened.</p>')},
+  {hot:['u','a','q','d1','d','e','m','f','s'],c:'Trace 1, an example run starting: the request waits in the run queue, a driver takes a lease on it, calls the model, and records the outcome in the run store.',p:F(['Trace 1: a run starts','request → queue → driver','driver ↔ model, outcome → run store'],[1,2])},
+  {hot:['g1','g','h','ap','i','x','k','j'],c:'Trace 2: the model asks to run the tests; the gate checks policy, the approval service and the budget, the executor starts a CI job, and the call is answered with "running".',p:F(['Trace 2: a slow tool','gate: allowed','CI job started, answer "running"'],[1,2])},
+  {hot:['s','d'],c:'While CI runs for hours, the run is only a row in the run store; no process is held, and the driver has let go.',p:F(['Trace 2: waiting','run = one row in the store','no process held'],[1,2])},
+  {hot:['j','o','v','p','d'],c:'The late result arrives; result checks confirm it matches the job and the invariants hold, and only then does it reach the driver and the model.',p:F(['Trace 2: the late result','job match ✓, invariants ✓','→ driver → model'],[1,2])},
+  {hot:['ev','b','inb','c','q'],c:'Trace 3: two copies of the same MCP event arrive; the inbox verifies them, drops the duplicate, and queues one wake-up for the run.',p:F(['Trace 3: an event wakes the run','2 copies → 1 after dedupe','queued once'],[1,2])},
+  {hot:['g','rf','l','r1','r','s1','n'],c:'Trace 4: a call is refused at the gate; the refusal goes back to the driver and into the executor log, and the report built from the log ends the run as blocked.',p:F(['Trace 4: a refused call','refusal logged','report: blocked'],[1,2])}])})();
 /* W2 async exchange */
 (function(){const N={
   m1:[20,16,150,40,['Model: tool_use','toolu_01 run_tests']],

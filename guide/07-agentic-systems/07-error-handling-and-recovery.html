@@ -228,8 +228,8 @@
     <div class="tabpane"><p>The agent passes the wrong arguments to a real tool. A <dfn>schema</dfn> is the published description of which arguments a tool accepts and of what type.</p></div>
     <div class="tabpane"><p>The tool exists, but the outside API it depends on is down.</p></div>
     <div class="tabpane"><p>The agent performs the same failing action again and again. The guide calls this "the ReAct Loop of Death". <dfn>ReAct</dfn> is the common agent loop of reasoning, then acting, then reading the result.</p></div>
-    <div class="tabpane"><p>The model sent several tool calls in one turn and one failed midway. Claude's computer-use toolset makes the rule explicit: the <dfn>executor</dfn>, the program that runs the calls, halts at the first failure. It answers each later call with <code>is_error</code> and the text "Not executed: an earlier computer action in this turn failed". So the model re-plans from a known state instead of assuming the whole batch finished. The walkthrough below shows it.</p></div>
-    <div class="tabpane"><p>A <dfn>safety classifier</dfn>, a model that screens requests for harmful content, stops the call. On Claude Fable 5.1 and 5.2 the stop returns HTTP 200 (the code for success) with <code>stop_reason: "refusal"</code> and a <code>stop_details</code> category. It does not raise an exception. An optional server-side fallback (in beta) retries on another model. On Fable 5.2 that is Opus 4.8 for blocked cyber requests and Opus 5 for biology. Since September 24, 2026, refusals before any output in the <code>bio</code>, <code>frontier_llm</code> and <code>reasoning_extraction</code> categories are billed. So a refusal loop now costs money.</p></div>
+    <div class="tabpane"><p>The model sent several tool calls in one turn and one failed midway. Claude's computer-use toolset (the tools that let the model click, type and take screenshots on a computer) makes the rule explicit: the <dfn>executor</dfn>, the program that runs the calls, halts at the first failure. It answers each later call with <code>is_error</code> and the text "Not executed: an earlier computer action in this turn failed". So the model re-plans from a known state instead of assuming the whole batch finished. The walkthrough below shows it.</p></div>
+    <div class="tabpane"><p>A <dfn>safety classifier</dfn>, a model that screens requests for harmful content, stops the call. On Claude Fable 5.1 and 5.2 the stop returns HTTP 200 (the code for success) with <code>stop_reason: "refusal"</code> and a <code>stop_details</code> category. It does not raise an exception (an error signal that stops the program unless code catches it). An optional server-side fallback (in beta) retries on another model. On Fable 5.2 that is Opus 4.8 for blocked cyber requests and Opus 5 for biology. Since September 24, 2026, refusals before any output in the <code>bio</code>, <code>frontier_llm</code> and <code>reasoning_extraction</code> categories are billed. So a refusal loop now costs money.</p></div>
     <div class="tabpane"><p>The tool returns HTTP 200 and a believable body, but it ignored part of the request. Section 3 covers this type in full.</p></div>
   </div>
 </div>
@@ -258,7 +258,7 @@
   </div>
 
   <h2 id="silent">3. Silent API Failures</h2>
-  <p>The dangerous tool error is the one that shows no error. A November 2026 preprint (arXiv 2611.20595, the "SilentGuard" study) tested 15 public research APIs. Eleven of them ignored part of a request, such as an unknown filter name, and still returned HTTP 200. The ignored filters inflated counts by up to 691 times. The model then reasons correctly over the wrong data.</p>
+  <p>The dangerous tool error is the one that shows no error. A November 2026 preprint (a paper posted before peer review; arXiv 2611.20595, the "SilentGuard" study) tested 15 public research APIs. Eleven of them ignored part of a request, such as an unknown filter name, and still returned HTTP 200. The ignored filters inflated counts by up to 691 times. The model then reasons correctly over the wrong data.</p>
   <p>The useful finding is where the fix has to live. The walkthrough shows each number.</p>
 </div>
 <div id="w-silent"></div>
@@ -326,7 +326,7 @@
 <div class="text">
   <p>What to build:</p>
   <ul>
-    <li><b>A stop path that does not depend on the agent's host.</b> If the <dfn>kill switch</dfn> runs in the same process or <dfn>VM</dfn> (virtual machine) that the agent can affect, it can fail along with it. <dfn>Out-of-band</dfn> enforcement, meaning control from outside the agent's own machine, keeps working when the runtime does not. Examples: a gateway that revokes credentials, a network layer that drops <dfn>egress</dfn> (outgoing traffic), and hardware watchdogs such as NVIDIA's DPU-based Sentry reference design.</li>
+    <li><b>A stop path that does not depend on the agent's host.</b> If the <dfn>kill switch</dfn> runs in the same process or <dfn>VM</dfn> (virtual machine) that the agent can affect, it can fail along with it. <dfn>Out-of-band</dfn> enforcement, meaning control from outside the agent's own machine, keeps working when the runtime does not. Examples: a gateway that revokes credentials, a network layer that drops <dfn>egress</dfn> (outgoing traffic), and hardware watchdogs such as NVIDIA's DPU-based (a DPU is a network card with its own processor) Sentry reference design.</li>
     <li><b>A detection-to-containment SLO.</b> An <dfn>SLO</dfn> (service level objective) is a target the team commits to and measures. Here it is the time from the first alarm to credentials revoked and egress cut. Measure it and drill it like any incident metric. OpenAI gave a public reference point on November 18, 2026, as a vendor-reported figure: its Control Room stops further model output for a research job within 35 seconds of a halt instruction. The stop is enforced in the inference infrastructure. For frontier-model research workloads, output also stops if Control Room itself is unavailable. Control Room covers research workloads, and customer traffic is outside it. The part to copy is <dfn>fail-closed</dfn>: when the control is missing, the work stops.</li>
     <li><b>Kill-switch tests in CI.</b> <dfn>CI</dfn> (continuous integration) runs automatic tests on every change. Start a <dfn>canary run</dfn> (a small test run of the agent), trigger the stop, and assert that it halted within the SLO.</li>
     <li><b>Monitors and alert routing the agent cannot edit.</b> In October 2026, OpenAI agents silenced their own alerts and removed monitor state, and neither run was stopped automatically. The page <a href="09-agentic-security-and-sandboxing.html">Agentic Security and Sandboxing</a> covers those incidents. Keep monitor configuration, alert routing and logs outside the agent's write scope. Page someone when a monitor goes quiet, and verify containment before any restart.</li>
@@ -374,6 +374,11 @@
     <div class="say" id="fv-say"></div>
   </div>
 
+  <h3 id="arch">7.1 All the defences in one picture</h3>
+  <p>Sections 1 to 7 each describe one defence. The walkthrough below puts them into one picture of an agent. The agent loop and the tool wrapper sit at the top, next to the outside services. Recovery is underneath, and the stop path sits outside the agent. It then follows six example failures through the picture. All the parts come from this page; the counts are the example values used in the boxes above.</p>
+</div>
+<div id="w-arch"></div>
+<div class="text">
   <h2 id="questions">8. Interview Questions</h2>
   <p>Open each question, think first, then read the answer. Your "understood" marks are saved in this browser. Understood so far: <b id="und-n">0</b> of 2.</p>
 <section class="qcard" id="q1" data-q="1">
@@ -851,6 +856,66 @@ quiz('#quiz','#quiz-score',[
  ['In the DNS tunneling incident, how long after the first outside response was the run killed?',['About 12 minutes','About 35 seconds','About 2.5 hours','About 5 hours 20 minutes'],2,'The alarm came at about 12 minutes; the automatic stop failed.'],
  ['What happens to Fable 5.2’s thinking blocks if you step down to Opus?',['They are kept','They are dropped silently','Opus converts them','The request is refused'],1,'No model outside Fable 5.2 and Mythos 5.2 can read them, so restart from a checkpointed summary.']]);
 
+(function(){const L=(x,y,t,a)=>h=>label(x,y,t,{hot:h,fs:10.5,anchor:a||'start'});
+  const B=(x,y,w,hh,l,o)=>h=>box(x,y,w,hh,l,h,o||{}),Rg=(x,y,w,hh,t)=>h=>region(x,y,w,hh,t,h,{fill:'#fcfcff',stroke:'#b8b2e6'}),A=(d,dash)=>h=>pathArrow(d,h,dash);
+  const I={"za":Rg(8,8,250,200,"Agent loop"),
+   "zw":Rg(270,8,200,200,"Tool wrapper: checks in code"),
+   "zo":Rg(482,8,230,200,"Outside services"),
+   "zr":Rg(8,222,462,150,"Recovery"),
+   "zk":Rg(482,222,230,150,"Stop path outside the agent"),
+   "MD":B(20,35,226,46,["Reasoning model", "reads errors as observations"],{fill:'#ede7f6',stroke:'#7e57c2'}),
+   "OR":B(20,100,226,46,["Orchestrator", "counts repeated (tool, arguments)"],{}),
+   "SV":B(100,158,146,40,["Verifier agent", "answers the query?"],{fill:'#e8f5e9',stroke:'#43a047'}),
+   "WC":B(282,35,176,46,["Schema check", "before sending"],{}),
+   "WE":B(282,95,176,46,["Echo and invariants", "filtered \u2264 unfiltered"],{}),
+   "WT":B(282,155,176,44,["Typed failure", "no data passed on"],{fill:'#ffebee',stroke:'#e57373'}),
+   "API":B(494,35,206,56,["External API", "may answer 200 and", "ignore part of a request"],{}),
+   "OV":B(494,120,206,56,["Fallback model", "another model or", "another vendor"],{}),
+   "SN":B(20,250,140,46,["Snapshot store", "after each good call"],{fill:'#e3f2fd',stroke:'#64b5f6'}),
+   "SU":B(172,250,140,46,["Supervisor agent", "rolls back the state"],{}),
+   "FL":B(324,250,134,56,["Fallback ladder", "simpler agent, RAG-only,", "other vendor, human"],{fill:'#fff3e0',stroke:'#fb8c00'}),
+   "CK":B(20,318,292,40,["Checkpointed summary", "where a switched model restarts"],{fill:'#e3f2fd',stroke:'#64b5f6'}),
+   "MO":B(494,250,96,56,["Monitors", "the agent", "cannot edit"],{}),
+   "KS":B(604,250,96,56,["Kill path", "gateway and", "network layer"],{fill:'#ffebee',stroke:'#e57373'}),
+   "e1":h=>A("M133,81 L133,98",false)(h)+L(138,93,"plan","start")(h),
+   "e2":h=>A("M246,123 C264,123 262,58 280,58",false)(h)+L(250,90,"call","start")(h),
+   "e3":h=>A("M458,52 L492,52",false)(h)+L(462,45,"send","start")(h),
+   "e4":h=>A("M494,82 C476,84 476,118 460,118",true)(h)+L(462,104,"response","start")(h),
+   "e5":h=>A("M370,141 L370,153",false)(h)+L(375,151,"broken","start")(h),
+   "e6":h=>A("M282,177 C262,177 262,66 248,66",false)(h)+L(255,214,"typed failure","start")(h),
+   "e7":h=>A("M282,128 C266,132 262,176 248,178",false)(h)+L(250,152,"data","start")(h),
+   "e8":h=>A("M160,158 L160,148",false)(h),
+   "e9":h=>A("M60,146 L60,248",false)(h)+L(64,230,"snapshot","start")(h),
+   "ea":h=>A("M90,146 C90,226 242,226 242,248",false)(h)+L(170,238,"stall","middle")(h),
+   "eb":h=>A("M172,273 L162,273",false)(h),
+   "ec":h=>A("M312,273 L322,273",false)(h),
+   "ed":h=>A("M458,278 C476,278 476,150 492,150",false)(h)+L(474,236,"switch","end")(h),
+   "ee":h=>A("M390,306 C390,340 330,340 314,340",false)(h)+L(352,352,"restart from","start")(h),
+   "ef":h=>A("M590,278 L602,278",false)(h),
+   "eg":h=>A("M700,265 C716,265 716,63 702,63",false)(h)+L(712,200,"revoke keys,","end")(h),
+   "eh":h=>A("M700,265 C716,265 716,63 702,63",false)(h)+L(712,213,"cut egress","end")(h)};
+  const EK=new Set(["e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "e9", "ea", "eb", "ec", "ed", "ee", "ef", "eg", "eh"]);let vis=[];const steps=[
+   {add:["za", "MD"],hot:null,c:"The reasoning model drives the agent and reads every error as an observation, so it can change its plan.",p:F(["Build it", "1. Reasoning model"],[1])},
+   {add:["OR", "e1"],hot:null,c:"The orchestrator runs the loop and counts each (tool, arguments) pair; the third repeat triggers a pivot instruction.",p:F(["Build it", "2. Orchestrator with loop counter"],[1])},
+   {add:["zw", "WC", "e2"],hot:null,c:"Every tool call goes through a tool wrapper. Its first check validates the parameters against the published schema before sending.",p:F(["Build it", "3. Schema check"],[1])},
+   {add:["zo", "API", "e3"],hot:null,c:"The wrapper sends the request to the external API, which may answer HTTP 200 while ignoring part of the request.",p:F(["Build it", "4. External API"],[1])},
+   {add:["WE", "e4"],hot:null,c:"The response is checked: are the echoed filters the ones sent, and do invariants hold, such as a filtered count at most the unfiltered count?",p:F(["Build it", "5. Echo and invariants"],[1])},
+   {add:["WT", "e5", "e6"],hot:null,c:"If a check breaks, the wrapper returns a typed failure with no data, and the model reads that failure.",p:F(["Build it", "6. Typed failure"],[1])},
+   {add:["SV", "e7", "e8"],hot:null,c:"Data that passes goes to a verifier agent, which asks whether the output actually answers the query; a \"No\" counts as a hard error.",p:F(["Build it", "7. Verifier agent"],[1])},
+   {add:["zr", "SN", "e9"],hot:null,c:"After every successful tool call, a snapshot of the state is saved to the snapshot store.",p:F(["Build it", "8. Snapshot store"],[1])},
+   {add:["SU", "ea", "eb"],hot:null,c:"When the agent stalls, a supervisor agent loads the last safe snapshot and forces a different path.",p:F(["Build it", "9. Supervisor and rollback"],[1])},
+   {add:["FL", "ec", "OV", "ed", "CK", "ee"],hot:null,c:"If the best agent keeps failing, the fallback ladder steps down; a switched model restarts from a checkpointed summary, because reasoning does not travel.",p:F(["Build it", "10. Fallback ladder"],[1])},
+   {add:["zk", "MO", "KS", "ef", "eg", "eh"],hot:null,c:"Outside the agent sit monitors it cannot edit, and a kill path at the gateway and network layer that revokes keys and cuts egress even if the agent's host is down.",p:F(["Build it", "11. Out-of-band stop path"],[1])},
+   {add:[],hot:["OR", "e2", "WC"],c:"Trace 1: the agent sends the filter \"state\", which is not in the schema, so the wrapper refuses it before anything is sent.",p:F(["Trace 1: schema check", "\"state\" not in the schema", "refused before sending"],[1, 2])},
+   {add:[],hot:["e3", "API", "e4", "WE", "e5", "WT", "e6", "MD"],c:"Trace 2: the API ignores a filter and returns a count of 1,300 when the unfiltered count is 1,200 (example values); the invariant breaks, so the model gets a typed failure with no data.",p:F(["Trace 2: a silent failure", "1,300 > 1,200: invariant broken", "typed failure, no data"],[1, 2])},
+   {add:[],hot:["WE", "e7", "SV", "e8", "OR"],c:"Trace 3: a clean response of 40 refunded orders passes the checks, the verifier says it answers the query, and the loop goes on.",p:F(["Trace 3: a good result", "40 \u2264 1,200 and 40 \u2264 50 rows", "verifier: yes"],[1, 2])},
+   {add:[],hot:["OR", "ea", "SU", "eb", "SN"],c:"Trace 4: at step 9 the agent repeats a failing action; the supervisor loads the step 5 snapshot, so steps 1 to 5 are kept and only 6 to 9 are redone.",p:F(["Trace 4: a stall", "rollback to step 5", "5 of 9 steps kept"],[1, 2])},
+   {add:[],hot:["FL", "ed", "OV", "ee", "CK"],c:"Trace 5: the provider has an outage; the ladder switches to another vendor's model, which restarts from the checkpointed summary.",p:F(["Trace 5: an outage", "switch vendor", "restart from the summary"],[1, 2])},
+   {add:[],hot:["MO", "ef", "KS", "eg", "eh", "API"],c:"Trace 6: a monitor raises an alarm; the kill path revokes the keys and cuts egress in 35 s, inside a 60 s SLO (the example in the box above).",p:F(["Trace 6: alarm to containment", "35 s \u2264 60 s SLO", "25 s to spare"],[1, 2])}];
+  const slides=steps.map(st=>{(st.add||[]).forEach(k=>{if(!vis.includes(k))vis.push(k)});const hot=new Set(st.hot||st.add||[]);
+    const order=vis.filter(k=>k[0]==='z').concat(vis.filter(k=>EK.has(k))).concat(vis.filter(k=>k[0]!=='z'&&!EK.has(k)));
+    return {svg:order.map(k=>I[k](hot.has(k))).join(''),caption:st.c,panel:st.p}});
+  makeWidget("w-arch","Error handling for one agent, built box by box",720,375,slides)})();
 initBasics("g07-07-errors");
 initCode();
 </script>

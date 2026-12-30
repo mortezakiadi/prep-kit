@@ -187,6 +187,9 @@
   @media (max-width:900px){.stage{flex-direction:column}.cards{grid-template-columns:1fr 1fr}.outline{columns:1}}
   .row .radios label{flex:0 0 auto}
 
+  .pic{overflow-x:auto}
+  .pic svg{display:block;margin:0 auto;max-width:100%;height:auto}
+  .pic .pcap{font-size:14px;color:#555;line-height:1.5;margin:8px 0 0}
 </style>
 </head>
 <body>
@@ -200,13 +203,13 @@
 
   <h2 id="about">What this chapter is about</h2>
   <p><dfn>Reranking</dfn> is the second stage of retrieval. It re-scores a small set of <dfn>candidates</dfn> (the top 50 to 100 passages from the first search) with a high-precision model. The source calls it the bridge between "efficient search" and "perfect grounding". The first stage optimizes for <dfn>recall</dfn>, finding as many of the relevant passages as possible. Reranking optimizes for <dfn>precision</dfn>, putting the truly relevant ones at the top.</p>
-  <p>The common production choices are the hosted Cohere Rerank 5 (Fast and Pro, generally available October 2026) and Voyage rerank-3 and rerank-3-lite. Both vendors charge the same: $0.02 and $0.05 per 1M <dfn>tokens</dfn> (a token is a word or part of a word). Open-weight choices, which you can download and run yourself, are Qwen3-Reranker, bge-reranker-v2-m3 and, for page images, Nemotron 3.5 Rerank. The choice is driven by cost model, tail latency, context length, language coverage, licence, and whether you need weights you can host yourself.</p>
+  <p>The common production choices are the hosted Cohere Rerank 5 (Fast and Pro, generally available October 2026) and Voyage rerank-3 and rerank-3-lite. Both vendors charge the same: $0.02 and $0.05 per 1M <dfn>tokens</dfn> (a token is a word or part of a word). Open-weight choices, which you can download and run yourself, are Qwen3-Reranker, bge-reranker-v2-m3 and, for page images, Nemotron 3.5 Rerank. The choice is driven by cost model, tail latency (how slow the slowest few percent of requests are), context length, language coverage, licence, and whether you need weights you can host yourself.</p>
   <p>Six ideas come back again and again on this page. Click each card to flip it.</p>
   <div class="cards">
-    <div class="flip"><div class="front"><div class="icon">🤝</div><div class="t">Read the pair together</div>Why is a reranker more accurate?</div><div class="back">A bi-encoder turns query and document into vectors separately. A cross-encoder reads them as one input, so every query word can attend to every document word.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🤝</div><div class="t">Read the pair together</div>Why is a reranker more accurate?</div><div class="back">A bi-encoder turns query and document into vectors separately. A cross-encoder reads them as one input, so through attention, the step where each word weighs every other word in the input, every query word can look at every document word.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🔻</div><div class="t">The funnel</div>Why not rerank everything?</div><div class="back">A cross-encoder costs 10 to 100 ms per batch of candidates, so it can only read about 100. A cheap first stage searches the billion documents and hands over the top 100.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">💵</div><div class="t">Per-token pricing</div>What does reranking cost?</div><div class="back">50 candidates × 500 tokens = 25K tokens per query. At $0.05 per 1M that is $0.00125 per query, about $1,250 a day at 1M queries.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">🎯</div><div class="t">Calibrated scores</div>Can a threshold replace top-k?</div><div class="back">If scores read as probabilities, keep everything above, say, 0.50. Easy queries then send 2 chunks and hard ones 10. Re-fit the cutoff on your own golden set.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">💵</div><div class="t">Per-token pricing</div>What does reranking cost?</div><div class="back">50 candidates × 500 tokens = 25K tokens per query. At $0.05 per 1M that is 25,000 × $0.05 ÷ 1,000,000 = $0.00125 per query, and $0.00125 × 1,000,000 = $1,250 a day at 1M queries.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🎯</div><div class="t">Calibrated scores</div>Can a threshold replace top-k?</div><div class="back">A calibrated score reads as a probability: of all passages scored 0.7, about 70% are useful. Then keep everything above a cutoff, say, 0.50. Easy queries then send 2 chunks and hard ones 10. Re-fit the cutoff on your own golden set, a fixed list of test questions with known right answers.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🧠</div><div class="t">LLM rerankers</div>When is an LLM worth it?</div><div class="back">For complex, high-stakes relevance on a handful of candidates. It is 10 to 100 times the cost of a cross-encoder and takes 1 to 3 s.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">⏱️</div><div class="t">The 200 ms rule</div>Where should the time go?</div><div class="back">With 200 ms, spend 50 ms on retrieval and 150 ms on reranking. Reranking the top 50 pays more than retrieving more chunks.</div><span class="hint">click to flip</span></div>
   </div>
@@ -235,7 +238,7 @@
   <h2 id="s-arch">2. Reranking Architectures</h2>
   <h3 class="sub" id="s-bvc">2.1 Bi-Encoder vs Cross-Encoder</h3>
   <div class="ccards">
-    <div class="ccard"><div class="h">Bi-encoder (first stage)</div><p>Query → encoder → query embedding. Document → encoder → document embedding. The two embeddings are compared with a similarity score.</p><ul><li>O(1) work per document at query time, because the document embeddings are pre-computed.</li><li>Cannot see interactions between query and document.</li></ul></div>
+    <div class="ccard"><div class="h">Bi-encoder (first stage)</div><p>Query → encoder → query embedding. Document → encoder → document embedding. The two embeddings are compared with a similarity score.</p><ul><li>O(1) work per document at query time, because the document embeddings are pre-computed. O(…) notation says how work grows: O(1) stays the same, and O(n) grows in step with n, the number of candidates.</li><li>Cannot see interactions between query and document.</li></ul></div>
     <div class="ccard"><div class="h">Cross-encoder (reranking)</div><p>[Query, Document] → encoder → relevance score.</p><ul><li>O(n) work per query: it must process each of the n candidates.</li><li>Sees the full query-document context.</li><li>Uses the <dfn>attention mechanism</dfn>, which lets each word weigh every other word, to see how specific query words change the meaning of document words. This is full, early interaction. ColBERT's "late interaction" sits between this and a bi-encoder.</li></ul></div>
   </div>
 </div>
@@ -252,6 +255,7 @@
   <!-- ============ 3 ============ -->
   <h2 id="s-mod">3. Reranking Models</h2>
   <h3 class="sub" id="s-ce">3.1 Cross-Encoder Models</h3>
+  <p class="callout"><b>Words in the table.</b> Sizes such as 22M or 8B count <i>parameters</i>, the learned numbers inside a model (M = million, B = billion). <i>Open</i> means you can download the weights; <i>API</i> means you call the vendor's web service. <i>Context</i> is the longest input in tokens. A <i>CPU</i> is an ordinary processor, as opposed to a GPU, the graphics chip most models run fastest on. OpenRouter is a service that sells access to many vendors' models through one API. A <i>backbone</i> is the base model that a reranker is fine-tuned from. Apache 2.0, MIT, OpenMDW-1.1 and CC BY-NC 4.0 are licences; NC means non-commercial.</p>
   <p>The source's table of models. Type to filter, for example "open", "32K" or "multimodal", or click a column heading to sort. <dfn>Multimodal</dfn> means the model takes images as well as text. <dfn>Listwise</dfn> means the model ranks several passages together; <dfn>pointwise</dfn> means it scores one passage at a time.</p>
   <input class="filter" placeholder="Filter, for example: open, 32K, multimodal">
   <table class="plain sortable">
@@ -268,7 +272,7 @@
     <tr><td>LightOn-rerank</td><td data-v="0.8">0.8B / 2B / 4B, open</td><td data-v="99999">Long</td><td>Check the model card</td><td>Pointwise and listwise variants on Qwen3.5 backbones (July 2026)</td></tr>
   </table>
   <p><b>Each vendor wins its own table.</b> Voyage reports rerank-3 beating rerank-2.5 by 0.96% overall and 3.35% on long documents, and beating Cohere Rerank v4.0 Pro by 2.72% overall and 13.84% on long documents (vendor-reported, 95 datasets plus MAIR, an instruction-following suite). Three weeks later Cohere reported Rerank 5 Pro at 82.2 on <dfn>BRIGHT</dfn>, a reasoning-heavy retrieval benchmark: 5.8 points above Voyage rerank-3 and 12.4 above its own Rerank 4 Pro (vendor-reported). Read both as signs of where gains now concentrate, which is long documents and reasoning-heavy and instruction-following relevance. Neither is a neutral ranking.</p>
-  <p><b>Calibrated scores change how you cut the list.</b> A score is <dfn>calibrated</dfn> when it matches real frequencies: of all documents scored 0.7, about 70% really are useful. <dfn>Expected calibration error (ECE)</dfn> measures the average gap, so lower is better. Cohere reports an ECE of about 0.06 for Rerank 5, against 0.38 for Rerank 4 Pro and 0.23 for Voyage rerank-3 (vendor-reported). It suggests 0.50 (Pro) and 0.45 (Fast) as "useful" cutoffs. If that holds on your data, a score threshold can replace a fixed top-k, so easy queries send two chunks and hard ones send ten. Two cautions. Thresholds tuned on Rerank 4 do not carry over, because the score scale changed. And calibration on Cohere's test sets is not calibration on yours, so re-fit the cutoff on your <dfn>golden set</dfn> (your own labelled test questions).</p>
+  <p><b>Calibrated scores change how you cut the list.</b> A score is <dfn>calibrated</dfn> when it matches real frequencies: of all documents scored 0.7, about 70% really are useful. <dfn>Expected calibration error (ECE)</dfn> measures the average gap, so lower is better. A worked example with example values: put the passages into two score groups. In the group scored about 0.7, 60% are really useful, a gap of 0.7 − 0.6 = 0.1. In the group scored about 0.3, 30% are useful, a gap of 0. If both groups are the same size, ECE = (0.1 + 0) ÷ 2 = 0.05. Cohere reports an ECE of about 0.06 for Rerank 5, against 0.38 for Rerank 4 Pro and 0.23 for Voyage rerank-3 (vendor-reported). It suggests 0.50 (Pro) and 0.45 (Fast) as "useful" cutoffs. If that holds on your data, a score threshold can replace a fixed top-k, so easy queries send two chunks and hard ones send ten. Two cautions. Thresholds tuned on Rerank 4 do not carry over, because the score scale changed. And calibration on Cohere's test sets is not calibration on yours, so re-fit the cutoff on your <dfn>golden set</dfn> (your own labelled test questions).</p>
   <p><b>Context Focus</b> applies the same idea inside each document by returning scored spans. Cohere reports keeping 96% of answer quality with half the context removed. Treat span trimming as a way to save context budget, and measure <dfn>faithfulness</dfn> (whether answers stay true to the sources) after it, since a dropped qualifier can flip an answer.</p>
 </div>
 <div id="w-cal"></div>
@@ -285,7 +289,7 @@
   </div>
   <p><b>Reranker or decision model?</b> A <dfn>decision model</dfn> is a model trained to answer a yes/no question, such as "is this passage relevant?", and it can be used to rerank. The evidence splits by what you are doing.</p>
   <ul>
-    <li><b>If you fine-tune your own, train a reranker.</b> arXiv 2610.32318 ("System One models Are Not Better Rerankers", October 23, 2026) fine-tuned six Qwen backbones from 0.6B to 27B, either as rerankers or as decision models, and tested them on ten TREC DL and BEIR collections. From 0.6B to 9B, reranker fine-tuning beat decision fine-tuning on every backbone by 5 to 29 nDCG@10 points, zero-shot collections included. Decision fine-tuning added nothing over asking the untuned model. Only at 27B did the two tie. The decision models' calibration advantage (at 4B and up) disappeared when the question used a looser definition of relevance. That is the same lesson as the Cohere cutoffs: calibration belongs to one question on one data distribution, so re-fit thresholds whenever either changes.</li>
+    <li><b>If you fine-tune your own, train a reranker.</b> arXiv 2610.32318 ("System One models Are Not Better Rerankers", October 23, 2026) fine-tuned six Qwen backbones from 0.6B to 27B, either as rerankers or as decision models, and tested them on ten TREC DL and BEIR collections (public sets of test queries whose relevant passages people have judged). From 0.6B to 9B, reranker fine-tuning beat decision fine-tuning on every backbone by 5 to 29 nDCG@10 points (nDCG@10 is a 0-to-1 ranking score that rewards relevant results near the top of the first 10; section 5.1 explains it), zero-shot collections included. Decision fine-tuning added nothing over asking the untuned model. Only at 27B did the two tie. The decision models' calibration advantage (at 4B and up) disappeared when the question used a looser definition of relevance. That is the same lesson as the Cohere cutoffs: calibration belongs to one question on one data distribution, so re-fit thresholds whenever either changes.</li>
     <li><b>If you are buying, a decision model is now a fair challenger.</b> arXiv 2611.35121 (November 25, 2026, single author) ran 19 released decision models against nine rerankers on 35 test sets. Perplexity's Decider v1.2, asked one yes/no question per passage, averaged 0.540 nDCG@10, level with Voyage rerank-3 and Cohere Rerank 4 Pro at 20% to 45% of their cost. Decision models led on reasoning-heavy BRIGHT. Dedicated rerankers led on BEIR by 0.02.</li>
   </ul>
   <p>If you test a decision model:</p>
@@ -325,7 +329,7 @@ def rerank(query: str, documents: list[str], top_k: int = 5) -> list[tuple[str, 
 
     return scored_docs[:top_k]</pre>
   <table class="expl">
-    <tr><td>CrossEncoder('BAAI/bge-reranker-base')</td><td>Downloads and loads the 278M-parameter bge reranker.</td></tr>
+    <tr><td>CrossEncoder('BAAI/bge-reranker-base')</td><td>Downloads and loads the bge reranker, which has 278 million parameters (learned numbers).</td></tr>
     <tr><td>pairs = [[query, doc] ...]</td><td>One input per candidate: the query and that document, side by side.</td></tr>
     <tr><td>reranker.predict(pairs)</td><td>One relevance score per pair.</td></tr>
     <tr><td>sorted(..., reverse=True)[:top_k]</td><td>Highest scores first, keep the top 5.</td></tr>
@@ -376,7 +380,7 @@ def cohere_rerank(
     <div class="items"></div>
     <p class="score"></p>
   </div>
-  <p><b>Cost sketch from the source.</b> Reranking 50 candidates of about 500 tokens is about 25K tokens per query. At $0.05 per 1M tokens (Voyage rerank-3 or Cohere Rerank 5 Pro) that is about $0.00125 per query, or about $1,250 a day at 1M queries. Per-token pricing means long chunks and deep candidate lists cost linearly more, so candidate depth and chunk length are cost levers as well as latency levers.</p>
+  <p><b>Cost sketch from the source.</b> Reranking 50 candidates of about 500 tokens is about 25K tokens per query. At $0.05 per 1M tokens (Voyage rerank-3 or Cohere Rerank 5 Pro) that is about $0.00125 per query, or $0.00125 × 1,000,000 = about $1,250 a day at 1M queries. The 25K comes from 50 × 500 = 25,000 tokens, and 25,000 × $0.05 ÷ 1,000,000 = $0.00125. Per-token pricing means long chunks and deep candidate lists cost linearly more, so candidate depth and chunk length are cost levers as well as latency levers.</p>
 </div>
 <div id="w-cost"></div>
 <div class="text">
@@ -472,7 +476,7 @@ class AsyncReranker:
             return sorted(zip(documents, scores), key=lambda x: x[1], reverse=True)</pre>
   <table class="expl">
     <tr><td>asyncio.Semaphore(5)</td><td>A <dfn>semaphore</dfn> is a counter that lets at most 5 rerank jobs run at the same time; the sixth waits.</td></tr>
-    <tr><td>run_in_executor(None, ...)</td><td>Runs the blocking predict call in a background thread, so the server can keep handling other requests.</td></tr>
+    <tr><td>run_in_executor(None, ...)</td><td>Runs the blocking predict call in a background thread (a second line of work inside the same program), so the server can keep handling other requests.</td></tr>
     <tr><td>sorted(...)</td><td>Returns the documents in score order.</td></tr>
   </table>
 
@@ -626,7 +630,7 @@ Output order: _</pre></div>
   <h2 id="s-slm">7. SLM Distillation</h2>
   <p>To cut the latency of LLM-based reranking, <dfn>distill</dfn> the LLM's judgments into a <dfn>small cross-encoder (SLM, small language model)</dfn>. Distilling means training a small "student" model to copy a large "teacher" model's outputs.</p>
   <ul>
-    <li><b>Process.</b> Take a frontier model, have it rerank 1 million pairs, and use those labels to train a tiny 0.1B-parameter model. Check the provider's terms on training models with its outputs before you do this with a commercial API.</li>
+    <li><b>Process.</b> Take a frontier model (one of the most capable large models on sale), have it rerank 1 million pairs, and use those labels to train a tiny 0.1B-parameter model. Check the provider's terms on training models with its outputs before you do this with a commercial API.</li>
     <li><b>Result.</b> The student runs at cross-encoder latency (100 to 200 ms for 50 candidates in this chapter's budgets, against 1 to 3 s for an LLM pass) and keeps much of the teacher's ranking quality on in-domain queries. How much is specific to the corpus, and the gap widens out of domain, so compare nDCG@10 against the teacher on your golden set before retiring the LLM path.</li>
     <li><b>Production pattern.</b> Use the cross-encoder normally, and the LLM as a fallback when the reranking scores show low confidence.</li>
   </ul>
@@ -661,7 +665,7 @@ Output order: _</pre></div>
   <table class="expl">
     <tr><td>device="cuda"</td><td>Run on an NVIDIA GPU.</td></tr>
     <tr><td>.half()</td><td>Switch the weights to <dfn>FP16</dfn>, 16-bit numbers instead of 32-bit, which roughly doubles speed.</td></tr>
-    <tr><td>torch.inference_mode()</td><td>Tells PyTorch no training happens, so it skips bookkeeping and saves time and memory.</td></tr>
+    <tr><td>torch.inference_mode()</td><td>PyTorch is the Python library that runs the model. This tells it no training happens, so it skips bookkeeping and saves time and memory.</td></tr>
     <tr><td>batch_size=32</td><td>Score 32 pairs per GPU pass.</td></tr>
   </table>
   <p><b>Optimization techniques from the source:</b> FP16 inference, 2 times faster; batching, which spreads fixed overhead over many pairs; ONNX export, 1.5 to 2 times faster; TensorRT, 2 to 3 times faster (NVIDIA); model distillation, 4 times faster with some quality loss. <dfn>ONNX</dfn> is a portable model format with fast runtimes, and <dfn>TensorRT</dfn> is NVIDIA's optimizing runtime.</p>
@@ -703,7 +707,7 @@ Output order: _</pre></div>
   <table class="expl">
     <tr><td>TTLCache(maxsize=10000, ttl=3600)</td><td>Keep up to 10,000 results, each for 3,600 seconds (one hour).</td></tr>
     <tr><td>sorted(documents)</td><td>The same candidate set in a different order gives the same key.</td></tr>
-    <tr><td>hexdigest()[:16]</td><td>Keep the first 16 hex characters of each hash, so the key is short.</td></tr>
+    <tr><td>hexdigest()[:16]</td><td>Keep the first 16 hex characters (the digits 0 to 9 and letters a to f) of each hash, so the key is short.</td></tr>
     <tr><td>f"{query_hash}:{doc_hash}"</td><td>The key changes if either the query or the candidates change.</td></tr>
   </table>
   <h3 class="sub" id="s-fs">8.4 Fallback Strategy</h3>
@@ -734,6 +738,12 @@ Output order: _</pre></div>
     <tr><td>except Exception</td><td>Any other error also falls back to the first-stage order, so users still get results.</td></tr>
   </table>
 
+  <h3 class="sub" id="s-arch">8.5 The reranking service in one picture</h3>
+  <p>Sections 2 to 8 each add one part: the two-stage funnel, the cross-encoder, batching and a concurrency limit, the cache, the timeout fallback, the LLM reranker for hard queries, and diversity rules after scoring. The diagram shows them as one service. The walkthrough builds it box by box and then follows four queries through it.</p>
+  <figure class="box pic"><div id="p-arch"></div><figcaption class="pcap">Solid arrows carry the candidates; dashed lines are limits and fallbacks around the cross-encoder, and the call out to an outside LLM API.</figcaption></figure>
+</div>
+<div id="w-arch"></div>
+<div class="text">
   <!-- ============ 9 ============ -->
   <h2 id="s-iq">9. Interview Questions</h2>
   <section class="qcard" id="q1"><div class="qhead"><span class="qn">Q1</span><h3>Why is a Cross-Encoder fundamentally more accurate than a Bi-Encoder?</h3></div><div class="qbody">
@@ -1254,6 +1264,52 @@ classifyGame('g-when',['Rerank','Skip'],[
   ['Single-word lookups of product SKUs',1,'Simple single-term lookups.'],
   ['A multi-part question comparing two policies across years',0,'Complex, multi-part queries benefit.'],
   ['The first stage gives 0.95 to the top hit and under 0.3 to the rest',1,'The candidates are already clearly ranked.']]);
+
+/* ===== static pictures (added in the teaching pass) ===== */
+function pic(id,W,H,svg){const el=document.getElementById(id);if(!el)return;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  el.innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${svg.replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`}
+/* ===== architecture: one static diagram plus a box-by-box walkthrough (added in the teaching pass) ===== */
+function zone(x,y,w,h,label,hot){return `<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${hot?'#fff0f6':'#fafafa'}" stroke="${hot?'#e91e63':'#bbb'}" stroke-dasharray="5 4"/><text x="${x+8}" y="${y+14}" font-size="11" font-weight="600" fill="${hot?'#e91e63':'#777'}">${esc(label)}</text></g>`}
+function archBoth(picId,walkId,title,W,H,items,steps){
+  const all=[];steps.forEach(st=>(st.add||[]).forEach(k=>{if(!all.includes(k))all.push(k)}));
+  const zs=all.filter(k=>k.startsWith('z')),rest=all.filter(k=>!k.startsWith('z'));
+  pic(picId,W,H,[...zs,...rest].map(k=>items[k](false)).join(''));
+  return sceneWalk(walkId,title,W,H,items,steps)}
+/* ===== Architecture: a production reranking service ===== */
+(function(){const I={};
+  I.zO=h=>zone(10,8,730,128,'Stage 1: fast first search',h);
+  I.zR=h=>zone(10,148,730,190,'Stage 2: reranking service',h);
+  I.zP=h=>zone(10,350,730,84,'After reranking',h);
+  I.q=h=>box(22,50,110,48,['Query','from the user'],h);
+  I.bi=h=>arrow(132,74,158,74,h)+box(160,50,170,48,['Bi-encoder search','vector DB, 1B docs, ms'],h,{fill:'#e3f2fd',stroke:'#64b5f6'});
+  I.c50=h=>arrow(330,74,358,74,h)+box(360,50,170,48,['Top 50 candidates','first-stage order kept'],h);
+  I.ca=h=>path('M445,98 L445,166',h)+box(360,168,190,48,['Rerank cache','key = query + candidates, 1 h'],h,{fill:'#fff8e6',stroke:'#e0b44c'});
+  I.ce=h=>arrow(360,192,342,192,h)+lbl(351,163,'miss',h,{a:'middle'})+box(160,168,180,48,['Cross-encoder on GPU','FP16, 32 pairs per pass'],h);
+  I.sem=h=>box(22,168,120,48,['Semaphore','5 jobs at once'],h)+path('M142,192 L158,192',h,{noarrow:true,dash:true});
+  I.to=h=>box(160,262,180,56,['2-second timeout','on timeout or error:','return first-stage order'],h,{fill:'#ffebee',stroke:'#e53935'})+path('M250,216 L250,260',h,{dash:true,noarrow:true});
+  I.lo=h=>path('M340,206 C380,250 420,262 448,262',h)+lbl(395,268,'top two too close',h,{a:'middle'})+box(450,246,150,48,['LLM reranker','sliding window, 1 to 3 s'],h);
+  I.ext=h=>box(620,50,110,48,['LLM API','for example','GPT-6 Luna'],h,{fill:'#f5f5f5',stroke:'#bbb'})+path('M600,262 C660,262 675,150 675,100',h,{dash:true});
+  I.mmr=h=>path('M168,216 L168,240 L150,240 L150,370',h)+path('M250,318 L250,340 L150,340',h,{noarrow:true})+path('M525,294 L525,340 L250,340',h,{noarrow:true})+box(22,372,210,48,['MMR + business rules','drop near-copies, prefer official'],h);
+  I.top=h=>arrow(232,396,268,396,h)+box(270,372,170,48,['Top 5 to 10','or every score ≥ cutoff'],h,{fill:'#e8f5e9',stroke:'#43a047'});
+  I.gen=h=>arrow(440,396,478,396,h)+box(480,372,200,48,['Answer LLM','writes from the passages'],h,{fill:'#e8f5e9',stroke:'#43a047'});
+  archBoth('p-arch','w-arch','A production reranking service, built box by box',750,442,I,[
+    {add:['zO','q'],cap:'A query arrives at the first stage, which is built for recall: find the relevant passages somewhere in a short list.',panel:F(['Recall first, precision later'],0)},
+    {add:['bi'],cap:'A bi-encoder search over the vector database scans up to a billion documents in milliseconds.',panel:F(['Document vectors were built in advance'],0)},
+    {add:['c50'],cap:'It hands the top 50 candidates to stage 2, and that first-stage order is kept as a fallback.',panel:F(['50 is the source\'s usual sweet spot'],0)},
+    {add:['zR','ca'],cap:'The reranking service first checks a cache keyed on the query and the candidate set, kept for one hour.',panel:F(['TTLCache(maxsize=10000, ttl=3600)'],0)},
+    {add:['ce'],cap:'On a miss, a cross-encoder on a GPU reads each (query, candidate) pair and scores it, 32 pairs per pass in FP16.',panel:F(['⌈50 ÷ 32⌉ = 2 passes'],0)},
+    {add:['sem'],cap:'A semaphore lets at most 5 rerank jobs run at once, so the GPU is not flooded.',panel:F(['The sixth job waits'],0)},
+    {add:['to'],cap:'Every rerank gets at most 2 seconds; on a timeout or error the service returns the first-stage order.',panel:F(['Users always get results'],0)},
+    {add:['lo','ext'],cap:'When the top two scores are too close, the query is low-confidence and goes to an LLM reranker with a sliding window.',panel:F(['1 to 3 s, so only for a few queries'],0)},
+    {add:['zP','mmr'],cap:'After relevance scoring, MMR removes near-copies and business rules promote official or fresh documents.',panel:F(['Applied before, the reranker would undo them'],0)},
+    {add:['top'],cap:'The service keeps the top 5 to 10, or every candidate at or above a calibrated cutoff such as 0.50.',panel:F(['Cutoff re-fit on your golden set'],0)},
+    {add:['gen'],cap:'Those passages go to the answer LLM.',panel:F(['Precision at the top'],0)},
+    {hot:['q','bi','c50','ca','ce','mmr','top','gen'],cap:'Trace 1, a normal query: 50 candidates of 500 tokens is 25,000 tokens, $0.00125 at $0.05 per 1M, inside the 150 ms reranking budget.',panel:F(['25,000 × $0.05 ÷ 1,000,000 = $0.00125'],0)},
+    {hot:['q','bi','c50','ca','top'],cap:'Trace 2, the same query and candidates within the hour: the cache answers, with no GPU work.',panel:F(['Cache hit'],0)},
+    {hot:['ce','lo','ext','mmr','top'],cap:'Trace 3, a hard query whose top two scores nearly tie: the LLM reranker settles the order, at 1 to 3 s.',panel:F(['Cross-encoder normally, LLM on low confidence'],0)},
+    {hot:['ce','to','mmr','top'],cap:'Trace 4, the GPU is overloaded: after 2 seconds the service gives up and returns the first-stage order.',panel:F(['Worse order, never an error'],0)}]);
+})();
 
 initPage();
 </script>

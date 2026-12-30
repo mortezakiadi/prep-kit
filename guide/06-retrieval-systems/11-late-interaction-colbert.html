@@ -188,6 +188,9 @@
   .chunk{font-family:Menlo,Consolas,monospace;font-size:13px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:8px 12px;margin:6px 0;white-space:pre-wrap;line-height:1.5}
   .toc a{display:inline-block}
 
+  .pic{overflow-x:auto}
+  .pic svg{display:block;margin:0 auto;max-width:100%;height:auto}
+  .pic .pcap{font-size:14px;color:#555;line-height:1.5;margin:8px 0 0}
 </style>
 </head>
 <body>
@@ -198,14 +201,14 @@
   <p class="source">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
   </div>
 <div class="text">
-  <p class="lede"><dfn>Late interaction</dfn> is a way of scoring search results that sits between two older designs: the fast but less precise <dfn>bi-encoder</dfn> and the accurate but slow <dfn>cross-encoder</dfn>. <dfn>ColBERT</dfn> (Contextualized Late Interaction over BERT) is the model that defines this family. The guide says ColBERT gives accuracy close to a cross-encoder at speed close to a bi-encoder. The family is now a production-ready option for high-precision search, and it has multimodal members too: ColPali, ColQwen2.5, ColNomic, and unified retrievers such as Wholembed v3.</p>
-  <p>This page builds the idea from the ground up: what each design compares, how the MaxSim score is computed, how the storage is shrunk, and when to pick ColBERT. Click each card to see its main idea.</p>
+  <p class="lede"><dfn>Late interaction</dfn> is a way of scoring search results that sits between two older designs: the fast but less precise <dfn>bi-encoder</dfn>, which turns the query and each document into one vector separately, and the accurate but slow <dfn>cross-encoder</dfn>, which reads the query and a document together. <dfn>ColBERT</dfn> (Contextualized Late Interaction over BERT, where BERT is an early Google language model that ColBERT is built on) is the model that defines this family. The guide says ColBERT gives accuracy close to a cross-encoder at speed close to a bi-encoder. The family is now a production-ready option for high-precision search, and it has multimodal members too: ColPali, ColQwen2.5, ColNomic, and unified retrievers such as Wholembed v3.</p>
+  <p>One word first: a <dfn>token</dfn> is a word or part of a word, the unit these models read. This page builds the idea from the ground up: what each design compares, how the MaxSim score is computed, how the storage is shrunk, and when to pick ColBERT. Click each card to see its main idea.</p>
   <div class="cards" data-activity>
     <div class="flip"><div class="front"><div class="icon">↔️</div><div class="t">When do they meet?</div>What separates the three designs?</div><div class="back">The moment the query and document <b>interact</b>: never (bi-encoder), fully (cross-encoder), or cheaply at the token level after separate encoding (late interaction).</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🔢</div><div class="t">One vector per token</div>What does ColBERT store?</div><div class="back">A small 128-number vector for every token of every document, computed once, offline.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">➕</div><div class="t">MaxSim</div>How is a score computed?</div><div class="back">For each query token, find its best-matching document token, then add up those best matches.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">🗜</div><div class="t">ColBERTv2 + PLAID</div>How does it fit in storage?</div><div class="back">Residual compression shrinks 512 bytes per token to about 16 to 32. PLAID skips over 99% of the corpus before full scoring.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">🧰</div><div class="t">MUVERA</div>Can a normal vector DB do this?</div><div class="back">Yes. MUVERA turns a set of token vectors into one long vector for an ordinary ANN index, then runs full MaxSim on the few hundred candidates.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🗜</div><div class="t">ColBERTv2 + PLAID</div>How does it fit in storage?</div><div class="back">Residual compression stores each token vector as its nearest cluster centre plus a small rounded difference, which shrinks 512 bytes per token to about 16 to 32. PLAID skips over 99% of the corpus before full scoring.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🧰</div><div class="t">MUVERA</div>Can a normal vector DB do this?</div><div class="back">Yes. MUVERA turns a set of token vectors into one long vector for an ordinary ANN index (an approximate nearest-neighbour search index, the kind every vector database has), then runs full MaxSim on the few hundred candidates.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">⚖️</div><div class="t">The tradeoff</div>What does it cost?</div><div class="back">About 2 to 4 times the storage of a bi-encoder, and more setup work.</div><span class="hint">click to flip</span></div>
   </div>
   <div class="toc"><b>On this page:</b>
@@ -220,7 +223,7 @@
   </ul>
   <p>So moving from left to right trades speed for accuracy.</p>
   <h3 class="sub" id="pair">How Each Architecture Processes a Query-Document Pair</h3>
-  <p>The walkthrough runs one query and one document through each design and counts how many comparisons each one makes. A <dfn>dot product</dfn> multiplies two vectors number by number and adds the results; a bigger dot product means the vectors point the same way. <dfn>Self-attention</dfn> is the part of a transformer where every token looks at every other token.</p>
+  <p>The walkthrough runs one query and one document through each design and counts how many comparisons each one makes. A <dfn>dot product</dfn> multiplies two vectors number by number and adds the results; a bigger dot product means the vectors point the same way. A <dfn>transformer</dfn> is the neural network design behind modern language models. <dfn>Self-attention</dfn> is the part of a transformer where every token looks at every other token.</p>
 </div>
 <div id="w-spectrum"></div>
 <div class="text">
@@ -357,7 +360,7 @@ d7 = Embed("plan")      = [0.29,  0.37, ..., 0.51]</pre></div>
   </ul>
 
   <h2 id="muvera">5. Multi-Vector in General-Purpose Vector DBs (MUVERA)</h2>
-  <p>PLAID is a purpose-built engine, and most teams do not want a second search system just for late interaction. <dfn>MUVERA</dfn> (Multi-Vector Retrieval via Fixed Dimensional Encodings, Google Research, NeurIPS 2024) closes that gap. It turns a document's set of token vectors into one long vector of fixed length, called a <dfn>fixed dimensional encoding (FDE)</dfn>. The inner product of two FDEs approximates the MaxSim score (also called the Chamfer score). So an ordinary single-vector <dfn>ANN index</dfn> (approximate nearest neighbour index, such as HNSW or DiskANN, which finds close vectors quickly without checking all of them) can generate the candidates.</p>
+  <p>PLAID is a purpose-built engine, and most teams do not want a second search system just for late interaction. <dfn>MUVERA</dfn> (Multi-Vector Retrieval via Fixed Dimensional Encodings, Google Research, NeurIPS 2024, a major machine-learning conference) closes that gap. It turns a document's set of token vectors into one long vector of fixed length, called a <dfn>fixed dimensional encoding (FDE)</dfn>. The inner product of two FDEs approximates the MaxSim score (also called the Chamfer score). So an ordinary single-vector <dfn>ANN index</dfn> (approximate nearest neighbour index, such as HNSW or DiskANN, which finds close vectors quickly without checking all of them) can generate the candidates.</p>
 </div>
 <div id="w-muvera"></div>
 <div class="text">
@@ -405,7 +408,7 @@ d7 = Embed("plan")      = [0.29,  0.37, ..., 0.51]</pre></div>
   <p><b>ColBERT occupies the sweet spot.</b> It typically adds a few NDCG points over a bi-encoder of similar size, with the largest gains on out-of-domain, term-heavy corpora (up to +13.8% <dfn>mAP</dfn>, mean average precision, on specialized datasets). It is also 10 to 50 times faster than cross-encoders.</p>
 
   <h2 id="impl">7. Implementation with RAGatouille</h2>
-  <p><dfn>RAGatouille</dfn> (by Answer.AI) wraps the Stanford ColBERT code in a simple, high-level API. It has had no release or commit since May 2025. So use it to learn and prototype, pin <code>ragatouille==0.0.9.post2</code>, and for new production work choose <b>PyLate</b> (1.6.0, June 2026) or a vector database with native multi-vector support.</p>
+  <p><dfn>RAGatouille</dfn> (by Answer.AI) wraps the Stanford ColBERT code in a simple, high-level API. It has had no release or commit since May 2025. So use it to learn and prototype, pin (fix your project to exactly this version) <code>ragatouille==0.0.9.post2</code>, and for new production work choose <b>PyLate</b> (1.6.0, June 2026) or a vector database with native multi-vector support.</p>
   <h3 class="sub" id="basic">Basic Usage</h3>
   <p>This code downloads a model and builds an index on disk, so it cannot run in your browser. The notes underneath explain each part.</p>
   <pre class="show">from ragatouille import RAGPretrainedModel
@@ -482,7 +485,7 @@ response = chain.invoke("What features does the Enterprise plan include?")</pre>
     <tr><td><b>RAGatouille</b></td><td>Python-first, simple API</td><td>Prototyping only; no release since May 2025</td></tr>
     <tr><td><b>colbert-ai</b> (Stanford)</td><td>Research, full control</td><td>Lower-level, more configuration options</td></tr>
     <tr><td><b>Vespa</b></td><td>Production-scale deployment</td><td>Managed infrastructure with native ColBERT support</td></tr>
-    <tr><td><b>PyLate</b></td><td>Flexible training/fine-tuning</td><td>Built on Sentence Transformers, good for custom models</td></tr>
+    <tr><td><b>PyLate</b></td><td>Flexible training/fine-tuning</td><td>Built on Sentence Transformers (a popular Python library for embedding models), good for custom models</td></tr>
     <tr><td><b>Jina ColBERT v2</b></td><td>Multilingual (89 languages)</td><td>Flexible output dimensions, production-ready</td></tr>
     <tr><td><b>Milvus 3.0 / Weaviate / Qdrant</b></td><td>Multi-vector inside a general vector DB</td><td>MUVERA or native MaxSim; see the engine table in section 5</td></tr>
   </tbody></table>
@@ -511,8 +514,14 @@ response = chain.invoke("What features does the Enterprise plan include?")</pre>
     <tr><td data-v="10">10M docs</td><td data-v="30">~30 GB</td><td data-v="60">~60-120 GB</td><td>1-2 GPUs required</td></tr>
     <tr><td data-v="100">100M docs</td><td data-v="300">~300 GB</td><td data-v="600">~600 GB - 1.2 TB</td><td>Multi-GPU / distributed</td></tr>
   </tbody></table>
-  <p><b>Reality check:</b> ColBERT's storage is 2 to 4 times a bi-encoder's. For 1M documents that is 6 to 12 GB against 3 GB (6 ÷ 3 = 2, 12 ÷ 3 = 4). For most RAG use cases (under 10M documents) this is manageable. For web-scale search (billions of pages), bi-encoders or learned sparse methods remain more practical for the first stage. MUVERA-style candidate generation on a disk-resident index (Milvus 3.0 DiskANN, or Weaviate HFresh on 1.40 and later once you have confirmed its support status) raises the memory ceiling, because only the single-vector FDE index needs to be kept in RAM.</p>
+  <p><b>Reality check:</b> ColBERT's storage is 2 to 4 times a bi-encoder's. For 1M documents of 200 tokens at 32 bytes per token, ColBERT needs 1,000,000 × 200 × 32 bytes = 6.4 GB, and a bi-encoder needs 1,000,000 × 3,072 bytes = 3.1 GB. The 12 GB end matches, for example, about 60 bytes per token (12,000,000,000 ÷ 200,000,000 = 60), an example value. For 1M documents that is 6 to 12 GB against 3 GB (6 ÷ 3 = 2, 12 ÷ 3 = 4). For most RAG use cases (under 10M documents) this is manageable. For web-scale search (billions of pages), bi-encoders or learned sparse methods remain more practical for the first stage. MUVERA-style candidate generation on a disk-resident index (Milvus 3.0 DiskANN, or Weaviate HFresh on 1.40 and later once you have confirmed its support status) raises the memory ceiling, because only the single-vector FDE index needs to be kept in RAM.</p>
 
+  <h3 class="sub" id="arch">ColBERT as the reranker, drawn as a running system</h3>
+  <p>The walkthrough above draws the three patterns as flows. The diagram below opens up Pattern 2, the most common one, into the parts a team actually runs: an offline zone that encodes and compresses every passage once, and an online zone that answers each query. The walkthrough under it builds the system box by box and follows a query and a new passage through it.</p>
+  <figure class="box pic"><div id="p-arch"></div><figcaption class="pcap">Dashed lines are the online zone reading the two stores the offline zone filled: the first-stage index, and the compressed token vectors that MaxSim needs.</figcaption></figure>
+</div>
+<div id="w-arch"></div>
+<div class="text">
   <h2 id="choose">9. When to Choose ColBERT</h2>
   <h3 class="sub" id="tree">Decision Framework</h3>
   <p>The guide's decision tree asks up to four questions. The walkthrough follows every branch; the box after it lets you answer the questions for your own system.</p>
@@ -999,6 +1008,50 @@ quiz('#quiz','#quiz-score',[
  ['What does MUVERA let you use for candidate generation?',['An ordinary single-vector ANN index','A cross-encoder','BM25 only','A GPU-only engine'],0,'The fixed dimensional encoding is one vector, so HNSW or DiskANN can search it.'],
  ['Which pattern does the guide call most common?',['ColBERT as primary retriever','ColBERT as reranker','Hybrid ColBERT + BM25 + dense','Cross-encoder only'],1,'A cheap first stage returns 1,000, and ColBERT reranks to 20.'],
  ['Your corpus has 300M documents. The decision tree says:',['ColBERT (PLAID) as primary','Bi-encoder for retrieval + ColBERT for reranking','Cross-encoder only','MUVERA is impossible'],1,'The first question, under 100M documents, is answered No.']]);
+/* ===== static pictures (added in the teaching pass) ===== */
+function pic(id,W,H,svg){const el=document.getElementById(id);if(!el)return;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  el.innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${svg.replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`}
+/* ===== architecture: a static diagram plus the flow walkthrough (added in the teaching pass) ===== */
+function archFlow(picId,id,title,W,H,N,E,steps,R={}){
+  const on=[];steps.forEach(st=>(st.add||[]).forEach(k=>{if(!on.includes(k))on.push(k)}));let g='';
+  on.forEach(k=>{if(R[k]){const [x,y,w,h,t,o]=R[k];g+=region(x,y,w,h,t,false,o||{})}});
+  on.forEach(k=>{if(E[k]){let e=E[k],dash=false;if(typeof e==='string'&&e[0]==='~'){dash=true;e=e.slice(1)}if(Array.isArray(e)&&e[4]==='~')dash=true;g+=typeof e==='string'?pathArrow(e,false,dash):arrow(e[0],e[1],e[2],e[3],false,dash)}});
+  on.forEach(k=>{if(N[k]){const [x,y,w,h,l,o]=N[k];g+=box(x,y,w,h,l,false,o||{})}});
+  steps.forEach(st=>{if(st.extraAll)g+=st.extraAll});
+  pic(picId,W,H,g);return flowWalk(id,title,W,H,N,E,steps,R)}
+/* ===== Architecture: ColBERT as a reranker in a running system (the guide's Pattern 2) ===== */
+archFlow('p-arch','w-arch','Walkthrough: ColBERT as the reranker of a production RAG system',640,440,{
+  docs:[24,44,110,40,['Documents','chunked passages']],
+  enc:[160,44,140,40,['ColBERT encoder','GPU, once per passage']],
+  cmp:[326,44,140,40,['Residual compression','centroid ID + 1-2 bits']],
+  tok:[492,36,130,56,['Token vector store','about 32 bytes','per token'],{fill:'#e3f2fd',stroke:'#64b5f6'}],
+  fsi:[160,104,140,40,['BM25 or bi-encoder','index of passages'],{fill:'#e3f2fd',stroke:'#64b5f6'}],
+  q:[24,214,100,40,['Query','"Widget-X price?"']],
+  fs:[150,214,150,40,['First stage','top 1,000, high recall']],
+  qe:[326,214,140,40,['ColBERT query encoder','~5 to 10 ms']],
+  ms:[326,290,140,40,['MaxSim over','the 1,000 candidates']],
+  t20:[492,290,130,40,['Top 20','passages']],
+  llm:[492,366,130,44,['LLM','writes the answer'],{fill:'#e8f5e9',stroke:'#43a047'}]
+},{e1:[134,64,160,64],e2:[300,64,326,64],e3:[466,64,492,64],e4:'M79,84 L79,124 L158,124',
+  f1:[124,234,150,234],f2:[300,234,326,234],f3:[396,254,396,290],f4:'M225,254 L225,310 L324,310',f5:[466,310,492,310],f6:[557,330,557,366],
+  l1:'~M230,144 L230,212',l2:'~M557,92 L557,272 L455,272 L455,288'},[
+  {add:['off'],c:'The offline zone runs once for each passage, before any user asks anything.',p:F(['Offline = indexing'],0)},
+  {add:['docs'],c:'It starts with the chunked passages of the documents.',p:F(['Example: "Widget-X costs $200 per month..."'],0)},
+  {add:['enc','e1'],c:'The ColBERT encoder turns every token of every passage into a 128-number vector, on a GPU.',p:F(['200 tokens → 200 vectors'],0)},
+  {add:['cmp','e2'],c:'Residual compression stores each token as the ID of its nearest centroid plus a residual rounded to 1 or 2 bits per number.',p:F(['512 bytes → about 16 to 32 bytes'],0)},
+  {add:['tok','e3'],c:'The compressed token vectors go into the token vector store.',p:F(['10M passages × 200 tokens × 32 B ≈ 64 GB'],0)},
+  {add:['fsi','e4'],c:'The same passages also go into a cheap first-stage index: BM25 or a bi-encoder.',p:F(['One entry or one vector per passage'],0)},
+  {add:['on'],c:'The online zone runs for every query.',p:F(['Online = query time'],0)},
+  {add:['q','fs','f1','l1'],c:'The first stage searches its index and keeps the top 1,000 passages, aiming for high recall.',p:F(['Cheap, so it can search everything'],0)},
+  {add:['qe','f2'],c:'ColBERT encodes only the query, which takes about 5 to 10 ms on a GPU.',p:F(['Documents were encoded offline'],0)},
+  {add:['ms','f3','f4','l2'],c:'MaxSim scores the 1,000 candidates against their stored token vectors: for each query token its best document token, added up.',p:F(['Only arithmetic over stored vectors'],0)},
+  {add:['t20','f5'],c:'The top 20 passages by MaxSim survive.',p:F(['20 of 1,000 = 2%'],0)},
+  {add:['llm','f6'],c:'The LLM writes the answer from those 20 passages.',p:F(['ColBERT replaces a cross-encoder here'],0)},
+  {hot:['q','f1','fs','l1','fsi','f2','qe','f3','f4','ms','l2','tok','f5','t20','f6','llm'],c:'Trace 1, "How much does Widget-X cost?": 1,000 candidates from the first stage, MaxSim matches "Widget-X" and "price" to "Widget-X" and "costs", and the $200 passage reaches the LLM.',p:F(['MaxSim row maxima for the strong tokens are the guide\'s 0.95 and 0.89'],0)},
+  {hot:['docs','e1','enc','e2','cmp','e3','tok','e4','fsi'],c:'Trace 2, a new passage: it is encoded once, compressed into the token store and added to the first-stage index, with no change at query time.',p:F(['Offline cost only'],0)}
+],{off:[10,14,620,150,'Offline: index once'],on:[10,182,620,244,'Online: every query']});
+
 initBasics("g06-11-colbert");
 initCode();
 

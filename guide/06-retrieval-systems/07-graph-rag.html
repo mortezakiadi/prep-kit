@@ -187,6 +187,9 @@
   @media (max-width:900px){.stage{flex-direction:column}.cards{grid-template-columns:1fr 1fr}.outline{columns:1}}
   .row .radios label{flex:0 0 auto}
 
+  .pic{overflow-x:auto}
+  .pic svg{display:block;margin:0 auto;max-width:100%;height:auto}
+  .pic .pcap{font-size:14px;color:#555;line-height:1.5;margin:8px 0 0}
 </style>
 </head>
 <body>
@@ -200,15 +203,15 @@
 
   <h2 id="about">What this chapter is about</h2>
   <p><dfn>RAG (retrieval-augmented generation)</dfn> finds passages in your documents and hands them to a <dfn>large language model (LLM)</dfn>, a program that reads and writes text. A <dfn>knowledge graph (KG)</dfn> stores <dfn>entities</dfn> (people, projects, dates) as <dfn>nodes</dfn> and the <dfn>relationships</dfn> between them as <dfn>edges</dfn>. <dfn>GraphRAG</dfn> combines the two.</p>
-  <p>The source says vector RAG is good at "finding a specific chunk" (one stored passage), while GraphRAG is designed for <dfn>global reasoning</dfn>: answering questions about a whole dataset at once.</p>
+  <p>Sizes on this page are counted in <dfn>tokens</dfn>, which are words or parts of words. Vector RAG turns each passage into an <dfn>embedding</dfn>, a list of numbers that stands for its meaning, and returns the passages closest to the question. The source says vector RAG is good at "finding a specific chunk" (one stored passage), while GraphRAG is designed for <dfn>global reasoning</dfn>: answering questions about a whole dataset at once.</p>
   <p>Six ideas come back again and again on this page. Click each card to flip it.</p>
   <div class="cards">
     <div class="flip"><div class="front"><div class="icon">🧪</div><div class="t">Let the data decide</div>Should you build a graph?</div><div class="back">Tag 100 failed retrievals. Only if 30% or more are graph-shaped, needing a chain of links across documents, is a graph worth it.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🔁</div><div class="t">The maintenance tail</div>What is the hidden cost?</div><div class="back">Keeping the graph true as documents change. Plan a quarterly re-extraction, or the graph retrieves confidently and wrongly.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">🪜</div><div class="t">Graph as reranker</div>Is there a cheaper version?</div><div class="back">Build only the slice of graph around the top 50 vector results, expand 1 or 2 hops, and rerank. Reported: about 70 to 80% of the gain for about 20% of the cost.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🪜</div><div class="t">Graph as reranker</div>Is there a cheaper version?</div><div class="back">Build only the slice of graph around the top 50 vector results, expand 1 or 2 hops (a hop is one step along a link), and rerank, which means sorting the candidates again with a more careful model. Reported: about 70 to 80% of the gain for about 20% of the cost.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🏗️</div><div class="t">Extract, build, query</div>What are the three phases?</div><div class="back">An LLM extracts entities and relationships, a graph database stores them, and queries search locally (a node and its neighbours) or globally (community summaries).</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🏘️</div><div class="t">Communities</div>How does it answer big-picture questions?</div><div class="back">It clusters related nodes into communities, writes a summary of each, and searches the summaries instead of a million tokens of raw text.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">⛏️</div><div class="t">The bottleneck</div>What is hard about extraction?</div><div class="back">Throughput, entity resolution and re-extraction on change. The API bill is rarely the blocker: about 6M tokens for 10,000 pages.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">⛏️</div><div class="t">The bottleneck</div>What is hard about extraction?</div><div class="back">Throughput, entity resolution (deciding that "J. Smith" and "Jane Smith" are one node) and re-extraction on change. The API bill is rarely the blocker: about 6M tokens for 10,000 pages.</div><span class="hint">click to flip</span></div>
   </div>
   <h3 class="sub" id="s-toc">Table of Contents</h3>
   <p>The page follows the source's own order. Click any line to jump to it.</p>
@@ -221,7 +224,7 @@
   <p>The source calls GraphRAG a specialized tool for graph-shaped questions. It is not a default upgrade over vector RAG. For roughly 80% of production retrieval workloads, a hybrid retriever (BM25 keyword search plus dense vector search) followed by a <dfn>cross-encoder reranker</dfn> (a model that reads the question and each passage together) is cheaper to build, cheaper to run, and competitive on answer quality. The graph is worth building only when the question really requires <dfn>multi-hop traversal</dfn>, following several links in a row, which vector similarity cannot recover.</p>
   <p><b>Decide with data.</b> Pull 100 failed retrievals from your existing RAG system, tag each failure into one of three buckets, and let the counts decide:</p>
   <ol>
-    <li><b>Lexical or chunking failures:</b> the answer was in the corpus, but the retriever did not surface it. Fix the retriever: better embeddings, hybrid scoring, a larger top-k, a reranker, or Contextual Retrieval.</li>
+    <li><b>Lexical or chunking failures:</b> the answer was in the corpus, but the retriever did not surface it. Fix the retriever: better embeddings, hybrid scoring, a larger top-k (keeping more of the best matches), a reranker, or Contextual Retrieval (adding a line about the source document to each chunk before it is indexed).</li>
     <li><b>Synthesis failures:</b> the retriever surfaced the right chunks, but the generator combined them poorly. Fix the prompt, the reranker or the model.</li>
     <li><b>Graph-shaped failures:</b> the answer required following a chain of relationships across documents that share no surface text. This is the GraphRAG bucket.</li>
   </ol>
@@ -259,7 +262,7 @@
   </div>
   <h3 class="sub" id="s-tail">1.3 The Maintenance Tail</h3>
   <p>The source says GraphRAG's hidden cost is maintenance, more than extraction. The corpus drifts: new documents arrive, entities change names, relationships get rewritten. A graph built in January is meaningfully wrong by April. Plan for a quarterly refresh that re-runs extraction on changed documents and <dfn>reconciles entity identity</dfn> across the changes, which means deciding that "J. Smith" and "Jane Smith" are the same node. Budget the LLM cost and engineering time for this refresh up front, or do not build the graph. Teams that skip this step end up with a graph that retrieves confidently and wrongly, which is worse than no graph at all.</p>
-  <p><b>One library walked away from a separate graph store.</b> Mem0 v2.0.0 (April 2026), a leading agent-memory library, removed about 4,000 lines of Neo4j, Memgraph, Kuzu and Apache AGE driver code. It now keeps entity links in a parallel collection inside the existing vector store, fused into one score with semantic and BM25 signals. If your "graph" is mostly <dfn>entity co-occurrence</dfn> (which entities appear together) used for boosting, an entity collection next to your vectors may be all you need. Keep a real graph database for multi-hop traversal over typed relationships.</p>
+  <p><b>One library walked away from a separate graph store.</b> Mem0 v2.0.0 (April 2026), a leading agent-memory library, removed about 4,000 lines of driver code (the code that talks to a database) for the graph databases Neo4j, Memgraph, Kuzu and Apache AGE. It now keeps entity links in a parallel collection inside the existing vector store, fused into one score with semantic and BM25 signals. If your "graph" is mostly <dfn>entity co-occurrence</dfn> (which entities appear together) used for boosting, an entity collection next to your vectors may be all you need. Keep a real graph database for multi-hop traversal over typed relationships.</p>
   <div class="box tryit" data-activity id="t-drift">
     <h4>How wrong does an unrefreshed graph get?</h4>
     <p class="sub">Each month a share of the graph's facts goes stale (an example value; the source gives no rate). The page compounds it month by month and compares a quarterly refresh.</p>
@@ -275,7 +278,7 @@
   <p><b>The flow:</b></p>
   <ol>
     <li>Vector search retrieves the top 50 chunks for the query, with whatever hybrid scoring you already have.</li>
-    <li>An entity extractor (a small fine-tuned model, or an LLM call with structured output) pulls the named entities from those 50 chunks.</li>
+    <li>An entity extractor (a small fine-tuned model, or an LLM call with structured output, meaning a reply in a fixed machine-readable format such as JSON) pulls the named entities from those 50 chunks.</li>
     <li>A graph traversal from those entities, one or two <dfn>hops</dfn> deep (a hop is one step along an edge), returns connected entities and the chunks where they appear.</li>
     <li>The expanded candidate set, the original 50 plus the graph-expanded chunks, goes to a cross-encoder reranker.</li>
     <li>The top-k reranked chunks feed the generator.</li>
@@ -303,9 +306,9 @@
   <h3 class="sub" id="s-var">2.2 Recent Variants (2024 to 2026)</h3>
   <div class="ccards">
     <div class="ccard"><div class="h">HippoRAG and HippoRAG 2</div><p>Princeton, 2024 and 2025. Treat retrieval as a <dfn>Personalized PageRank</dfn> problem over a memory graph: a random walk that keeps returning to the query's entities, so nodes close to them score high. Strong results on multi-hop benchmarks at lower index cost than Microsoft GraphRAG.</p></div>
-    <div class="ccard"><div class="h">LightRAG</div><p>HKU, 2024. Entity-centric retrieval with a simpler indexing pipeline. It trades some recall on global questions for much faster construction and updates.</p></div>
+    <div class="ccard"><div class="h">LightRAG</div><p>The University of Hong Kong (HKU), 2024. Entity-centric retrieval with a simpler indexing pipeline. It trades some recall on global questions for much faster construction and updates.</p></div>
     <div class="ccard"><div class="h">GraLC-RAG</div><p>March 2026. Graph-aware <dfn>late chunking</dfn> (embedding the whole document first, then cutting it into chunks) paired with UMLS grounding for biomedical use. A strong published result on multi-hop biomedical question answering.</p></div>
-    <div class="ccard"><div class="h">Microsoft GraphRAG</div><p>2.x in 2025, 3.x in 2026. The original community-summarization approach, rearchitected for incremental updates and much cheaper extraction. Use it if you need global summarization rather than local multi-hop. The 3.x line is maintenance and adds no new method: 3.0.0 (January 2026) restructured the code into one repository, 3.2.0 (September 2026) added a concurrency-safe SQLite cache, and 3.3.0 (October 8) fixed a SQLite performance issue.</p></div>
+    <div class="ccard"><div class="h">Microsoft GraphRAG</div><p>2.x in 2025, 3.x in 2026. The original community-summarization approach, rearchitected for incremental updates and much cheaper extraction. Use it if you need global summarization rather than local multi-hop. The 3.x line is maintenance and adds no new method: 3.0.0 (January 2026) restructured the code into one repository, 3.2.0 (September 2026) added a concurrency-safe SQLite cache (SQLite is a small database kept in one file; concurrency-safe means many processes can use it at once without corrupting it), and 3.3.0 (October 8) fixed a SQLite performance issue.</p></div>
   </div>
   <p><b>The general direction.</b> Less monolithic indexing, more incremental and lazy graph construction, and a clearer split between "global summary" workloads, where Microsoft-style communities still win, and "local multi-hop" workloads, where HippoRAG-style traversal is cheaper and competitive.</p>
   <div class="box tryit" data-activity id="t-ppr">
@@ -388,7 +391,7 @@
   <table class="plain"><tr><th>Feature</th><th>Vector RAG</th><th>GraphRAG</th></tr>
     <tr><td><b>Data type</b></td><td>Unstructured text</td><td>Highly connected data</td></tr>
     <tr><td><b>Query type</b></td><td>"Find X"</td><td>"Explain the relationship between X and Y"</td></tr>
-    <tr><td><b>Scale</b></td><td>Petabytes</td><td>Millions of entities</td></tr>
+    <tr><td><b>Scale</b></td><td>Petabytes (1 PB = 1 million GB)</td><td>Millions of entities</td></tr>
     <tr><td><b>Cost</b></td><td>Low</td><td>High (extraction is expensive)</td></tr></table>
   <p class="callout"><b>Recommendation from the source.</b> Use GraphRAG for <b>internal knowledge bases</b> (wikis, codebases, legal repositories) where the connections between documents matter as much as the content itself.</p>
   <div class="box game" data-activity id="g-vg">
@@ -398,16 +401,22 @@
     <p class="score"></p>
   </div>
 
+  <h3 class="sub" id="s-sys">7.1 A full GraphRAG system in one picture</h3>
+  <p>The sections above describe the parts one at a time: extraction, entity resolution, the graph database, communities and their summaries, the two-pass local search, global search and the quarterly refresh. The diagram puts them in one system. The walkthrough builds it box by box and follows a local question, a global question and a refresh through it.</p>
+  <figure class="box pic"><div id="p-sys"></div><figcaption class="pcap">Dashed lines are reads from the stores the offline path built, and the refresh feeding back into extraction.</figcaption></figure>
+</div>
+<div id="w-sys"></div>
+<div class="text">
   <!-- ============ 8 ============ -->
   <h2 id="s-iq">8. Interview Questions</h2>
   <section class="qcard" id="q1"><div class="qhead"><span class="qn">Q1</span><h3>Why is the "Extraction" phase the bottleneck for GraphRAG?</h3></div><div class="qbody">
     <div class="think">Price out one extraction pass over 10,000 pages with a cheap model and a frontier model. If the bill is small, what else makes extraction hard?<br><button class="reveal">Show the answer outline</button><div class="ans">It is token-heavy (every chunk, several passes, large JSON output), but the bill is a few dollars to low hundreds. The real bottlenecks are throughput, entity resolution and re-extraction on change. Use small models first and big ones for conflicts; LazyGraphRAG defers summaries to query time.</div></div>
     <h4>The answer, step by step</h4>
     <ol class="bs">
-      <li><b>Token-intensive.</b> Every chunk goes through an LLM, usually more than once: extraction plus <dfn>gleaning</dfn> passes that look again for missed entities. The output is large structured JSON.</li>
-      <li><b>The bill is rarely the blocker.</b> A 10,000-page corpus is roughly 6M input tokens. One pass with GPT-6 Luna ($0.10 input / $0.50 output per 1M) costs a few dollars: the input alone is 6 × $0.10 = $0.60.</li>
-      <li><b>A frontier model costs more.</b> With Claude Opus 5.5 ($4 / $20, with thinking billed as output), the input alone is 6 × $4 = $24, and the total lands in the low hundreds once you count output and repeat passes.</li>
-      <li><b>The real bottlenecks:</b> throughput (rate limits when you re-extract a large corpus), entity resolution quality, and re-extraction every time the corpus changes.</li>
+      <li><b>Token-intensive.</b> Every chunk goes through an LLM, usually more than once: extraction plus <dfn>gleaning</dfn> passes that look again for missed entities. The output is large structured JSON, a text format for nested data such as lists of entities and their fields.</li>
+      <li><b>The bill is rarely the blocker.</b> A 10,000-page corpus is roughly 6M input tokens, which is 6,000,000 ÷ 10,000 = 600 tokens per page. One pass with GPT-6 Luna ($0.10 input / $0.50 output per 1M) costs a few dollars: the input alone is 6 × $0.10 = $0.60. With an example output of half a token per input token, the output is 3M tokens, 3 × $0.50 = $1.50, so one pass is $0.60 + $1.50 = $2.10 and two passes (extraction plus gleaning) are $4.20.</li>
+      <li><b>A frontier model costs more.</b> With Claude Opus 5.5 ($4 / $20, with thinking, the model's hidden reasoning tokens, billed as output), the input alone is 6 × $4 = $24. With the same example output ratio, the output is 3 × $20 = $60, one pass is $84, and two passes are $168, which is the source's "low hundreds".</li>
+      <li><b>The real bottlenecks:</b> throughput (rate limits, the provider's cap on requests or tokens per minute, when you re-extract a large corpus), entity resolution quality, and re-extraction every time the corpus changes.</li>
       <li><b>The standard mitigation:</b> <dfn>SLM-based extraction</dfn>, using small language models for the first pass, with larger models kept for "conflict resolution" between overlapping entities.</li>
       <li><b>Microsoft's LazyGraphRAG</b> delays the cost of community summarization until query time.</li>
     </ol>
@@ -799,6 +808,55 @@ classifyGame('g-vg',['Vector RAG','GraphRAG'],[
   ['Petabytes of support tickets, each answered on its own',0,'Petabyte scale and low cost favour vector RAG.'],
   ['Trace which functions call the deprecated API through three layers',1,'Call graphs are graph-shaped.'],
   ['"Show the paragraph that mentions the onboarding checklist"',0,'A single-chunk lookup.']]);
+
+/* ===== static pictures (added in the teaching pass) ===== */
+function pic(id,W,H,svg){const el=document.getElementById(id);if(!el)return;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  el.innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${svg.replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`}
+/* ===== architecture: one static diagram plus a box-by-box walkthrough (added in the teaching pass) ===== */
+function zone(x,y,w,h,label,hot){return `<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${hot?'#fff0f6':'#fafafa'}" stroke="${hot?'#e91e63':'#bbb'}" stroke-dasharray="5 4"/><text x="${x+8}" y="${y+14}" font-size="11" font-weight="600" fill="${hot?'#e91e63':'#777'}">${esc(label)}</text></g>`}
+function archBoth(picId,walkId,title,W,H,items,steps){
+  const all=[];steps.forEach(st=>(st.add||[]).forEach(k=>{if(!all.includes(k))all.push(k)}));
+  const zs=all.filter(k=>k.startsWith('z')),rest=all.filter(k=>!k.startsWith('z'));
+  pic(picId,W,H,[...zs,...rest].map(k=>items[k](false)).join(''));
+  return sceneWalk(walkId,title,W,H,items,steps)}
+/* ===== Architecture: a full GraphRAG system ===== */
+(function(){const I={};
+  I.zA=h=>zone(10,8,730,196,'Offline: build the graph (and refresh it every quarter)',h);
+  I.zB=h=>zone(10,216,730,206,'Online: answer a question',h);
+  I.docs=h=>box(22,44,110,48,['Documents','wikis, code, contracts'],h,{fill:'#fff8e6',stroke:'#e0b44c'});
+  I.ex=h=>arrow(132,68,158,68,h)+box(160,44,150,48,['LLM extraction','small model first pass'],h);
+  I.er=h=>arrow(310,68,338,68,h)+box(340,44,150,48,['Entity resolution','"J. Smith" = "Jane Smith"'],h);
+  I.gdb=h=>arrow(490,68,518,68,h)+box(520,44,200,48,['Graph database','nodes + edges, e.g. Neo4j'],h,{fill:'#e3f2fd',stroke:'#64b5f6'});
+  I.ld=h=>arrow(620,92,620,122,h)+box(520,124,200,44,['Leiden communities','clusters of linked nodes'],h);
+  I.cs=h=>arrow(520,146,492,146,h)+box(330,124,160,44,['Community summaries','one per cluster'],h,{fill:'#e3f2fd',stroke:'#64b5f6'});
+  I.vi=h=>path('M77,92 L77,124',h)+box(22,124,150,44,['Vector index','chunks + node embeddings'],h,{fill:'#e3f2fd',stroke:'#64b5f6'});
+  I.rf=h=>box(190,124,120,44,['Quarterly refresh','re-extract changes'],h,{fill:'#ffebee',stroke:'#e53935'})+path('M235,124 L235,92',h,{dash:true});
+  I.q=h=>box(40,262,100,48,['Question','from a user'],h);
+  I.dec=h=>arrow(140,286,158,286,h)+box(160,262,140,48,['Local or global?','one entity, or all data'],h,{fill:'#fff8e6',stroke:'#e0b44c'});
+  I.dp=h=>path('M300,296 C320,330 330,340 348,340',h)+lbl(318,352,'local',h,{a:'middle'})+box(350,318,150,44,['Dense pass','closest nodes'],h)+path('M30,168 L30,404 L425,404 L425,364',h,{dash:true});
+  I.gp=h=>arrow(500,340,528,340,h)+box(530,318,190,44,['Graph pass','walk 1 or 2 hops of edges'],h)+path('M720,68 L736,68 L736,340 L722,340',h,{dash:true});
+  I.gs=h=>path('M300,276 C320,256 330,252 348,252',h)+lbl(318,246,'global',h,{a:'middle'})+box(350,230,150,44,['Read the summaries','instead of every chunk'],h)+path('M410,168 L410,228',h,{dash:true});
+  I.llm=h=>arrow(625,318,625,276,h)+arrow(500,252,528,252,h)+box(530,230,190,44,['LLM writes the answer','from the facts found'],h,{fill:'#e8f5e9',stroke:'#43a047'});
+  archBoth('p-sys','w-sys','A full GraphRAG system, built box by box',750,430,I,[
+    {add:['zA','docs'],cap:'The offline path starts from the documents whose links matter, such as wikis, codebases and contracts.',panel:F(['Use only if 30% or more of failures are graph-shaped'],0)},
+    {add:['ex'],cap:'An LLM reads each chunk and extracts entities and relationships, with a small model doing the first pass.',panel:F(['10,000 pages ≈ 6M input tokens'],0)},
+    {add:['er'],cap:'Entity resolution decides which mentions are the same node, such as "J. Smith" and "Jane Smith".',panel:F(['Mistakes split or merge the graph'],0)},
+    {add:['gdb'],cap:'The entities and relationships are stored as nodes and edges in a graph database such as Neo4j or Memgraph.',panel:F(['(Dana, works on, Project Alpha)'],0)},
+    {add:['ld'],cap:'The Leiden algorithm groups nodes that have many links among themselves into communities.',panel:F(['Many links inside, few outside'],0)},
+    {add:['cs'],cap:'An LLM writes a summary of each community in advance.',panel:F(['Pre-summarization'],0)},
+    {add:['vi'],cap:'A vector index keeps embeddings of the chunks and nodes, for the dense pass.',panel:F(['Embedding = numbers that stand for meaning'],0)},
+    {add:['rf'],cap:'Every quarter a refresh re-extracts the changed documents and reconciles entities again.',panel:F(['A January graph is wrong by April'],0)},
+    {add:['zB','q'],cap:'The online path starts with a question.',panel:F(['Two kinds: local and global'],0)},
+    {add:['dec'],cap:'A local question is about one entity and its links; a global question is about the whole dataset.',panel:F(['Local: "connections between X and Y"','Global: "themes across all reviews"'],'*')},
+    {add:['dp'],cap:'Local search starts with a dense pass that finds the nodes most similar to the question.',panel:F(['Pass 1: similar nodes'],0)},
+    {add:['gp'],cap:'A graph pass then walks the edges of those nodes, one or two hops, to find facts that are linked but not similar.',panel:F(['Pass 2: connected nodes'],0)},
+    {add:['gs'],cap:'Global search reads the community summaries instead of every chunk.',panel:F(['Far fewer tokens than 1M'],0)},
+    {add:['llm'],cap:'Either way, the LLM writes the answer from the facts the search found.',panel:F(['Answer with its supporting chain'],0)},
+    {hot:['q','dec','dp','vi','gp','gdb','llm'],cap:'Trace 1, local: "Show me all connections between Project Alpha and the Q3 budget cuts" finds Project Alpha, then walks to the Q3 Budget through the edges.',panel:F(['Project Alpha ← funds ← Q3 Budget ← cut ← Finance'],0)},
+    {hot:['q','dec','gs','cs','llm'],cap:'Trace 2, global: "What are the primary themes across all 500 employee reviews?" reads the community summaries, not 500 reviews.',panel:F(['The model sees all the data through the summaries'],0)},
+    {hot:['rf','ex','er','gdb','ld','cs'],cap:'Trace 3, the quarterly refresh: changed documents are extracted again, entities reconciled, and communities and summaries rebuilt.',panel:F(['Budget this up front, or do not build the graph'],0)}]);
+})();
 
 initPage();
 </script>

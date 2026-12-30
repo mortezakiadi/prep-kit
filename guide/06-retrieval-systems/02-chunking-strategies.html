@@ -187,6 +187,9 @@
   @media (max-width:900px){.stage{flex-direction:column}.cards{grid-template-columns:1fr 1fr}.outline{columns:1}}
   .row .radios label{flex:0 0 auto}
 
+  .pic{overflow-x:auto}
+  .pic svg{display:block;margin:0 auto;max-width:100%;height:auto}
+  .pic .pcap{font-size:14px;color:#555;line-height:1.5;margin:8px 0 0}
 </style>
 </head>
 <body>
@@ -196,20 +199,20 @@
   <div class="crumb">AI System Design Guide · Chapter 6: Retrieval Systems · Lesson 2</div>
   <h1 class="title">Chunking Strategies</h1>
   <p class="source">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
-  <p class="lede">A RAG system cannot search a 200-page manual as one piece, so it cuts the manual into small passages first. This lesson shows the main ways to cut: at natural breaks in the text, where the topic changes, in two sizes at once, and after the model has read the whole document. You will run real splitters in your browser and see how each choice changes what the search finds.</p>
+  <p class="lede">A RAG system answers questions by first searching your documents for passages, then handing those passages to a language model. It cannot search a 200-page manual as one piece, so it cuts the manual into small passages first. This lesson shows the main ways to cut: at natural breaks in the text, where the topic changes, in two sizes at once, and after the model has read the whole document. You will run real splitters in your browser and see how each choice changes what the search finds.</p>
 
   <h2 id="about">What this chapter is about</h2>
   <p><dfn>Chunking</dfn> is splitting a document into separate pieces, called <dfn>chunks</dfn>, so that a search can find the right piece. In <dfn>RAG (retrieval-augmented generation)</dfn>, the system finds relevant chunks and gives them to a <dfn>large language model (LLM)</dfn>, a program that reads and writes text, together with the question.</p>
-  <p>The source says production pipelines have moved beyond blind fixed-size splits. They now cut along the document's structure and along its topics. Two newer techniques, <i>late chunking</i> and <i>contextual prepending</i>, are now part of the usual toolkit. Both are explained below.</p>
+  <p>The source says production pipelines have moved beyond blind <dfn>fixed-size splits</dfn>, which cut the text every N characters wherever that lands. They now cut along the document's structure and along its topics. Two newer techniques, <i>late chunking</i> and <i>contextual prepending</i>, are now part of the usual toolkit. Both are explained below.</p>
   <p>Sizes on this page are counted in <dfn>tokens</dfn>. A token is a word or part of a word, so 100 tokens is roughly a short paragraph.</p>
   <p>Six ideas come back again and again on this page. Click each card to flip it.</p>
   <div class="cards">
     <div class="flip"><div class="front"><div class="icon">🔍</div><div class="t">Finding and thinking</div>Small chunks or large chunks?</div><div class="back">Small chunks are better for <b>finding</b> the right spot. Large chunks are better for <b>thinking</b>, because the model sees the surrounding text. Hierarchical chunking gives you both.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">✂️</div><div class="t">Cut at natural breaks</div>Where should a splitter cut?</div><div class="back">At a blank line first, then at a line break, then at a full stop, then at a space. Only when a piece is still too big does it move to the next, smaller break.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">🧭</div><div class="t">Topic shifts</div>How does semantic chunking decide?</div><div class="back">It compares each sentence with the next. While their similarity stays above a threshold, such as 0.82, they share a chunk. A drop starts a new chunk.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🧭</div><div class="t">Topic shifts</div>How does semantic chunking decide?</div><div class="back">A model turns each sentence into a list of numbers, and a similarity score from 0 (unrelated) to 1 (same meaning) compares neighbouring sentences. While the score stays above a threshold, such as 0.82, they share a chunk. A drop starts a new chunk.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">👪</div><div class="t">Parent and child</div>What is the industry standard?</div><div class="back">Search small 300-token children, and when one matches, hand the model its whole 1,500-token parent.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">🧠</div><div class="t">Late chunking</div>Can a chunk vector know its document?</div><div class="back">Yes. Embed the whole document first, then average the token vectors inside each chunk's span. Each chunk vector is shaped by the full document.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">📄</div><div class="t">Content-specific</div>Does code chunk like prose?</div><div class="back">No. Code is cut by its syntax tree so a function is never split. Tables get a summary for search. PDFs are parsed by layout, or embedded page by page as images.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🧠</div><div class="t">Late chunking</div>Can a chunk vector know its document?</div><div class="back">Yes. To embed text means to turn it into a list of numbers (a vector). Embed the whole document first, so every token (word piece) gets its own vector. Then average the token vectors inside each chunk's stretch of text. Each chunk vector is shaped by the full document.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">📄</div><div class="t">Content-specific</div>Does code chunk like prose?</div><div class="back">No. Code is cut along its syntax tree, the map of a program's parts (imports, classes, functions), so a function is never split. Tables get a summary for search. PDFs are parsed by layout, or embedded page by page as images.</div><span class="hint">click to flip</span></div>
   </div>
   <h3 class="sub" id="s-toc">Table of Contents</h3>
   <p>The page follows the source's own order. Click any line to jump to it.</p>
@@ -224,11 +227,21 @@
     <div class="ccard"><div class="h">Precision</div><p><b>Small (100 tokens):</b> high. The chunk is an exact match.</p><p><b>Large (1,000 tokens):</b> low. The matching sentence is diluted by everything around it.</p></div>
     <div class="ccard"><div class="h">Context</div><p><b>Small:</b> poor. Sentences get broken, and the chunk lacks its surroundings.</p><p><b>Large:</b> rich. The surrounding information comes along.</p></div>
     <div class="ccard"><div class="h">Storage</div><p><b>Small:</b> high. There are more vectors to store.</p><p><b>Large:</b> low. There are fewer vectors.</p></div>
-    <div class="ccard"><div class="h">Latency</div><p><b>Small:</b> low. The search is fast.</p><p><b>Large:</b> high. Each retrieval is heavy to move and read.</p></div>
+    <div class="ccard"><div class="h">Latency (waiting time)</div><p><b>Small:</b> low. The search is fast.</p><p><b>Large:</b> high. Each retrieval is heavy to move and read.</p></div>
   </div>
   <p class="callout"><b>Rule from the source.</b> Smaller is better for <i>finding</i>, and larger is better for <i>thinking</i>. Use <b>hierarchical chunking</b> (section 4) to get both.</p>
 </div>
 <div id="w-ten"></div>
+<div class="text">
+  <p>The Try-it box below counts how many chunks, and so how many vectors, a chunk size creates. Its formula comes from how overlapping chunks slide along a document. <dfn>Overlap</dfn> is text repeated at the start of the next chunk. The first chunk covers the first <i>chunk</i> tokens. Every later chunk starts <i>chunk − overlap</i> tokens after the one before, so it adds that many new tokens. That gives this count:</p>
+  <div class="eq">tokens left after the first chunk = document − chunk
+new tokens per later chunk       = chunk − overlap
+later chunks needed               = ⌈(document − chunk) ÷ (chunk − overlap)⌉   (⌈ ⌉ means round up)
+chunks                            = 1 + that number
+Example: 2,000 − 500 = 1,500;  500 − 50 = 450;  1,500 ÷ 450 = 3.33, rounded up to 4;  1 + 4 = 5 chunks</div>
+  <p>The walkthrough plays the same example one chunk at a time.</p>
+</div>
+<div id="w-ovl"></div>
 <div class="text">
   <div class="box tryit" data-activity id="t-size">
     <h4>How many vectors does a chunk size create?</h4>
@@ -276,13 +289,19 @@ The camera records 4K video. Clean the lens with a soft cloth.</textarea>
 
   <!-- ============ 3 ============ -->
   <h2 id="s-sem">3. Semantic Chunking</h2>
-  <p><dfn>Semantic chunking</dfn> uses an <dfn>embedding model</dfn> to detect topic shifts. An embedding model turns a sentence into a vector, so that sentences with similar meaning get similar vectors. <dfn>Cosine similarity</dfn> measures how alike two vectors are, from about 0 (unrelated) to 1 (the same direction). The source's three steps:</p>
+  <p><dfn>Semantic chunking</dfn> uses an <dfn>embedding model</dfn> to detect topic shifts. An embedding model turns a sentence into a vector, so that sentences with similar meaning get similar vectors. <dfn>Cosine similarity</dfn> measures how alike two vectors are, from about 0 (unrelated) to 1 (the same direction). Picture each vector as an arrow from the origin; two arrows pointing the same way score 1, whatever their lengths. Here is one worked by hand with two tiny 2-number vectors (example values):</p>
+  <div class="eq">a = (1, 2)    b = (2, 1)
+dot product   = 1 × 2 + 2 × 1 = 4
+length of a   = √(1² + 2²) = √5 ≈ 2.236
+length of b   = √(2² + 1²) = √5 ≈ 2.236
+cosine        = 4 ÷ (2.236 × 2.236) = 4 ÷ 5 = 0.80</div>
+  <p>A score of 0.80 would sit just below the source's example threshold of 0.82, so these two sentences would land in separate chunks. The source's three steps:</p>
   <ol>
     <li>Split the text into individual sentences.</li>
     <li>Keep grouping sentences while their embedding similarity stays above a threshold, for example 0.82.</li>
     <li>If the similarity drops, start a new chunk.</li>
   </ol>
-  <p><b>Nuance.</b> Some pipelines replace the threshold with a <dfn>learned segmenter</dfn>: a small model scans the text and predicts a separator at every semantic break. A learned segmenter avoids hand-tuning a cosine cutoff for each corpus. However, published chunking benchmarks swing widely between fixed-size, recursive and semantic strategies. So measure <dfn>recall</dfn> (the share of the relevant passages your search actually finds) on your own documents before paying for the extra model.</p>
+  <p><b>Nuance.</b> Some pipelines replace the threshold with a <dfn>learned segmenter</dfn>: a small model scans the text and predicts a separator at every semantic break. A learned segmenter avoids hand-tuning a cosine cutoff for each <dfn>corpus</dfn>, which is the whole collection of documents a system searches. However, published chunking benchmarks swing widely between fixed-size, recursive and semantic strategies. So measure <dfn>recall</dfn> (the share of the relevant passages your search actually finds) on your own documents before paying for the extra model.</p>
 </div>
 <div id="w-sem"></div>
 <div class="text">
@@ -308,7 +327,7 @@ The camera records 4K video. Clean the lens with a soft cloth.</textarea>
   <ol>
     <li>Create <dfn>parent</dfn> chunks of 1,500 tokens.</li>
     <li>Sub-divide each parent into 5 <dfn>child</dfn> chunks of 300 tokens. Check: 5 × 300 = 1,500.</li>
-    <li><b>Index only the children.</b> To <dfn>index</dfn> a chunk means to store its vector so the search can find it.</li>
+    <li><b>Index only the children.</b> To <dfn>index</dfn> a chunk means to store its vector so the search can find it. The store that holds these vectors and searches them is the <dfn>vector database</dfn>.</li>
     <li>At retrieval, if a child matches, <b>return the full parent</b> to the LLM.</li>
   </ol>
   <p><b>Why it works.</b> The child is small and easy for the vector database to match. The parent gives the LLM enough context to reason correctly. That avoids what the source calls "broken context" <dfn>hallucinations</dfn>, which are confident answers the text does not support.</p>
@@ -330,29 +349,30 @@ The camera records 4K video. Clean the lens with a soft cloth.</textarea>
   <!-- ============ 5 ============ -->
   <h2 id="s-late">5. Late Chunking and Contextualized Chunk Embeddings</h2>
   <p>Hierarchical chunking fixes the missing context at <i>read</i> time, when the parent is handed to the LLM. The alternative is to fix it at <i>embed</i> time, so that each chunk's vector already knows which document it came from.</p>
-  <p><b>Late chunking</b> (Jina, 2024). A <dfn>long-context embedding model</dfn> can read a whole document at once and gives one vector per token. Late chunking runs such a model over the whole document, then <dfn>pools</dfn> the token vectors inside each chunk's span. Pooling means combining several vectors into one, usually by averaging. Every chunk vector is shaped by the full document, and there is no extra LLM call.</p>
-  <p><b>Contextualized chunk embedding models</b> package the same idea as an API you call. The source names two:</p>
+  <p><b>Late chunking</b> (Jina, 2024). A <dfn>long-context embedding model</dfn> can read a whole document at once and gives one vector per token. Late chunking runs such a model over the whole document, then <dfn>pools</dfn> the token vectors inside each chunk's span (the stretch of tokens the chunk covers). Pooling means combining several vectors into one, usually by averaging. Inside the model, <dfn>attention</dfn> is the step where every token looks at the other tokens of its input and takes in some of their meaning, so a token's vector depends on the whole document. Every chunk vector is therefore shaped by the full document, and there is no extra LLM call.</p>
+  <p><b>Contextualized chunk embedding models</b> package the same idea as an <dfn>API</dfn> you call, which means a web service your program sends text to and gets vectors back from. The source names two:</p>
   <div class="tabs box">
     <div class="tabbar"><button class="on">voyage-context-4</button><button>pplx-embed-v2-context</button></div>
     <div class="tabpane on">
       <ul>
-        <li>Generally available (GA) since June 29, 2026.</li>
+        <li>Generally available (GA) since June 29, 2026. GA means any paying customer can use it, past the preview stage.</li>
         <li>Price: $0.12 per 1M tokens. Example: embedding a 3M-token corpus costs 3 × $0.12 = $0.36.</li>
         <li>32K-token window, with built-in automatic chunking.</li>
         <li>Returns one document-aware vector per chunk.</li>
-        <li>Voyage reports +2.08% chunk-level and +1.4% document-level retrieval over voyage-context-3. These are vendor-reported figures.</li>
+        <li>Voyage reports +2.08% chunk-level and +1.4% document-level retrieval over voyage-context-3. Chunk-level means the test checks whether the exact right chunk was found; document-level means it checks only whether a chunk from the right document was found. The source does not name the score behind the percentages, and these are vendor-reported figures.</li>
       </ul>
     </div>
     <div class="tabpane">
       <ul>
-        <li>Perplexity's family, in two sizes, 9B and 0.6B parameters (B means billion), MIT licence, technical report October 28, 2026.</li>
+        <li>Perplexity's family, in two sizes, 9B and 0.6B <dfn>parameters</dfn> (the learned numbers inside a model; B means billion), MIT licence, technical report October 28, 2026.</li>
         <li>Encodes a document's chunks together.</li>
-        <li>Both sizes share one 1024-dimension vector space, so you can index with the 9B model and query with the 0.6B model.</li>
-        <li>It replaced the September 25 preview. The preview's model card says its vectors should not be mixed with later releases, so re-embed anything you built on the preview.</li>
+        <li>Both sizes share one 1024-dimension vector space: each vector has 1,024 numbers, and both models place a given text at about the same spot. So you can index with the 9B model and query with the 0.6B model.</li>
+        <li>It replaced the September 25 preview. The preview's <dfn>model card</dfn> (the document published with a model that describes its use and limits) says its vectors should not be mixed with later releases, so re-embed anything you built on the preview.</li>
       </ul>
     </div>
   </div>
   <p><b>The trade-off against Anthropic-style contextual prefixes.</b> A <dfn>contextual prefix</dfn> is a short line, written by an LLM, that is put in front of each chunk to say where it comes from. Embedder-side context costs no per-chunk LLM call, but it only helps the <dfn>dense</dfn> side, which is the vector search. <dfn>BM25</dfn>, the standard keyword-scoring method used for the <dfn>sparse</dfn> (keyword) index, still sees the bare chunk text. So keep heading prepending for the sparse index. The full cost comparison is in the <a href="10-contextual-retrieval.html">Contextual Retrieval</a> lesson.</p>
+  <figure class="box pic"><div id="p-idx"></div><figcaption class="pcap">Three ways to add "where this chunk came from". A tick means that index sees the added context. Only the context-aware embedding model leaves the BM25 index with the bare chunk text.</figcaption></figure>
 </div>
 <div id="w-late"></div>
 <div class="text">
@@ -381,14 +401,15 @@ The camera records 4K video. Clean the lens with a soft cloth.</textarea>
   <h3 class="sub" id="s-table">6.2 Table Chunking</h3>
   <p><b>Strategy:</b> format tables as Markdown, with <code>|</code> between columns, so the rows and columns survive as text.</p>
   <p><b>Modern pattern: "summarized tables".</b> Store a plain-language summary of the table in the vector database, and return the full Markdown table to the LLM. The summary is easy to match against a question. The full table has every number the LLM needs.</p>
+  <figure class="box pic"><div id="p-tab"></div><figcaption class="pcap">The summary is what the search compares with the question. The full Markdown table is what the LLM reads.</figcaption></figure>
   <h3 class="sub" id="s-pdf">6.3 PDF/Layout Chunking</h3>
   <div class="tabs box">
     <div class="tabbar"><button class="on">Strategy A: parse, then chunk</button><button>Strategy B: skip text chunking</button><button>Agent-facing pattern</button></div>
-    <div class="tabpane on"><p>Use a <dfn>layout-aware parser</dfn> that emits blocks in reading order, with tables, figures and sidebars as separate typed elements. The source names Docling, MinerU, Cohere Parse, or an open parsing <dfn>VLM</dfn> (vision-language model, a model that reads images and text). Chunk on those block boundaries, so charts and sidebars never get mixed into body text.</p></div>
+    <div class="tabpane on"><p>Use a <dfn>layout-aware parser</dfn> that emits blocks in reading order, with tables, figures and sidebars as separate typed elements. The source names Docling, MinerU and Cohere Parse, which are document-parsing tools that turn a PDF into typed blocks, or an open parsing <dfn>VLM</dfn> (vision-language model, a model that reads images and text). Chunk on those block boundaries, so charts and sidebars never get mixed into body text.</p></div>
     <div class="tabpane"><p>Embed each page image directly with a <dfn>late-interaction</dfn> model from the ColPali family. A late-interaction model keeps many small vectors per page and compares them with the question's vectors at search time. Layout survives because the page itself is the unit. See the <a href="12-multimodal-rag.html">Multi-Modal RAG</a> lesson.</p></div>
     <div class="tabpane"><p>For agentic RAG, where an LLM agent decides what to read, consider giving the agent stable <dfn>block locators</dfn> instead of pre-cut chunks. A block locator is an address that always points to the same block. MinerU 4.x (since September 16, 2026) returns locators of this form:</p>
       <div class="eq">doc:{id}/tier:{tier}/page:{page}/block:{block}</div>
-      <p>It reads long documents progressively: the first 10 pages plus a continuation. So the agent navigates the document, and citations point at a block anyone can check. Version 4.4.0 (December 8, 2026) also splits long pages by default, so re-check any stored page or block IDs when you upgrade.</p></div>
+      <p>It reads long documents progressively: the first 10 pages plus a continuation, which is a pointer the agent passes back to read the next pages. So the agent navigates the document, and citations point at a block anyone can check. Version 4.4.0 (December 8, 2026) also splits long pages by default, so re-check any stored page or block IDs when you upgrade.</p></div>
   </div>
 </div>
 <div id="w-pdf"></div>
@@ -411,6 +432,12 @@ The camera records 4K video. Clean the lens with a soft cloth.</textarea>
     <p class="score"></p>
   </div>
 
+  <h3 class="sub" id="s-arch">The whole chunking pipeline in one picture</h3>
+  <p>The sections above each describe one stage. The diagram puts them together: an offline path that runs when documents are loaded, and an online path that runs for every question. The walkthrough below it builds the same diagram box by box and then follows one question and one new document through it.</p>
+  <figure class="box pic"><div id="p-arch"></div><figcaption class="pcap">Top zone: ingestion, the offline path. Bottom zone: a question, the online path. The dashed arrows are lookups from the online path into stores the offline path filled.</figcaption></figure>
+</div>
+<div id="w-arch"></div>
+<div class="text">
   <!-- ============ 7 ============ -->
   <h2 id="s-iq">7. Interview Questions</h2>
   <section class="qcard" id="q1"><div class="qhead"><span class="qn">Q1</span><h3>Why is fixed-size chunking with overlap problematic for production systems?</h3></div><div class="qbody">
@@ -437,7 +464,12 @@ The camera records 4K video. Clean the lens with a soft cloth.</textarea>
       <li><b>Example.</b> A chunk is about "battery life" but comes from the manual for a "2025 Model X Drone". The line <code>This chunk is from the Model X drone manual, battery section:</code> is added to the chunk.</li>
       <li><b>Why it helps.</b> The vector for "battery life" is now influenced by "drone", so the chunk is not retrieved by mistake for "phone battery" questions.</li>
       <li><b>Anthropic's measurements.</b> A <dfn>top-20 retrieval failure</dfn> is a question where the right chunk is not among the first 20 results. Contextual embeddings alone cut these failures by 35%. Adding contextual BM25 makes it 49%. Adding reranking on top makes it 67%.</li>
-      <li><b>The cost.</b> One LLM call per chunk at <dfn>ingestion</dfn>, the time when documents are loaded into the system. Prompt caching of the source document makes it cheap.</li>
+      <li><b>The cost.</b> One LLM call per chunk at <dfn>ingestion</dfn>, the time when documents are loaded into the system. Prompt caching of the source document makes it cheap. Each call must include the whole document so the LLM knows where the chunk sits. Take an 8,000-token document cut into 20 chunks (example values), with the 1.25× cache write and 0.1× cache read from the RAG Fundamentals lesson:
+        <div class="eq">no caching:   20 calls × 8,000 tokens                  = 160,000 tokens at full price
+with caching: 1 write × 8,000 × 1.25                   =  10,000
+              19 reads × 8,000 × 0.1                   =  15,200
+              total                                     =  25,200 full-price tokens
+25,200 ÷ 160,000 ≈ 0.16, so the document part costs about 16% of the uncached price</div></li>
       <li><b>The 2026 alternative.</b> A contextualized chunk embedding model such as voyage-context-4 gives document-aware vectors with no LLM call, but does nothing for BM25.</li>
       <li><b>The source's default.</b> Heading prepending for both indexes, an embedder-side context model for the dense index, and LLM contextualization only for the document types that still fail on the <dfn>golden set</dfn> (a fixed set of test questions with known right answers).</li>
     </ol>
@@ -934,6 +966,99 @@ classifyGame('g-cont',['AST parsing','Summarized table','Layout parser or page i
   ['An agent must cite the exact place in a 300-page report and read it in parts',3,'Stable locators such as doc:{id}/tier:{tier}/page:{page}/block:{block} let it navigate and cite verifiable blocks.'],
   ['Product documentation written in Markdown with # headings',4,'Split at logical breaks and prepend the heading to every child chunk.'],
   ['A scanned slide deck where the layout carries the meaning',2,'Embedding each page image keeps the layout, because the page is the unit.']]);
+
+/* ===== architecture: one static diagram plus a box-by-box walkthrough (added in the teaching pass) ===== */
+function zone(x,y,w,h,label,hot){return `<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${hot?'#fff0f6':'#fafafa'}" stroke="${hot?'#e91e63':'#bbb'}" stroke-dasharray="5 4"/><text x="${x+8}" y="${y+14}" font-size="11" font-weight="600" fill="${hot?'#e91e63':'#777'}">${esc(label)}</text></g>`}
+function archBoth(picId,walkId,title,W,H,items,steps){
+  const all=[];steps.forEach(st=>(st.add||[]).forEach(k=>{if(!all.includes(k))all.push(k)}));
+  const zs=all.filter(k=>k.startsWith('z')),rest=all.filter(k=>!k.startsWith('z'));
+  pic(picId,W,H,[...zs,...rest].map(k=>items[k](false)).join(''));
+  return sceneWalk(walkId,title,W,H,items,steps)}
+/* ===== static pictures (added in the teaching pass) ===== */
+function pic(id,W,H,svg){const el=document.getElementById(id);if(!el)return;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  el.innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${svg.replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`}
+
+/* ===== W-ovl: overlapping chunks slide along a document ===== */
+(function(){const D=2000,C=500,O=50,ST=C-O,X0=170,SC=440/D,I={};const X=t=>X0+t*SC;
+  I.doc=h=>`<rect x="${X0}" y="30" width="${D*SC}" height="22" rx="4" fill="${h?'#ffc9de':'#eceff1'}" stroke="${h?'#e91e63':'#b0bec5'}"/>`+txt(20,45,'Document: 2,000 tokens',{fs:11.5,w:600})+[0,500,1000,1500,2000].map(t=>txt(X(t),66,fmt(t),{a:'middle',fs:10,c:'#777'})).join('');
+  const starts=[0,450,900,1350,1800];
+  starts.forEach((s,i)=>{const e=Math.min(D,s+C);I['c'+i]=h=>`<g class="${h?'pop':''}"><rect x="${X(s)}" y="${84+i*30}" width="${(e-s)*SC}" height="22" rx="4" fill="${h?'#ffc9de':'#ede7f6'}" stroke="${h?'#e91e63':'#9c8fe0'}"/>`+txt(20,99+i*30,`chunk ${i+1}: ${fmt(s)} to ${fmt(e)}`,{fs:11})+(i?`<rect x="${X(s)}" y="${84+i*30}" width="${O*SC}" height="22" fill="#ffb74d" opacity=".8"/>`:'')+'</g>'});
+  I.key=h=>`<rect x="20" y="244" width="14" height="12" fill="#ffb74d"/>`+txt(40,254,'orange = the 50 overlap tokens repeated from the chunk before',{fs:11,c:'#555'});
+  const steps=[
+    {add:['doc'],cap:'A 2,000-token document will be cut into 500-token chunks with 10% overlap. All three numbers are example values.',panel:F(['chunk = 500 tokens','overlap = 500 × 0.10 = 50 tokens'],1)},
+    {add:['c0'],cap:'Chunk 1 covers the first 500 tokens, from 0 to 500.',panel:F(['tokens left after it: 2,000 − 500 = 1,500'],0)},
+    {add:['c1','key'],cap:'Chunk 2 starts 50 tokens before chunk 1 ends, so it begins at token 450 and repeats tokens 450 to 500.',panel:F(['start = 500 − 50 = 450','new tokens it adds: 500 − 50 = 450'],[0,1])},
+    {add:['c2'],cap:'Each later chunk starts 450 tokens after the one before, so chunk 3 runs from 900 to 1,400.',panel:F(['450 + 450 = 900'],0)},
+    {add:['c3'],cap:'Chunk 4 runs from 1,350 to 1,850, and 150 tokens of the document are still not covered.',panel:F(['2,000 − 1,850 = 150 tokens left'],0)},
+    {add:['c4'],cap:'Chunk 5 starts at 1,800 and stops at the end of the document, so it is only 200 tokens long.',panel:F(['2,000 − 1,800 = 200 tokens'],0)},
+    {hot:['c1','c2','c3','c4'],cap:'The formula counts the same thing: 1,500 tokens after the first chunk, at 450 new tokens per chunk, needs 3.33 chunks, rounded up to 4.',panel:F(['⌈1,500 ÷ 450⌉ = ⌈3.33⌉ = 4','chunks = 1 + 4 = 5'],[0,1])},
+    {hot:['key'],cap:'Four edges each repeat 50 tokens, so the index stores 200 tokens twice.',panel:F(['(5 − 1) × 50 = 200 repeated tokens'],0)},
+    {hot:['c0','c1','c2','c3','c4'],cap:'Each chunk becomes one vector. At 1,024 numbers per vector and 4 bytes per number, five vectors take 20,480 bytes.',panel:F(['5 × 1,024 × 4 = 20,480 bytes'],0)},
+    {hot:['c0'],cap:'Halve the chunk to 250 tokens and the same document needs about twice as many vectors, which is the storage cost of small chunks.',panel:F(['overlap 25, step 225','1 + ⌈1,750 ÷ 225⌉ = 1 + 8 = 9 chunks'],[0,1])}];
+  sceneWalk('w-ovl','How overlapping chunks slide along a document',640,266,I,steps)})();
+/* ===== P-idx: which index sees the added context ===== */
+(function(){let s='';const cx=[20,300,450,590],rows=[['Heading prepended','copied from the # heading'],['Context-aware embedding model','for example voyage-context-4'],['LLM-written contextual prefix','one line per chunk']];
+  s+=txt(cx[0],20,'Way to add context',{w:700})+txt(cx[1]+60,20,'Vector (dense) index',{a:'middle',w:700})+txt(cx[2]+60,20,'BM25 (keyword) index',{a:'middle',w:700})+txt(cx[3]+60,20,'Extra cost',{a:'middle',w:700});
+  const v=[['✔','✔','none'],['✔','✘ sees bare text','no LLM call'],['✔','✔','one LLM call per chunk']];
+  rows.forEach((r,i)=>{const y=34+i*56;s+=box(cx[0],y,250,44,r,false);
+    v[i].forEach((c,j)=>{const ok=c[0]==='✔',bad=c[0]==='✘';s+=box(cx[j+1],y,j===2?130:120,44,[c],false,{fill:j===2?'#f5f5f5':ok?'#e8f5e9':'#ffebee',stroke:j===2?'#bbb':ok?'#43a047':'#e53935',flat:true})})});
+  pic('p-idx',730,206,s)})();
+/* ===== P-tab: summarized tables ===== */
+(function(){let s='';
+  s+=txt(10,18,'When the table is loaded',{w:700,fs:12.5,c:'#555'});
+  s+=box(10,28,150,44,['Full table','as Markdown'],false)+arrow(160,50,190,50);
+  s+=box(190,28,150,44,['LLM writes a','plain summary'],false)+arrow(340,50,370,50);
+  s+=box(370,28,170,44,['Vector database','stores the summary'],false,{fill:'#e3f2fd',stroke:'#64b5f6'});
+  s+=box(570,28,150,44,['Table store','keeps the full table'],false,{fill:'#fff8e6',stroke:'#e0b44c'})+path('M85,72 C85,96 645,96 645,74',false,{dash:true})+lbl(365,100,'the full table is kept too',false,{a:'middle'});
+  s+=txt(10,132,'When a question arrives',{w:700,fs:12.5,c:'#555'});
+  s+=box(10,142,150,44,['Question','"Q3 revenue by region?"'],false)+arrow(160,164,370,164)+lbl(265,158,'matches the summary',false,{a:'middle'});
+  s+=box(370,142,170,44,['Best match:','the table\'s summary'],false,{fill:'#e3f2fd',stroke:'#64b5f6'})+arrow(540,164,570,164);
+  s+=box(570,142,150,44,['Fetch the full table','for that summary'],false,{fill:'#fff8e6',stroke:'#e0b44c'})+arrow(645,186,645,210);
+  s+=box(470,210,250,40,['LLM reads every number in the table'],false,{fill:'#e8f5e9',stroke:'#43a047'});
+  pic('p-tab',730,258,s)})();
+/* ===== Architecture: the chunking pipeline ===== */
+(function(){const I={};
+  I.zA=h=>zone(10,8,690,282,'Offline: when documents are loaded (ingestion)',h);
+  I.zB=h=>zone(10,302,690,104,'Online: when a question arrives',h);
+  I.docs=h=>box(22,118,110,52,['Documents','manuals, code,','tables, PDFs'],h,{fill:'#fff8e6',stroke:'#e0b44c'});
+  const cuts=[['code',['Code','AST parser: whole functions']],['tab',['Tables','LLM summary + Markdown']],['pdf',['PDFs','layout-aware parser']],['prose',['Prose','recursive or semantic split']]];
+  cuts.forEach(([k,l],i)=>{const y=34+i*58;I[k]=h=>path(`M132,144 C146,144 146,${y+20} 158,${y+20}`,h)+box(160,y,160,40,l,h)+path(`M320,${y+20} C330,${y+20} 330,72 338,72`,h)});
+  I.par=h=>box(340,50,130,44,['Parent chunks','1,500 tokens each'],h);
+  I.chi=h=>arrow(405,94,405,128,h)+box(340,128,130,44,['Child chunks','5 × 300 tokens'],h);
+  I.pst=h=>arrow(470,62,498,50,h)+box(500,28,190,40,['Parent store','plain text, never searched'],h,{fill:'#fff8e6',stroke:'#e0b44c'});
+  I.emb=h=>arrow(470,140,498,102,h)+box(500,84,190,40,['Embedding model','late chunking or context-aware'],h);
+  I.vix=h=>arrow(595,124,595,138,h)+box(500,138,190,36,['Vector index','one vector per child'],h,{fill:'#e3f2fd',stroke:'#64b5f6'});
+  I.hd=h=>arrow(470,162,498,198,h)+box(500,186,190,36,['Heading prepended','to each child\'s text'],h);
+  I.bix=h=>arrow(595,222,595,236,h)+box(500,236,190,36,['BM25 keyword index','one entry per child'],h,{fill:'#e3f2fd',stroke:'#64b5f6'});
+  I.q=h=>box(22,336,100,52,['Question','from a user'],h);
+  I.srch=h=>arrow(122,362,148,362,h)+box(150,336,150,52,['Search the children','vector + BM25'],h)+path('M500,260 C420,300 250,296 225,334',h,{dash:true})+lbl(352,296,'searched',h,{a:'middle'});
+  I.best=h=>arrow(300,362,328,362,h)+box(330,336,120,52,['Best child','for example child 3'],h);
+  I.look=h=>arrow(450,362,478,362,h)+box(480,336,96,52,['Look up','its parent'],h)+path('M690,48 L704,48 L704,324 L528,324 L528,334',h,{dash:true})+lbl(640,320,'parent text',h,{a:'middle'});
+  I.llm=h=>arrow(576,362,598,362,h)+box(600,336,90,52,['LLM reads','the parent'],h,{fill:'#e8f5e9',stroke:'#43a047'});
+  archBoth('p-arch','w-arch','The chunking pipeline, built box by box',712,414,I,[
+    {add:['zA'],cap:'The offline path runs once per document, when it is loaded into the system.',panel:F(['Offline = ingestion, before any question'],0)},
+    {add:['docs'],cap:'Documents arrive in different kinds: prose manuals, code, tables and PDFs.',panel:F(['Different kinds need different cuts'],0)},
+    {add:['code'],cap:'Code goes through an AST parser, so each function or class stays whole.',panel:F(['Never split a function body'],0)},
+    {add:['tab'],cap:'A table is kept as Markdown, and an LLM writes a plain summary of it for the search.',panel:F(['Search the summary, read the table'],0)},
+    {add:['pdf'],cap:'A PDF goes through a layout-aware parser, so sidebars and charts become their own blocks.',panel:F(['Chunks are cut only on block edges'],0)},
+    {add:['prose'],cap:'Prose is cut at natural breaks by a recursive splitter, or where the topic shifts by a semantic splitter.',panel:F(['Blank line, line break, full stop, space'],0)},
+    {add:['par'],cap:'The pieces are grouped into parent chunks of 1,500 tokens.',panel:F(['Parent = enough context to reason'],0)},
+    {add:['chi'],cap:'Each parent is divided into 5 children of 300 tokens.',panel:F(['1,500 ÷ 5 = 300 tokens'],0)},
+    {add:['pst'],cap:'The parents are stored as plain text and are never searched.',panel:F(['Parents: read, not matched'],0)},
+    {add:['emb'],cap:'Each child goes to the embedding model, which can use late chunking or a context-aware model so the vector knows its document.',panel:F(['One vector per child'],0)},
+    {add:['vix'],cap:'The child vectors go into the vector index.',panel:F(['Dense side of hybrid search'],0)},
+    {add:['hd'],cap:'Each child\'s text also gets its heading prepended.',panel:F(['"[Battery] Store the battery at room temperature."'],0)},
+    {add:['bix'],cap:'That prefixed text goes into the BM25 keyword index, which never sees the embedding model\'s context.',panel:F(['Sparse side of hybrid search'],0)},
+    {add:['zB'],cap:'The online path runs once per question.',panel:F(['Online = at question time'],0)},
+    {add:['q'],cap:'A user asks a question.',panel:F(['"How long does the battery last when filming?"'],0)},
+    {add:['srch'],cap:'The question is compared with the child entries in both indexes.',panel:F(['Small chunks are easy to match'],0)},
+    {add:['best'],cap:'The best match is one 300-token child.',panel:F(['Best match: child 3'],0)},
+    {add:['look'],cap:'The system looks up that child\'s parent in the parent store.',panel:F(['child 3 → parent 1'],0)},
+    {add:['llm'],cap:'The LLM reads the whole 1,500-token parent, so it sees the text around the match.',panel:F(['1,500 tokens instead of 300'],0)},
+    {hot:['q','srch','best','look','llm'],cap:'Trace 1, a question: question, search the children, best child, fetch its parent, LLM answers from the parent.',panel:F(['Searched: 300-token children','Read: 1,500-token parent'],'*')},
+    {hot:['docs','code','par','chi','emb','vix','hd','bix'],cap:'Trace 2, a new code file: AST parser, parent and child chunks, then one vector and one keyword entry per child.',panel:F(['Loaded once, offline','Ready for the next question'],'*')}]);
+})();
 
 initPage();
 </script>

@@ -188,6 +188,9 @@
   .chunk{font-family:Menlo,Consolas,monospace;font-size:13px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:8px 12px;margin:6px 0;white-space:pre-wrap;line-height:1.5}
   .toc a{display:inline-block}
 
+  .pic{overflow-x:auto}
+  .pic svg{display:block;margin:0 auto;max-width:100%;height:auto}
+  .pic .pcap{font-size:14px;color:#555;line-height:1.5;margin:8px 0 0}
 </style>
 </head>
 <body>
@@ -198,12 +201,12 @@
   <p class="source">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
   </div>
 <div class="text">
-  <p class="lede">The guide calls evaluation the hardest unsolved problem in RAG. You can build a retrieval pipeline in a day, but knowing whether it actually works takes weeks. The industry has settled on layers: the <dfn>RAG Triad</dfn> for correctness, component-level metrics for debugging, and automated regression testing for production safety. Langfuse, LangWatch, Braintrust and Arize Phoenix all ship ready-made RAG evaluation recipes; choose by deployment model (self-hosted or SaaS) and by whether you need evaluation results to block a release in CI/CD.</p>
+  <p class="lede">The guide calls evaluation the hardest unsolved problem in RAG. You can build a retrieval pipeline in a day, but knowing whether it actually works takes weeks. The industry has settled on layers: the <dfn>RAG Triad</dfn> for correctness, component-level metrics for debugging, and automated regression testing for production safety. Langfuse, LangWatch, Braintrust and Arize Phoenix, which are tools for tracing and evaluating LLM apps, all ship ready-made RAG evaluation recipes. Choose by deployment model (self-hosted, or SaaS, which means the vendor runs it for you) and by whether you need evaluation results to block a release in CI/CD, the automatic checks that run on every code change (section 6).</p>
   <p>This page computes every metric by hand on the guide's examples, then shows how to test the retriever and the generator separately, how to use an LLM as a judge, and what it all costs. Click each card to see its main idea.</p>
   <div class="cards" data-activity>
     <div class="flip"><div class="front"><div class="icon">🔺</div><div class="t">The RAG Triad</div>What three things are checked?</div><div class="back">Context relevance (right documents?), groundedness (is every claim supported?) and answer relevance (does it answer the question?).</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🧮</div><div class="t">RAGAS</div>Do you need correct answers to score?</div><div class="back">Not for faithfulness, context relevance or answer relevance. Context recall and answer correctness do need a reference answer.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">🔧</div><div class="t">Test each part</div>Who owns a retrieval miss?</div><div class="back">The embedder or the ANN index. Exact kNN recall tests the first; ANN recall against exact kNN tests the second.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔧</div><div class="t">Test each part</div>Who owns a retrieval miss?</div><div class="back">The embedder or the ANN index. Exact kNN compares the query with every vector; an ANN index skips most of them for speed. Exact kNN recall tests the embedder; ANN recall against exact kNN tests the index.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">⚖️</div><div class="t">LLM-as-judge</div>Can a model grade a model?</div><div class="back">Yes, at scale, but it prefers long answers, its own answers and the first option. Use yes/no questions and check agreement with humans.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🥇</div><div class="t">Golden set</div>What do regression tests run on?</div><div class="back">A frozen, versioned set of 200 to 500 queries with expected documents and reference answers.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">💵</div><div class="t">Cost</div>What does a full triad cost?</div><div class="back">About $0.04 per query on Claude Opus 5.5 and about $0.001 on GPT-6 Luna, so match the judge to the job.</div><span class="hint">click to flip</span></div>
@@ -252,7 +255,7 @@
 
   <h2 id="ragas">2. RAGAS Framework and Metrics</h2>
   <p><dfn>RAGAS</dfn> (Retrieval Augmented Generation Assessment) is the most widely adopted open-source evaluation framework for RAG. Its <dfn>reference-free</dfn> metrics do not need ground-truth answers.</p>
-  <div class="callout"><b>Maintenance caveat.</b> Run v0.4.4 (November 14, 2026), the first release in ten months, from the repository now at vibrantlabsai/ragas. It repairs a fresh install that failed with langchain-community 0.4, supports current OpenAI and Claude models, and fixes CVE-2026-6587, which let multimodal metrics fetch internal URLs or read local images named in <code>retrieved_contexts</code>. One release does not make a cadence, and no commits had followed it as of December 16. The metric definitions below still hold, but pin the version, keep your own copy of the prompts you depend on, and keep a maintained alternative ready (DeepEval, or your tracing platform's own evaluators) in case a model-SDK change breaks it.</div>
+  <div class="callout"><b>Maintenance caveat.</b> Run v0.4.4 (November 14, 2026), the first release in ten months, from the repository now at vibrantlabsai/ragas. It repairs a fresh install that failed with langchain-community 0.4, supports current OpenAI and Claude models, and fixes CVE-2026-6587 (an entry in the public list of known security bugs), which let multimodal metrics fetch internal URLs or read local images named in <code>retrieved_contexts</code>. One release does not make a cadence, and no commits had followed it as of December 16. The metric definitions below still hold, but pin the version, keep your own copy of the prompts you depend on, and keep a maintained alternative ready (DeepEval, or your tracing platform's own evaluators) in case a model-SDK change breaks it.</div>
   <h3 class="sub" id="core">Core RAGAS Metrics</h3>
   <p>The RAGAS metric suite (v0.2+) has four groups. Pick one.</p>
   <div class="tabs" data-activity>
@@ -400,7 +403,7 @@ Provide scores and brief justifications in JSON.</pre>
     <li><b>Require evidence.</b> Force the judge to cite the specific context passage that supports or contradicts each claim.</li>
     <li><b>Calibrate with human agreement.</b> Run 100 or more examples through both the LLM and human judges and measure <dfn>Cohen's Kappa</dfn>, an agreement score that subtracts the agreement you would get by chance. Target above 0.7. If your annotators labeled different items, so their labels do not overlap, AltRA-Test (arXiv 2611.26073, November 2026) offers a <dfn>non-inferiority test</dfn> (a test of whether the judge is no worse than humans by more than a set margin) that often needs only about 100 items; in its experiments LLM judges passed in about half of the setups. The calculator below computes Kappa.</li>
     <li><b>Use a strong model for calibration and a cheap one for volume.</b> A frontier judge (Claude Opus 5.5, GPT-6.2 Sol) for the human-agreement calibration set and CI; a small model for sampled production traffic once it matches the frontier judge's verdicts on that set. Never use the same model that generated the answer.</li>
-    <li><b>Pin and version the judge.</b> A judge swap is a metric change. Claude Sonnet 4.5 stopped answering on the Claude API on November 30, 2026, and Claude Haiku 4.5 leaves Microsoft Foundry on February 22, 2027 (scheduled), so plan that switch now. The obvious small replacement, Claude Haiku 5.5, is not a drop-in: it rejects <code>temperature</code>, <code>top_p</code>, <code>top_k</code> and assistant prefill with a 400 error, and its tokenizer counts about 30% more tokens for the same text. Re-run the human-agreement calibration and re-set thresholds before comparing scores across the switch.</li>
+    <li><b>Pin and version the judge.</b> A judge swap is a metric change. Claude Sonnet 4.5 stopped answering on the Claude API on November 30, 2026, and Claude Haiku 4.5 leaves Microsoft Foundry on February 22, 2027 (scheduled), so plan that switch now. The obvious small replacement, Claude Haiku 5.5, is not a drop-in: it rejects <code>temperature</code>, <code>top_p</code>, <code>top_k</code> and assistant prefill with a 400 error (the API rejects the request), and its tokenizer (the part that cuts text into tokens) counts about 30% more tokens for the same text. Re-run the human-agreement calibration and re-set thresholds before comparing scores across the switch.</li>
   </ol>
   <div class="box" data-activity>
     <h4>Try it: Cohen's Kappa between a judge and humans</h4>
@@ -588,6 +591,12 @@ testset.to_pandas().to_csv("golden_set_draft_v4.csv")</pre>
   </div>
   <div class="key"><b>Insight:</b> the judge bill is small next to the human-labeling bill. The expensive mistake is a cheap judge that disagrees with your annotators. Use a small model (GPT-6 Luna, Claude Haiku 5.5) for high-volume sampling only after it matches the frontier judge on the calibration set, and keep Claude Opus 5.5 or GPT-6.2 Sol for CI and deep audits. Nightly and weekly jobs can wait, so run them through a Batch API at 50% off.</div>
 
+  <h3 class="sub" id="evarch">The evaluation system in one picture</h3>
+  <p>Sections 1 to 8 each add one part: the golden set, the metrics, the judges and their calibration, the CI quality gate, production sampling, monitoring signals and alerts. The diagram puts them around one RAG pipeline, with the offline checks on top and production below. The walkthrough builds it box by box and follows a pull request, a live query and a judge change through it.</p>
+  <figure class="box pic"><div id="p-arch"></div><figcaption class="pcap">Dashed lines are checks on the checkers: human calibration validates both judges, and a scheduled run sends production traffic through the offline suite.</figcaption></figure>
+</div>
+<div id="w-arch"></div>
+<div class="text">
   <h2 id="tools">9. Tools Comparison</h2>
   <h3 class="sub" id="fw">Framework Overview</h3>
   <p>Filter the table, for example by "self-hosted" or "CI".</p>
@@ -596,12 +605,12 @@ testset.to_pandas().to_csv("golden_set_draft_v4.csv")</pre>
   <table class="plain sortable" id="t-tools"><tbody>
     <tr><th>Tool</th><th>Best for</th><th>Open source</th><th>Key strength</th><th>Key weakness</th></tr>
     <tr><td><b>RAGAS</b></td><td>Quick RAG evaluation, synthetic data</td><td>Yes</td><td>Reference-free metrics, widely adopted</td><td>Metric results lack explanations; slow cadence (v0.4.4 in November 2026 was the first release since January), so pin it</td></tr>
-    <tr><td><b>DeepEval</b></td><td>CI/CD integration, TDD for LLMs</td><td>Yes</td><td>pytest-compatible, self-explaining scores</td><td>Heavier setup</td></tr>
+    <tr><td><b>DeepEval</b></td><td>CI/CD integration, TDD (test-driven development: write the test first) for LLMs</td><td>Yes</td><td>pytest-compatible (pytest is the standard Python test runner), self-explaining scores</td><td>Heavier setup</td></tr>
     <tr><td><b>TruLens</b></td><td>RAG Triad evaluation, observability</td><td>Yes</td><td>Coined the RAG Triad, good tracing</td><td>Less active development</td></tr>
     <tr><td><b>UpTrain</b></td><td>Production monitoring, drift detection</td><td>Yes</td><td>Hybrid eval (LLM + heuristic), drift alerts</td><td>Lower ranking accuracy</td></tr>
     <tr><td><b>Braintrust</b></td><td>Team collaboration, experiment tracking</td><td>Commercial</td><td>Best UI/UX, experiment comparison</td><td>Paid for advanced features</td></tr>
-    <tr><td><b>LangSmith</b></td><td>Tracing, evals, trace-to-fine-tune loop</td><td>Commercial</td><td>Deepest LangChain/LangGraph integration; SDK and OTel ingestion for other stacks</td><td>Usage-based LSU pricing since Oct 1, 2026 (1 LSU = $1); SaaS extended-retention traces capped at 180 days (from Sep 14, 2026): not an audit log</td></tr>
-    <tr><td><b>Langfuse</b></td><td>Self-hosted tracing + evals</td><td>Yes</td><td>OTel-native, exportable; Python SDK v5 (since October 2026; needs server v4.59.0 or newer and removes <code>api.scores_v3</code>, <code>set_current_trace_io()</code> and other v4 calls, so pin <code>langfuse&lt;5</code> or port v4 samples)</td><td>Self-hosting means operating ClickHouse, Redis and object storage alongside Postgres</td></tr>
+    <tr><td><b>LangSmith</b></td><td>Tracing, evals, trace-to-fine-tune loop</td><td>Commercial</td><td>Deepest LangChain/LangGraph integration; SDK and OTel ingestion for other stacks</td><td>Usage-based LSU (LangSmith usage unit) pricing since Oct 1, 2026 (1 LSU = $1); SaaS extended-retention traces capped at 180 days (from Sep 14, 2026): not an audit log</td></tr>
+    <tr><td><b>Langfuse</b></td><td>Self-hosted tracing + evals</td><td>Yes</td><td>OTel-native, exportable; Python SDK v5 (since October 2026; needs server v4.59.0 or newer and removes <code>api.scores_v3</code>, <code>set_current_trace_io()</code> and other v4 calls, so pin <code>langfuse&lt;5</code> or port v4 samples)</td><td>Self-hosting means operating ClickHouse, Redis and object storage alongside Postgres (four kinds of database and storage server)</td></tr>
     <tr><td><b>Arize Phoenix</b></td><td>Self-hosted tracing + RAG evals</td><td>Source-available (Elastic-2.0)</td><td>OTel-native, strong retrieval views</td><td>Part of Dynatrace since October 1, 2026: watch the roadmap and license. Self-hosters need 23.0.0 or later (December 11, 2026), which stops non-admin members sending provider keys to their own host</td></tr>
     <tr><td><b>Promptfoo</b></td><td>CI assertions, red-teaming</td><td>Yes (MIT)</td><td>Declarative test suites; OpenAI's named replacement for OpenAI Evals (shut down Nov 30, 2026)</td><td>Now part of OpenAI (still MIT): weigh vendor neutrality</td></tr>
   </tbody></table>
@@ -1113,6 +1122,67 @@ quiz('#quiz','#quiz-score',[
  ['What Cohen\'s Kappa target does the guide give for judge-human agreement?',['Above 0.3','Above 0.5','Above 0.7','Exactly 1.0'],2,'Measure it on 100 or more examples.'],
  ['Faithfulness drops from 0.90 to 0.86 in a PR. Under the guide\'s gate it:',['Passes','Warns: a 4.4% drop exceeds the 3% threshold, but 0.86 is above the 0.80 minimum','Is blocked','Is ignored'],1,'(0.90 − 0.86) ÷ 0.90 = 4.4%.'],
  ['About how much does a full triad cost per query on GPT-6 Luna?',['$0.04','$0.02','$0.001','$1'],2,'About 7k tokens: 6,300 × $0.10 + 700 × $0.50 per 1M ≈ $0.001.']]);
+/* ===== architecture: a static diagram plus the flow walkthrough (added in the teaching pass) ===== */
+function archFlow(picId,id,title,W,H,N,E,steps,R={}){
+  const on=[];steps.forEach(st=>(st.add||[]).forEach(k=>{if(!on.includes(k))on.push(k)}));let g='';
+  on.forEach(k=>{if(R[k]){const [x,y,w,h,t,o]=R[k];g+=region(x,y,w,h,t,false,o||{})}});
+  on.forEach(k=>{if(E[k]){let e=E[k],dash=false;if(typeof e==='string'&&e[0]==='~'){dash=true;e=e.slice(1)}if(Array.isArray(e)&&e[4]==='~')dash=true;g+=typeof e==='string'?pathArrow(e,false,dash):arrow(e[0],e[1],e[2],e[3],false,dash)}});
+  on.forEach(k=>{if(N[k]){const [x,y,w,h,l,o]=N[k];g+=box(x,y,w,h,l,false,o||{})}});
+  steps.forEach(st=>{if(st.extraAll)g+=st.extraAll});
+  pic(picId,W,H,g);return flowWalk(id,title,W,H,N,E,steps,R)}
+/* ===== static pictures (added in the teaching pass) ===== */
+function pic(id,W,H,svg){const el=document.getElementById(id);if(!el)return;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  el.innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${svg.replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`}
+/* ===== architecture: a static diagram plus the flow walkthrough (added in the teaching pass) ===== */
+function archFlow(picId,id,title,W,H,N,E,steps,R={}){
+  const on=[];steps.forEach(st=>(st.add||[]).forEach(k=>{if(!on.includes(k))on.push(k)}));let g='';
+  on.forEach(k=>{if(R[k]){const [x,y,w,h,t,o]=R[k];g+=region(x,y,w,h,t,false,o||{})}});
+  on.forEach(k=>{if(E[k]){let e=E[k],dash=false;if(typeof e==='string'&&e[0]==='~'){dash=true;e=e.slice(1)}if(Array.isArray(e)&&e[4]==='~')dash=true;g+=typeof e==='string'?pathArrow(e,false,dash):arrow(e[0],e[1],e[2],e[3],false,dash)}});
+  on.forEach(k=>{if(N[k]){const [x,y,w,h,l,o]=N[k];g+=box(x,y,w,h,l,false,o||{})}});
+  steps.forEach(st=>{if(st.extraAll)g+=st.extraAll});
+  pic(picId,W,H,g);return flowWalk(id,title,W,H,N,E,steps,R)}
+/* ===== Architecture: the evaluation system around a RAG pipeline ===== */
+archFlow('p-arch','w-arch','Walkthrough: the evaluation system, offline and online',640,440,{
+  pr:[24,44,110,40,['Pull request','e.g. new chunk size']],
+  gs:[24,104,110,44,['Golden set','200 to 500 queries'],{fill:'#fff8e6',stroke:'#e0b44c'}],
+  put:[160,44,140,40,['Pipeline under test','retriever + generator']],
+  met:[326,44,140,40,['Metrics','Recall@10, MRR, RAGAS']],
+  fj:[326,104,140,44,['Frontier judge','Opus 5.5 or GPT-6.2 Sol']],
+  gate:[492,44,130,40,['Quality gate','block or warn']],
+  cal:[492,104,130,44,['Human calibration','Cohen\'s kappa > 0.7'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  user:[24,212,100,40,['User query']],
+  rag:[150,212,150,40,['RAG pipeline','live traffic']],
+  ans:[326,212,140,40,['Answer','to the user'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  logs:[150,282,150,40,['Trace logs','query, chunks, answer'],{fill:'#fff8e6',stroke:'#e0b44c'}],
+  samp:[326,282,140,40,['Sampler','5% of traffic']],
+  sj:[492,282,130,44,['Small judge','Luna or a decision model']],
+  sig:[326,356,140,52,['Monitoring signals','empty retrieval, drift,','P99, tokens']],
+  alr:[492,356,130,52,['Alerts','faithfulness < 0.80,','context rel. < 0.60'],{fill:'#ffebee',stroke:'#e53935'}],
+  fb:[24,356,110,52,['User feedback','thumbs up / down']]
+},{e1:[134,64,160,64],e2:'M134,126 L180,126 L180,86',e3:[300,64,326,64],e4:[396,104,396,86],e5:[466,64,492,64],e6:'~M492,126 L468,126',
+  o1:[124,232,150,232],o2:[300,232,326,232],o3:[225,252,225,282],o4:[300,302,326,302],o5:[466,302,492,302],o6:[557,326,557,356],o7:'M225,322 L225,382 L324,382',o8:[466,382,492,382],o9:'M79,356 L79,302 L148,302',
+  s1:'~M270,212 L270,86',c2:'~M600,148 L600,280'},[
+  {add:['off'],c:'The offline zone runs before a change ships: on every pull request, and on a schedule.',p:F(['A regression is a drop in quality'],0)},
+  {add:['pr','put','e1'],c:'A pull request changes something in the pipeline, for example the chunk size, and the pipeline under test is rebuilt with it.',p:F(['Retriever + generator, not yet live'],0)},
+  {add:['gs','e2'],c:'The golden set of 200 to 500 frozen, versioned queries with expected documents and answers is run through it.',p:F(['40% simple, 25% multi-hop, 15% comparative, 10% temporal, 10% adversarial'],0)},
+  {add:['met','e3'],c:'Retriever metrics and RAGAS metrics are computed on every golden query.',p:F(['Recall@10, MRR, faithfulness, answer relevance'],0)},
+  {add:['fj','e4'],c:'A frontier judge, Claude Opus 5.5 or GPT-6.2 Sol, answers the yes/no checks the RAGAS metrics need.',p:F(['About $20 per run of 500 queries'],0)},
+  {add:['gate','e5'],c:'The quality gate blocks the pull request if any metric falls below its minimum, and warns on a drop past the threshold.',p:F(['Recall@10 ≥ 0.85; faithfulness ≥ 0.80'],0)},
+  {add:['cal','e6'],c:'Human calibration checks the judge: on 100 or more items, Cohen\'s kappa between the judge and people must be above 0.7.',p:F(['A judge swap is a metric change'],0)},
+  {add:['on'],c:'The online zone watches the live system.',p:F(['Production differs from the test set'],0)},
+  {add:['user','rag','ans','o1','o2'],c:'Users ask questions and the live RAG pipeline answers them.',p:F(['10k queries a day in the guide\'s plan'],0)},
+  {add:['logs','o3'],c:'Every request is logged as a trace: the query, the retrieved chunks and the answer.',p:F(['The raw material for every check'],0)},
+  {add:['samp','sj','o4','o5','c2'],c:'A sampler sends 5% of traffic to a small judge, which is trusted only after it matches the frontier judge on the calibration set.',p:F(['500 a day ≈ $15 a month on Luna'],0)},
+  {add:['sig','o7'],c:'Monitoring signals come from the logs: empty retrieval rate, similarity drift, P99 latency and tokens per query.',p:F(['P99 = 99% of requests finish within it'],0)},
+  {add:['alr','o6','o8'],c:'Alerts fire when faithfulness drops below 0.80 or context relevance below 0.60.',p:F(['From the guide\'s Q1 answer'],0)},
+  {add:['fb','o9'],c:'User feedback is logged too, so the automated scores can be compared with what people think.',p:F(['Do the metrics match real quality?'],0)},
+  {add:['s1'],c:'The same suite also runs on a schedule against production, because a pinned model ID is not a pinned behaviour.',p:F(['Nightly: 1k production queries, Batch API'],0)},
+  {hot:['pr','e1','put','gs','e2','e3','met','fj','e4','e5','gate'],c:'Trace 1, a pull request: Recall@10 falls from 0.90 to 0.84 (example values), below the 0.85 minimum, so the gate blocks it.',p:F(['(0.90 − 0.84) ÷ 0.90 = 6.7% drop, also past the 5% threshold'],0)},
+  {hot:['user','o1','rag','o3','logs','o4','samp','o5','sj','o6','alr'],c:'Trace 2, a live query: it is logged, picked by the 5% sampler, and the small judge finds an unsupported claim; when faithfulness averages 0.78 (example) the alert fires.',p:F(['0.78 < 0.80 → alert'],0)},
+  {hot:['cal','e6','fj','c2','sj'],c:'Trace 3, a judge change: the new small judge is run on the calibration set first, and replaces the old one only if its verdicts match.',p:F(['Pin and version the judge'],0)}
+],{off:[10,14,620,150,'Offline: pull requests and scheduled runs'],on:[10,182,620,240,'Online: production']});
+
 initBasics("g06-13-rageval");
 initCode();
 

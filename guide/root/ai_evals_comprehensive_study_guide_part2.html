@@ -664,6 +664,9 @@ GetWebInfo share of all failures = 33 ÷ 99 = 33.3%</div>
   <div class="lines" data-c="c2199"></div>
   <p>The 12% comes from 100% − 88% = 12%. The interval [84.4%, 98.5%] is rounded to "between 84% and 99%". The source says this is much more credible than "we tested it and it seems to work."</p>
 
+  <h3>The whole system in one picture</h3>
+  <p>Chapters 5 to 10 each attach one kind of check to the source's 7-state recipe pipeline. The architecture walkthrough below draws the pipeline with its search index, its web search and its guardrails, then the offline evals behind it, and follows one request and one day of evals through it.</p>
+  <div id="w-arch-sg2"></div>
   <h2 id="quiz">Check yourself <span class="score" id="quiz-score"></span></h2>
   <div id="quiz">
     <div class="mcq" data-ans="2"><div class="q">The markdown check gets an email reply full of **bold** text. What does it return?</div><button class="opt">Fail: bold found</button><button class="opt">An error</button><button class="opt">Pass, with the reason "Not SMS"</button><div class="fb">Only SMS is checked, so every other channel passes at once.</div></div>
@@ -2011,6 +2014,39 @@ sliders(['dr-t','dr-s'],{'dr-t':v=>num(v)},()=>{const t=+$('#dr-t').value,s=+$('
 sliders(['jg-r','jg-t','jg-n'],{'jg-r':pc1,'jg-t':pc1,'jg-n':pc1},()=>{const r=+$('#jg-r').value,t=+$('#jg-t').value,n=+$('#jg-n').value;const d=t+n-1;const c=(r+n-1)/d;const cc=Math.min(1,Math.max(0,c));
  $('#jg-lines').textContent=`corrected = (raw + TNR − 1) ÷ (TPR + TNR − 1)\n          = (${r.toFixed(3)} + ${n.toFixed(3)} − 1) ÷ (${t.toFixed(3)} + ${n.toFixed(3)} − 1)\n          = ${(r+n-1).toFixed(3)} ÷ ${d.toFixed(3)} = ${c.toFixed(3)}${c!==cc?' → clipped to '+cc.toFixed(3):''}\ncorrected rate ${pc1(cc)}, change ${((cc-r)*100>=0?'+':'')}${((cc-r)*100).toFixed(1)} points`;
  const s=$('#jg-say');s.className='say'+(c!==cc?' bad':'');s.textContent=c!==cc?'The raw rate is impossible for a judge with these TPR and TNR, so the formula leaves the 0 to 100% range. Re-check the judge on the test set.':cc>r?'The judge fails some real passes more than it passes real failures, so the true rate is higher than the raw rate.':cc<r?'The judge passes real failures more than it fails real passes, so the true rate is lower than the raw rate.':'The two kinds of judge error cancel out here.'});
+
+/* ===== W: architecture of the 7-state pipeline and its evals (added) ===== */
+(function(){const B=(x,y,l,w,h)=>[x,y,w||104,h||50,l,{fs:10.5}];const D={n:{
+  U:B(14,30,['User','question'],100),S1:B(132,30,['1 ParseRequest','intent, diet, servings']),S2:B(250,30,['2 PlanToolCalls','which tools, in order']),
+  S3:B(368,30,['3 GenRecipeArgs','search arguments']),S4:B(486,30,['4 GetRecipes','runs the search']),
+  IX:B(486,120,['BM25 index','recipes, number-','keeping tokenizer'],104,56),S5:B(368,120,['5 GenWebArgs','web search','arguments'],104,56),
+  S6:B(250,120,['6 GetWebInfo','web tips'],104,56),S7:B(132,120,['7 Compose','Response','final reply'],104,56),
+  WEB:B(250,214,['Web search','(outside service)'],104,46),GR:B(132,214,['Guardrails','PII, injection,','length, harmful'],104,56),
+  PX:B(132,300,['Phoenix or','Langfuse','one span per state'],104,56),SE:B(250,300,['State','evaluators','pass or fail per span'],104,56),
+  FC:B(368,300,['Failures','per state','GetWebInfo: 33'],104,56),JY:B(486,300,['Daily report','alert above 1%,','judgy correction'],104,56)},
+ e:{u1:[114,55,130,55],a12:[236,55,248,55],a23:[354,55,366,55],a34:[472,55,484,55],a4i:[538,80,538,118],a45:[500,80,462,118],a56:[368,148,356,148],a6w:[302,176,302,212],a67:[250,148,238,148],a7g:[184,176,184,212],ag:[132,230,70,82],ap:[184,270,184,298],ps:[236,328,248,328],sf:[354,328,366,328],fj:[472,328,484,328]},
+ t:{}};
+ const zones=()=>'<rect x="124" y="20" width="474" height="164" rx="10" fill="#fbfaff" stroke="#d6d0f5" stroke-dasharray="5 4"/><text x="590" y="196" text-anchor="end" font-size="10.5" font-weight="600" fill="#5e35b1">The 7-state pipeline (one request)</text><rect x="124" y="290" width="474" height="74" rx="10" fill="#fffaf2" stroke="#f3d58a" stroke-dasharray="5 4"/><text x="590" y="286" text-anchor="end" font-size="10.5" font-weight="600" fill="#a86b00">Offline evals on stored spans</text>';
+ const st=[
+  {add:['U'],cap:'Start with a user question, for example an oatmeal breakfast recipe (example value).'},
+  {add:['S1','u1'],cap:'State 1, ParseRequest, pulls out the intent, the dietary constraints and the servings.'},
+  {add:['S2','a12'],cap:'State 2, PlanToolCalls, decides which tools to use and in what order.'},
+  {add:['S3','a23'],cap:'State 3, GenRecipeArgs, writes the search arguments for the recipe database.'},
+  {add:['S4','a34','IX','a4i'],cap:'State 4, GetRecipes, runs the search against a BM25 index built with the number-keeping tokenizer from Chapter 6.'},
+  {add:['S5','a45'],cap:'State 5, GenWebArgs, writes the web search arguments.'},
+  {add:['S6','a56','WEB','a6w'],cap:'State 6, GetWebInfo, calls an outside web search for supplemental tips.'},
+  {add:['S7','a67'],cap:'State 7, ComposeResponse, writes the final reply from everything gathered.'},
+  {add:['GR','a7g'],cap:'Before the user sees the reply, the guardrail pipeline checks it: PII, prompt injection, length and harmful content.'},
+  {add:['ag'],cap:'If every check passes, the reply goes to the user. The first failed check blocks it and sends a fallback instead.'},
+  {add:['PX','ap'],cap:'Every state of every request is stored as its own span in Phoenix or Langfuse.'},
+  {add:['SE','ps'],cap:'Offline, each state\'s spans go to that state\'s evaluator, which writes pass or fail back onto each span.'},
+  {add:['FC','sf'],cap:'Counting the fails per state shows where the pipeline breaks. In the source\'s 100 traces, GetWebInfo failed most: 33 times.'},
+  {add:['JY','fj'],cap:'A daily report on a sample alerts when safety failures pass 1%, and the judge\'s raw pass rate is corrected with judgy.'},
+  {hot:['U','u1','S1','a12','S2','a23','S3','a34','S4','a4i','IX'],cap:'Trace 1, the oatmeal request: GenRecipeArgs drops the oatmeal filter, so GetRecipes faithfully searches the index for the wrong thing.'},
+  {hot:['S4','a45','S5','a56','S6','a67','S7','a7g','GR','ag','U'],cap:'The later states work correctly on bad inputs, the guardrails find nothing unsafe, and the user gets a polished answer about the wrong recipes.'},
+  {hot:['S3','PX','ap','SE','ps'],cap:'Offline, the GenRecipeArgs evaluator fails that span with "dropped the oatmeal filter", so the fix goes to state 3, not state 7.'},
+  {hot:['FC','sf','fj','JY'],cap:'Across the day, the per-state counts point to GetWebInfo as the first state to fix, and judgy turns the judge\'s raw 84.4% into a corrected 88.2%.'}];
+ flowWalk('w-arch-sg2','Architecture: the 7-state recipe pipeline with its guardrails and offline evals',600,370,D,st,zones)})();
 
 initPage('sg-root-ai-evals-study-guide-p2');
 initSort();

@@ -187,6 +187,9 @@
   @media (max-width:900px){.stage{flex-direction:column}.cards{grid-template-columns:1fr 1fr}.outline{columns:1}}
   .row .radios label{flex:0 0 auto}
 
+  .pic{overflow-x:auto}
+  .pic svg{display:block;margin:0 auto;max-width:100%;height:auto}
+  .pic .pcap{font-size:14px;color:#555;line-height:1.5;margin:8px 0 0}
 </style>
 </head>
 <body>
@@ -196,18 +199,27 @@
   <div class="crumb">AI System Design Guide · Chapter 6: Retrieval Systems · Lesson 1</div>
   <h1 class="title">RAG Fundamentals</h1>
   <p class="source">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
-  <p class="lede">This lesson explains how a language model can answer from documents you give it at question time. You will see four kinds of RAG system, from the simplest to the most complex, and work out with real prices when it is cheaper to paste a whole document collection into the prompt instead of searching it. You will also meet the three ways retrieval usually fails, and an attack that poisons the documents a system searches.</p>
+  <p class="lede">This lesson explains how a language model can answer from documents you give it at question time. That design is called Retrieval-Augmented Generation, or RAG: the system first searches your documents, then hands the best passages to the model with the question. You will see four kinds of RAG system, from the simplest to the most complex, and work out with real prices when it is cheaper to paste a whole document collection into the prompt instead of searching it. You will also meet the three ways retrieval usually fails, and an attack that poisons the documents a system searches.</p>
 
   <h2 id="about">What this chapter is about</h2>
   <p>A <dfn>large language model (LLM)</dfn> is a program, such as Claude or GPT, that reads text and writes text. <dfn>Retrieval-Augmented Generation (RAG)</dfn> is a design where the system first finds relevant passages in your own documents and then gives them to the LLM together with the question. The LLM then answers from those passages. The source calls this <dfn>grounding</dfn>: tying the answer to outside text that a person can check.</p>
-  <p>The source says RAG grew from a simple vector search into a pipeline with several stages. Hybrid retrieval, reranking, contextual chunking and agentic loops are now expected in any production system. Each of these has its own lesson: <a href="02-chunking-strategies.html">Chunking Strategies</a>, <a href="04-vector-databases.html">Vector Databases</a>, <a href="06-reranking-strategies.html">Reranking</a>, <a href="10-contextual-retrieval.html">Contextual Retrieval</a>, <a href="11-late-interaction-colbert.html">ColBERT Late Interaction</a> and the <a href="07-graph-rag.html">GraphRAG reframe</a>.</p>
+  <p>The picture shows the simplest RAG system from start to end.</p>
+  <figure class="box pic"><div id="p-flow"></div><figcaption class="pcap">The question is used twice. First it drives the search, then it goes into the prompt next to the passages the search found. A <dfn>prompt</dfn> is the full text sent to the LLM in one request.</figcaption></figure>
+  <p>The source says RAG grew from a simple <dfn>vector search</dfn> into a pipeline with several stages. A vector search turns the question and every stored passage into lists of numbers and returns the passages whose numbers are closest, which usually means closest in meaning. Four more stages are now expected in any production system:</p>
+  <ul>
+    <li><dfn>Hybrid retrieval</dfn> runs a keyword search and a vector search together and merges the two result lists.</li>
+    <li><dfn>Reranking</dfn> sorts the results a second time with a slower, more careful model.</li>
+    <li><dfn>Contextual chunking</dfn> adds a short note about the source document to each stored passage, so a passage still makes sense on its own.</li>
+    <li><dfn>Agentic loops</dfn> let the model look at what came back and decide to search again.</li>
+  </ul>
+  <p>Each of these has its own lesson: <a href="02-chunking-strategies.html">Chunking Strategies</a>, <a href="04-vector-databases.html">Vector Databases</a>, <a href="06-reranking-strategies.html">Reranking</a>, <a href="10-contextual-retrieval.html">Contextual Retrieval</a>, <a href="11-late-interaction-colbert.html">ColBERT Late Interaction</a> and the <a href="07-graph-rag.html">GraphRAG reframe</a>.</p>
   <p>Six ideas come back again and again on this page. Click each card to flip it.</p>
   <div class="cards">
     <div class="flip"><div class="front"><div class="icon">📌</div><div class="t">Form and fact</div>When do you fine-tune, and when do you use RAG?</div><div class="back">Fine-tuning changes the model's own numbers, so it suits <b>form</b>: style, tone and syntax. RAG hands the model documents at question time, so it suits <b>fact</b>: knowledge and data.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🪜</div><div class="t">Four kinds of RAG</div>How are RAG systems grouped?</div><div class="back">By how much the system decides for itself: Naive RAG, Advanced RAG, Agentic RAG and GraphRAG. Advanced RAG is the new baseline for production.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">⚖️</div><div class="t">The break-even</div>When is pasting everything into the prompt cheaper?</div><div class="back">When the collection is smaller than the retrieved tokens divided by the cache-read multiplier. With 5,000 retrieved tokens and a 0.1 multiplier, that is 5,000 ÷ 0.1 = 50,000 tokens.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">🧗</div><div class="t">Price cliffs</div>What happens just past a length limit?</div><div class="back">Some providers bill the whole request at a higher rate once it passes a length, such as 272K tokens on OpenAI. One extra token can double the bill.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">🕳️</div><div class="t">Three retrieval gaps</div>Why do most RAG systems fail?</div><div class="back">The words differ (semantic mismatch), the retriever misses the passage (missing context), or the model overlooks a passage in the middle of the prompt (lost in the middle).</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">⚖️</div><div class="t">The break-even</div>When is pasting everything into the prompt cheaper?</div><div class="back">A token is a word or part of a word. Providers can store a prompt they have already read and charge a fraction of the normal price to reread it; that fraction is the cache-read multiplier, for example 0.1. Pasting everything is cheaper when the collection is smaller than the retrieved tokens divided by that multiplier. With 5,000 retrieved tokens and a 0.1 multiplier, that is 5,000 ÷ 0.1 = 50,000 tokens.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🧗</div><div class="t">Price cliffs</div>What happens just past a length limit?</div><div class="back">Prompts are measured in tokens, which are words or parts of words, and K means thousand. Some providers bill the whole request at a higher rate once it passes a length, such as 272K (272,000) tokens on OpenAI. One extra token can double the bill.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🕳️</div><div class="t">Three retrieval gaps</div>Why do most RAG systems fail?</div><div class="back">The retriever is the search step that picks passages. Either the words differ (semantic mismatch), the retriever misses the passage (missing context), or the model overlooks a passage in the middle of the prompt (lost in the middle).</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">☠️</div><div class="t">Poisoned sources</div>Can the documents themselves be the attack?</div><div class="back">Yes. Attackers published fake support pages so that web-search assistants returned phishing phone numbers. The defence lives in the ranking: trust official sources more.</div><span class="hint">click to flip</span></div>
   </div>
   <h3 class="sub" id="s-toc">Table of Contents</h3>
@@ -253,10 +265,10 @@
     <li><dfn>Hybrid search</dfn> runs two searches at once: a keyword search, which matches exact words, and a semantic (vector) search, which matches meaning.</li>
     <li><dfn>Reranking</dfn> takes the candidates from the search and orders them again with a slower, more careful model.</li>
   </ul>
-  <p><b>Key nuance:</b> Advanced RAG uses <dfn>Reciprocal Rank Fusion (RRF)</dfn> to combine the keyword list and the semantic list into one list. RRF gives each document a score of 1 ÷ (k + rank) from each list and adds the scores up. The walkthrough and the Try-it box below compute it.</p>
+  <p><b>Key nuance:</b> Advanced RAG uses <dfn>Reciprocal Rank Fusion (RRF)</dfn> to combine the keyword list and the semantic list into one list. A document's <dfn>rank</dfn> is its position in a list, so the top result has rank 1. RRF gives each document a score of 1 ÷ (k + rank) from each list and adds the scores up. Here k is a fixed number the team picks; a larger k shrinks the gap between rank 1 and rank 2. The source does not give a value, so the walkthrough uses k = 60 as an example. (Section 3.1 uses the letter k for something else: the number of retrieved tokens.) The walkthrough and the Try-it box below compute it.</p>
 
   <h3 class="sub" id="s-agent">2.3 Agentic RAG (Loop-based)</h3>
-  <p>An <dfn>agent</dfn> is an LLM that can call tools and decide its own next step. <b>Flow:</b> the agent analyses the query → decides which tools or indices to search → evaluates the results → searches again if information is missing. An <dfn>index</dfn> is one searchable store of documents.</p>
+  <p>An <dfn>agent</dfn> is an LLM that can call tools and decide its own next step. <b>Flow:</b> the agent analyses the query → decides which tools or indices to search → evaluates the results → searches again if information is missing. An <dfn>index</dfn> is one searchable store of documents. A tool can also be an <dfn>SQL database</dfn>, which keeps data in tables that a program searches by writing a query in the SQL language.</p>
   <p><b>Techniques named by the source:</b> <dfn>Self-RAG</dfn>, where the model judges its own retrieval and answer, and <dfn>Corrective RAG (CRAG)</dfn>, where the system checks retrieved documents and corrects course when they are poor. Both have more detail in the <a href="08-agentic-rag.html">Agentic RAG</a> lesson.</p>
 
   <h3 class="sub" id="s-graph">2.4 GraphRAG (Structured context)</h3>
@@ -284,11 +296,16 @@
     <div class="items"></div>
     <p class="score"></p>
   </div>
-
+  <h3 class="sub" id="s-arch">2.5 An Advanced RAG system in one picture</h3>
+  <p>The four flows above are recipes. The diagram shows the parts an Advanced RAG system is built from, with the offline path that loads documents on top and the online path that answers a question below. The walkthrough under it builds the diagram box by box, then follows one question and one changed document through it.</p>
+  <figure class="box pic"><div id="p-arch"></div><figcaption class="pcap">The dashed arrows are searches from the online path into the two indexes that the offline path filled. Per-user permissions are applied inside both searches, which is why access control forces retrieval.</figcaption></figure>
+</div>
+<div id="w-arch"></div>
+<div class="text">
   <!-- ============ 3 ============ -->
   <h2 id="s-long">3. RAG vs. Long Context (the "Hybrid Era")</h2>
   <p>The <dfn>context window</dfn> is the largest amount of text a model can read in one request, counted in <dfn>tokens</dfn>. A token is a word or part of a word. If a model can read a whole document collection at once, why search at all? This section answers that with prices.</p>
-  <p>The source says frontier context windows have settled at about <b>1 million tokens</b>:</p>
+  <p><dfn>Frontier</dfn> models are the most capable models the big providers sell at a given time. The source says their context windows have settled at about <b>1 million tokens</b>:</p>
   <input class="filter" placeholder="Filter the models, for example: Gemini, 1M, fast">
   <table class="plain sortable">
     <tr><th>Model or family</th><th>Context window</th><th>Note</th></tr>
@@ -301,7 +318,7 @@
     <tr><td>GPT-6 Luna</td><td data-v="1">1M</td><td>fast-tier model</td></tr>
   </table>
   <p>The 2-million-token windows of the Gemini 1.5 era did not become the norm. What changed in 2026 is the <b>price of rereading</b> a long prompt. The window size stayed about the same.</p>
-  <p><b>In-Context RAG (ICR).</b> For small, stable collections of documents (a <dfn>corpus</dfn>), skip the vector database and put everything in a cached <dfn>prompt prefix</dfn>. A prompt prefix is the fixed opening part of a prompt that is the same on every request.</p>
+  <p><b>In-Context RAG (ICR).</b> For small, stable collections of documents (a <dfn>corpus</dfn>), skip the <dfn>vector database</dfn>, which is the store that holds every passage's numbers for vector search, and put everything in a cached <dfn>prompt prefix</dfn>. A prompt prefix is the fixed opening part of a prompt that is the same on every request.</p>
   <p><b>Prompt caching.</b> <dfn>Prompt caching</dfn> means the provider stores a prefix it has already read, so rereading it is cheaper. The <dfn>cache-read multiplier</dfn> is the fraction of the normal input price you pay to reread a cached token. Writing the cache costs extra, at a <dfn>cache-write multiplier</dfn>. A <dfn>TTL (time to live)</dfn> is how long the cache stays before it expires. The source's figures:</p>
   <div class="tabs box">
     <div class="tabbar"><button class="on">Cache reads</button><button>Cache writes</button><button>Gemini 4 from January 2027</button></div>
@@ -315,11 +332,11 @@
       <table class="plain"><tr><th>Cache-write multiplier</th><th>Option</th></tr>
       <tr><td>1.25×</td><td>OpenAI's 30-minute cache, and Anthropic's 5-minute TTL</td></tr>
       <tr><td>2×</td><td>Anthropic's 1-hour TTL</td></tr>
-      <tr><td>2.5×</td><td>OpenAI's 12-hour option (Responses API only)</td></tr></table>
+      <tr><td>2.5×</td><td>OpenAI's 12-hour option (Responses API only; the Responses API is one of OpenAI's interfaces for sending requests to its models)</td></tr></table>
       <p>A longer TTL only pays off if the corpus is reread often enough to <dfn>amortize</dfn> (spread out) the pricier write.</p>
     </div>
     <div class="tabpane">
-      <p>Gemini 4 joins the others on January 12, 2027 (scheduled). Its cache writes bill at 1.25× and are <b>on by default</b>. A RAG prompt usually carries a unique set of retrieved chunks, so caching it is pure cost. Such prompts should opt out with <code>cache_control: {"mode": "off"}</code>.</p>
+      <p>Gemini 4 joins the others on January 12, 2027 (scheduled). Its cache writes bill at 1.25× and are <b>on by default</b>. A RAG prompt usually carries a unique set of retrieved chunks, so it is never reread and caching it is pure cost. For example, a 5,000-token RAG prompt at an example price of $3 per million tokens costs 5,000 × $3 ÷ 1,000,000 = $0.015 to read. Written to the cache it costs 5,000 × 1.25 × $3 ÷ 1,000,000 = $0.01875, so every request pays $0.00375 (25%) extra for a cache nobody reads. Such prompts should switch caching off with the request setting <code>cache_control: {"mode": "off"}</code>.</p>
     </div>
   </div>
   <p><b>Long-context cliffs.</b> A <dfn>price cliff</dfn> is a length past which the provider bills every token in the request at a higher rate, including the ones below the length.</p>
@@ -343,9 +360,21 @@
     <div class="lines" id="cl-lines"></div>
   </div>
 
+  <p>The walkthrough below follows one cached corpus through 20 minutes of questions, so you can see when the cache write is paid and when only the cheap reread is paid.</p>
+</div>
+<div id="w-cache"></div>
+<div class="text">
   <h3 class="sub" id="s-be">3.1 The Break-Even Moved</h3>
   <p>Now compare the two designs on cost per question. Leave out cache writes, output tokens and latency for the moment. Pasting a cached corpus of <b>N</b> tokens costs about the same per question as sending <b>k</b> freshly retrieved tokens when:</p>
-  <div class="eq">N × cache_read_multiplier = k &nbsp;&nbsp; so &nbsp;&nbsp; N<sub>break-even</sub> = k ÷ multiplier</div>
+  <figure class="box pic"><div id="p-two"></div><figcaption class="pcap">Both prompts end with the same question. The difference is what goes in front of it, and what each token of that costs. The bar lengths are to scale for the example values: a 25K-token corpus and 5K retrieved tokens.</figcaption></figure>
+  <p>Here is where the formula comes from, one step at a time. "price" is the normal input price per token.</p>
+  <div class="eq">In-context cost per question = N × cache_read_multiplier × price
+Retrieval cost per question  = k × price
+They are equal when            N × cache_read_multiplier × price = k × price
+Divide both sides by price:    N × cache_read_multiplier = k
+Divide by the multiplier:      N<sub>break-even</sub> = k ÷ multiplier
+Example, k = 5,000 and 0.1×:   N = 5,000 ÷ 0.1 = 50,000 tokens</div>
+  <p>The price cancels in the fourth line, so the break-even does not depend on the list price at all. Only the retrieved tokens and the multiplier matter.</p>
   <p>The source uses a retrieved context of 5K tokens, the same assumption as the <a href="14-production-rag-at-scale_part1.html#be">Production RAG at Scale</a> lesson. Dividing 5,000 by each multiplier gives this table:</p>
   <table class="plain sortable">
     <tr><th>Cache-read multiplier</th><th>Example models (December 2026 list)</th><th>Break-even cached corpus</th></tr>
@@ -456,8 +485,8 @@
       <li><b>Cost and latency.</b> Even with prompt caching, rereading a large corpus on every question costs N × the cache-read rate. Prefill on hundreds of thousands of tokens still adds <dfn>TTFT (time to first token)</dfn>, the wait before the first word of the answer appears.</li>
       <li><b>The break-even.</b> The break-even corpus is roughly the retrieved tokens divided by the cache-read multiplier. For a 5K-token retrieved context that is about 5,000 ÷ 0.1 = 50K tokens at the common 0.1×, and about 5,000 ÷ 0.025 = 200K tokens on Claude Fable 5.2 at 0.025×. Above that, retrieving chunks is cheaper.</li>
       <li><b>The OpenAI cliff.</b> On OpenAI, crossing 272K input tokens also bills the whole request at 2× input and 1.5× output.</li>
-      <li><b>Freshness.</b> RAG can reach real-time APIs (stock prices, news) and changed documents without rewriting and re-caching a giant prefix.</li>
-      <li><b>Scale.</b> Enterprise datasets, such as SharePoint sites or terabytes of logs, exceed any context window. RAG is the filter that finds the relevant 0.01% of the data that should go into the window. For example, 0.01% of 1 TB of data is 10¹² bytes × 0.0001 = 10⁸ bytes, or 100 MB.</li>
+      <li><b>Freshness.</b> RAG can reach real-time <dfn>APIs</dfn> (stock prices, news). An API is a way for one program to ask another program for data. RAG also sees changed documents without rewriting and re-caching a giant prefix.</li>
+      <li><b>Scale.</b> Enterprise datasets, such as SharePoint sites (Microsoft's service for storing and sharing company documents) or terabytes of logs, exceed any context window. RAG is the filter that finds the relevant 0.01% of the data that should go into the window. For example, 0.01% of 1 TB of data is 10¹² bytes × 0.0001 = 10⁸ bytes, or 100 MB.</li>
       <li><b>Access control.</b> A cached prefix is shared by every user who hits it. If documents carry per-user permissions, you have to filter at retrieval time anyway.</li>
     </ol>
     <h4>Follow-ups interviewers ask</h4>
@@ -907,6 +936,108 @@ classifyGame('g-gap',['Semantic mismatch','Missing context','Lost in the middle'
   ['The question asks "how do I cancel?", and the document is titled "Terminating your subscription"',0,'The meaning matches and the words do not.'],
   ['A product name typed exactly as in the manual brings back unrelated pages',1,'The passage exists and the retriever missed it. Keyword search in a hybrid setup catches exact names.'],
   ['The answer is in the prompt, buried among long unrelated passages',2,'This is lost in the middle.']]);
+
+/* ===== static pictures (added in the teaching pass) ===== */
+function pic(id,W,H,svg){const el=document.getElementById(id);if(!el)return;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  el.innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${svg.replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`}
+
+/* ===== P1: the simplest RAG flow ===== */
+(function(){let s='';
+  s+=box(150,6,150,40,['Your own documents','stored as chunks'],false,{fill:'#fff8e6',stroke:'#e0b44c'})+arrow(225,46,225,68);
+  s+=box(10,68,120,48,['Question','from the user'],false)+arrow(130,92,158,92);
+  s+=box(160,68,130,48,['Search your','documents'],false)+arrow(290,92,318,92);
+  s+=box(320,68,135,48,['Best passages','for example the top 5'],false)+arrow(455,92,483,92);
+  s+=box(485,68,150,48,['Prompt for the LLM','passages + question'],false,{fill:'#e3f2fd',stroke:'#64b5f6'})+arrow(635,92,663,92);
+  s+=box(665,68,145,48,['LLM writes the answer','and cites the passages'],false,{fill:'#e8f5e9',stroke:'#43a047'});
+  s+=path('M70,116 L70,150 L560,150 L560,118',false,{dash:true})+lbl(315,146,'the question goes into the prompt too',false,{a:'middle',fs:11});
+  pic('p-flow',820,162,s)})();
+/* ===== P2: the two prompts compared ===== */
+(function(){let s='';const L=20,R=420,Wc=330,Wk=Wc*5/25;
+  s+=txt(L,22,'In-context RAG',{w:700,fs:13})+txt(R,22,'Standard RAG',{w:700,fs:13});
+  s+=box(L,34,Wc,44,['Whole corpus, N = 25K tokens','cached, billed at 0.1 × the price'],false,{fill:'#e8f5e9',stroke:'#43a047'});
+  s+=box(R,34,Wk,44,['k = 5K'],false,{fill:'#e3f2fd',stroke:'#64b5f6'})+txt(R+Wk+8,52,'retrieved chunks,',{fs:11.5,c:'#555'})+txt(R+Wk+8,68,'billed at the full price',{fs:11.5,c:'#555'});
+  s+=box(L,86,Wc,28,['+ the question'],false,{flat:true})+box(R,86,Wc,28,['+ the question'],false,{flat:true});
+  s+=txt(L,140,'Cost per question = N × multiplier × price',{fs:12,w:600})+txt(L,160,'25,000 × 0.1 × $3 ÷ 1,000,000 = $0.0075',{fs:12,mono:true});
+  s+=txt(R,140,'Cost per question = k × price',{fs:12,w:600})+txt(R,160,'5,000 × $3 ÷ 1,000,000 = $0.015',{fs:12,mono:true});
+  s+=box(140,182,480,46,['Equal when N × multiplier = k','so the break-even is N = 5,000 ÷ 0.1 = 50,000 tokens'],false,{fill:'#fff8e6',stroke:'#e0b44c'});
+  s+=txt(380,248,'$3 per million tokens is an example price.',{a:'middle',fs:11,c:'#777'});
+  pic('p-two',760,256,s)})();
+/* ===== W-cache: cache writes, rereads and expiry over time ===== */
+(function(){const P=3,N=25000,wr=N*1.25*P/1e6,rd=N*0.1*P/1e6,rt=5000*P/1e6;const I={};
+  const YB=190,HM=120,MAX=0.1,y=v=>YB-HM*v/MAX;const xs={q1:90,q2:190,q3:290,q4:520};
+  I.ax=h=>`<line x1="40" y1="${YB}" x2="400" y2="${YB}" stroke="#bbb"/><line x1="440" y1="${YB}" x2="610" y2="${YB}" stroke="#bbb"/>`+txt(420,YB+4,'…',{a:'middle',fs:14,c:'#999'})+txt(36,y(0.1)+4,'$0.10',{a:'end',fs:10.5,c:'#777'})+txt(36,y(0.05)+4,'$0.05',{a:'end',fs:10.5,c:'#777'})+txt(36,YB+4,'$0',{a:'end',fs:10.5,c:'#777'})+txt(325,YB+46,'cost of each question, in the order the questions arrive',{a:'middle',fs:11,c:'#555'});
+  const ev=(k,m,v,lab)=>I[k]=h=>vbar(xs[k]-18,YB,36,HM,v/MAX,h,v>0.05?'#fb8c00':'#43a047','minute '+m,v>0.05?lab:'')+(v>0.05?'':txt(xs[k],YB+29,lab,{a:'middle',fs:11,w:600,c:h?'#e91e63':'#2e7d32'}));
+  ev('q1',0,wr,'write $0.094');ev('q2',1,rd,'read $0.0075');ev('q3',2,rd,'read $0.0075');ev('q4',20,wr,'write $0.094');
+  I.c1=h=>`<rect x="60" y="14" width="310" height="16" rx="4" fill="${h?'#ffc9de':'#e3f2fd'}" stroke="${h?'#e91e63':'#64b5f6'}"/>`+txt(215,26,'cache stored: alive until minute 5',{a:'middle',fs:11});
+  I.x1=h=>txt(420,26,'expired',{a:'middle',fs:11.5,w:600,c:h?'#e91e63':'#c62828'});
+  I.c2=h=>`<rect x="490" y="14" width="120" height="16" rx="4" fill="${h?'#ffc9de':'#e3f2fd'}" stroke="${h?'#e91e63':'#64b5f6'}"/>`+txt(550,26,'stored again',{a:'middle',fs:11});
+  I.rt=h=>`<line x1="40" y1="${y(rt)}" x2="610" y2="${y(rt)}" stroke="${h?'#e91e63':'#1e88e5'}" stroke-width="2" stroke-dasharray="6 4"/>`+lbl(420,y(rt)-8,'retrieval: $0.015',h,{a:'middle',fs:11,c:'#1565c0',w:600});
+  const sb=(k,yy,v,lab)=>I[k]=h=>txt(20,yy+15,lab,{fs:12,w:600})+hbar(300,yy,250,22,v/0.1,h,v>rt?'#fb8c00':'#43a047',usd(v));
+  sb('s1',40,wr,'In-context, a question after expiry');sb('s2',90,rt,'Retrieval, 5K tokens per question');sb('s3',140,(wr+99*rd)/100,'In-context, 100 questions in 5 minutes');
+  I.sl=h=>txt(20,206,'Average cost per question for the same 25K-token corpus.',{fs:11.5,c:'#555'});
+  sceneWalk('w-cache','A cached corpus over 20 minutes: when the write is paid',640,248,I,[
+    {add:['ax'],cap:'A 25K-token corpus is pasted in front of every question. The price is an example: $3 per million input tokens, so reading it once at full price costs 25,000 × $3 ÷ 1,000,000 = $0.075.',panel:F(['Corpus N = 25,000 tokens','Price: $3 per 1M tokens (example)','Cache write: 1.25×, cache read: 0.1×','Cache lifetime (TTL): 5 minutes'],0)},
+    {add:['q1'],cap:'The first question arrives at minute 0. Nothing is stored yet, so the provider reads the corpus and writes it to the cache at 1.25 times the price.',panel:F(['Write: 25,000 × 1.25 × $3 ÷ 10⁶','= $0.09375'],1)},
+    {add:['c1'],cap:'The stored copy now lives for the 5-minute TTL.',panel:F(['Questions before minute 5 pay only the read'],0)},
+    {add:['q2'],cap:'The second question arrives at minute 1 and rereads the stored copy at 0.1 times the price.',panel:F(['Read: 25,000 × 0.1 × $3 ÷ 10⁶','= $0.0075'],1)},
+    {add:['q3'],cap:'The third question at minute 2 is another cheap read.',panel:F(['Read: $0.0075'],0)},
+    {hot:['q1','q2','q3'],cap:'Three questions cost $0.10875 in total, so each one averages about $0.036.',panel:F(['$0.09375 + $0.0075 + $0.0075 = $0.10875','$0.10875 ÷ 3 = $0.03625 per question'],[0,1])},
+    {add:['rt'],cap:'Retrieval sends 5K fresh tokens per question at the full price, which is $0.015 each.',panel:F(['5,000 × $3 ÷ 10⁶ = $0.015','3 questions: 3 × $0.015 = $0.045'],[0,1])},
+    {hot:['q1','rt'],cap:'The corpus is below the 50K break-even, yet in-context still costs more here, because one write was shared by only three questions.',panel:F(['In-context, 3 questions: $0.10875','Retrieval, 3 questions: $0.045'],'*')},
+    {add:['x1'],cap:'Nobody asks anything for a while, and by minute 20 the cache has expired.',panel:F(['Minute 20 is past the 5-minute TTL'],0)},
+    {add:['q4','c2'],cap:'The fourth question at minute 20 finds no stored copy, so it pays the full write again.',panel:F(['Write again: $0.09375','4 questions: $0.09375 × 2 + $0.0075 × 2 = $0.2025'],[0,1])},
+    {reset:true,add:['s1','sl'],cap:'If questions are always further apart than the TTL, every question pays the write, which is 6.25 times what retrieval costs.',panel:F(['$0.09375 ÷ $0.015 = 6.25'],0)},
+    {add:['s2'],cap:'Retrieval costs the same $0.015 whenever the question arrives.',panel:F(['5,000 × $3 ÷ 10⁶ = $0.015'],0)},
+    {add:['s3'],cap:'If 100 questions arrive inside one 5-minute window, one write is shared by all of them.',panel:F(['$0.09375 + 99 × $0.0075 = $0.83625','$0.83625 ÷ 100 = $0.0084 per question'],[0,1])},
+    {hot:['s3','s2'],cap:'Now in-context costs about half of retrieval, so a small corpus wins only when it is reread often enough to spread the write.',panel:F(['$0.0084 against $0.015'],0)},
+    {hot:['s1'],cap:'This is why the source says a corpus queried less often than the cache TTL pays the write again and again, which pushes the real break-even below the formula.',panel:F(['Formula break-even: k ÷ multiplier','Real break-even: lower when writes repeat'],1)}]);
+})();
+
+/* ===== architecture: one static diagram plus a box-by-box walkthrough (added in the teaching pass) ===== */
+function zone(x,y,w,h,label,hot){return `<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${hot?'#fff0f6':'#fafafa'}" stroke="${hot?'#e91e63':'#bbb'}" stroke-dasharray="5 4"/><text x="${x+8}" y="${y+14}" font-size="11" font-weight="600" fill="${hot?'#e91e63':'#777'}">${esc(label)}</text></g>`}
+function archBoth(picId,walkId,title,W,H,items,steps){
+  const all=[];steps.forEach(st=>(st.add||[]).forEach(k=>{if(!all.includes(k))all.push(k)}));
+  const zs=all.filter(k=>k.startsWith('z')),rest=all.filter(k=>!k.startsWith('z'));
+  pic(picId,W,H,[...zs,...rest].map(k=>items[k](false)).join(''));
+  return sceneWalk(walkId,title,W,H,items,steps)}
+
+/* ===== Architecture: an Advanced RAG system ===== */
+(function(){const I={};
+  I.zA=h=>zone(10,8,712,124,'Offline: when documents are loaded or change',h);
+  I.zB=h=>zone(10,144,712,248,'Online: when a question arrives',h);
+  I.docs=h=>box(22,46,110,48,['Your documents','policies, manuals'],h,{fill:'#fff8e6',stroke:'#e0b44c'});
+  I.chk=h=>arrow(132,70,158,70,h)+box(160,46,120,48,['Chunker','cuts into chunks'],h);
+  I.emb=h=>arrow(280,82,308,99,h)+box(310,80,150,38,['Embedding model','text → numbers'],h);
+  I.vdb=h=>arrow(460,99,488,99,h)+box(490,80,210,38,['Vector database','one vector per chunk'],h,{fill:'#e3f2fd',stroke:'#64b5f6'});
+  I.kw=h=>arrow(280,60,488,47,h)+lbl(384,46,'chunks',h,{a:'middle'})+box(490,28,210,38,['Keyword index','exact words per chunk'],h,{fill:'#e3f2fd',stroke:'#64b5f6'});
+  I.q=h=>box(22,190,100,48,['User query','"fast cars"'],h);
+  I.rw=h=>arrow(122,214,148,214,h)+box(150,190,130,48,['Query transformation','rewrites the question'],h);
+  I.ks=h=>arrow(280,214,318,214,h)+box(320,188,170,52,['Hybrid search','keyword + vector,','filtered by user ACLs'],h)+path('M700,47 L714,47 L714,154 L450,154 L450,186',h,{dash:true})+lbl(600,150,'keyword lookup',h,{a:'middle'});
+  I.vs=h=>path('M520,118 L520,140 L370,140 L370,186',h,{dash:true})+lbl(440,136,'vector lookup',h,{a:'middle'});
+  I.rrf=h=>arrow(490,214,528,214,h)+box(530,192,110,44,['RRF fusion','merges the two lists'],h);
+  I.rr=h=>arrow(585,236,585,264,h)+box(530,264,110,48,['Reranker','cross-encoder'],h);
+  I.llm=h=>path('M530,288 C505,288 505,352 482,352',h)+lbl(512,330,'top 5',h,{a:'middle'})+box(330,328,150,48,['LLM','writes from the top chunks'],h,{fill:'#e8f5e9',stroke:'#43a047'});
+  I.ans=h=>arrow(330,352,292,352,h)+box(150,328,140,48,['Answer','cites its passages'],h,{fill:'#e8f5e9',stroke:'#43a047'});
+  archBoth('p-arch','w-arch','An Advanced RAG system, built box by box',732,400,I,[
+    {add:['zA'],cap:'The offline path runs when documents are loaded, and again whenever one changes.',panel:F(['Offline = before any question'],0)},
+    {add:['docs'],cap:'It starts from your own documents, such as policies and manuals.',panel:F(['The knowledge stays outside the model'],0)},
+    {add:['chk'],cap:'The chunker cuts each document into chunks, the passages the search will return.',panel:F(['Chunking Strategies covers how to cut'],0)},
+    {add:['emb'],cap:'The embedding model turns each chunk into a list of numbers.',panel:F(['Similar meaning → similar numbers'],0)},
+    {add:['vdb'],cap:'The vector database stores one vector per chunk, ready for vector search.',panel:F(['Searched by meaning'],0)},
+    {add:['kw'],cap:'The same chunks also go into a keyword index, which matches exact words.',panel:F(['Searched by exact words'],0)},
+    {add:['zB'],cap:'The online path runs once for every question.',panel:F(['Online = at question time'],0)},
+    {add:['q'],cap:'A user types a question, for example about "fast cars".',panel:F(['Input: the user query'],0)},
+    {add:['rw'],cap:'Query transformation rewrites the question into a better search query.',panel:F(['for example, adds missing terms'],0)},
+    {add:['ks'],cap:'Hybrid search looks the rewritten query up in the keyword index, and returns only documents this user may see.',panel:F(['ACL = list of who may read a document'],0)},
+    {add:['vs'],cap:'In the same step it compares the query\'s numbers with the vector database, with the same permission filter, so two ranked lists come back.',panel:F(['Hybrid search = both searches together'],0)},
+    {add:['rrf'],cap:'RRF fusion merges the two ranked lists, scoring each document 1 ÷ (k + rank) from each list.',panel:F(['Agreement between lists wins'],0)},
+    {add:['rr'],cap:'A cross-encoder reranker reads each candidate together with the question and orders them again.',panel:F(['Slower, more careful sort'],0)},
+    {add:['llm'],cap:'The top chunks go into the prompt, and the LLM writes the answer from them.',panel:F(['Top-K, for example the best 5'],0)},
+    {add:['ans'],cap:'The answer cites the passages it used, so a person can check it.',panel:F(['Grounding: tied to checkable text'],0)},
+    {hot:['q','rw','ks','vs','rrf','rr','llm','ans'],cap:'Trace 1, a question: rewrite, two filtered lookups, fusion, rerank, then the LLM writes a cited answer. Every question takes these same steps.',panel:F(['Deterministic: same input, same path'],0)},
+    {hot:['docs','chk','emb','vdb','kw'],cap:'Trace 2, a policy changes: only that document is cut, embedded and indexed again, and the model is never retrained.',panel:F(['Update cost: re-embed the changed documents only'],0)}]);
+})();
 
 initPage();
 </script>

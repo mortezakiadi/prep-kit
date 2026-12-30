@@ -261,7 +261,7 @@
     <tr><td><b>False Positive (FP)</b></td><td>The judge says "Pass" but the real answer is "Fail" (a missed defect).</td><td>Evaluation &amp; Metrics Terms</td></tr>
     <tr><td><b>False Negative (FN)</b></td><td>The judge says "Fail" but the real answer is "Pass" (a false alarm).</td><td>Evaluation &amp; Metrics Terms</td></tr>
     <tr><td><b>Precision</b></td><td>Of all items the judge labeled positive, how many were actually positive. Formula: TP / (TP + FP).</td><td>Evaluation &amp; Metrics Terms</td></tr>
-    <tr><td><b>F1 Score</b></td><td>The harmonic mean of precision and recall: a single number balancing both. Formula: 2 × (Precision × Recall) / (Precision + Recall).</td><td>Evaluation &amp; Metrics Terms</td></tr>
+    <tr><td><b>F1 Score</b></td><td>The harmonic mean (an average pulled toward the smaller of the two numbers) of precision and recall: a single number balancing both. Formula: 2 × (Precision × Recall) / (Precision + Recall).</td><td>Evaluation &amp; Metrics Terms</td></tr>
     <tr><td><b>Confusion Matrix</b></td><td>A 2×2 table showing TP, FP, FN and TN counts; the foundation of all classification metrics.</td><td>Evaluation &amp; Metrics Terms</td></tr>
     <tr><td><b>Confidence Interval (CI)</b></td><td>A range of values (for example, 72%–81%) within which the true metric likely falls, given sampling uncertainty.</td><td>Evaluation &amp; Metrics Terms</td></tr>
     <tr><td><b>Bias Correction</b></td><td>Adjusting raw judge scores to account for systematic over- or under-counting of passes or fails.</td><td>Evaluation &amp; Metrics Terms</td></tr>
@@ -473,6 +473,9 @@ Gemini 3.8 Flash after Dec 31: $1.50 ÷ $0.75 = 2 times the introductory price</
   <p>The Phoenix part saves "dietary-judge" with a description and a version note ("v3: added edge cases for keto"). <code>template_format="F_STRING"</code> says the prompt uses <code>{query}</code>-style placeholders. The Langfuse part saves the same prompt with the label "staging"; the comment says to promote it to "production" after validation.</p>
 
   <!-- ===================== APPENDIX F ===================== -->
+  <h3>A versioned judge in one picture</h3>
+  <p>The ten tips describe the parts that sit around a judge once it runs in production: a versioned prompt, a pinned model, a fixed output format, the dev and test sets, and the platform that stores every verdict. The architecture walkthrough below assembles them from the parts this page names, and traces a production verdict, a new prompt version and a malformed reply through it.</p>
+  <div id="w-arch-sg4"></div>
   <h2 id="appf">Appendix F: Platform Methods Reference (Phoenix &amp; Langfuse)</h2>
   <p>A short reference of the calls used across the guide. Pick a platform, then a task.</p>
   <h3 class="sub" id="appf-px">Phoenix</h3>
@@ -1311,6 +1314,34 @@ sliders(['it-t','it-n'],{'it-t':v=>Math.round(v*100)+'%','it-n':v=>Math.round(v*
  const paint=()=>{boxes.forEach(b=>b.checked=!!S[b.dataset.k]);const d=boxes.filter(b=>b.checked);$('#path-n').textContent=`(${d.length} of ${boxes.length} rows done, ${num(d.reduce((s,b)=>s+hrs(b.dataset.h),0),1)} of ${num(boxes.reduce((s,b)=>s+hrs(b.dataset.h),0),1)} hours)`};
  boxes.forEach(b=>b.addEventListener('change',()=>{S[b.dataset.k]=b.checked;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}paint()}));
  $('#path-reset').onclick=()=>{S={};try{localStorage.removeItem(KEY)}catch(e){}paint()};paint()})();
+
+/* ===== W: architecture of a versioned judge (added) ===== */
+(function(){const B=(x,y,l,w,h)=>[x,y,w||124,h||58,l,{fs:10.5}];const D={n:{
+  TR:B(14,30,['Trace to judge','query, restriction,','response']),RN:B(166,30,['Judge runner','fills the template']),
+  JM:B(318,30,['Judge model','pinned model ID','and effort']),OS:B(470,30,['Output check','JSON: explanation','first, then label'],120),
+  PS:B(14,132,['Prompt store','"dietary-judge"','v2 and v3 kept']),VN:B(166,132,['Version note','text, examples, model,','dev TPR and TNR']),
+  SC:B(470,132,['Phoenix or Langfuse','verdict stored with','its prompt version'],120),
+  DV:B(14,236,['Dev set','iterate here']),TS:B(166,236,['Test set','run once','for final numbers']),
+  HL:B(470,236,['Human-labelled','slice keeps','checking the judge'],120)},
+ e:{a1:[138,59,164,59],a2:[290,59,316,59],a3:[442,59,468,59],aps:[138,161,164,161],avr:[228,132,228,90],aos:[530,88,530,130],ash:[530,190,530,234],adv:[76,190,76,234],adt:[138,265,164,265],atv:[228,236,228,192]},
+ t:{l1:[234,112,'current version',{fs:10,c:'#666'}],l2:[536,112,'valid',{fs:10,c:'#666'}],l3:[234,218,'promote if TPR and TNR > 80%',{fs:10,c:'#666'}]}};
+ const zones=()=>'<rect x="6" y="220" width="292" height="84" rx="10" fill="#fffaf2" stroke="#f3d58a" stroke-dasharray="5 4"/><text x="290" y="318" text-anchor="end" font-size="10.5" font-weight="600" fill="#a86b00">Validation before a version is used</text>';
+ const st=[
+  {add:['TR'],cap:'Start with a trace that needs a verdict: the query, the dietary restriction and the recipe reply.'},
+  {add:['PS'],cap:'The judge prompt is saved under one name, "dietary-judge", in Phoenix or Langfuse, and old versions are kept.'},
+  {add:['VN','aps'],cap:'Each version records five things: the prompt text, the few-shot examples, the model ID with its effort, the dev TPR and TNR, and the date and reason for the change.'},
+  {add:['RN','a1','avr','l1'],cap:'The judge runner takes the current version and fills its template with the trace.'},
+  {add:['JM','a2'],cap:'The judge model is pinned to an exact model ID and reasoning effort, and temperature is set only where the model still accepts it.'},
+  {add:['OS','a3'],cap:'The reply must be JSON with the explanation before the label. The output check parses it and checks each field.'},
+  {add:['SC','aos','l2'],cap:'A valid verdict is stored on the platform together with the prompt version that produced it.'},
+  {add:['DV','adv'],cap:'A new version is first tried on the dev set, where you may iterate as often as you need.'},
+  {add:['TS','adt','atv','l3'],cap:'When dev TPR and TNR are both above 80%, the version runs once on the test set for the final numbers, and only then becomes current.'},
+  {add:['HL','ash'],cap:'A human-labelled slice of stored verdicts keeps checking the judge, since a judge can overrate answers from models as strong as itself.'},
+  {hot:['TR','a1','RN','avr','VN','a2','JM','a3','OS','aos','SC'],cap:'Trace 1, a production verdict: the current version judges a "vegan" recipe with honey; the explanation names honey first, the label FAIL follows, and the verdict is stored with its version.'},
+  {hot:['PS','aps','VN','DV','adv','TS','adt','atv'],cap:'Trace 2, a new version: v3 adds edge cases for keto, as in the source\'s version note, and becomes current only after dev iteration and one test run (TPR and TNR above 80%).'},
+  {hot:['JM','a3','OS'],cap:'Trace 3, a malformed reply: the judge returns a label with no explanation field, so the output check rejects it and nothing is stored.'},
+  {hot:['PS','VN'],cap:'If v3 misbehaves later, v2 is still stored with its own metrics, so you can switch back and every later verdict says which version produced it.'}];
+ flowWalk('w-arch-sg4','Architecture: a versioned LLM judge and the platform around it',600,326,D,st,zones)})();
 
 initPage('sg-root-ai-evals-study-guide-p4');
 initSort();

@@ -286,11 +286,11 @@
   <p>Click a column title to sort. <dfn>Footprint</dfn> means how much you have to run and operate.</p>
   <table class="plain sortable" id="dtools"><tr><th>Tool</th><th>Where state lives</th><th>Footprint</th><th>Notes</th></tr>
     <tr><td><b>Temporal</b> (the reference)</td><td>A separate cluster, or Temporal Cloud</td><td data-v="4">High</td><td>Event history plus deterministic replay; many languages; proven at large scale; the deepest agent-framework integrations. Self-hosters should run server 1.32.3, 1.31.6 or 1.30.10 (December 7 to 8, 2026), which list undetailed security fixes, and skip Python SDK 1.36.0.</td></tr>
-    <tr><td><b>Restate</b></td><td>A lightweight engine, as a sidecar or embedded</td><td data-v="2">Low</td><td>Journals each step; adds Virtual Objects, stateful sessions keyed by user or session with automatic concurrency control.</td></tr>
+    <tr><td><b>Restate</b></td><td>A lightweight engine, as a sidecar (a helper process running next to your app) or embedded</td><td data-v="2">Low</td><td>Journals each step; adds Virtual Objects, stateful sessions keyed by user or session with automatic concurrency control.</td></tr>
     <tr><td><b>DBOS</b></td><td>Postgres rows</td><td data-v="1">Lowest</td><td>A library you import. Workflow state and side effects in the database can share one Postgres transaction, which gives exactly-once on database steps. No separate cluster.</td></tr>
     <tr><td><b>Inngest</b></td><td>Managed, event-driven</td><td data-v="2">Low</td><td>Steps retried independently, AI-specific building blocks, and built-in concurrency control and throttling for LLM rate limits.</td></tr>
     <tr><td><b>AWS Step Functions</b></td><td>AWS-managed</td><td data-v="3">Managed</td><td>The workflow is a declarative state machine, a fixed diagram of states, rather than general code. Recently added agent-runtime integrations.</td></tr></table>
-  <p>The approaches differ in where they put the durability boundary. Temporal trades operational overhead for scale. DBOS folds durability into your existing database. Restate speaks HTTP and gRPC natively and has durable sessions. Inngest is event-driven and TypeScript-first. Step Functions is AWS-native but declarative rather than general-purpose code.</p>
+  <p>The approaches differ in where they put the durability boundary. Temporal trades operational overhead for scale. DBOS folds durability into your existing database. Restate speaks HTTP and gRPC (a fast binary request format) natively and has durable sessions. Inngest is event-driven and TypeScript-first. Step Functions is AWS-native but declarative rather than general-purpose code.</p>
 
   <h2 id="mapping">4. Mapping Durable Execution onto Agent Loops</h2>
   <p>The core mapping: <b>the agent loop becomes a workflow, and each model call and tool call becomes a durable activity</b>. On a crash, completed model calls and tool calls replay from the log instead of running again. So you do not pay for the tokens again or repeat side effects, and you can even fix a bug and resume a running app.</p>
@@ -300,7 +300,7 @@
   <p>The integration landscape in 2026:</p>
   <ul>
     <li><b>Temporal's framework integrations went generally available on October 30, 2026</b> for Google ADK (Python, Go, TypeScript), the OpenAI Agents SDK in TypeScript (Python was already GA from early 2026), AWS Strands Agents (Python, TypeScript), LangGraph (Python), LangSmith (Python, TypeScript), the Vercel AI SDK and the Gemini SDK. Each wraps agent invocations and tool calls as durable activities. Pydantic AI, Mastra and Braintrust have integrations built by partners. The Claude Agent SDK is not on the list. The ADK wrappers stand out for needing very little code change: they detect whether they run inside a workflow, and otherwise fall back to direct execution.</li>
-    <li><b>LangGraph</b> also offers lighter, framework-native durability through <dfn>checkpointers</dfn>, which save graph state at each super-step to persistent storage. It has selectable durability modes: checkpoint at exit, asynchronously, or synchronously before each step. Its guidance mirrors the determinism rule: keep the workflow deterministic and idempotent, and wrap side effects in tasks.</li>
+    <li><b>LangGraph</b> also offers lighter, framework-native durability through <dfn>checkpointers</dfn>, which save graph state at each super-step (one round in which every ready node of the graph runs) to persistent storage. It has selectable durability modes: checkpoint at exit, asynchronously, or synchronously before each step. Its guidance mirrors the determinism rule: keep the workflow deterministic and idempotent, and wrap side effects in tasks.</li>
     <li><b>DBOS and Restate</b> integrate with agent frameworks at the library level, wrapping agent runs and sub-agent calls as durable workflows and child workflows.</li>
     <li><b>Temporal + Amazon Bedrock AgentCore Runtime</b> entered prerelease on September 21, 2026. A Temporal workflow runs the durable agent loop, model and tool calls are activities with retry policies, Strands Agents supplies the programming model, and AgentCore Runtime is the compute behind Temporal Serverless Workers.</li>
   </ul>
@@ -308,17 +308,22 @@
   <p>The pattern that ties it together: when a proposed action is risky, the workflow pauses and waits for human approval through a signal, using no compute while it waits, then resumes durably. That is the <a href="08-human-in-the-loop-patterns.html">human-in-the-loop</a> approval gate, made crash-proof.</p>
   <p><b>Vendor features now assume you have this layer.</b> Async tool calls on Claude (December 9, 2026) and persistent reasoning on GPT-6.3 Astra (beta, up to 24 hours per turn) both leave the call state with you. Claude's API keeps no timer and does not report running calls. OpenAI's own recovery advice is to log the operation and its <code>call_id</code> before running a side effect, save the result, and check the outside system before retrying. That is an activity with an idempotency key under another name. When a late result lands, check that the approval behind it is still valid. The page <a href="13-long-running-and-async-agents.html">Long-Running and Async Agents</a> covers both features.</p>
 
+  <h3 id="arch">4.1 The whole durable setup in one picture</h3>
+  <p>Sections 2 to 4 describe the parts of durable execution one at a time. The walkthrough below puts them into one picture of an agent on an engine such as Temporal. Callers and outside events sit on the left. The engine holds the event history, the task queue and the durable timers. The workers run the workflow code and its activities. The outside systems are on the right. It then follows six example events through the picture. The parts come from this page; the amounts and times are the page's example values.</p>
+</div>
+<div id="w-arch"></div>
+<div class="text">
   <h2 id="managed">5. Managed Agent Runtimes: Renting the Durable Loop</h2>
   <p>Anthropic and OpenAI both sell the agent <dfn>harness</dfn> (the program that runs the agent loop) as a managed runtime with durable sessions built in, and AWS offers each of them inside its own cloud. That adds a third option next to "framework checkpointing" and "run a durable-execution engine": rent the loop.</p>
   <p>None of these vendor-hosted runtimes (Claude Managed Agents, OpenAI's Agents API, and their Bedrock versions) had reached general availability by December 16, 2026, so treat their APIs, prices and compliance terms as beta terms. The exception is AWS's own <b>Bedrock AgentCore managed harness</b>, generally available since June 17, 2026 in every commercial region where AgentCore runs. It runs the orchestration loop, executes tools, manages context, persists state, lets you choose any model and switch providers mid-session, and exports to Strands-based code (Claude Agent SDK export is "coming soon"). That is a direct answer to the lock-in objection. AgentCore CLI 1.0 (<code>@aws/agentcore</code> 1.0.0) went GA on October 28, with <code>agentcore migrate</code> for existing projects.</p>
   <p>Click a tab for each platform, as of December 16, 2026.</p>
   <div class="tabs box" data-activity>
     <div class="tabbar"><button class="on">Claude Managed Agents</button><button>OpenAI Agents API</button><button>Bedrock Managed Agents</button><button>AgentCore Runtime V2</button><button>Microsoft Foundry</button></div>
-    <div class="tabpane on"><p><b>Status:</b> beta (header <code>managed-agents-2026-04-01</code>) on the Claude API, Claude Platform on AWS and Claude on Google Cloud. Self-hosted in your own infrastructure by request (November 12). On Amazon Bedrock since December 1, where AWS labels it preview.</p><p><b>Durability and control:</b> durable sessions; hard session budgets that pause with <code>budget_reached</code> (August 7); cron-scheduled deployments (since June 9); agents-as-code via <code>ant apply</code> with a committed <code>claude-lock.json</code> (ant CLI 1.30.0, September 3); server-evaluated auto permission policy and live terminal attach (September 10); permission policies on custom tools and async tools (December 9).</p><p><b>Constraints:</b> bills tokens plus $0.08 per session-hour of running time, with idle time free. No Batch discount. Not HIPAA eligible, and <dfn>ZDR</dfn> (Zero Data Retention) only when self-hosted. On Bedrock the session-hour rate does not apply: AWS bills model and AgentCore usage, only agents, sessions and memory stores exist, and bash runs unsandboxed with the tool runner's role.</p></div>
+    <div class="tabpane on"><p><b>Status:</b> beta (header <code>managed-agents-2026-04-01</code>) on the Claude API, Claude Platform on AWS and Claude on Google Cloud. Self-hosted in your own infrastructure by request (November 12). On Amazon Bedrock since December 1, where AWS labels it preview.</p><p><b>Durability and control:</b> durable sessions; hard session budgets that pause with <code>budget_reached</code> (August 7); cron-scheduled deployments (since June 9); agents-as-code via <code>ant apply</code> with a committed <code>claude-lock.json</code> (ant CLI 1.30.0, September 3); server-evaluated auto permission policy and live terminal attach (September 10); permission policies on custom tools and async tools (December 9).</p><p><b>Constraints:</b> bills tokens plus $0.08 per session-hour of running time, with idle time free. No Batch discount. Not HIPAA eligible (HIPAA is the US health-data privacy law), and <dfn>ZDR</dfn> (Zero Data Retention) only when self-hosted. On Bedrock the session-hour rate does not apply: AWS bills model and AgentCore usage, only agents, sessions and memory stores exist, and bash runs unsandboxed with the tool runner's role.</p></div>
     <div class="tabpane"><p><b>Status:</b> public beta since September 10; no GA announced.</p><p><b>Durability and control:</b> the managed Codex harness, with durable sessions, context compaction, recovery, sub-agent delegation, MCP servers over HTTP and mid-run steering. OpenAI-hosted or self-hosted sandboxes. Hosted-browser computer use (September 29).</p><p><b>Constraints:</b> US data residency only and no Zero Data Retention, which a self-hosted sandbox does not change. Billed at model, tool and container rates: hosted containers cost $0.03 for 1 GB to $1.92 for 64 GB per 20-minute session, billed by the minute with a 5-minute minimum. Since October 9, OpenAI-hosted sandbox compute bills only during active turns, so idle time between turns, such as a wait for human approval, no longer costs sandbox time. That matches Claude's running-time meter.</p></div>
     <div class="tabpane"><p><b>Status:</b> Amazon Bedrock Managed Agents (powered by OpenAI), public preview since September 29; still preview.</p><p><b>Durability and control:</b> a customized OpenAI Agents API running inside AWS, with a per-agent IAM role, CloudTrail logging, durable sessions, and human approval before consequential actions.</p><p><b>Constraints:</b> us-east-1, us-east-2 and us-west-2 only; no extra charge during preview.</p></div>
     <div class="tabpane"><p><b>Status:</b> AWS AgentCore Runtime V2 is the default for new runtimes since December.</p><p><b>Durability and control:</b> restores each instance from a snapshot of an initialized agent. P75 cold start is about 2 s, against roughly 5.4 s to 30 s on the original runtime (AWS-reported). P75 means 75% of starts are at least this fast.</p><p><b>Constraints:</b> existing runtimes keep their version; set <code>platformVersion</code> to V1 to opt out; x86_64 is available on V2 only; a higher rate on far fewer GB-hours.</p></div>
-    <div class="tabpane"><p><b>Status:</b> Microsoft Foundry Agent Service hosted agents; routines GA (September 24).</p><p><b>Durability and control:</b> recurring, one-shot timer and event-based triggers; network egress controls enforced outside the sandbox (GA at Ignite, November 2026); opt-in resilient execution after a crash or redeploy; idle timeouts from 2 minutes to 4 hours.</p><p><b>Constraints:</b> recovery reruns your handler, so side effects must be idempotent. Hosting on your own AKS cluster is in public preview.</p></div>
+    <div class="tabpane"><p><b>Status:</b> Microsoft Foundry Agent Service hosted agents; routines GA (September 24).</p><p><b>Durability and control:</b> recurring, one-shot timer and event-based triggers; network egress controls enforced outside the sandbox (GA at Ignite, Microsoft's November 2026 conference); opt-in resilient execution after a crash or redeploy; idle timeouts from 2 minutes to 4 hours.</p><p><b>Constraints:</b> recovery reruns your handler, so side effects must be idempotent. Hosting on your own AKS cluster (Azure's managed Kubernetes, software that runs containers across many machines) is in public preview.</p></div>
   </div>
   <div class="box" data-activity>
     <h4>Try it: the runtime meter for one session</h4>
@@ -332,7 +337,7 @@
   <p>The other costs are lock-in at the harness layer (agents-as-code files, session semantics and event formats are vendor-specific) and gaps in residency or retention, which can rule a platform out for regulated data before any technical comparison starts. Self-hosting the managed service answers part of the "vendor holds my state" objection. With self-hosted Claude Managed Agents you run the server, PostgreSQL, sandboxes and session storage, and only model calls leave. The choice is now a matrix of who hosts the service, the sandbox and the model.</p>
 
   <h2 id="when">6. When You Need It</h2>
-  <p>Durable execution is the emerging answer to <i>production</i> agent reliability, and the 2026 traction is real (company-reported figures): Temporal followed its earlier Series D with a $550M Series E at a $12.55B valuation (September 14, 2026). It reported 1.9 trillion billable actions in August, up more than 350% year over year, more than 4,300 paying customers, and OpenAI's Temporal usage up 60 times in under a year.</p>
+  <p>Durable execution is the emerging answer to <i>production</i> agent reliability, and the 2026 traction is real (company-reported figures): Temporal followed its earlier Series D with a $550M Series E (Series D and E are later rounds of investor funding) at a $12.55B valuation (September 14, 2026). It reported 1.9 trillion billable actions in August, up more than 350% year over year, more than 4,300 paying customers, and OpenAI's Temporal usage up 60 times in under a year.</p>
   <div class="eq">Up 350% means 1 + 3.5 = 4.5 times last year's figure.<br>So last August was below 1.9 trillion ÷ 4.5 ≈ 0.42 trillion billable actions.</div>
   <p>A widely cited vendor case study describes a deep-research agent that <b>moved from a framework prototype to a durable-execution engine</b> after hitting race conditions, fragile custom retry logic, and stale-state bugs that became costly to support. It is a vendor-published account, so read the direction as real and the framing as theirs.</p>
   <p>But it is a deliberate trade of complexity. The constraints are real: determinism, versioning hazards, and a new model for testing and monitoring. For agents that are mostly read-only, short-lived or single-shot, <b>framework-native checkpointing, or a queue plus idempotency keys, is often enough</b>, and far cheaper to operate. DBOS and Restate lower the entry cost a lot compared with a full cluster. If the objection is operational overhead, the library-and-Postgres approach may get most of the value.</p>
@@ -670,12 +675,12 @@ function initCode(){$$('.code').forEach(el=>{const src=document.getElementById(e
   return g}
  b.snap('A workflow has 10 steps (<span class="ex">example value</span>). Worker A runs it.',['wa'],'');
  S.done=1;b.snap('Step 1 runs and its result is appended to the <b>event history</b>.',['h1'],'');
- S.done=4;b.snap('Steps 2, 3 and 4 follow. Each result is appended; nothing in the history is ever changed.',['h2','h3','h4'],'');
- S.crash=true;b.snap('Worker A <b>crashes</b> at step 5, before step 5 is recorded.',['wa'],'');
+ S.done=5;b.snap('Steps 2 to 5 follow. Each result is appended; nothing in the history is ever changed.',['h2','h3','h4','h5'],'');
+ S.crash=true;b.snap('Worker A <b>crashes</b> at step 5, just after step 5 was recorded and before step 6 starts.',['wa'],'');
  S.w2=true;b.snap('Another worker, B, picks the workflow up.',['wb'],'');
  S.replay=2;b.snap('Worker B <b>replays</b> the history. Steps 1 and 2 return their recorded results instead of running again.',['r1','r2'],'');
- S.replay=4;b.snap('Steps 3 and 4 replay too. The in-memory state is now rebuilt exactly as it was.',['r3','r4'],P('Replay',F(['steps 1–4: from the log','step 5: runs now'],'*')));
- S.done=5;b.snap('Worker B runs step 5 for real, and carries on to step 6 and beyond.',['h5','wb'],'');
+ S.replay=5;b.snap('Steps 3, 4 and 5 replay too. The in-memory state is now rebuilt exactly as it was.',['r3','r4','r5'],P('Replay',F(['steps 1–5: from the log','step 6: runs now'],'*')));
+ S.done=6;b.snap('Worker B resumes at step 6, running it for real, and carries on to step 7 and beyond.',['h6','wb'],'');
  S.bad=true;b.snap('Why the code must be deterministic: if workflow code read the current time, replay would get a different value, and the steps would no longer match the log.',[],P('Not allowed in workflow code','<ul><li>current time</li><li>random numbers, UUIDs</li><li>direct network calls</li><li>nondeterministic thread interleaving</li></ul>'));
  S.bad=false;S.act=true;b.snap('So those things live in <b>activities</b>. Their results are recorded once and replayed after that.',['act'],'');
  b.snap('The price: changing workflow code can break the replay of old histories. Versioning is the most-cited operational hazard.',[],'');
@@ -768,6 +773,57 @@ quiz('#quiz','#quiz-score',[
  ['Claude Managed Agents bills $0.08 per session-hour of what?',['Wall-clock time','Running time (idle is free)','Tokens','Storage'],1,'No Batch discount; on Bedrock the session-hour rate does not apply.'],
  ['In the decision walk, what is the first question?',['Does any tool call have an irreversible external side effect?','Is the team large?','Which cloud do you use?','Is the model big?'],0,'If no, framework checkpointing or a retry queue likely suffices.']]);
 
+(function(){const L=(x,y,t,a)=>h=>label(x,y,t,{hot:h,fs:10.5,anchor:a||'start'});
+  const B=(x,y,w,hh,l,o)=>h=>box(x,y,w,hh,l,h,o||{}),Rg=(x,y,w,hh,t)=>h=>region(x,y,w,hh,t,h,{fill:'#fcfcff',stroke:'#b8b2e6'}),A=(d,dash)=>h=>pathArrow(d,h,dash);
+  const I={"zc":Rg(8,8,170,360,"Callers and events"),
+   "ze":Rg(190,8,200,360,"Durable-execution engine"),
+   "zw":Rg(402,8,150,360,"Workers run your code"),
+   "zo":Rg(564,8,148,360,"Outside systems"),
+   "ST":B(20,35,146,46,["Start request", "the user's goal"],{fill:'#fff8e6',stroke:'#e0b44c'}),
+   "HA":B(20,120,146,46,["Human approver", "sends a signal"],{fill:'#fff8e6',stroke:'#e0b44c'}),
+   "OP":B(20,205,146,46,["Operator", "sends a query"],{}),
+   "DP":B(20,290,146,56,["Deploys and crashes", "can kill a worker", "at any time"],{fill:'#ffebee',stroke:'#e57373'}),
+   "EH":B(202,35,176,56,["Event history", "append-only,", "one per workflow"],{fill:'#e3f2fd',stroke:'#64b5f6'}),
+   "TQ":B(202,120,176,46,["Task queue", "hands work to a worker"],{}),
+   "TM":B(202,205,176,46,["Durable timers", "stored, survive deploys"],{fill:'#e3f2fd',stroke:'#64b5f6'}),
+   "WF":B(414,35,126,66,["Workflow code", "the agent loop,", "deterministic"],{fill:'#ede7f6',stroke:'#7e57c2'}),
+   "AC":B(414,140,126,66,["Activities", "model calls and", "tool calls"],{fill:'#fff3e0',stroke:'#fb8c00'}),
+   "WB":B(414,250,126,56,["Another worker", "replays, then", "resumes"],{}),
+   "LLM":B(576,35,124,46,["LLM provider", "output recorded once"],{}),
+   "PAY":B(576,120,124,56,["Payment API", "remembers", "idempotency keys"],{}),
+   "TK":B(576,215,124,46,["Ticket system"],{}),
+   "d1":h=>A("M166,58 L200,58",false)(h)+L(170,51,"start","start")(h),
+   "d2":h=>A("M290,91 L290,118",false)(h)+L(295,110,"next task","start")(h),
+   "d3":h=>A("M378,143 C392,143 394,68 412,68",false)(h)+L(384,160,"task","start")(h),
+   "d4":h=>A("M477,101 L477,138",false)(h)+L(482,124,"schedule","start")(h),
+   "d5":h=>A("M540,160 C556,160 558,58 574,58",false)(h)+L(546,104,"prompt","start")(h),
+   "d6":h=>A("M540,173 C556,173 560,148 574,148",false)(h),
+   "d7":h=>A("M540,190 C556,190 560,238 574,238",false)(h)+L(546,226,"create","start")(h),
+   "d8":h=>A("M414,186 C400,186 400,84 380,84",true)(h)+L(384,200,"result recorded","end")(h),
+   "d9":h=>A("M166,143 C182,143 184,78 200,78",false)(h)+L(170,110,"signal","start")(h),
+   "da":h=>A("M166,228 C188,228 188,86 200,86",true)(h)+L(170,196,"query","start")(h),
+   "db":h=>A("M290,205 L290,168",false)(h)+L(295,190,"fires","start")(h),
+   "dc":h=>A("M166,318 C300,340 380,300 412,290",true)(h)+L(290,334,"worker lost","middle")(h),
+   "dd":h=>A("M378,152 C394,162 396,268 412,272",false)(h)+L(411,226,"replay","end")(h)};
+  const EK=new Set(["d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8", "d9", "da", "db", "dc", "dd"]);let vis=[];const steps=[
+   {add:["zc", "ST", "ze", "EH", "d1"],hot:null,c:"A start request creates a workflow, and the engine opens its event history, an append-only record of every step.",p:F(["Build it", "1. Event history"],[1])},
+   {add:["TQ", "d2", "zw", "WF", "d3"],hot:null,c:"The engine hands the next task through a task queue to a worker, which runs the workflow code: the agent loop, written deterministically.",p:F(["Build it", "2. Workflow code on a worker"],[1])},
+   {add:["AC", "d4"],hot:null,c:"Everything nondeterministic or with a side effect runs as an activity: each model call and each tool call.",p:F(["Build it", "3. Activities"],[1])},
+   {add:["zo", "LLM", "PAY", "TK", "d5", "d6", "d7"],hot:null,c:"Activities reach the outside systems: the LLM provider, a payment API that remembers idempotency keys, and a ticket system.",p:F(["Build it", "4. Outside systems"],[1])},
+   {add:["d8"],hot:null,c:"Each activity's result is written once to the event history; after that, replay returns the recorded result.",p:F(["Build it", "5. Results recorded"],[1])},
+   {add:["TM", "db"],hot:null,c:"Durable timers are stored in the engine, so a workflow can wait for days with no process kept open.",p:F(["Build it", "6. Durable timers"],[1])},
+   {add:["HA", "d9", "OP", "da"],hot:null,c:"Outside events come in as signals, such as an approval, and queries read a workflow's state without changing it.",p:F(["Build it", "7. Signals and queries"],[1])},
+   {add:["DP", "WB", "dc", "dd"],hot:null,c:"Deploys and crashes can kill a worker at any time; another worker then replays the history and carries on.",p:F(["Build it", "8. Recovery by another worker"],[1])},
+   {add:[],hot:["ST", "d1", "EH", "d2", "TQ", "d3", "WF", "d4", "AC", "d5", "LLM", "d8"],c:"Trace 1: a run starts; the first model call runs as an activity and its output is recorded, so it is never paid for twice.",p:F(["Trace 1: a normal step", "model call \u2192 recorded once"],[1])},
+   {add:[],hot:["AC", "d6", "PAY", "d8", "EH"],c:"Trace 2: the agent charges a card $30 with the idempotency key wf-7:2, built from the workflow and step IDs, and the result is recorded.",p:F(["Trace 2: a charge", "key wf-7:2", "result recorded"],[1, 2])},
+   {add:[],hot:["DP", "dc", "WB", "dd", "EH", "TQ"],c:"Trace 3: the worker crashes at step 5 of 10, after step 5 was recorded; another worker replays steps 1 to 5 from the history and resumes at step 6.",p:F(["Trace 3: a crash", "replay steps 1\u20135", "resume at step 6"],[1, 2])},
+   {add:[],hot:["WF", "TM", "db"],c:"Trace 4: a refund needs approval, so the workflow starts a 48-hour timer and the worker idles, using no compute; a deploy during the wait loses nothing.",p:F(["Trace 4: waiting", "48 h timer stored", "worker idle"],[1, 2])},
+   {add:[],hot:["OP", "da", "EH"],c:"Trace 5: an operator queries the status and reads \"waiting for approval\" without changing anything.",p:F(["Trace 5: a query", "status: waiting for approval"],[1])},
+   {add:[],hot:["HA", "d9", "EH", "TQ", "d3", "WF", "d4", "AC", "d6", "PAY"],c:"Trace 6: after 20 hours the approval signal arrives; a worker replays, resumes, and runs the refund activity with its idempotency key.",p:F(["Trace 6: approval arrives", "signal after 20 h", "refund runs once"],[1, 2])}];
+  const slides=steps.map(st=>{(st.add||[]).forEach(k=>{if(!vis.includes(k))vis.push(k)});const hot=new Set(st.hot||st.add||[]);
+    const order=vis.filter(k=>k[0]==='z').concat(vis.filter(k=>EK.has(k))).concat(vis.filter(k=>k[0]!=='z'&&!EK.has(k)));
+    return {svg:order.map(k=>I[k](hot.has(k))).join(''),caption:st.c,panel:st.p}});
+  makeWidget("w-arch","A durable agent, built box by box",720,375,slides)})();
 initBasics("g07-11-durable");
 initCode();
 </script>
