@@ -21,7 +21,7 @@ Every lesson teaches the idea in plain English, one step at a time:
 | `topics/` | 30 | The interview questions for each topic, split into Basic, Intermediate and Advanced pages. Every question has a think-first box, a plain answer with worked numbers, follow-ups and a quick check. |
 | `system-design/` | 10 | Ten system design interview case studies, each with step-by-step illustrations, calculators, games and a quiz. |
 | `coding-challenges/` | 19 | Nineteen coding challenges, each with animated walkthroughs of the solution code, live playgrounds, a test runner in the browser, a spot-the-bug game and a quiz. |
-| `companies/` | 25 | How each company interviews AI engineers, with their representative questions taught step by step. |
+| `companies/` | 28 | How each company interviews AI engineers, with their representative questions taught step by step. |
 | `roles/` | 5 | What each engineering role is asked about AI, with every question taught step by step. |
 | `behavioral/` | 4 | Behavioral questions with a live answer builder, and a timed mock interview. |
 
