@@ -192,18 +192,18 @@
   <div class="text">
   <h1 class="title">Agentic Memory with Mem0</h1>
   <p class="source">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
-  <p class="lede"><b>Mem0</b>, and its peers Zep, Letta and Cognee, mark the shift from "passive logs" (storing what was said) to <b>active memory</b>. These systems read conversations on their own and build a persistent user profile that keeps changing, which makes every later interaction more personal. This page explains how Mem0 writes and reads memories, where conflict handling went in version 2, how to wire it into LangGraph, and how to choose between the memory layers.</p>
-  <p>The guide's short version of the choice: pick <b>Mem0</b> for the broadest standalone memory layer; <b>Zep</b> for production pipelines that need to know when facts were true; <b>Letta</b> for long-running agents whose memory should be files humans can review (it moved from MemGPT-style paging to git-backed MemFS in 2026); <b>Cognee</b> for RAG that starts from a knowledge graph.</p>
+  <p class="lede"><b>Mem0</b> is a memory layer for AI agents: a separate product that saves what it learns about a user and fetches the relevant parts back on later calls. An <dfn>agent</dfn> is a language model (LLM) that works in a loop, calling tools and acting on the results. Mem0, and its peers Zep, Letta and Cognee (three other memory products), mark the shift from "passive logs" (storing what was said) to <b>active memory</b>. These systems read conversations on their own and build a persistent user profile that keeps changing, which makes every later interaction more personal. This page explains how Mem0 writes and reads memories, where conflict handling went in version 2, how to wire it into LangGraph, and how to choose between the memory layers.</p>
+  <p>The guide's short version of the choice: pick <b>Mem0</b> for the broadest standalone memory layer; <b>Zep</b> for production pipelines that need to know when facts were true; <b>Letta</b> for long-running agents whose memory should be files humans can review (it moved from MemGPT-style paging, where the agent swapped memory in and out of its prompt like pages of a book, to git-backed MemFS, memory kept as text files whose every version git records, in 2026); <b>Cognee</b> for RAG that starts from a knowledge graph. <dfn>RAG</dfn> (retrieval-augmented generation) means searching for relevant text and adding it to the prompt before the model answers, and a <dfn>knowledge graph</dfn> stores things as nodes joined by labelled links.</p>
   <p>Click each card to see its main idea.</p>
   <div class="cards" data-activity>
     <div class="flip"><div class="front"><div class="icon">💡</div><div class="t">Insights</div>What does Mem0 store?</div><div class="back">Short facts such as “Prefers blue coffee mugs at work”, tagged with the user and linked to entities.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">➕</div><div class="t">ADD-only</div>How does v2 write?</div><div class="back">One LLM call per add() extracts facts and adds them. Only hash deduplication; no update or delete pass.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">🌙</div><div class="t">Dream</div>Where did conflict handling go?</div><div class="back">To the paid Dream feature, which merges and supersedes. On the open-source SDK, contradictions both persist.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">➕</div><div class="t">ADD-only</div>How does v2 write?</div><div class="back">Each save, the add() call, makes one LLM call that extracts facts and adds them. Exact repeats are skipped by comparing fingerprints (hash deduplication); nothing ever updates or deletes an old fact.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🌙</div><div class="t">Dream</div>Where did conflict handling go?</div><div class="back">To the paid Dream feature, which merges facts and replaces outdated ones. On the free open-source SDK (the code library you install yourself), two contradicting facts both stay stored.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🔁</div><div class="t">Reflection</div>How does memory act on its own?</div><div class="back">A scheduled job reviews goal nodes and creates proactive reminders.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🧪</div><div class="t">Test it yourself</div>Trust vendor tables?</div><div class="back">No. Run your own tasks with a no-memory arm and several seeds.</div><span class="hint">click to flip</span></div>
   </div>
-  <div class="toc"><b>On this page:</b>
-    <a href="#toc">Table of Contents</a> <a href="#phil">The Mem0 Philosophy</a> <a href="#loop">How it Works: The Digest Loop</a> <a href="#self">Self-Updating Memories</a> <a href="#lg">Integrating Mem0 with LangGraph</a> <a href="#scale">Personalization at Scale</a> <a href="#choose">Choosing a Memory Layer</a> <a href="#questions">Interview Questions</a> <a href="#quiz">Quiz</a> <a href="#refs">References</a></div>
+    <div class="toc"><b>On this page:</b>
+    <a href="#toc">Table of Contents</a> <a href="#phil">The Mem0 Philosophy</a> <a href="#loop">How it Works: The Digest Loop</a> <a href="#self">Self-Updating Memories</a> <a href="#lg">Integrating Mem0 with LangGraph</a> <a href="#scale">Personalization at Scale</a> <a href="#choose">Choosing a Memory Layer</a> <a href="#arch">The whole system</a> <a href="#questions">Interview Questions</a> <a href="#quiz">Quiz</a> <a href="#refs">References</a></div>
   <p class="sub" id="toc" style="font-size:13.5px;color:#666">Table of Contents: the source's own contents list is the outline above. Each link jumps to the matching section.</p>
 
   <h2 id="phil">1. The Mem0 Philosophy</h2>
@@ -214,11 +214,11 @@
   </div>
 
   <h2 id="loop">2. How it Works: The Digest Loop</h2>
-  <p>Mem0's Python SDK changed its write path in v2.0.0 (April 16, 2026). The current release is still v2.2.1 (September 25, 2026) as of mid-December. The guide draws the loop as a flowchart; the walkthrough below builds that same flowchart one box at a time.</p>
+  <p>An <dfn>SDK</dfn> (software development kit) is the code library a program uses to call a product. The <dfn>write path</dfn> is what happens when a memory is saved. Mem0's Python SDK changed its write path in v2.0.0 (April 16, 2026). The current release is still v2.2.1 (September 25, 2026) as of mid-December. The guide draws the loop as a flowchart; the walkthrough below builds that same flowchart one box at a time.</p>
   <ol>
     <li><b>Observe:</b> the agent sends conversation turns to <code>add()</code>.</li>
     <li><b>Extract:</b> a single LLM call identifies memorable facts and <b>adds</b> them. v2 is ADD-only: there is no compare-and-update or delete pass, only <dfn>hash deduplication</dfn>. A hash is a short fingerprint computed from the text, so two identical facts get the same fingerprint and the second one is skipped.</li>
-    <li><b>Store:</b> facts go into your existing vector store, with entity links in a parallel <code>{collection}_entities</code> collection.</li>
+    <li><b>Store:</b> facts go into your existing <dfn>vector store</dfn>, a database that finds texts by closeness of meaning. <dfn>Entity</dfn> links (which person, product or place each fact mentions) go in a parallel <code>{collection}_entities</code> collection, a second table kept beside the facts.</li>
     <li><b>Retrieve:</b> semantic similarity, <dfn>BM25</dfn> (a keyword-match score) and entity boosting are fused into one score.</li>
   </ol>
 </div>
@@ -226,7 +226,7 @@
 <div class="text">
   <div class="box" data-activity>
     <h4>Try it: ADD-only with hash deduplication</h4>
-    <p class="sub">Add facts to a simulated v2 store. Each fact is fingerprinted with SHA-256 (computed in your browser). An identical fingerprint is skipped; anything else is added, even if it contradicts an earlier fact. The facts are <span class="ex">example values</span>.</p>
+    <p class="sub">Add facts to a simulated v2 store. Each fact is fingerprinted with SHA-256, a standard hash method that turns any text into a 64-character code (computed in your browser). An identical fingerprint is skipped; anything else is added, even if it contradicts an earlier fact. The facts are <span class="ex">example values</span>.</p>
     <div class="row"><label>Fact to add</label><input type="text" id="hd-in" value="Prefers blue coffee mugs at work" style="flex:1;font-size:14px;padding:5px 8px;border:1px solid #bbb;border-radius:5px"> <button class="primary" id="hd-add">add()</button></div>
     <div class="row"><label>Quick picks</label><button class="hd-q">Lives in Berlin</button> <button class="hd-q">Moved to Lisbon</button> <button class="hd-q">Prefers blue coffee mugs at work</button> <button class="hd-q">prefers blue coffee mugs at work</button></div>
     <div id="hd-store" style="font-family:Menlo,monospace;font-size:12.5px;margin:8px 0"></div>
@@ -235,7 +235,7 @@
   <h3 class="sub" id="conflict">Where did conflict handling go?</h3>
   <ul>
     <li><b>v1</b> compared each new fact with existing ones and updated or deleted conflicting records.</li>
-    <li><b>v2</b> moved that to the platform's <b>Dream</b> feature (launched August 4, 2026, Pro and Enterprise only). Dream merges and supersedes during extraction, and runs scheduled synthesis off the request path.</li>
+    <li><b>v2</b> moved that to the platform's <b>Dream</b> feature (launched August 4, 2026, Pro and Enterprise only, Mem0's two paid plans). Dream merges and supersedes during extraction, and runs scheduled synthesis (a timed job that rewrites the stored facts into a cleaner set) off the request path, meaning in the background rather than while a user waits.</li>
     <li><b>On the open-source SDK,</b> contradictions such as "lives in Berlin" and later "moved to Lisbon" both persist. You must resolve them at read time (prefer the most recent, or show both) or run your own consolidation job.</li>
   </ul>
 </div>
@@ -306,7 +306,7 @@ def remember_node(state: AgentState):
   <p>For enterprise apps with millions of users, Mem0 manages two things:</p>
   <ul>
     <li><b>Consistency:</b> the AI "remembers" the user's name across the web app, the mobile app and the Slack bot.</li>
-    <li><b>Friction reduction:</b> it does not ask the same qualifying questions twice.</li>
+    <li><b>Friction reduction:</b> it does not ask the same qualifying questions (questions that find out who the user is and what they need) twice.</li>
   </ul>
 
   <h2 id="choose">6. Choosing a Memory Layer</h2>
@@ -314,7 +314,7 @@ def remember_node(state: AgentState):
   <input class="filter" data-for="layer-t" placeholder="Filter, for example: graph">
   <span id="layer-t-n" style="font-size:13px;color:#666"></span>
   <table class="plain sortable" id="layer-t">
-    <tr><th>Layer</th><th>Substrate</th><th>Pick it when</th></tr>
+    <tr><th>Layer</th><th>Substrate (what the memory is stored in)</th><th>Pick it when</th></tr>
     <tr><td><b>Mem0 v2</b></td><td>Facts in your vector store plus an entity index</td><td>Cross-session personalization; you want one LLM call per write and no extra database.</td></tr>
     <tr><td><b>Zep / Graphiti</b></td><td>Temporal knowledge graph (<code>valid_at</code> / <code>invalid_at</code> per edge)</td><td>Facts change over time and you need "what was true then?" queries. Run Graphiti 0.32.1 or later (November 24, 2026): earlier versions could return an episode from another group when looked up by UUID.</td></tr>
     <tr><td><b>Letta (MemFS)</b></td><td>Git-backed Markdown files, no vector index by default</td><td>Long-running agents where humans review and version the memory.</td></tr>
@@ -329,18 +329,25 @@ def remember_node(state: AgentState):
   <h3 class="sub" id="eval">Evaluate on your own tasks, not vendor tables</h3>
   <ul>
     <li>Mem0's DolphinBench (September 22, 2026) has 600 tool-using tests over simulated histories of about 500K tokens per <dfn>persona</dfn> (a simulated user). It is a useful <dfn>harness</dfn> (test setup), but its results are vendor-reported.</li>
-    <li>On the Hermes harness with GPT-5.6 Luna, Mem0 scored 70.67% against 65.67% for built-in memory: 70.67 − 65.67 = 5.00 points.</li>
-    <li>On Claude Code with Claude Sonnet 5, Mem0 scored 32.33% against 26.33%: 6.00 points. There Honcho scored higher, 35.83%, which is 3.50 points above Mem0.</li>
-    <li>Always include a no-memory arm and several seeds. MemTrapBench found every memory strategy it tested did worse than no memory. DejaVuBench (arXiv 2612.10884) saw pass rates swing by up to 41 points (standard deviation) across seeds once external memory was on.</li>
+    <li>Hermes and Claude Code are two agent harnesses, and GPT-5.6 Luna and Claude Sonnet 5 are the models run inside them. Built-in memory is the harness's own memory feature. On the Hermes harness with GPT-5.6 Luna, Mem0 scored 70.67% against 65.67% for built-in memory: 70.67 − 65.67 = 5.00 points.</li>
+    <li>On Claude Code with Claude Sonnet 5, Mem0 scored 32.33% against 26.33%: 6.00 points. There Honcho, another memory product, scored higher, 35.83%, which is 3.50 points above Mem0.</li>
+    <li>Turned into test counts (our arithmetic, out of the 600 tests): 70.67% × 600 ≈ 424 tests passed against 65.67% × 600 ≈ 394, so Mem0 passed about 30 more. On Claude Code, 32.33% × 600 ≈ 194 against 26.33% × 600 ≈ 158, about 36 more; Honcho's 35.83% × 600 ≈ 215 is about 21 more than Mem0.</li>
+    <li>Always include a no-memory arm and several seeds. An <dfn>arm</dfn> is one version of the system in a comparison, and a <dfn>seed</dfn> is the starting value of the random number generator, so each seed is a different but repeatable run. MemTrapBench, a benchmark (a fixed set of test tasks), found every memory strategy it tested did worse than no memory. DejaVuBench (arXiv 2612.10884) saw pass rates swing by up to 41 points (standard deviation, the typical distance of a run's score from the average; the Long-Term Memory lesson works one out step by step) across seeds once external memory was on.</li>
   </ul>
 </div>
 <div id="w-dolphin"></div>
 <div class="text">
 
+  <h2 id="arch">The whole system</h2>
+  <p>Before the interview questions, here is everything on this page joined into one system.</p>
+  <div class="box" id="fig-arch-box"><h4>The whole system on one picture</h4><p class="sub">Every part this page names, joined up: the user's channels, the agent graph that calls Mem0, Mem0's own write and read steps, and the background jobs. Every part was explained in the sections above, and the walkthrough after the picture builds it one box at a time and then follows four requests through it.</p><div id="fig-arch"></div></div>
+</div>
+<div id="w-arch"></div>
+<div class="text">
   <h2 id="questions">7. Interview Questions</h2>
   <p>Open each question, think first, then read the answer. Your "understood" marks are saved in this browser. Understood so far: <b id="und-n">0</b> of 2.</p>
 <section class="qcard" id="q1" data-q="1">
-<div class="qhead"><span class="qn">Q1</span><h3>Why use a dedicated service like Mem0 instead of a custom Python script that writes to Postgres?</h3></div>
+<div class="qhead"><span class="qn">Q1</span><h3>Why use a dedicated service like Mem0 instead of a custom Python script that writes to Postgres (a common open-source database)?</h3></div>
 <div class="qbody">
   <div class="think">What goes wrong in a home-made memory script after a few months of real traffic? And what does Mem0 v2 still leave for you to decide?<br><button class="reveal">Show the answer outline</button>
     <div class="ans">Scale, deduplication and retrieval quality. Custom scripts create duplicates and struggle with identity resolution ("Om" vs "om.bharatiya"). Mem0 brings tested extraction prompts, entity linking, hybrid retrieval and per-user scoping. But you still choose where conflict resolution lives: paid Dream, your own nightly job, or read-time recency rules.</div></div>
@@ -369,9 +376,9 @@ def remember_node(state: AgentState):
     <div class="ans">Thresholded relevance (calibrated on your own eval set, recalibrated on upgrade). Negative retrieval (use memory only to counter a likely hallucination or answer a current unknown). Memory pruning (delete low-value memories after 24 hours). Measure task success with memory on and off.</div></div>
   <h4>The answer, step by step</h4>
   <ol class="bs">
-    <li><b>Thresholded relevance.</b> Mem0 returns a relevance score for every recalled fact. Only inject facts above a threshold calibrated on your own eval set.</li>
+    <li><b>Thresholded relevance.</b> Mem0 returns a relevance score for every recalled fact. Only inject facts above a threshold calibrated on your own eval set, a fixed set of your own test questions with known good answers. Calibrated means you pick the cut-off that works best on that set.</li>
     <li><b>Recalibrate on upgrade.</b> The score is not comparable across versions: v2's fused score is not v1's <dfn>cosine similarity</dfn> (a 0-to-1 measure of how close two embeddings point).</li>
-    <li><b>Negative retrieval.</b> Instruct the agent to use memory only if it directly contradicts a potential hallucination, or answers a current "unknown".</li>
+    <li><b>Negative retrieval.</b> Instruct the agent to use memory only if it directly contradicts a potential <dfn>hallucination</dfn> (a confident statement the model made up), or answers a current "unknown".</li>
     <li><b>Memory pruning.</b> "Low-value" memories, such as "The user mentioned it's raining", are deleted automatically after 24 hours.</li>
     <li><b>Measure.</b> Measure task success with memory on and off, because MemTrapBench showed that relevant, correct memories can still pull the model toward the wrong answer.</li>
   </ol>
@@ -595,6 +602,54 @@ function initCode(){$$('.code').forEach(el=>{const src=document.getElementById(e
 
 </script>
 <script>
+/* ===== architecture helpers (diagram + build-up walkthrough share one data set) ===== */
+function archDraw(on,hot,A){const N=A.N,E=A.E,R=A.R||{},EL=A.EL||{};let g='';
+ on.forEach(k=>{if(R[k]){const [x,y,w,h,t,o]=R[k];g+=region(x,y,w,h,t,hot.has(k),o||{})}});
+ on.forEach(k=>{if(E[k]){let e=E[k],dash=false;if(typeof e==='string'&&e[0]==='~'){dash=true;e=e.slice(1)}if(Array.isArray(e)&&e[4]==='~')dash=true;g+=typeof e==='string'?pathArrow(e,hot.has(k),dash):arrow(e[0],e[1],e[2],e[3],hot.has(k),dash)}});
+ on.forEach(k=>{if(N[k]){const [x,y,w,h,l,o]=N[k];g+=box(x,y,w,h,l,hot.has(k),o||{})}});
+ on.forEach(k=>{if(EL[k]){const [x,y,t,a]=EL[k];g+=`<text x="${x}" y="${y}" font-size="10.5" text-anchor="${a||'middle'}" fill="${hot.has(k)?'#e91e63':'#555'}" font-weight="${hot.has(k)?700:400}" paint-order="stroke" stroke="#fff" stroke-width="3">${esc(t)}</text>`}});
+ return g}
+function archFig(id,W,H,A){const el=document.getElementById(id);const all=new Set([...Object.keys(A.R||{}),...Object.keys(A.E),...Object.keys(A.N)]);
+ const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker></defs>`;
+ el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${archDraw(all,new Set(),A).replace(/#AHH?\)/g,'#ah-'+id+')')}</svg>`}
+function archWalk(id,title,W,H,A,steps){const on=new Set(),slides=[];steps.forEach(st=>{(st.add||[]).forEach(k=>on.add(k));const hot=new Set(st.hot||st.add||[]);slides.push({svg:archDraw(on,hot,A),caption:st.c,panel:st.p})});return makeWidget(id,title,W,H,slides)}
+/* ===== architecture: Mem0 in an agent ===== */
+(function(){const A={R:{zC:[10,10,150,290,'Channels'],zA:[180,10,220,290,'Agent graph (LangGraph)'],zM:[420,10,250,290,'Mem0 (open-source SDK)'],zB:[10,316,660,120,'Background jobs, off the request path']},
+ N:{web:[20,36,130,34,['Web app'],{fill:'#fff',stroke:'#bbb'}],mob:[20,80,130,34,['Mobile app'],{fill:'#fff',stroke:'#bbb'}],sl:[20,124,130,34,['Slack bot'],{fill:'#fff',stroke:'#bbb'}],
+  id:[20,196,130,56,['Identity','one user_id for','every handle'],{fill:'#e3f2fd',stroke:'#64b5f6'}],
+  mn:[190,36,200,50,['memory_node','memory.search, top 5']],
+  llm:[190,110,200,44,['LLM call','reads user_profile'],{fill:'#e3f2fd',stroke:'#64b5f6'}],
+  rn:[190,180,200,50,['remember_node','memory.add']],
+  ret:[430,36,230,56,['Fused retrieval','semantic + BM25 + entity boost']],
+  ext:[430,120,230,44,['Extraction: one LLM call','ADD-only'],{fill:'#fff3e0',stroke:'#ffb74d'}],
+  hs:[430,178,230,36,['Hash dedup: skip identical facts'],{fill:'#fff3e0',stroke:'#ffb74d'}],
+  vs:[430,228,230,58,['Your vector store','facts + {collection}_entities'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  dr:[20,342,200,56,['Dream (paid plans)','merge and supersede'],{fill:'#f5f3ff'}],
+  own:[240,342,200,56,['Or your own','consolidation job'],{fill:'#f5f3ff'}],
+  rf:[460,342,200,56,['Reflection job','goal nodes → reminders'],{fill:'#f5f3ff'}]},
+ E:{c0:[85,158,85,194],c1:[150,214,188,64],a1:[390,50,428,50],a2:[428,78,392,78],a3:[290,86,290,108],a4:[290,154,290,178],a5:[390,200,428,144],a6:[545,164,545,176],a7:[545,214,545,226],a8:'M660,256 H668 V64 H662',a9:[190,141,152,141],b1:'~M120,342 V304 H500 V288',b2:'~M340,342 V312 H560 V288',b3:[600,342,600,288]},
+ EL:{c0:[92,182,'handles','start'],c1:[196,100,'user_id','start'],a1:[409,44,'search'],a2:[409,92,'facts'],a3:[297,102,'user_profile','start'],a5:[400,166,'add()','start'],a7:[552,223,'new facts','start'],a8:[665,160,'stored','end'],a9:[171,156,'reply'],b1:[200,300,'rewrites'],b3:[607,322,'reads goals','start']}};
+ archFig('fig-arch',680,440,A);
+ archWalk('w-arch','Mem0 inside an agent, built box by box',680,440,A,[
+  {add:['zC','web','mob','sl'],c:'The same user reaches the product through the web app, the mobile app and the Slack bot.'},
+  {add:['id','c0'],c:'Identity resolution links every handle, such as “Om” and “om.bharatiya”, to one user_id.'},
+  {add:['zA','mn','c1'],c:'The agent runs as a LangGraph graph. Its first node, memory_node, receives the user_id and the message.'},
+  {add:['zM','ret','a1'],c:'memory_node calls memory.search on Mem0, filtered to that user_id, for the top 5 facts.'},
+  {add:['vs','a8'],c:'Retrieval scores the facts in your own vector store by semantic similarity, BM25 and entity boost.'},
+  {add:['a2','llm','a3'],c:'The facts come back and are written into the shared state as user_profile, which the LLM call reads.'},
+  {add:['a9'],c:'The reply goes back to the user on whichever channel they used.'},
+  {add:['rn','a4'],c:'Then remember_node passes the user’s message to memory.add.'},
+  {add:['ext','a5'],c:'Mem0 makes one LLM call to extract memorable facts. It only ever adds.'},
+  {add:['hs','a6','a7'],c:'Hash deduplication skips a fact whose fingerprint is already stored. Everything else is written to the vector store.'},
+  {add:['zB','dr','b1'],c:'On paid plans, Dream merges facts and supersedes outdated ones in the background.'},
+  {add:['own','b2'],c:'On the open-source SDK you run your own consolidation job instead, or resolve conflicts at read time.'},
+  {add:['rf','b3'],c:'A reflection job reads the stored goal nodes on a schedule and creates proactive reminders.'},
+  {c:'Trace 1, a write: “I need to finish the budget by Friday” goes through the graph to memory.add, one extraction call, the hash check, and into the store as a goal.',hot:['sl','c0','id','c1','mn','a3','llm','a4','rn','a5','ext','a6','hs','a7','vs']},
+  {c:'Trace 2, a read: “Which mugs do I like at work?” from the web app finds “Prefers blue coffee mugs at work” for this user_id, and the LLM answers with it.',hot:['web','id','c1','mn','a1','ret','a8','vs','a2','a3','llm','a9']},
+  {c:'Trace 3, a reminder: on Thursday the reflection job reads the budget goal, and the agent asks “How is the budget coming along?”.',hot:['rf','b3','vs','llm']},
+  {c:'Trace 4, a contradiction: “Lives in Berlin” and later “Moved to Lisbon” have different hashes, so both are stored. Dream or your own job has to settle it.',hot:['ext','hs','vs','b1','b2','dr','own']}
+ ])})();
+
 /* ===== W1 digest loop ===== */
 (function(){
  const N={c:[20,30,140,40,['Conversation turn'],{fill:'#fff',stroke:'#bbb'}],

@@ -212,7 +212,7 @@
     <div class="flip"><div class="front"><div class="icon">⚠️</div><div class="t">Defaults move</div>Why pin the framework?</div><div class="back">Pydantic AI 2.0 changed what <code>openai:</code> means. Nothing in your code changed, but the wire protocol did.</div><span class="hint">click to flip</span></div>
   </div>
   <div class="toc"><b>Table of contents:</b>
-    <a href="#what">What These Frameworks Are</a><a href="#pyd">Pydantic AI: Typed Agents in Python</a><a href="#mastra">Mastra: TypeScript-First Agents</a><a href="#lg">Comparison with LangGraph</a><a href="#choose">Choosing a Framework</a><a href="#refsprod">Production References</a><a href="#questions">Interview Questions</a><a href="#quiz">Quiz</a><a href="#refs">References</a></div>
+    <a href="#what">What These Frameworks Are</a><a href="#pyd">Pydantic AI: Typed Agents in Python</a><a href="#mastra">Mastra: TypeScript-First Agents</a><a href="#lg">Comparison with LangGraph</a><a href="#choose">Choosing a Framework</a><a href="#refsprod">Production References</a><a href="#arch">The whole system</a> <a href="#questions">Interview Questions</a><a href="#quiz">Quiz</a><a href="#refs">References</a></div>
 
   <h2 id="what">1. What These Frameworks Are</h2>
   <p>Both Pydantic AI and Mastra grew out of frustration with framework <dfn>lock-in</dfn> (being unable to leave a framework without a rewrite) and with untyped prompt-stitching. They focus on the same four ideas. Click each one.</p>
@@ -222,21 +222,21 @@
     <div class="flip"><div class="front"><div class="t">3. Provider portability is required</div></div><div class="back">Swap Anthropic for OpenAI for Google by changing one line.</div><span class="hint">click</span></div>
     <div class="flip"><div class="front"><div class="t">4. Evals, tracing and deployment built in</div></div><div class="back">They are first-class parts of the framework, instead of add-ons attached later.</div><span class="hint">click</span></div>
   </div>
-  <p>The differences mostly follow the stack. Pydantic AI targets Python services that already use Pydantic to validate HTTP requests. Mastra targets Next.js and Node teams that want a Vercel-style developer experience. <dfn>Pydantic</dfn> is a Python library that checks data against classes you declare; <dfn>Zod</dfn> does the same job in TypeScript.</p>
+  <p>The differences mostly follow the stack. Pydantic AI targets Python services that already use Pydantic to validate HTTP requests. Mastra targets Next.js and Node teams (Node runs JavaScript on servers; Next.js is a web framework on top of it) that want a Vercel-style developer experience (one command-line tool, a local preview and one-command deploys, as Vercel's hosting offers). <dfn>Pydantic</dfn> is a Python library that checks data against classes you declare; <dfn>Zod</dfn> does the same job in TypeScript.</p>
 
   <h2 id="pyd">2. Pydantic AI: Typed Agents in Python</h2>
   <h3 class="sub" id="pyd-state">2.1 Current State</h3>
   <p>Pydantic AI shipped v1.0 in September 2025 and <b>v2.0.0 stable on June 23, 2026</b>. It reached <b>2.81.0 on Dec 11, 2026</b>, while 1.x still gets patch releases. It is built by the team behind Pydantic itself, which also runs Pydantic Logfire, an observability service. It is open source under MIT. 2.81.0 also deprecates the <code>clai</code> command-line tool in favour of a new coding agent, Pax.</p>
   <div class="callout"><b>Security floor: 2.80.0 (or 1.107.12 on 1.x), plus <code>pydantic-ai-harness</code> 0.80.0</b> (Dec 9, 2026). The fixes read like a list of ways an agent framework leaks:
-    <ul><li>A page opened by the harness browser tools could reach loopback, private and link-local addresses past the egress policy (CVE-2026-148141, high). <dfn>Loopback</dfn> is the machine's own address, 127.0.0.1.</li>
-    <li>Credentials that a hook added to tool arguments reached MCP App frontends (CVE-2026-148142).</li>
+    <ul><li>A page opened by the harness browser tools could reach loopback, private and link-local addresses (addresses that only work inside a network or on one cable segment, such as cloud metadata endpoints) past the egress policy (CVE-2026-148141, high). <dfn>Loopback</dfn> is the machine's own address, 127.0.0.1.</li>
+    <li>Credentials that a hook added to tool arguments reached MCP App frontends (the user-interface part of an MCP server) (CVE-2026-148142).</li>
     <li>Client-supplied provider file URLs were read with the app's own credentials (CVE-2026-148247). This is the one that also affects 1.x.</li></ul>
     Keep MCP credentials in headers, never in URLs or tool arguments. Enforce egress outside the process: an in-process policy is one redirect away from being bypassed.</div>
   <div class="box" data-activity>
     <h4>Try it: does this install meet the security floor? <span class="score" id="sf-score"></span></h4>
     <div id="sf"></div>
   </div>
-  <p>Minor releases land several times a week and can change behaviour. For example, 2.62.0 (Oct 27) prefixes hosted MCP tool names with the service by default. That breaks allowlists and evals keyed on the old names.</p>
+  <p>Minor releases land several times a week and can change behaviour. For example, 2.62.0 (Oct 27) prefixes hosted MCP tool names (tools from MCP servers the provider runs) with the service by default. That breaks allowlists and evals keyed on the old names.</p>
   <p>V2 is <b>harness-first</b>. A <dfn>capability</dfn> is a composable unit that bundles tools, lifecycle hooks, instructions and model settings. A first-party Pydantic AI Harness library supplies more of them, including <code>StepPersistence</code> for save and resume.</p>
   <h3 class="sub">Upgrading from 1.x to 2.x</h3>
   <p>Tick what your 1.x code uses. The tool lists the breaking and behaviour changes the guide says to check.</p>
@@ -249,9 +249,9 @@
   <p>The key surface area of Pydantic AI:</p>
   <ul>
     <li>An <code>Agent</code> class parameterized by an output type and a list of typed tools.</li>
-    <li>Provider adapters for Anthropic, OpenAI, Google, xAI, Mistral, Groq, Cohere, Ollama, and any OpenAI-compatible endpoint.</li>
-    <li>Native <dfn>OpenTelemetry</dfn> tracing (an open standard for recording what a program did), exported to Logfire or to any OTLP collector.</li>
-    <li><code>pydantic_evals</code> for declarative eval suites with LLM-judge and code-graded scorers.</li>
+    <li>Provider adapters for Anthropic, OpenAI, Google, xAI, Mistral, Groq, Cohere, Ollama (other model providers, and Ollama for local models), and any OpenAI-compatible endpoint.</li>
+    <li>Native <dfn>OpenTelemetry</dfn> tracing (an open standard for recording what a program did), exported to Logfire or to any OTLP collector (a server that receives traces in OpenTelemetry's format).</li>
+    <li><code>pydantic_evals</code> for declarative eval suites with LLM-judge scorers (a model grades the output) and code-graded scorers (a function checks it).</li>
     <li>A <code>Graph</code> API for explicit <dfn>state machines</dfn> (a fixed set of steps and the allowed moves between them) when the simple <code>Agent</code> loop is not enough.</li>
     <li><code>DecisionModel</code> (2.x), which puts six <a href="../02-model-landscape/05-decision-models-and-decision-apis.html">decision-model</a> backends (OpenAI, Google, TypeSafe, Cloudflare and OpenRouter among them) behind one typed interface. It can escalate to a language model when confidence is low.</li>
   </ul>
@@ -345,18 +345,18 @@ assert isinstance(result.output, RefundDecision)</pre>
 
   <h2 id="mastra">3. Mastra: TypeScript-First Agents</h2>
   <h3 class="sub" id="m-state">3.1 Current State</h3>
-  <p>Mastra was founded by the team behind Gatsby and graduated from Y Combinator's W25 batch. On October 8, 2025 it announced a <b>$13M seed</b> round from Y Combinator, Paul Graham, Gradient and more than 120 other investors. It <b>shipped v1.0 on January 20, 2026</b>. <code>@mastra/core</code> reached <b>1.89.0 on Dec 10, 2026</b>. It had about <b>29.3K GitHub stars</b> in early November and about <b>8.2M npm downloads</b> in October.</p>
+  <p>Mastra was founded by the team behind Gatsby (a website framework) and graduated from Y Combinator's W25 batch (the startup accelerator's winter 2025 group). On October 8, 2025 it announced a <b>$13M seed</b> round from Y Combinator, Paul Graham, Gradient and more than 120 other investors. It <b>shipped v1.0 on January 20, 2026</b>. <code>@mastra/core</code> reached <b>1.89.0 on Dec 10, 2026</b>. It had about <b>29.3K GitHub stars</b> in early November and about <b>8.2M npm downloads</b> in October.</p>
   <ul>
-    <li><b>License.</b> Mastra moved from Elastic License v2 to <b>Apache 2.0</b> on July 9, 2025. Everything outside <code>ee/</code> directories is Apache 2.0. Code in <code>ee/</code> directories is under the source-available Mastra Enterprise Edition License. Check which packages you import before embedding Mastra in a commercial product.</li>
+    <li><b>License.</b> Mastra moved from Elastic License v2 to <b>Apache 2.0</b> on July 9, 2025. Everything outside <code>ee/</code> directories is Apache 2.0. Code in <code>ee/</code> directories is under the source-available (readable, but not open source) Mastra Enterprise Edition License. Check which packages you import before embedding Mastra in a commercial product.</li>
     <li><b>Upgrade note 1.</b> 1.89.0 fixes session auto-approve turning itself back <b>on</b> after a session rebuild. But a session you had switched off before upgrading returns to on once more, so re-check approval settings after the bump.</li>
-    <li><b>Upgrade note 2.</b> <code>@mastra/platform-workspace</code> 2.0.0, shipped with 1.88.0 (Dec 9), removes the Railway backend and leaves E2B as the only one.</li>
+    <li><b>Upgrade note 2.</b> <code>@mastra/platform-workspace</code> 2.0.0, shipped with 1.88.0 (Dec 9), removes the Railway backend and leaves E2B (two hosted services for running code in sandboxes; E2B is now the only one) as the only one.</li>
   </ul>
   <p>The key surface area of Mastra:</p>
   <ul>
     <li><code>Agent</code>, <code>Workflow</code> and <code>Tool</code> primitives, all defined in TypeScript with full type inference.</li>
     <li>A built-in <b>local dev server</b> (<code>mastra dev</code>) with a playground UI, an eval runner and a trace viewer.</li>
     <li>Tight integration with the <b>AI SDK</b> from Vercel for streaming, multi-step tool calls and provider switching.</li>
-    <li>Out-of-the-box memory and RAG with <code>libsql</code> and <code>pgvector</code> adapters. <dfn>RAG</dfn> (retrieval-augmented generation) means fetching documents and putting them in the prompt.</li>
+    <li>Out-of-the-box memory and RAG with <code>libsql</code> (a SQLite-based database) and <code>pgvector</code> (vector search inside Postgres) adapters. <dfn>RAG</dfn> (retrieval-augmented generation) means fetching documents and putting them in the prompt.</li>
     <li>One-command deploy to <b>Mastra Cloud</b>, Vercel, Cloudflare Workers, or a Node server.</li>
   </ul>
 
@@ -412,7 +412,7 @@ export const refundAgent = new Agent({
   <ul>
     <li>You need a <b>large library of prebuilt agents</b> or community integrations. The ecosystem is small compared with LangChain's.</li>
     <li>Your team and most of your AI tooling is <b>Python</b>. Bridging TypeScript to Python services across an HTTP layer works but adds latency.</li>
-    <li>You need <b>academic-style</b> custom inference behaviour, such as custom decoding. Stay in Python for that.</li>
+    <li>You need <b>academic-style</b> custom inference behaviour, such as custom decoding (changing how the model picks each next token). Stay in Python for that.</li>
   </ul>
 
   <h2 id="lg">4. Comparison with LangGraph</h2>
@@ -457,6 +457,12 @@ export const refundAgent = new Agent({
     <div class="tabpane"><p>For reference, the guide lists public LangGraph users: LinkedIn's SQL Bot, Uber's coding assistants, Klarna, the Elastic AI Assistant, Replit, and dozens more on the LangChain customer page.</p></div>
   </div>
 
+  <h2 id="arch">The whole system</h2>
+  <p>Before the interview questions, here is everything on this page joined into one service.</p>
+  <div class="box" id="fig-arch-box"><h4>The whole system on one picture</h4><p class="sub">A FastAPI service with one Pydantic AI agent, the shape interview question 1 recommends, drawn with parts this page names. The same RefundDecision type checks the HTTP response, the model output and the evals. A Mastra service has the same shape, with Zod schemas in place of Pydantic models. Every part was explained in the sections above, and the walkthrough after the picture builds it one box at a time and then follows five flows through it.</p><div id="fig-arch"></div></div>
+</div>
+<div id="w-arch"></div>
+<div class="text">
   <h2 id="questions">7. Interview Questions</h2>
   <p>Open each question, think first, then read the answer. Your "understood" marks are saved in this browser. Understood so far: <b id="und-n">0</b> of 4.</p>
 
@@ -467,7 +473,7 @@ export const refundAgent = new Agent({
     <div class="ans">Pydantic AI for one LLM with a typed output and a few tools in a Pydantic-shaped service: one model defines HTTP response, LLM output and eval shape. LangGraph for real multi-agent graphs, time travel, supervisors or LangChain integrations. Tool list → Pydantic AI; state machine → LangGraph.</div></div>
   <h4>The answer, step by step</h4>
   <ol class="bs">
-    <li><b>Pick Pydantic AI</b> when the agent is essentially one LLM with a typed output and a few tools, and the rest of the service is already Pydantic-shaped (FastAPI, SQLModel and so on).</li>
+    <li><b>Pick Pydantic AI</b> when the agent is essentially one LLM with a typed output and a few tools, and the rest of the service is already Pydantic-shaped (FastAPI, SQLModel, a database library built on Pydantic, and so on).</li>
     <li><b>The win:</b> the same Pydantic model defines the HTTP response, the LLM output and the eval scorer's expected shape, so there is no schema drift.</li>
     <li><b>Pick LangGraph</b> when you need a real multi-agent graph with checkpoint-based time travel, supervisor patterns, or the LangChain integration ecosystem. Then its heavier surface is worth it.</li>
     <li><b>The deciding question:</b> is the most complicated part of the design the tool list or the state machine? Tool list, Pydantic AI. State machine, LangGraph.</li>
@@ -537,7 +543,7 @@ export const refundAgent = new Agent({
   <ol class="bs">
     <li><b>Fewer bad inputs leak through.</b> The LLM-facing schema is derived from the same Pydantic or Zod definition that validates the runtime payload. If the LLM hallucinates a field, the parse step rejects it before any downstream code runs.</li>
     <li><b>Clean unit tests.</b> A typed tool is just a function with a Pydantic or Zod boundary, so you can test it with no LLM in the loop.</li>
-    <li><b>Schema-aware evals.</b> The eval framework can compare two typed objects field by field instead of diffing strings. That catches subtle regressions, such as a field becoming optional or an enum gaining a new value.</li>
+    <li><b>Schema-aware evals.</b> The eval framework can compare two typed objects field by field instead of diffing strings. That catches subtle regressions, such as a field becoming optional or an enum (a field limited to a fixed list of values) gaining a new value.</li>
   </ol>
   <div class="box" data-activity>
     <h4>Try it: field-by-field eval versus a string diff</h4>
@@ -745,6 +751,54 @@ function initCode(){$$('.code').forEach(el=>{const src=document.getElementById(e
 </script>
 
 <script>
+/* ===== architecture helpers (diagram + build-up walkthrough share one data set) ===== */
+function archDraw(on,hot,A){const N=A.N,E=A.E,R=A.R||{},EL=A.EL||{};let g='';
+ on.forEach(k=>{if(R[k]){const [x,y,w,h,t,o]=R[k];g+=region(x,y,w,h,t,hot.has(k),o||{})}});
+ on.forEach(k=>{if(E[k]){let e=E[k],dash=false;if(typeof e==='string'&&e[0]==='~'){dash=true;e=e.slice(1)}if(Array.isArray(e)&&e[4]==='~')dash=true;g+=typeof e==='string'?pathArrow(e,hot.has(k),dash):arrow(e[0],e[1],e[2],e[3],hot.has(k),dash)}});
+ on.forEach(k=>{if(N[k]){const [x,y,w,h,l,o]=N[k];g+=box(x,y,w,h,l,hot.has(k),o||{})}});
+ on.forEach(k=>{if(EL[k]){const [x,y,t,a]=EL[k];g+=`<text x="${x}" y="${y}" font-size="10.5" text-anchor="${a||'middle'}" fill="${hot.has(k)?'#e91e63':'#555'}" font-weight="${hot.has(k)?700:400}" paint-order="stroke" stroke="#fff" stroke-width="3">${esc(t)}</text>`}});
+ return g}
+function archFig(id,W,H,A){const el=document.getElementById(id);const all=new Set([...Object.keys(A.R||{}),...Object.keys(A.E),...Object.keys(A.N)]);
+ const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker></defs>`;
+ el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${archDraw(all,new Set(),A).replace(/#AHH?\)/g,'#ah-'+id+')')}</svg>`}
+function archWalk(id,title,W,H,A,steps){const on=new Set(),slides=[];steps.forEach(st=>{(st.add||[]).forEach(k=>on.add(k));const hot=new Set(st.hot||st.add||[]);slides.push({svg:archDraw(on,hot,A),caption:st.c,panel:st.p})});return makeWidget(id,title,W,H,slides)}
+/* ===== architecture: a typed agent service ===== */
+(function(){const A={R:{zS:[10,10,200,290,'FastAPI service'],zA:[230,10,220,290,'Pydantic AI agent'],zX:[470,10,200,290,'Outside the process'],zO:[10,316,660,124,'Offline checks and observability']},
+ N:{req:[20,36,180,50,['HTTP request','validated by Pydantic'],{fill:'#fff',stroke:'#bbb'}],
+  resp:[20,236,180,50,['HTTP response','the same RefundDecision'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  ag:[240,36,200,56,['Agent','output_type=RefundDecision','deps_type=Deps'],{fill:'#e3f2fd',stroke:'#64b5f6'}],
+  deps:[240,108,200,44,['ctx.deps: typed container'],{fill:'#fff3e0',stroke:'#ffb74d'}],
+  tool:[240,168,200,50,['Tool lookup_order','schema from its signature']],
+  val:[240,236,200,50,['Output check','RefundDecision, or the call fails'],{fill:'#fdf1f1',stroke:'#e57373'}],
+  ad:[480,36,180,56,['Provider adapter','anthropic: or openai:','(Responses API in v2)']],
+  llm:[480,108,180,44,['Model: Claude, GPT and others'],{fill:'#e3f2fd',stroke:'#64b5f6'}],
+  db:[480,168,180,50,['Orders database','behind OrdersRepo'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  eg:[480,236,180,50,['Egress policy','enforced outside the process'],{fill:'#fdf1f1',stroke:'#e57373'}],
+  ev:[20,342,300,56,['pydantic_evals','RefundDecision as expected_output'],{fill:'#f5f3ff'}],
+  ot:[340,342,320,56,['OpenTelemetry traces','to Logfire or any OTLP collector'],{fill:'#f5f5f5',stroke:'#bbb'}]},
+ E:{h1:[200,61,238,63],a1:[440,64,478,64],a2:[570,92,570,106],a3:[340,92,340,106],a4:[340,152,340,166],a5:[440,193,478,193],a6:'M240,72 H234 V261 H238',a7:[240,261,202,261],a8:'M660,64 H666 V261 H662',o1:[400,286,480,340],o2:[110,286,140,340]},
+ EL:{h1:[219,55,'input'],a1:[459,58,'prompt'],a3:[348,102,'deps','start'],a5:[459,187,'get'],a6:[236,200,'output','end'],a7:[221,255,'typed'],a8:[662,160,'all outbound','end'],o1:[444,306,'spans','start'],o2:[132,312,'same type','start']}};
+ archFig('fig-arch',680,450,A);
+ archWalk('w-arch','A typed agent service, built box by box',680,450,A,[
+  {add:['zS','req'],c:'A FastAPI service receives an HTTP request, already checked by a Pydantic model.'},
+  {add:['zA','ag','h1'],c:'The Pydantic AI agent is declared with output_type=RefundDecision and deps_type=Deps.'},
+  {add:['zX','ad','a1'],c:'The provider adapter sends the prompt and the tool schemas. The model string, such as anthropic:claude-sonnet-5-5, picks the adapter.'},
+  {add:['llm','a2'],c:'The model answers, or asks for a tool. Swapping providers is a one-line change.'},
+  {add:['deps','a3'],c:'The agent’s services arrive in ctx.deps, a typed container, instead of being created inside the code.'},
+  {add:['tool','a4'],c:'lookup_order is an ordinary function. Its signature and docstring became the schema the model saw.'},
+  {add:['db','a5'],c:'The tool reaches the orders database only through ctx.deps.'},
+  {add:['val','a6'],c:'The model’s final output is checked against RefundDecision. Anything else fails the call.'},
+  {add:['resp','a7'],c:'The same RefundDecision is the HTTP response, so the schema cannot drift between the API and the model.'},
+  {add:['eg','a8'],c:'Every outbound call passes an egress policy enforced outside the process, because an in-process policy is one redirect from a bypass.'},
+  {add:['zO','ev','o2'],c:'Offline, pydantic_evals uses the same RefundDecision as its expected output and compares field by field.'},
+  {add:['ot','o1'],c:'Every run emits OpenTelemetry spans to Logfire or any OTLP collector.'},
+  {c:'Trace 1, “Refund order 1234”: the model calls lookup_order, the order comes back, and the answer is a valid RefundDecision for 1,999 cents.',hot:['req','h1','ag','a1','ad','a2','llm','a4','tool','a5','db','a6','val','a7','resp']},
+  {c:'Trace 2, a bad output: the model returns “amount_cents”: “1999” as text, the output check rejects it, and no wrong refund reaches the response.',hot:['llm','a6','val']},
+  {c:'Trace 3, a unit test: ctx.deps holds a fake orders object, so lookup_order runs with no database and no model.',hot:['deps','a4','tool']},
+  {c:'Trace 4, an upgrade to 2.x: openai: now means the Responses API, so the adapter speaks a new protocol and the trace attributes change. A trace-shape check catches it.',hot:['ad','o1','ot']},
+  {c:'Trace 5, an eval run: a field that became optional shows up as a field-level difference, which a string diff would miss.',hot:['ev','o2','resp']}
+ ])})();
+
 /* ===== W: output validation ===== */
 (function(){const CASES=[
  ['{"approved": true, "amount_cents": 1999, "reason": "Damaged"}','ok','All three fields are present with the right types, and 1999 ≥ 0.'],

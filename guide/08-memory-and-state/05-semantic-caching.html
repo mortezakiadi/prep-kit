@@ -192,24 +192,24 @@
   <div class="text">
   <h1 class="title">Semantic Caching</h1>
   <p class="source">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
-  <p class="lede">A <dfn>cache</dfn> stores answers you already computed so you can hand them out again without redoing the work. LLM caching has moved from exact string matching to <b>semantic matching</b>: a semantic cache reuses a stored answer for any query that means the same thing, even when the words differ. On a hit, latency drops from seconds to milliseconds. How much you save depends entirely on how repetitive your traffic is. FAQ-style support traffic can see large reductions, while open-ended agent work rarely repeats. Semantic caching is also different from provider prompt caching, which discounts repeated <i>input</i> but still makes the call.</p>
+  <p class="lede">A <dfn>cache</dfn> stores answers you already computed so you can hand them out again without redoing the work. LLM caching has moved from exact string matching to <b>semantic matching</b>: a semantic cache reuses a stored answer for any query that means the same thing, even when the words differ. A <dfn>hit</dfn> is a request answered from the cache, and a <dfn>miss</dfn> is one that is not. On a hit, <dfn>latency</dfn> (the wait for the answer) drops from seconds to milliseconds (thousandths of a second). How much you save depends entirely on how repetitive your traffic is. FAQ-style (frequently asked questions) support traffic can see large reductions, while open-ended agent work rarely repeats; an <dfn>agent</dfn> is a model that works in a loop, calling tools, so its requests are rarely alike. Semantic caching is also different from provider prompt caching, a discount the model's provider (the company running it, such as OpenAI) gives on repeated <i>input</i>, which still makes the call.</p>
   <p>Click each card to see its main idea.</p>
   <div class="cards" data-activity>
-    <div class="flip"><div class="front"><div class="icon">🔑</div><div class="t">Exact vs semantic</div>What is the key?</div><div class="back">Exact: a hash of the query string. Semantic: the query’s embedding, matched by cosine similarity above a threshold.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">🧾</div><div class="t">Two kinds of cache</div>What does each reuse?</div><div class="back">A semantic cache reuses the whole response. A provider prompt cache reuses the KV cache of a repeated input prefix.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">🪜</div><div class="t">Pipeline</div>How does a lookup run?</div><div class="back">Embed, search within scope, threshold check, optional LLM verification, update on a miss.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔑</div><div class="t">Exact vs semantic</div>What is the key?</div><div class="back">Exact: a hash (a short fingerprint) of the query text, so only identical text matches. Semantic: the query’s embedding, a list of numbers standing for its meaning, matched when the similarity is above a threshold (section 1).</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🧾</div><div class="t">Two kinds of cache</div>What does each reuse?</div><div class="back">A semantic cache reuses the whole response. A provider prompt cache reuses the model's saved working (its KV cache) for a repeated start of the prompt (section 2).</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🪜</div><div class="t">Pipeline</div>How does a lookup run?</div><div class="back">Turn the query into an embedding, search only this customer's entries, check the similarity threshold, optionally ask a small model to confirm, and store the new answer on a miss.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">⚠️</div><div class="t">Semantic drift</div>What is the risk?</div><div class="back">A near-match returns the wrong answer, such as a car-washing answer to a car-repair question.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">📏</div><div class="t">Measure like a classifier</div>Which number comes first?</div><div class="back">The false-hit rate. Tune the threshold to what the product can tolerate, then accept the hit rate you get.</div><span class="hint">click to flip</span></div>
   </div>
-  <div class="toc"><b>On this page:</b>
-    <a href="#toc">Table of Contents</a> <a href="#exact">Exact Cache vs. Semantic Cache</a> <a href="#provider">Semantic Cache vs. Provider Prompt Cache</a> <a href="#pipe">The Semantic Matching Pipeline</a> <a href="#redis">RedisVL and GPTCache</a> <a href="#eval">Evaluation: Hit Rate vs. Semantic Drift</a> <a href="#multi">Multimodal Semantic Caching</a> <a href="#questions">Interview Questions</a> <a href="#quiz">Quiz</a> <a href="#refs">References</a></div>
+    <div class="toc"><b>On this page:</b>
+    <a href="#toc">Table of Contents</a> <a href="#exact">Exact Cache vs. Semantic Cache</a> <a href="#provider">Semantic Cache vs. Provider Prompt Cache</a> <a href="#pipe">The Semantic Matching Pipeline</a> <a href="#redis">RedisVL and GPTCache</a> <a href="#eval">Evaluation: Hit Rate vs. Semantic Drift</a> <a href="#multi">Multimodal Semantic Caching</a> <a href="#arch">The whole system</a> <a href="#questions">Interview Questions</a> <a href="#quiz">Quiz</a> <a href="#refs">References</a></div>
   <p class="sub" id="toc" style="font-size:13.5px;color:#666">Table of Contents: the source's own contents list is the outline above. Each link jumps to the matching section.</p>
 
   <h2 id="exact">1. Exact Cache vs. Semantic Cache</h2>
   <p>An <dfn>embedding</dfn> is a list of numbers that represents a text's meaning. <dfn>Cosine similarity</dfn> measures how closely two embeddings point the same way: 1 means the same direction, 0 means unrelated. The guide compares the two kinds of cache feature by feature.</p>
   <div class="tabs" data-activity>
     <div class="tabbar"><button class="on">Key</button><button>Match</button><button>Efficiency</button><button>Risk</button></div>
-    <div class="tabpane on"><p><b>Exact cache (Redis/Memcached):</b> a hashed query string.</p><p><b>Semantic cache (RedisVL/Qdrant):</b> the query's embedding vector.</p></div>
+    <div class="tabpane on"><p><b>Exact cache (Redis/Memcached):</b> a hashed query string. Redis and Memcached are fast in-memory stores that look values up by an exact key.</p><p><b>Semantic cache (RedisVL/Qdrant):</b> the query's embedding vector. RedisVL is Redis's vector-search library (section 4), and Qdrant is a vector database.</p></div>
     <div class="tabpane"><p><b>Exact:</b> 100% string identity.</p><p><b>Semantic:</b> cosine similarity above a threshold.</p></div>
     <div class="tabpane"><p><b>Exact:</b> low. Minor typos break the cache.</p><p><b>Semantic:</b> high. It understands intent.</p></div>
     <div class="tabpane"><p><b>Exact:</b> zero risk of a wrong answer.</p><p><b>Semantic:</b> <dfn>semantic drift</dfn>, returning the wrong answer for a query that only looks similar.</p></div>
@@ -229,14 +229,14 @@
     <tr><th></th><th>Semantic cache (yours)</th><th>Provider prompt cache</th></tr>
     <tr><td><b>What is reused</b></td><td>The whole response</td><td>The KV cache of a repeated input prefix</td></tr>
     <tr><td><b>Saves</b></td><td>The entire LLM call: input, output and latency</td><td>Input cost and prefill time only</td></tr>
-    <tr><td><b>Discount</b></td><td>100% on a hit</td><td>Cache reads at 0.05× input on Claude Opus 5.5 and Sonnet 5.5, GPT-6.1 and later, and Gemini 4; 0.025× on Claude Fable 5.2; 0.1× on most others. Writes usually carry a premium.</td></tr>
+    <tr><td><b>Discount</b></td><td>100% on a hit</td><td>Cache reads at 0.05× input on Claude Opus 5.5 and Sonnet 5.5, GPT-6.1 and later, and Gemini 4; 0.025× on Claude Fable 5.2; 0.1× on most others. Writes usually carry a premium: storing the prefix in the cache the first time costs more than normal input.</td></tr>
     <tr><td><b>Correctness risk</b></td><td>A near-match can return the wrong answer</td><td>None: the model still generates a fresh answer</td></tr>
     <tr><td><b>Best for</b></td><td>Repetitive questions with stable answers</td><td>Long shared prefixes: system prompts, tools, documents</td></tr>
   </table>
   <ul>
     <li><b>Deep prompt-cache discounts shrank the case for semantic caching on input-heavy workloads.</b> If most of a request's cost is a long shared prefix, the provider cache already removes 90% or more of it, with no drift risk. For example, a 0.1× read price removes 1 − 0.1 = 90% of the prefix cost, and 0.05× removes 95%.</li>
     <li><b>Semantic caching still wins when output tokens or latency dominate</b>, because only a response cache skips generation entirely.</li>
-    <li><b>It also wins on one-off prompts</b>, where a provider cache can cost money. From January 12, 2027 (scheduled), Gemini 4 bills cache writes at 1.25× input by default unless you send <code>cache_control: {"mode": "off"}</code>. See <a href="../02-model-landscape/03-pricing-and-costs_part1.html">Pricing and Costs</a>.</li>
+    <li><b>It also wins on one-off prompts</b>, where a provider cache can cost money. From January 12, 2027 (scheduled), Gemini 4 bills cache writes at 1.25× input by default unless you send <code>cache_control: {"mode": "off"}</code>. Worked example with <span class="ex">example values</span>: a one-off 100,000-token prompt at $2 per 1M input costs 100,000 × $2 ÷ 1,000,000 = $0.20 normally, and $0.20 × 1.25 = $0.25 with the cache write, so $0.05 more for a cache that is never read. See <a href="../02-model-landscape/03-pricing-and-costs_part1.html">Pricing and Costs</a>.</li>
   </ul>
 </div>
 <div id="w-vs"></div>
@@ -257,10 +257,10 @@
 
   <h2 id="pipe">3. The Semantic Matching Pipeline</h2>
   <ol>
-    <li><b>Embed.</b> The incoming query is converted into a vector, for example with <code>text-embedding-3-small</code>.</li>
+    <li><b>Embed.</b> The incoming query is converted into a vector, for example with <code>text-embedding-3-small</code>, an OpenAI embedding model.</li>
     <li><b>Search.</b> Search the cache for the <dfn>nearest neighbour</dfn> (the stored query whose vector is closest), filtered by tenant and permission scope.</li>
     <li><b>Threshold check.</b> If <code>distance &lt; 0.05</code> (very similar), return the cached result. <dfn>Distance</dfn> here is 1 − cosine similarity, so a distance under 0.05 means a similarity over 0.95.</li>
-    <li><b>LLM verification.</b> For high-stakes queries, a small "verifier model" (for example GPT-6 Luna or Claude Haiku 5.5) checks whether the cached response actually answers the new query. This is a yes/no question, so a <a href="../02-model-landscape/05-decision-models-and-decision-apis.html">decision model</a> fits well: you get a probability to threshold and pay nothing for output. Fit that threshold on your own labelled pairs.</li>
+    <li><b>LLM verification.</b> For high-stakes queries, a small "verifier model" (for example GPT-6 Luna or Claude Haiku 5.5) checks whether the cached response actually answers the new query. This is a yes/no question, so a <a href="../02-model-landscape/05-decision-models-and-decision-apis.html">decision model</a> fits well: you get a probability to threshold and pay nothing for output. Fit that threshold on your own labelled pairs: query pairs a person has marked as "same question" or "different question".</li>
     <li><b>Update.</b> If there is no hit, call the LLM and store the new result in the vector cache.</li>
   </ol>
   <div class="callout"><b>The cache key must include scope.</b> A response generated from user A's documents, permissions or memory must never be served to user B, however similar the question. Partition the cache by tenant (and by permission set where answers depend on access), and never cache responses that embed personal data unless the partition is per user.</div>
@@ -280,8 +280,9 @@
   <h2 id="redis">4. RedisVL and GPTCache</h2>
   <p>The guide's standard stack:</p>
   <ul>
-    <li><b>RedisVL</b> provides low-latency vector search directly inside a Redis instance.</li>
-    <li><b>Hybrid caching:</b> Redis holds both the metadata (keys) and the vector payloads.</li>
+    <li><b>RedisVL</b> provides low-latency vector search directly inside a Redis instance (one running Redis server).</li>
+    <li><b>Hybrid caching:</b> Redis holds both the metadata (keys, the labels such as tenant and version that describe each entry) and the vector payloads (the embeddings and stored answers themselves).</li>
+    <li><b>GPTCache</b> is an open-source semantic cache library for LLM apps (the 2023 paper in the references).</li>
     <li><b>TTL.</b> Semantic caches should have a <dfn>TTL</dfn> (time to live: how long an entry stays before it is removed). The common pattern is <b>dynamic TTL</b>: popular answers live longer, while stale information is evicted regularly.</li>
     <li><b>Invalidate on change.</b> Version the cache by model ID, system prompt version and source-data version, so a prompt change or a document update cannot serve answers generated under the old ones.</li>
   </ul>
@@ -303,7 +304,7 @@
   <table class="plain">
     <tr><th>Metric</th><th>What it tells you</th></tr>
     <tr><td><b>Hit rate</b></td><td>Share of requests served from cache (the savings side).</td></tr>
-    <tr><td><b>False-hit rate</b></td><td>Share of hits where the cached answer is wrong for the new query, measured by sampling hits and grading them with a judge or humans.</td></tr>
+    <tr><td><b>False-hit rate</b></td><td>Share of hits where the cached answer is wrong for the new query, measured by sampling hits and grading them with a judge (an LLM asked to grade the answer) or humans.</td></tr>
     <tr><td><b>Latency on hit and on miss</b></td><td>A miss pays embedding plus vector search on top of the LLM call.</td></tr>
     <tr><td><b>Staleness</b></td><td>Share of hits served after the underlying data changed.</td></tr>
   </table>
@@ -332,6 +333,12 @@
     <div id="mm"></div>
   </div>
 
+  <h2 id="arch">The whole system</h2>
+  <p>Before the interview questions, here is everything on this page joined into one system.</p>
+  <div class="box" id="fig-arch-box"><h4>The whole system on one picture</h4><p class="sub">Every part this page names, joined up. The top zone runs on every request. The bottom zone is the work that keeps the cache safe over time. A <dfn>tenant</dfn> is one customer whose data must stay apart from every other customer. Every part was explained in the sections above, and the walkthrough after the picture builds it one box at a time and then follows five requests through it.</p><div id="fig-arch"></div></div>
+</div>
+<div id="w-arch"></div>
+<div class="text">
   <h2 id="questions">7. Interview Questions</h2>
   <p>Open each question, think first, then read the answer. Your "understood" marks are saved in this browser. Understood so far: <b id="und-n">0</b> of 3.</p>
 <section class="qcard" id="q1" data-q="1">
@@ -376,8 +383,8 @@
   <ol class="bs">
     <li><b>Every request pays overhead,</b> hit or miss: an embedding call and a vector search.</li>
     <li><b>The embedding is nearly free.</b> <code>text-embedding-3-small</code> is $0.02 per 1M tokens, so a 50-token query costs 50 × $0.02 ÷ 1,000,000 = $0.000001, about a millionth of a dollar.</li>
-    <li><b>The search adds latency,</b> often 5 to 20 ms in-process and more across a network, plus the cost of running and maintaining the cache.</li>
-    <li><b>At a low hit rate,</b> most requests pay that overhead and still call the LLM, so median latency gets worse and the savings are small.</li>
+    <li><b>The search adds latency,</b> often 5 to 20 ms in-process (when the search runs inside the same program) and more across a network, plus the cost of running and maintaining the cache.</li>
+    <li><b>At a low hit rate,</b> most requests pay that overhead and still call the LLM, so <dfn>median</dfn> latency (the middle value when all waits are sorted) gets worse and the savings are small. Worked example with <span class="ex">example values</span>: at a 10% hit rate, 90 of every 100 requests are misses, so the middle request is a miss that waits 15 ms of search plus a 2,000 ms LLM call, 2,015 ms instead of 2,000 ms.</li>
     <li><b>Add the rest:</b> the false-hit risk and the engineering cost.</li>
     <li><b>Conclusion.</b> Semantic caching only becomes a clear win at high scale with repetitive traffic, where the hit rate is high enough to offset the "embedding tax".</li>
   </ol>
@@ -626,6 +633,52 @@ function initCode(){$$('.code').forEach(el=>{const src=document.getElementById(e
 
 </script>
 <script>
+/* ===== architecture helpers (diagram + build-up walkthrough share one data set) ===== */
+function archDraw(on,hot,A){const N=A.N,E=A.E,R=A.R||{},EL=A.EL||{};let g='';
+ on.forEach(k=>{if(R[k]){const [x,y,w,h,t,o]=R[k];g+=region(x,y,w,h,t,hot.has(k),o||{})}});
+ on.forEach(k=>{if(E[k]){let e=E[k],dash=false;if(typeof e==='string'&&e[0]==='~'){dash=true;e=e.slice(1)}if(Array.isArray(e)&&e[4]==='~')dash=true;g+=typeof e==='string'?pathArrow(e,hot.has(k),dash):arrow(e[0],e[1],e[2],e[3],hot.has(k),dash)}});
+ on.forEach(k=>{if(N[k]){const [x,y,w,h,l,o]=N[k];g+=box(x,y,w,h,l,hot.has(k),o||{})}});
+ on.forEach(k=>{if(EL[k]){const [x,y,t,a]=EL[k];g+=`<text x="${x}" y="${y}" font-size="10.5" text-anchor="${a||'middle'}" fill="${hot.has(k)?'#e91e63':'#555'}" font-weight="${hot.has(k)?700:400}" paint-order="stroke" stroke="#fff" stroke-width="3">${esc(t)}</text>`}});
+ return g}
+function archFig(id,W,H,A){const el=document.getElementById(id);const all=new Set([...Object.keys(A.R||{}),...Object.keys(A.E),...Object.keys(A.N)]);
+ const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker></defs>`;
+ el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${archDraw(all,new Set(),A).replace(/#AHH?\)/g,'#ah-'+id+')')}</svg>`}
+function archWalk(id,title,W,H,A,steps){const on=new Set(),slides=[];steps.forEach(st=>{(st.add||[]).forEach(k=>on.add(k));const hot=new Set(st.hot||st.add||[]);slides.push({svg:archDraw(on,hot,A),caption:st.c,panel:st.p})});return makeWidget(id,title,W,H,slides)}
+/* ===== architecture: semantic cache ===== */
+(function(){const A={R:{zOn:[10,10,660,290,'Online path: every request'],zOff:[10,316,660,120,'Offline: measure and maintain']},
+ N:{app:[20,40,130,50,['Your application','tenant + user'],{fill:'#fff',stroke:'#bbb'}],
+  emb:[180,40,150,50,['Embed the query','text-embedding-3-small']],
+  rv:[360,40,150,60,['RedisVL vector search','only this tenant’s','entries'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  thr:[540,40,120,60,['Threshold check','distance < 0.05'],{fill:'#fff3e0',stroke:'#ffb74d'}],
+  llm:[180,140,150,60,['LLM call','with the provider','prompt cache'],{fill:'#e3f2fd',stroke:'#64b5f6'}],
+  ver:[540,140,120,60,['Verifier model','high-stakes','queries only'],{fill:'#fff3e0',stroke:'#ffb74d'}],
+  upd:[180,226,150,50,['Store the answer','tenant, versions, TTL']],
+  ret:[540,226,120,44,['Return cached','answer'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  samp:[20,342,200,50,['Sample and grade hits','judge or humans'],{fill:'#f5f3ff'}],
+  tune:[240,342,200,50,['Tune the threshold','on labelled pairs'],{fill:'#f5f3ff'}],
+  inv:[460,342,200,50,['Invalidate on change','model, prompt, data versions'],{fill:'#fdf1f1',stroke:'#e57373'}]},
+ E:{e1:[150,65,178,65],e2:[330,65,358,65],e3:[510,70,538,70],e4:[600,100,600,138],e5:[600,200,600,224],e6:'M600,270 V286 H85 V92',e7:'M560,100 V118 H255 V138',e8:[540,170,332,170],e9:[255,200,255,224],e10:'M180,251 H166 V106 H420 V102',o1:[220,367,238,367],o2:'~M340,342 V296 H668 V72 H662'},
+ EL:{e1:[164,58,'query'],e2:[344,58,'vector'],e3:[524,62,'nearest'],e4:[607,122,'pass','start'],e5:[607,216,'yes','start'],e6:[380,282,'cached answer, in milliseconds'],e7:[430,114,'miss'],e8:[436,164,'no: treat as a miss'],e9:[262,216,'new answer','start'],e10:[160,180,'store','end'],o1:[229,384,'rate'],o2:[520,308,'new threshold']}};
+ archFig('fig-arch',680,440,A);
+ archWalk('w-arch','A semantic cache, built box by box',680,440,A,[
+  {add:['zOn','app'],c:'A request arrives from your application, tagged with its tenant and user.'},
+  {add:['emb','e1'],c:'Step 1: the query is turned into an embedding, for example with text-embedding-3-small.'},
+  {add:['rv','e2'],c:'Step 2: RedisVL searches for the nearest stored query, looking only at this tenant’s entries.'},
+  {add:['thr','e3'],c:'Step 3: a distance under 0.05, meaning a similarity over 0.95, counts as a hit.'},
+  {add:['ver','e4'],c:'Step 4: for high-stakes queries, a small verifier model checks that the cached answer really answers the new question.'},
+  {add:['ret','e5','e6'],c:'If the checks pass, the cached answer goes back in milliseconds, and no LLM call is made.'},
+  {add:['llm','e7','e8'],c:'A failed threshold or a “no” from the verifier is a miss, so the LLM is called. The provider prompt cache can still discount its repeated input.'},
+  {add:['upd','e9','e10'],c:'Step 5: the new answer is stored under the tenant, with the model, prompt and data versions and a TTL.'},
+  {add:['zOff','samp'],c:'Offline, hits are sampled and graded by a judge or by humans, so the false-hit rate is measured.'},
+  {add:['tune','o1','o2'],c:'The threshold is tuned on labelled pairs to the false-hit rate the product can tolerate.'},
+  {add:['inv'],c:'When the model, the system prompt or the source data changes, entries stored under the old versions stop being served.'},
+  {c:'Trace 1, a hit: “how do I reset my password” matches a stored “How do I reset my password?” at distance 0, so the stored answer returns at once.',hot:['app','e1','emb','e2','rv','e3','thr','e4','ver','e5','ret','e6']},
+  {c:'Trace 2, a miss: “How do I fix my car?” is not close enough to “How do I wash my car?”, so the LLM answers and the answer is stored.',hot:['thr','e7','llm','e9','upd','e10','rv']},
+  {c:'Trace 3, high stakes: a medical query passes the threshold, but the verifier says the cached answer does not fit, so it becomes a miss.',hot:['thr','e4','ver','e8','llm']},
+  {c:'Trace 4, another tenant: globex asks the same password question, but RedisVL never looks at acme’s entries, so it is a miss.',hot:['app','rv','thr','e7','llm']},
+  {c:'Trace 5, upkeep: graded samples show too many wrong hits, so the threshold is tightened and the new value goes to the threshold check.',hot:['samp','o1','tune','o2','thr']}
+ ])})();
+
 function bow(t){const v={};(t.toLowerCase().match(/[a-z0-9]+/g)||[]).forEach(w=>v[w]=(v[w]||0)+1);return v}
 function cos(a,b){let d=0,na=0,nb=0;for(const k in a){d+=a[k]*(b[k]||0);na+=a[k]*a[k]}for(const k in b)nb+=b[k]*b[k];return na&&nb?d/Math.sqrt(na*nb):0}
 /* ===== exact vs semantic ===== */

@@ -192,42 +192,43 @@
   <div class="text">
   <h1 class="title">Short-Term Context Management</h1>
   <p class="source">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
-  <p class="lede">Short-term context is L1 memory: the text the model can see on this call, where all of its reasoning happens. Managing it well used to mean keeping a list of messages. Today it means three things: <b>KV cache optimization</b> (using GPU memory well), <b>dynamic context allocation</b> (deciding what goes into the window each turn), and keeping the conversation in a shape that the provider can cache and the model can keep reasoning over. This page walks through each of those, with the numbers the guide gives.</p>
+  <p class="lede">Short-term context is L1 memory: the text the model can see on this call, where all of its reasoning happens. Managing it well used to mean keeping a list of messages. Today it means three things: <b>KV cache optimization</b> (using GPU memory well; the <dfn>GPU</dfn> is the chip that runs the model), <b>dynamic context allocation</b> (deciding what goes into the window each turn), and keeping the conversation in a shape that the provider can cache and the model can keep reasoning over. The <dfn>provider</dfn> is the company that runs the model for you, such as Anthropic or OpenAI. A <dfn>cache</dfn> is a store of work already done, kept so it does not have to be done again. This page walks through each of those, with the numbers the guide gives.</p>
   <p>Click each card to see its main idea.</p>
   <div class="cards" data-activity>
-    <div class="flip"><div class="front"><div class="icon">🔄</div><div class="t">Lifecycle</div>What happens to context?</div><div class="back">Intake, processing (the GPU computes the KV cache), eviction (old tokens removed when the limit is hit).</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">🧩</div><div class="t">Paged KV cache</div>Why split memory into blocks?</div><div class="back">Older systems wasted 60–80% of KV cache memory. Paging cut the waste to under 4%.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">⚡</div><div class="t">Prefix caching</div>What is reused?</div><div class="back">The KV cache of the unchanging start of the prompt. Cache reads cost 0.02× to 0.25× of the input price.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔄</div><div class="t">Lifecycle</div>What happens to context?</div><div class="back">Intake (the prompt is put together), processing (the GPU computes the KV cache, its saved working for each token), eviction (old tokens removed when the limit is hit).</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🧩</div><div class="t">Paged KV cache</div>Why split memory into blocks?</div><div class="back">Older systems wasted 60–80% of KV cache memory. Paging, handing memory out in small blocks only as it is needed, cut the waste to under 4%.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">⚡</div><div class="t">Prefix caching</div>What is reused?</div><div class="back">The KV cache of the unchanging start of the prompt. Reading it from the cache costs 0.02× to 0.25× of the normal input price: at 0.05×, a token that costs $1.00 costs 5 cents.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">✂️</div><div class="t">Windows and summaries</div>How do you shrink history?</div><div class="back">Sliding window, summary, hybrid, or provider compaction, each with its own loss.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">🚫</div><div class="t">Do not edit the past</div>Why append instead?</div><div class="back">Editing earlier turns invalidates thinking blocks on Claude and drops reasoning items on GPT-6.2 and later.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🚫</div><div class="t">Do not edit the past</div>Why append instead?</div><div class="back">Editing earlier turns throws away the model's saved reasoning from those turns: thinking blocks on Claude, reasoning items on GPT-6.2 and later (section 1).</div><span class="hint">click to flip</span></div>
   </div>
-  <div class="toc"><b>On this page:</b>
-    <a href="#toc">Table of Contents</a> <a href="#life">The Context Lifecycle</a> <a href="#tiling">KV Cache Tiling and PagedAttention</a> <a href="#prefix">Prefix Caching</a> <a href="#window">Sliding Windows vs. Summarization</a> <a href="#compress">Contextual Compression</a> <a href="#questions">Interview Questions</a> <a href="#quiz">Quiz</a> <a href="#refs">References</a></div>
+    <div class="toc"><b>On this page:</b>
+    <a href="#toc">Table of Contents</a> <a href="#life">The Context Lifecycle</a> <a href="#tiling">KV Cache Tiling and PagedAttention</a> <a href="#prefix">Prefix Caching</a> <a href="#window">Sliding Windows vs. Summarization</a> <a href="#compress">Contextual Compression</a> <a href="#arch">The whole system</a> <a href="#questions">Interview Questions</a> <a href="#quiz">Quiz</a> <a href="#refs">References</a></div>
   <p class="sub" id="toc" style="font-size:13.5px;color:#666">Table of Contents: the source's own contents list is the outline above. Each link jumps to the matching section.</p>
 
   <h2 id="life">1. The Context Lifecycle</h2>
-  <p>Context goes through three stages. A <dfn>token</dfn> is a piece of a word. The <dfn>KV cache</dfn> is the set of keys and values the model computes for each token so that it does not compute them again on later steps.</p>
+  <p>Context goes through three stages. A <dfn>token</dfn> is a piece of a word. While reading, the model works out two lists of numbers for every token, called its <dfn>key</dfn> and <dfn>value</dfn>, and it needs them again for every later token. The <dfn>KV cache</dfn> is the set of keys and values the model computes for each token so that it does not compute them again on later steps.</p>
   <ol>
     <li><b>Intake:</b> the user's query, plus recent history, plus system instructions.</li>
     <li><b>Processing:</b> the GPU computes the KV cache for the new tokens.</li>
     <li><b>Eviction:</b> old tokens are removed to make room for new ones once the limit is reached.</li>
   </ol>
-  <p>On hosted APIs you do not control eviction directly. You control what you send. On the newest models that comes with a constraint: <b>earlier turns must not be edited</b>.</p>
+  <p>An <dfn>API</dfn> is the interface a program uses to call a service over the internet. On hosted APIs, where the provider runs the model, you do not control eviction directly. You control what you send. On the newest models that comes with a constraint: <b>earlier turns must not be edited</b>.</p>
   <ul>
     <li>Current Claude models invalidate the <dfn>thinking blocks</dfn> (the model's saved reasoning from earlier turns) after the edited point.</li>
-    <li>Since GPT-6.2 (November 17, 2026), the OpenAI API drops the affected <dfn>reasoning items</dfn> (its name for saved reasoning) and reports it in <code>input_transformations</code>.</li>
-    <li>So eviction on these models happens through provider compaction or context editing, rather than by rewriting the message list. See <a href="../05-prompting-and-context/05-context-engineering.html">Context Engineering</a> on append-only context.</li>
+    <li>Since GPT-6.2 (November 17, 2026), the OpenAI API drops the affected <dfn>reasoning items</dfn> (its name for saved reasoning) and reports the drop in <code>input_transformations</code>, a field of its reply that lists what it changed in your input.</li>
+    <li>So eviction on these models happens through <dfn>provider compaction</dfn> (the provider summarizes old turns for you) or <dfn>context editing</dfn> (the provider removes chosen old content on its own servers), rather than by rewriting the message list. See <a href="../05-prompting-and-context/05-context-engineering.html">Context Engineering</a> on append-only context.</li>
   </ul>
 </div>
 <div id="w-life"></div>
 <div class="text">
 
   <h2 id="tiling">2. KV Cache Tiling and PagedAttention</h2>
-  <p>Modern inference engines (vLLM, SGLang, TensorRT-LLM) use <dfn>PagedAttention</dfn> or an equivalent block-based allocator. An <dfn>allocator</dfn> is the part of the engine that hands out GPU memory.</p>
+  <p>An <dfn>inference engine</dfn> is the program that runs a trained model to answer requests. Modern inference engines (vLLM and SGLang, both open source, and NVIDIA's TensorRT-LLM) use <dfn>PagedAttention</dfn> or an equivalent block-based allocator. An <dfn>allocator</dfn> is the part of the engine that hands out GPU memory.</p>
   <ul>
-    <li><b>Idea.</b> Instead of reserving one contiguous block of GPU memory for each conversation's context, memory is broken into small <b>blocks</b>, also called pages.</li>
-    <li><b>Efficiency.</b> The vLLM paper measured that earlier serving systems wasted 60–80% of KV cache memory to <dfn>fragmentation</dfn> (unusable gaps between reservations) and <dfn>over-reservation</dfn> (reserving room for the longest possible answer). Paging cut the waste to under 4%. That allows much larger batch sizes and longer context windows on the same hardware.</li>
-    <li><b>Tiers.</b> The KV cache now spills from GPU <dfn>HBM</dfn> (the GPU's own fast memory) to host <dfn>DRAM</dfn> (the server's ordinary memory), and then to local disk, object storage, or peer nodes. vLLM added a disk tier in v0.28.0. SGLang's HiCache spans GPU, CPU and storage. So a long session's prefix can survive eviction from the GPU. See <a href="../04-inference-optimization/05-paged-attention.html">PagedAttention</a> and <a href="../04-inference-optimization/02-kv-cache-and-context-caching.html">KV Cache and Context Caching</a>.</li>
+    <li><b>Idea.</b> Instead of reserving one <dfn>contiguous</dfn> (single, unbroken) block of GPU memory for each conversation's context, memory is broken into small <b>blocks</b>, also called pages.</li>
+    <li><b>Efficiency.</b> The vLLM paper measured that earlier serving systems wasted 60–80% of KV cache memory to <dfn>fragmentation</dfn> (unusable gaps between reservations) and <dfn>over-reservation</dfn> (reserving room for the longest possible answer). Paging cut the waste to under 4%. That allows much larger <dfn>batch sizes</dfn> (the number of requests the GPU works on at the same time) and longer context windows on the same hardware. Worked example with <span class="ex">example values</span>: 40 GB of KV cache memory and 0.5 GB per conversation.
+      <div class="eq">Old system, 70% wasted: 40 GB × (100% − 70%) = 12 GB useful; 12 ÷ 0.5 = 24 conversations<br>Paged, 4% wasted: 40 GB × (100% − 4%) = 38.4 GB useful; 38.4 ÷ 0.5 = 76.8, so 76 whole conversations<br>76 ÷ 24 ≈ 3.2 times as many conversations</div></li>
+    <li><b>Tiers.</b> The KV cache now spills from GPU <dfn>HBM</dfn> (the GPU's own fast memory) to host <dfn>DRAM</dfn> (the ordinary memory of the server the GPU sits in), and then to local disk, <dfn>object storage</dfn> (a cheap network store for whole files), or <dfn>peer nodes</dfn> (other servers in the same cluster). vLLM added a disk tier in v0.28.0 (its version 0.28.0). SGLang's HiCache, its tiered cache, spans GPU, <dfn>CPU</dfn> memory (the server's main processor's memory) and storage. So a long session's prefix can survive eviction from the GPU. See <a href="../04-inference-optimization/05-paged-attention.html">PagedAttention</a> and <a href="../04-inference-optimization/02-kv-cache-and-context-caching.html">KV Cache and Context Caching</a>.</li>
   </ul>
 </div>
 <div id="w-paged"></div>
@@ -249,10 +250,11 @@
   <h2 id="prefix">3. Prefix Caching (System Prompt Preservation)</h2>
   <p>The guide calls this the "holy grail of latency" for any production LLM stack. A <dfn>prefix</dfn> is the start of the prompt that stays the same from call to call.</p>
   <ul>
-    <li><b>The problem.</b> Every time an agent calls an LLM, it sends the same 2,000-token system prompt plus 50 tool schemas. A <dfn>tool schema</dfn> is the description of one tool the model may call. Recomputing them every time wastes compute.</li>
+    <li><b>The problem.</b> Every time an agent calls an LLM, it sends the same 2,000-token system prompt plus 50 tool schemas. A <dfn>tool schema</dfn> is the description of one tool the model may call. Recomputing them every time wastes <dfn>compute</dfn>, the GPU work. Worked example, if each schema is 100 tokens (an <span class="ex">example value</span>): 2,000 + 50 × 100 = 2,000 + 5,000 = 7,000 tokens repeated on every call.</li>
     <li><b>The solution: persistent prefix caching.</b> The server keeps the KV cache for the static part of the prompt, the prefix, in memory.</li>
     <li><b>Result.</b> You only pay full price for, and wait for, the compute on the <i>new</i> part of the message. Hosted cache reads now cost about 0.02× to 0.25× of the input price, depending on the model:
-      <ul><li>0.05× on Claude Opus 5.5 and Sonnet 5.5, GPT-6.1 and later, and Gemini 4;</li><li>0.025× on Claude Fable 5.2;</li><li>0.1× on most others, including Claude Haiku 5.5 and GPT-6 Luna.</li></ul></li>
+      <ul><li>0.05× on Claude Opus 5.5 and Sonnet 5.5, GPT-6.1 and later, and Gemini 4;</li><li>0.025× on Claude Fable 5.2;</li><li>0.1× on most others, including Claude Haiku 5.5 and GPT-6 Luna.</li></ul>
+      The multiplier is a share of the normal input price. Worked example with an <span class="ex">example value</span> of $5 per 1M input tokens: 0.05× gives $5 × 0.05 = $0.25 per 1M cached tokens, 0.1× gives $5 × 0.1 = $0.50, and 0.025× gives $5 × 0.025 = $0.125. For the 7,000-token prefix above at 0.05×, each call pays for 7,000 × 0.05 = 350 tokens' worth instead of 7,000.</li>
   </ul>
 </div>
 <div id="w-prefix"></div>
@@ -269,14 +271,17 @@
     <div class="say" id="pc-say"></div>
   </div>
   <h3 class="sub" id="salt">Multi-tenant caution (self-hosted)</h3>
+  <p>A <dfn>tenant</dfn> is one customer whose data must be kept apart from every other customer on the same server. Self-hosted means you run the inference engine on your own servers, so this risk is yours to handle.</p>
   <ul>
-    <li>A shared prefix cache is a <dfn>timing side channel</dfn>: an attacker can learn something from how long a request takes, because a cache hit is measurably faster. If another tenant's prompt is cached, a guess that matches it comes back faster.</li>
-    <li>vLLM's control is a per-request <code>cache_salt</code>, so cache entries are only shared within one tenant. Set it wherever prompts contain private data.</li>
-    <li>The salt has to survive every code path. vLLM v0.30.0 fixed GHSA-935w-9g4m-p28p, where tool-continuation turns on one Responses API path dropped <code>cache_salt</code> and reopened the cross-tenant <dfn>oracle</dfn> (a way to ask "is this text cached?").</li>
+    <li>A shared prefix cache is a <dfn>timing side channel</dfn>: an attacker can learn something from how long a request takes, because a <dfn>cache hit</dfn> (the text was found in the cache) is measurably faster. If another tenant's prompt is cached, a guess that matches it comes back faster.</li>
+    <li>vLLM's control is a per-request <code>cache_salt</code>. A <dfn>salt</dfn> is an extra value mixed into the cache's lookup key, so the same text from two tenants with different salts gets two separate entries. Cache entries are then only shared within one tenant. Set it wherever prompts contain private data.</li>
+    <li>The salt has to survive every code path. vLLM v0.30.0 fixed GHSA-935w-9g4m-p28p (a GitHub security advisory ID), where tool-continuation turns (the turn where the model carries on after a tool result) on one Responses API path (one of the request formats vLLM accepts) dropped <code>cache_salt</code> and reopened the cross-tenant <dfn>oracle</dfn> (a way to ask "is this text cached?").</li>
     <li>The current security floor is v0.35.0 (December 8, 2026). One of its 37 fixes closed a second cross-user path inside the batch itself: a 32-bit offset overflow in CUDA kernels could read or write another user's rows once tokens × hidden size reached 2<sup>32</sup>.</li>
   </ul>
+  <p>Those terms in plain words. A <dfn>CUDA kernel</dfn> is a small program that runs on an NVIDIA GPU. An <dfn>offset</dfn> is a position in memory, counted as a number of slots from the start. A <dfn>32-bit</dfn> number can hold whole numbers from 0 up to 2<sup>32</sup> − 1 = 4,294,967,295; one more than that wraps round to 0, the way a car's mileage counter rolls over. The <dfn>hidden size</dfn> is the length of the list of numbers the model keeps for each token, so each token takes one row of that many slots. Worked example with an <span class="ex">example value</span> hidden size of 8,192: the overflow starts at 2<sup>32</sup> ÷ 8,192 = 4,294,967,296 ÷ 8,192 = 524,288 tokens in the batch. The walkthrough after the next one steps through it.</p>
 </div>
 <div id="w-salt"></div>
+<div id="w-wrap"></div>
 <div class="text">
   <div class="box" data-activity>
     <h4>Try it: when does a 32-bit offset overflow?</h4>
@@ -288,7 +293,7 @@
   </div>
 
   <h2 id="window">4. Sliding Windows vs. Summarization</h2>
-  <p>When history grows too long, there are four ways to shrink it. Click a column heading to sort.</p>
+  <p>When history grows too long, there are four ways to shrink it. Click a column heading to sort. In the table, N is a number you choose, a <dfn>compaction block</dfn> is the summary object the provider's API returns for you to send back on the next call, and <dfn>beta</dfn> means a feature still in test. <code>/responses/compact</code> and <code>context_management</code> are the names of OpenAI's two compaction features.</p>
   <table class="plain sortable" id="win-t">
     <tr><th>Method</th><th>Mechanics</th><th>Pro</th><th>Con</th></tr>
     <tr><td><b>Sliding Window</b></td><td>Keep the last N tokens exactly.</td><td>High fidelity for recent turns.</td><td>The "Dory" effect: it forgets the start (named after the forgetful fish in Finding Nemo).</td></tr>
@@ -308,15 +313,15 @@
     <div class="say" id="sw-say"></div>
   </div>
   <p><b>If you summarize on your own,</b> put the summary at the <b>end</b> of the context on GPT-6.2 and later, or accept that later reasoning items are dropped.</p>
-  <p><b>After any compaction, make "reread your notes file" a harness step.</b> A <dfn>harness</dfn> is the code that runs the agent loop around the model. Epoch AI (December 7, 2026) links better learning across practice games in Gemini 4 Carbon, Gemini 4 Neon and Claude Fable 5.2 partly to those models almost always rereading their notes after compaction. Earlier models forgot to reread about 15% of the time.</p>
+  <p><b>After any compaction, make "reread your notes file" a harness step.</b> An <dfn>agent</dfn> is a model that works in a loop, calling tools and acting on the results. A <dfn>harness</dfn> is the code that runs the agent loop around the model. Epoch AI, a research group that tracks AI progress, (December 7, 2026) links better learning across practice games in Gemini 4 Carbon, Gemini 4 Neon and Claude Fable 5.2 partly to those models almost always rereading their notes after compaction. Earlier models forgot to reread about 15% of the time, which is about 15 of every 100 compactions.</p>
 
   <h2 id="compress">5. Contextual Compression (Selective Dropping)</h2>
   <p>Current frontier stacks support several forms of <b>selective dropping</b>, removing only some content from the context.</p>
   <div class="tabs" data-activity>
     <div class="tabbar"><button class="on">Clear stale tool results</button><button>Offload large outputs</button><button>Token pruning</button></div>
     <div class="tabpane on"><p>Provider context editing, for example Anthropic's <code>clear_tool_uses</code> strategy, removes old tool outputs and thinking blocks on the server, instead of you deleting them from the message list.</p><p>Shortening an old tool output by hand used to cost only a <dfn>cache miss</dfn> (the cached prefix no longer matches, so it is recomputed at full price). On current Claude and GPT-6.2 or later models it also costs reasoning continuity.</p></div>
-    <div class="tabpane"><p>Persist a 20K-token search result to a file and keep a one-line reference in the context.</p></div>
-    <div class="tabpane"><p>Use a smaller model, in the style of LLMLingua-2, to compress a long retrieved document or user message before it reaches the reasoning model. Apply it only to volatile, uncached content.</p></div>
+    <div class="tabpane"><p>Persist a 20K-token (20,000-token) search result to a file and keep a one-line reference in the context.</p></div>
+    <div class="tabpane"><p>Use a smaller model, in the style of LLMLingua-2 (a published small model trained to delete the words a prompt can do without), to compress a long retrieved document or user message before it reaches the reasoning model. Apply it only to <dfn>volatile</dfn>, uncached content, meaning content that changes on every request.</p></div>
   </div>
   <div class="box" data-activity>
     <h4>Try it: which kind of dropping? <span class="score" id="cd-score"></span></h4>
@@ -327,6 +332,12 @@
 <div id="w-drop"></div>
 <div class="text">
 
+  <h2 id="arch">The whole system</h2>
+  <p>Before the interview questions, here is everything on this page joined into one system.</p>
+  <div class="box" id="fig-arch-box"><h4>The whole system on one picture</h4><p class="sub">Every part named on this page, in the order a prompt meets it. The left zone is code you write; the right zone runs the model. Every part was explained in the sections above, and the walkthrough after this picture builds it one box at a time.</p><div id="fig-arch"></div></div>
+</div>
+<div id="w-arch"></div>
+<div class="text">
   <h2 id="questions">6. Interview Questions</h2>
   <p>Open each question, think first, then read the answer. Your "understood" marks are saved in this browser. Understood so far: <b id="und-n">0</b> of 2.</p>
 <section class="qcard" id="q1" data-q="1">
@@ -336,11 +347,11 @@
     <div class="ans">The model window is the hard architectural limit. The application window is a smaller limit the engineer sets to manage latency and cost, because attention overhead grows and quality drops well before the limit. A buffer zone is left for the response, including thinking tokens.</div></div>
   <h4>The answer, step by step</h4>
   <ol class="bs">
-    <li><b>Model context window.</b> The hard limit set by the architecture, for example 500K for Grok 4.7 and 1.05M for GPT-6.2 Sol.</li>
-    <li><b>Application context window.</b> A configuration set by the engineer, for example a 64K limit, to manage <b>latency and cost</b>.</li>
-    <li><b>Why not use the whole model window?</b> Attention overhead grows with context size, so generation gets slower.</li>
+    <li><b>Model context window.</b> The hard limit set by the architecture (the model's design), for example 500K (500,000 tokens) for Grok 4.7 and 1.05M (1,050,000) for GPT-6.2 Sol.</li>
+    <li><b>Application context window.</b> A configuration set by the engineer, for example a 64K (64,000-token) limit, to manage <b>latency and cost</b>. <dfn>Latency</dfn> is how long the user waits for the reply.</li>
+    <li><b>Why not use the whole model window?</b> <dfn>Attention</dfn> is the step in which each new token looks back at every earlier token. Attention overhead grows with context size, so generation gets slower.</li>
     <li>Quality also degrades well before the limit. This is <dfn>context rot</dfn>.</li>
-    <li><b>Buffer zone.</b> Leave space for the model's response. On reasoning models that space must include the thinking tokens, because they count against <code>max_tokens</code>.</li>
+    <li><b>Buffer zone.</b> Leave space for the model's response. A <dfn>reasoning model</dfn> writes hidden working, called <dfn>thinking tokens</dfn>, before its answer. On reasoning models that space must include the thinking tokens, because they count against <code>max_tokens</code>, the setting that caps how many tokens the model may write in one reply.</li>
   </ol>
   <div class="box">
     <h4>Try it: budget an application window</h4>
@@ -364,17 +375,17 @@
 <section class="qcard" id="q2" data-q="2">
 <div class="qhead"><span class="qn">Q2</span><h3>How does "Prefix Caching" change how you design System Prompts?</h3></div>
 <div class="qbody">
-  <div class="think">A prefix cache only helps if the start of the prompt is byte-for-byte the same. What should come first, and what should come last?<br><button class="reveal">Show the answer outline</button>
+  <div class="think">A prefix cache only helps if the start of the prompt is byte-for-byte the same, meaning every character is identical. What should come first, and what should come last?<br><button class="reveal">Show the answer outline</button>
     <div class="ans">Static content first, dynamic content last. Rules and tool schemas at the start, user context at the end, so the first 5,000 tokens match across users. On GPT-6.2 and later, stable rules go in a first developer message. Append changes instead of editing the prefix, and track cache hit rate as an SLO.</div></div>
   <h4>The answer, step by step</h4>
   <ol class="bs">
     <li><b>The rule.</b> Move <b>static content to the front</b> and <b>dynamic content to the back</b>.</li>
     <li><b>The old mistake.</b> Early-LLM patterns often put the user's name or the date at the very top. That breaks the prefix cache, because the very first tokens differ on every call.</li>
     <li><b>The layout.</b> Immutable rules and tool schemas go at the beginning. The user context, which changes every turn, goes at the end.</li>
-    <li><b>The effect.</b> The first 5,000 tokens are identical across all users, which maximizes cache hits on the inference server.</li>
-    <li><b>On GPT-6.2 and later.</b> The stable rules go in a first <code>developer</code> message. Top-level <code>instructions</code> are appended after the input and billed at the uncached rate even on a cache hit.</li>
+    <li><b>The effect.</b> The first 5,000 tokens are identical across all users, which maximizes cache hits on the inference server. With <span class="ex">example values</span>: 2,000 tokens of rules + 3,000 tokens of tool schemas = 5,000 tokens.</li>
+    <li><b>On GPT-6.2 and later.</b> The stable rules go in a first <code>developer</code> message, OpenAI's name for a message holding the app builder's instructions. Top-level <code>instructions</code> are appended after the input and billed at the uncached rate even on a cache hit.</li>
     <li><b>Mid-session changes.</b> When tools or instructions must change, append the change instead of editing the prefix: a mid-conversation system message or an inline tool addition on Claude, a new <code>developer</code> message or <code>additional_tools</code> on OpenAI.</li>
-    <li><b>Measure it.</b> Track cache hit rate as an <dfn>SLO</dfn> (service level objective, a target you monitor), now that both OpenAI and Anthropic expose cache diagnostics.</li>
+    <li><b>Measure it.</b> The <dfn>cache hit rate</dfn> is the share of input tokens served from the cache: 8,000 cached out of 10,000 sent is 8,000 ÷ 10,000 = 80%. Track cache hit rate as an <dfn>SLO</dfn> (service level objective, a target you monitor), now that both OpenAI and Anthropic expose cache diagnostics.</li>
   </ol>
   <div id="w-order"></div>
   <div class="box">
@@ -535,6 +546,51 @@ function initCode(){$$('.code').forEach(el=>{const src=document.getElementById(e
 
 </script>
 <script>
+/* ===== architecture helpers (diagram + build-up walkthrough share one data set) ===== */
+function archDraw(on,hot,A){const N=A.N,E=A.E,R=A.R||{},EL=A.EL||{};let g='';
+ on.forEach(k=>{if(R[k]){const [x,y,w,h,t,o]=R[k];g+=region(x,y,w,h,t,hot.has(k),o||{})}});
+ on.forEach(k=>{if(E[k]){let e=E[k],dash=false;if(typeof e==='string'&&e[0]==='~'){dash=true;e=e.slice(1)}if(Array.isArray(e)&&e[4]==='~')dash=true;g+=typeof e==='string'?pathArrow(e,hot.has(k),dash):arrow(e[0],e[1],e[2],e[3],hot.has(k),dash)}});
+ on.forEach(k=>{if(N[k]){const [x,y,w,h,l,o]=N[k];g+=box(x,y,w,h,l,hot.has(k),o||{})}});
+ on.forEach(k=>{if(EL[k]){const [x,y,t,a]=EL[k];g+=`<text x="${x}" y="${y}" font-size="10.5" text-anchor="${a||'middle'}" fill="${hot.has(k)?'#e91e63':'#555'}" font-weight="${hot.has(k)?700:400}" paint-order="stroke" stroke="#fff" stroke-width="3">${esc(t)}</text>`}});
+ return g}
+function archFig(id,W,H,A){const el=document.getElementById(id);const all=new Set([...Object.keys(A.R||{}),...Object.keys(A.E),...Object.keys(A.N)]);
+ const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker></defs>`;
+ el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${archDraw(all,new Set(),A).replace(/#AHH?\)/g,'#ah-'+id+')')}</svg>`}
+function archWalk(id,title,W,H,A,steps){const on=new Set(),slides=[];steps.forEach(st=>{(st.add||[]).forEach(k=>on.add(k));const hot=new Set(st.hot||st.add||[]);slides.push({svg:archDraw(on,hot,A),caption:st.c,panel:st.p})});return makeWidget(id,title,W,H,slides)}
+/* ===== architecture: short-term context stack ===== */
+(function(){const A={R:{zApp:[10,10,200,420,'Your application (the harness)'],zSrv:[230,10,440,420,'Inference server (provider, or self-hosted vLLM / SGLang)']},
+ N:{user:[20,36,180,40,['User message'],{fill:'#fff',stroke:'#bbb'}],
+  pb:[20,110,180,56,['Prompt builder','static first, dynamic last'],{fill:'#fff3e0',stroke:'#ffb74d'}],
+  notes:[20,200,180,44,['Notes file','reread after compaction'],{fill:'#fff3e0',stroke:'#ffb74d'}],
+  raw:[20,272,180,44,['Raw transcript, kept','beside any summary'],{fill:'#f5f5f5',stroke:'#bbb'}],
+  api:[250,36,180,48,['API front end','cache_salt per tenant'],{fill:'#e3f2fd',stroke:'#64b5f6'}],
+  comp:[480,36,180,56,['Compaction and','context editing'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  pc:[250,120,180,56,['Prefix cache lookup','same start = reuse KV'],{fill:'#f5f3ff'}],
+  pg:[480,120,180,56,['Paged KV allocator','hands out small blocks'],{fill:'#f5f3ff'}],
+  gpu:[250,214,180,56,['GPU','computes KV for','new tokens only'],{fill:'#f5f3ff'}],
+  hbm:[480,214,180,44,['GPU HBM: KV cache'],{fill:'#e3f2fd',stroke:'#64b5f6'}],
+  dram:[480,284,180,40,['Host DRAM'],{fill:'#f5f5f5',stroke:'#bbb'}],
+  disk:[480,348,180,40,['Disk, object storage, peers'],{fill:'#f5f5f5',stroke:'#bbb'}],
+  resp:[250,330,180,44,['Reply streams back'],{fill:'#fff',stroke:'#bbb'}]},
+ E:{e1:[110,76,110,108],e2:[200,128,248,70],e3:[340,84,340,118],e4:[430,148,478,148],e5:[340,176,340,212],e6:[430,240,478,236],e7:[570,258,570,282],e8:[570,324,570,346],e9:[340,270,340,328],e10:[250,350,202,302],e11:[430,56,478,56],e12:'~M480,86 C420,100 260,100 202,124',e13:[110,198,110,168]},
+ EL:{e1:[118,96,'message','start'],e2:[226,92,'prompt'],e3:[348,103,'salted key','start'],e4:[454,140,'blocks'],e5:[348,196,'new tokens','start'],e6:[454,230,'KV'],e7:[578,274,'spill','start'],e8:[578,339,'spill','start'],e9:[348,302,'tokens','start'],e10:[230,318,'kept'],e11:[454,48,'old turns'],e12:[430,114,'compaction block'],e13:[118,186,'reread','start']}};
+ archFig('fig-arch',680,440,A);
+ archWalk('w-arch','The short-term context stack, built box by box',680,440,A,[
+  {add:['zApp','user'],c:'Your application is the harness around the model. Every turn starts with a user message.'},
+  {add:['pb','e1'],c:'The prompt builder puts the static parts first (rules, tool schemas) and the parts that change last (user name, date, the new message).'},
+  {add:['zSrv','api','e2'],c:'The prompt goes to the inference server’s API. On a shared self-hosted server, each request carries a cache_salt for its tenant.'},
+  {add:['pc','e3'],c:'The prefix cache looks for a cached start that matches this prompt exactly, under this tenant’s salt.'},
+  {add:['pg','e4'],c:'The paged allocator hands out KV cache memory in small blocks, so almost none is wasted.'},
+  {add:['gpu','e5'],c:'The GPU computes keys and values only for the tokens the cache did not already hold.'},
+  {add:['hbm','e6'],c:'The KV cache lives in GPU HBM, the GPU’s own fast memory.'},
+  {add:['dram','disk','e7','e8'],c:'When HBM fills, the cache spills to host DRAM, then to disk, object storage or peer nodes.'},
+  {add:['resp','e9','raw','e10'],c:'The reply streams back, and the application appends it to the raw transcript. Earlier turns are never edited.'},
+  {add:['comp','e11','e12'],c:'When history gets long, the provider compacts old turns or clears stale tool results, and returns a compaction block for the next call.'},
+  {add:['notes','e13'],c:'After compaction, the harness makes the model reread its notes file.'},
+  {c:'Trace 1, a cache hit: a 7,000-token prefix (example value) matches, so the GPU computes only the new message and the reply starts sooner.',hot:['user','e1','pb','e2','api','e3','pc','e5','gpu','e9','resp']},
+  {c:'Trace 2, a long session returns: its prefix was spilled to host DRAM, so it is loaded back instead of recomputed.',hot:['pc','e6','hbm','e7','dram']},
+  {c:'Trace 3, compaction: old turns go to the provider, a compaction block comes back, the harness rereads its notes, and the raw transcript stays as the record.',hot:['api','e11','comp','e12','pb','notes','e13','raw']}
+ ])})();
 /* ===== W1 lifecycle ===== */
 (function(){
  const N={u:[20,30,150,40,['User query'],{fill:'#fff',stroke:'#bbb'}],h:[20,80,150,40,['Recent history'],{fill:'#fff',stroke:'#bbb'}],s:[20,130,150,40,['System instructions'],{fill:'#fff',stroke:'#bbb'}],
@@ -653,6 +709,31 @@ sliders(['pc-s','pc-n','pc-c'],{'pc-s':v=>fmt(v),'pc-n':v=>fmt(v),'pc-c':v=>fmt(
 sliders(['ov-t'],{'ov-t':v=>fmt(v)},function(){const h=+$('#ov-h').value,t=+$('#ov-t').value,L=2**32,prod=t*h;const m=$('#ov-meter');m.classList.toggle('over',prod>=L);m.querySelector('i').style.width=Math.min(100,100*prod/L)+'%';
  $('#ov-say').className='say'+(prod>=L?' bad':'');$('#ov-say').innerHTML=`${fmt(t)} tokens × ${fmt(h)} = <b>${fmt(prod)}</b>, against the 32-bit limit 2<sup>32</sup> = ${fmt(L)}. `+(prod>=L?'The offset overflows: on a kernel without the v0.35.0 fix, it could land in another user’s rows.':`Still below the limit. With hidden size ${fmt(h)}, the overflow starts at 2<sup>32</sup> ÷ ${fmt(h)} = ${fmt(L/h)} tokens.`)});
 $('#ov-h').addEventListener('change',()=>$('#ov-t').dispatchEvent(new Event('input')));
+/* ===== W5b wraparound ===== */
+(function(){const b=builder(),S=b.S;S.t=null;S.wrap=false;S.cmp=0;
+ const L=2**32,H=8192;
+ function render(s,hot){let g=label(20,22,'GPU memory for one batch, counted in slots from 0 (hidden size 8,192, an example value)',{fs:11.5,fill:'#777'});
+  g+=`<rect x="20" y="40" width="190" height="40" rx="4" fill="#e3f2fd" stroke="#64b5f6"/><text x="115" y="64" text-anchor="middle" font-size="11.5">User A’s rows</text>`;
+  g+=`<rect x="210" y="40" width="390" height="40" rx="4" fill="#f5f3ff" stroke="#9c8fe0"/><text x="405" y="64" text-anchor="middle" font-size="11.5">User B’s rows</text>`;
+  g+=label(20,96,'0',{fs:11})+label(600,96,'4,294,967,295 (largest 32-bit number)',{fs:11,anchor:'end'});
+  if(s.cmp)g+=`<rect x="20" y="246" width="580" height="34" rx="4" fill="#fff" stroke="#bbb"/>`+label(310,268,'offset = token number × 8,192, kept in a 32-bit number',{fs:12,bold:true,anchor:'middle',hot:hot.has('f')});
+  if(s.t!==null){const real=s.t*H,stored=real%L;const x=20+580*stored/L;const c=hot.has('p')?'#e91e63':'#555';
+   g+=`<g class="pop"><line x1="${x}" y1="150" x2="${x}" y2="84" stroke="${c}" stroke-width="2.4" marker-end="url(#${hot.has('p')?'AHH':'AH'})"/></g>`;
+   g+=label(20,182,`token ${fmt(s.t)} × 8,192 = ${fmt(real)}`,{fs:12.5,bold:true,hot:hot.has('p')});
+   g+=label(20,202,real>=L?`too big: ${fmt(real)} − 4,294,967,296 = ${fmt(stored)} is what is kept`:'fits in 32 bits, so the offset is correct',{fs:12.5,bold:true,hot:hot.has('p'),fill:real>=L?'#c62828':'#2e7d32'});
+   if(s.who)g+=label(20,226,s.who,{fs:12.5,bold:true,hot:hot.has('w'),fill:'#c62828'})}
+  return g}
+ b.snap('Inside one batch, the tokens of several users sit one after another in GPU memory. Each token has a row of 8,192 slots.',[]);
+ S.cmp=1;b.snap('To find a token’s row, the CUDA kernel multiplies the token’s number by 8,192. The bug: it kept the result in a 32-bit number.',['f']);
+ S.t=0;b.snap('Token 0 starts at slot 0, the first row of user A.',['p']);
+ S.t=1;b.snap('Token 1 starts at 1 × 8,192 = 8,192, the next row.',['p']);
+ S.t=524287;b.snap('Token 524,287, deep in user B’s part, starts at 4,294,959,104. That still fits under 4,294,967,295.',['p']);
+ S.t=524288;b.snap('Token 524,288 should start at 4,294,967,296, which is 2^32. That is one more than a 32-bit number can hold, so it wraps round to 0.',['p']);
+ S.who='Slot 0 is user A’s first row: user B’s token now reads or writes user A’s data';b.snap('So user B’s token is read from, or written to, user A’s first row. That is the cross-user path.',['w']);
+ S.t=524290;S.who='Slot 16,384 is user A’s third row';b.snap('Two tokens later the same thing happens: 524,290 × 8,192 wraps to 16,384, user A’s third row.',['p','w']);
+ S.who='';b.snap('The overflow only starts once tokens × hidden size reaches 2^32. A larger hidden size reaches it with fewer tokens: 2^32 ÷ 16,384 = 262,144 tokens.',['f']);
+ b.snap('vLLM v0.35.0 fixed this overflow. On a shared server, stay on v0.35.0 or later.',[]);
+ buildWalk('w-wrap','How a 32-bit offset wraps into another user’s rows',620,290,b,render)})();
 /* ===== W6 windows ===== */
 (function(){const b=builder(),S=b.S;S.m='all';
  function render(s,hot){let g='';const n=20,w=24;

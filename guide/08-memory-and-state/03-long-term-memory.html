@@ -192,26 +192,26 @@
   <div class="text">
   <h1 class="title">Long-Term Memory</h1>
   <p class="source">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
-  <p class="lede">Long-term memory is the L2 and L3 tiers: what an AI system keeps across sessions. Production stacks have moved from simple "history RAG", which searches old chat messages, to <b>multi-representation stores</b> that combine vector, graph, relational and file-based data. Dedicated memory services now come in three shapes: fact stores on top of your vector database (Mem0), temporal knowledge graphs (Zep/Graphiti, Cognee), and git-backed memory files (Letta MemFS, the Claude memory tool). This page covers what each kind of memory stores, how they combine, how memory is pruned, and how to keep one user's memory away from another.</p>
+  <p class="lede">Long-term memory is the L2 and L3 tiers: what an AI system keeps across sessions. L2 holds past events and L3 holds lasting facts (see Memory Architectures). <dfn>RAG</dfn> (retrieval-augmented generation) means searching for relevant text and adding it to the prompt before the model answers. Production stacks have moved from simple "history RAG", which searches old chat messages, to <b>multi-representation stores</b> that combine vector, graph, relational and file-based data. A <dfn>vector database</dfn> finds texts by closeness of meaning. A <dfn>knowledge graph</dfn> stores things as <dfn>nodes</dfn> joined by labelled links called <dfn>edges</dfn>. <dfn>Relational</dfn> data is ordinary database tables. File-based data is plain text files. Dedicated memory services now come in three shapes: fact stores on top of your vector database (Mem0), temporal knowledge graphs, whose edges carry dates (Zep/Graphiti, Cognee), and git-backed memory files, kept in <dfn>git</dfn>, a tool that records every version of a set of files (Letta MemFS, the Claude memory tool). This page covers what each kind of memory stores, how they combine, how memory is pruned, and how to keep one user's memory away from another.</p>
   <p>Click each card to see its main idea.</p>
   <div class="cards" data-activity>
     <div class="flip"><div class="front"><div class="icon">📓</div><div class="t">Episodic</div>What is stored?</div><div class="back">Trajectories: sequences of events and their outcomes, with a summary for search and raw logs in cold storage.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">🔖</div><div class="t">Semantic</div>What is a fact?</div><div class="back">A triplet such as (User_1, HAS_PREFERENCE, Dark_Mode), found by a fact extraction agent.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">🕸️</div><div class="t">Vector + graph</div>Why both?</div><div class="back">Vectors find related nodes; graph traversal finds connected ones. But Mem0 v2 dropped graph databases, so check first.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">🍂</div><div class="t">Pruning</div>Is more memory better?</div><div class="back">No. Memory is a liability if it grows unchecked: decay, consolidate, forget on request, gate injection, add scope and expiry.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">🔐</div><div class="t">Tenancy</div>What is the top risk?</div><div class="back">Cross-session leakage. Make user_id a hard partition key, and test isolation on every code path.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔖</div><div class="t">Semantic</div>What is a fact?</div><div class="back">A triplet, a fact written as (subject, relationship, object), such as (User_1, HAS_PREFERENCE, Dark_Mode). A fact extraction agent, a model reading each turn, finds them.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🕸️</div><div class="t">Vector + graph</div>Why both?</div><div class="back">Vector search finds items close in meaning; graph traversal, following links from one item to the next, finds connected ones. But Mem0 v2 dropped graph databases, so check first whether you need one.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🍂</div><div class="t">Pruning</div>Is more memory better?</div><div class="back">No. Memory is a liability if it grows unchecked. The five controls: let old memories decay, merge (consolidate) them, forget on request, decide per request whether to add memories at all, and store a scope and expiry date with each one.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔐</div><div class="t">Tenancy</div>What is the top risk?</div><div class="back">Cross-session leakage: one user's memories reaching another user. Make user_id a hard partition key, a field the database itself uses to keep users apart, and test isolation on every code path.</div><span class="hint">click to flip</span></div>
   </div>
-  <div class="toc"><b>On this page:</b>
-    <a href="#toc">Table of Contents</a> <a href="#episodic">Episodic Memory: The Personal Log</a> <a href="#semantic">Semantic Memory: The Fact Store</a> <a href="#hybrid">Hybrid Vector-Graph Storage</a> <a href="#prune">Memory Pruning and Decay</a> <a href="#privacy">Privacy and Multi-Tenancy</a> <a href="#questions">Interview Questions</a> <a href="#quiz">Quiz</a> <a href="#refs">References</a></div>
+    <div class="toc"><b>On this page:</b>
+    <a href="#toc">Table of Contents</a> <a href="#episodic">Episodic Memory: The Personal Log</a> <a href="#semantic">Semantic Memory: The Fact Store</a> <a href="#hybrid">Hybrid Vector-Graph Storage</a> <a href="#prune">Memory Pruning and Decay</a> <a href="#privacy">Privacy and Multi-Tenancy</a> <a href="#arch">The whole system</a> <a href="#questions">Interview Questions</a> <a href="#quiz">Quiz</a> <a href="#refs">References</a></div>
   <p class="sub" id="toc" style="font-size:13.5px;color:#666">Table of Contents: the source's own contents list is the outline above. Each link jumps to the matching section.</p>
 
   <h2 id="episodic">1. Episodic Memory: The Personal Log</h2>
   <p>Episodic memory stores <dfn>trajectories</dfn>: sequences of events and their outcomes, such as every step an agent took on a task and whether the task succeeded.</p>
   <ul>
-    <li><b>Data structure:</b> <code>(Timestamp, Interaction_ID, Trajectory_Summary, Embedding)</code>. The <dfn>embedding</dfn> is a list of numbers that represents the summary's meaning, so similar summaries can be found by search.</li>
-    <li><b>The rationale.</b> If an agent successfully built a React component using a specific tool sequence last month, it should recall that success when asked to build another one today.</li>
-    <li><b>Implementation note.</b> Store the <i>summary</i> for retrieval, and the <i>raw logs</i> in <dfn>cold storage</dfn> (cheap, slower storage such as S3 or GCS) for forensic analysis, meaning working out later what happened.</li>
-    <li>Keeping raw logs also makes <b>read-time curation</b> possible. Just-in-Time Memory (arXiv 2609.27334) curates raw trajectories for the current task at read time, and it beat the strongest write-time memory baseline on ALFWorld, WebShop and tau2-bench.</li>
+    <li><b>Data structure:</b> <code>(Timestamp, Interaction_ID, Trajectory_Summary, Embedding)</code>: when it happened, an ID for the run, a short text summary of it, and the embedding. The <dfn>embedding</dfn> is a list of numbers that represents the summary's meaning, so similar summaries can be found by search.</li>
+    <li><b>The rationale.</b> An <dfn>agent</dfn> is a model that works in a loop, calling tools and acting on the results. A React component is one piece of a web page built with the React library. If an agent successfully built a React component using a specific tool sequence last month, it should recall that success when asked to build another one today.</li>
+    <li><b>Implementation note.</b> Store the <i>summary</i> for retrieval, and the <i>raw logs</i> in <dfn>cold storage</dfn> (cheap, slower storage such as Amazon S3 or Google Cloud Storage, GCS) for forensic analysis, meaning working out later what happened.</li>
+    <li>Keeping raw logs also makes <b>read-time curation</b> possible. Just-in-Time Memory (arXiv 2609.27334; arXiv is a public website for research papers) curates raw trajectories for the current task at read time, and it beat the strongest write-time memory baseline (the best method that tidies memory when it is saved) on ALFWorld, WebShop and tau2-bench, three published sets of agent test tasks.</li>
   </ul>
 </div>
 <div id="w-episode"></div>
@@ -220,10 +220,10 @@
   <h2 id="semantic">2. Semantic Memory: The Fact Store</h2>
   <p>Semantic memory stores <b>discovered facts</b> about <dfn>entities</dfn>, the people, companies and things the conversation is about.</p>
   <ul>
-    <li><b>Entity identification.</b> A "fact extraction agent" parses every user turn and pulls out facts.</li>
+    <li><b>Entity identification.</b> A "fact extraction agent", a model given that one job, reads every user turn and pulls out facts.</li>
     <li><b>Example triplets.</b> A <dfn>triplet</dfn> is a fact written as (subject, relationship, object):
-      <ul><li><code>(User_1, HAS_PREFERENCE, Dark_Mode)</code></li><li><code>(Company_X, USES_SDK, Stripe)</code></li></ul></li>
-    <li><b>Technology.</b> Knowledge graphs (Neo4j, AWS Neptune) combined with relational tagging, or a fact store inside the vector database with an entity index (Mem0 v2). An <dfn>entity index</dfn> is a lookup from each entity's name to the facts that mention it.</li>
+      <ul><li><code>(User_1, HAS_PREFERENCE, Dark_Mode)</code></li><li><code>(Company_X, USES_SDK, Stripe)</code>: Company_X uses the software kit (SDK) of Stripe, a payments service.</li></ul></li>
+    <li><b>Technology.</b> Knowledge graphs (Neo4j and AWS Neptune are two graph databases) combined with relational tagging (labels kept in ordinary database tables), or a fact store inside the vector database with an entity index (Mem0 v2). An <dfn>entity index</dfn> is a lookup from each entity's name to the facts that mention it.</li>
   </ul>
   <div class="box" data-activity>
     <h4>Try it: extract triplets from a user turn</h4>
@@ -233,19 +233,19 @@
   </div>
 
   <h2 id="hybrid">3. Hybrid Vector-Graph Storage</h2>
-  <p>The guide says staff-level engineers use <dfn>GraphRAG-style memory</dfn>, where the relationships between facts carry the value.</p>
+  <p>The guide says staff-level (senior) engineers use <dfn>GraphRAG-style memory</dfn>: RAG that searches a graph of facts, where the relationships between facts carry the value.</p>
   <ul>
     <li><b>Vector search</b> finds "related" nodes: nodes whose meaning is close to the query.</li>
     <li><b>Graph traversal</b> finds "connected" nodes: nodes reached by following edges from a starting node.</li>
-    <li><b>The win.</b> If you search for "Project Alpha", vector search finds the name, but graph traversal finds the 10 developers, the deadline and the linked code repos.</li>
+    <li><b>The win.</b> If you search for "Project Alpha", vector search finds the name, but graph traversal finds the 10 developers, the deadline and the linked code repos (repositories, the folders that hold a project's code).</li>
   </ul>
 </div>
 <div id="w-hybrid"></div>
 <div class="text">
   <h3 class="sub" id="counter">The counter-argument got stronger in 2026</h3>
   <ul>
-    <li>Mem0 v2.0.0 (April 2026) removed its Neo4j, Memgraph, Kuzu and Apache AGE drivers, about 4,000 lines of code.</li>
-    <li>Instead it stores entity links in a parallel collection inside the existing vector store. It fuses three signals into one retrieval score: semantic similarity, <dfn>BM25</dfn> (a classic keyword-match score), and entity boosting (extra score when the query names an entity the memory mentions).</li>
+    <li>Mem0 v2.0.0 (April 2026) removed its Neo4j, Memgraph, Kuzu and Apache AGE drivers, about 4,000 lines of code. These are four graph databases, and a <dfn>driver</dfn> is the code that lets Mem0 talk to one of them.</li>
+    <li>Instead it stores entity links in a parallel collection (a second table kept beside the memories) inside the existing vector store. It fuses three signals into one retrieval score: semantic similarity, <dfn>BM25</dfn> (a classic keyword-match score), and entity boosting (extra score when the query names an entity the memory mentions).</li>
     <li><b>The bet:</b> for user-preference memory, entity-aware retrieval captures most of the graph's benefit without running a second database.</li>
     <li><b>When to use a real graph:</b> when you need <dfn>multi-hop traversal</dfn> (following several edges in a row) or <b>temporal validity</b>, such as "what was true on March 12?". That is Zep/Graphiti's strength. Every edge carries <code>valid_at</code> / <code>invalid_at</code> (when the fact was true in the world) alongside <code>created_at</code> / <code>expired_at</code> (when the system learned the fact and retired it).</li>
   </ul>
@@ -276,18 +276,18 @@
   <p>Memory is a liability if it grows unchecked. There are five controls.</p>
   <div class="tabs" data-activity>
     <div class="tabbar"><button class="on">Temporal decay</button><button>Consolidation</button><button>Explicit forgetting</button><button>Gated injection</button><button>Scope and expiry</button></div>
-    <div class="tabpane on"><p>Older memories lose their "relevance score" unless they are accessed often.</p></div>
+    <div class="tabpane on"><p>Older memories lose their "relevance score", a number that ranks how useful a memory is likely to be, unless they are accessed often.</p></div>
     <div class="tabpane"><p>Merge, for example, 10 separate interactions about "billing" into one high-quality summary node.</p><p>This increasingly runs <b>off the request path</b>, meaning in the background rather than while a user waits. Anthropic's Dreams research preview reads a memory store plus past transcripts and writes a reorganized store. Mem0's Dream does merging and superseding on its paid plans.</p></div>
-    <div class="tabpane"><p>Honour the GDPR "right to be forgotten" by deleting every episodic and semantic cluster tied to a user ID. That includes derived summaries, backups, and git history for file-based memory.</p></div>
-    <div class="tabpane"><p>Retrieval relevance is not the same as usefulness. On MemTrapBench (arXiv 2608.20202) tasks built to trigger memory traps, correct and semantically relevant memories still caused <dfn>reasoning fixation</dfn> (clinging to the memory) and <dfn>belief distortion</dfn> (the memory bending what the model believes about the current task). Every memory strategy it tested did worse than no memory.</p><p>So decide per request whether memory goes into the context at all.</p></div>
-    <div class="tabpane"><p>DejaVuBench (arXiv 2612.10884, December 7, 2026; nine models, six task suites) found task-specific notes reused as general rules, and stale notes surviving a policy change made partway through.</p><p>Store the scope, the source run and an expiry or review date with every lesson.</p></div>
+    <div class="tabpane"><p>Honour the GDPR (the EU data protection law) "right to be forgotten" by deleting every episodic and semantic cluster (every group of past events and facts) tied to a user ID. That includes derived summaries, backups, and git history for file-based memory.</p></div>
+    <div class="tabpane"><p>Retrieval relevance is not the same as usefulness. MemTrapBench (arXiv 2608.20202) is a benchmark, a fixed set of test tasks with a score. On its tasks built to trigger memory traps, correct and semantically relevant memories still caused <dfn>reasoning fixation</dfn> (clinging to the memory) and <dfn>belief distortion</dfn> (the memory bending what the model believes about the current task). Every memory strategy it tested did worse than no memory.</p><p>So decide per request whether memory goes into the context at all.</p></div>
+    <div class="tabpane"><p>DejaVuBench (arXiv 2612.10884, December 7, 2026; nine models, six task suites, meaning six groups of related test tasks) found task-specific notes reused as general rules, and stale notes surviving a policy change made partway through (a rule of the task was changed and the agent kept following the old one).</p><p>Store the scope, the source run and an expiry or review date with every lesson.</p></div>
   </div>
 </div>
 <div id="w-decay"></div>
 <div class="text">
   <div class="box" data-activity>
     <h4>Try it: temporal decay with reinforcement</h4>
-    <p class="sub">One simple decay rule, written by us as an <span class="ex">example</span>: relevance halves every half-life, and each access resets the clock. The guide only says that old memories lose relevance unless accessed often. Each memory below shows days since its last access. Set the half-life and the archive threshold to see which memories fall below it.</p>
+    <p class="sub">One simple decay rule, written by us as an <span class="ex">example</span>: relevance halves every half-life, and each access resets the clock. The guide only says that old memories lose relevance unless accessed often. Each memory below shows days since its last access. Set the half-life and the archive threshold to see which memories fall below it. Worked example with a 30-day half-life: after 30 days unused, relevance is 1 × 0.5 = 0.5; after 60 days, 0.5 × 0.5 = 0.25; after 90 days, 0.25 × 0.5 = 0.125.</p>
     <div class="row"><label>Half-life (days)</label><input type="range" id="dc-h" min="5" max="180" step="5" value="30"><span class="val" id="dc-h-v"></span></div>
     <div class="row"><label>Archive below relevance</label><input type="range" id="dc-t" min="0.05" max="0.5" step="0.05" value="0.2"><span class="val" id="dc-t-v"></span></div>
     <div class="bars" id="dc-bars"></div>
@@ -298,9 +298,9 @@
   <div class="callout"><b>Caution: cross-session leakage is the number one security risk in global memory.</b> Make the <code>user_id</code> a hard <dfn>partition key</dfn> in your vector DB metadata, a field the database itself uses to keep each user's records apart. Never rely on the LLM to filter results by user.</div>
   <p>The partition has to hold on every code path, and late 2026 showed how often it does not.</p>
   <ul>
-    <li><b>Graphiti</b> let a lookup by episode UUID cross groups until 0.32.1 (November 24, 2026). 1.0.0rc1 (December 9) makes <code>group_id</code> mandatory everywhere.</li>
-    <li><b>CrewAI's</b> default LanceDB memory had a <dfn>SQL filter injection</dfn> (user text slipping into a database filter and changing it). It let an authenticated user read or delete other scopes when the app built scopes from tenant-influenced input (GHSA-r7cq-p8qg-7h3w, fixed in 1.15.29).</li>
-    <li>So test isolation with two tenants on get-by-ID, search, delete and list, as well as on search alone.</li>
+    <li><b>Graphiti</b>, Zep's open-source graph library, let a lookup by episode UUID (the unique ID of one stored event) cross groups, its name for tenants, until version 0.32.1 (November 24, 2026). 1.0.0rc1 (December 9; rc means release candidate, a test build of 1.0.0) makes <code>group_id</code> mandatory everywhere.</li>
+    <li><b>CrewAI</b> is an agent framework, and LanceDB is a vector database. <b>CrewAI's</b> default LanceDB memory had a <dfn>SQL filter injection</dfn> (user text slipping into a database filter and changing it). It let an authenticated (signed-in) user read or delete other <dfn>scopes</dfn>, CrewAI's name for separate memory areas, when the app built scopes from text a tenant (one customer) could influence (GHSA-r7cq-p8qg-7h3w, a GitHub security advisory ID; fixed in 1.15.29).</li>
+    <li>So test isolation with two tenants on get-by-ID (fetch one record by its ID), search, delete and list (fetch all records), as well as on search alone.</li>
   </ul>
 </div>
 <div id="w-tenant"></div>
@@ -316,9 +316,9 @@
   </div>
   <h3 class="sub" id="controls">Three further controls</h3>
   <ul>
-    <li><b>Write-gate shared memory.</b> Memory that many users can write to is a target for <dfn>poisoning</dfn> (planting false or harmful memories). Asana (September 2026) lets anyone give an agent feedback on a task, but only admins and editors can commit it to permanent shared memory or delete from it. Everyone else's feedback applies only to the current task.</li>
-    <li><b>Operator-blind storage when required.</b> For memory the provider itself must not read, the reference design is client-held keys with enclave processing and publicly attested server software. An <dfn>enclave</dfn> is a sealed part of a processor the operator cannot look into; <dfn>attested</dfn> means it can prove which software it runs. Google described this for Private AI Compute on September 23, 2026, as a plan with no product dates.</li>
-    <li><b>Memory is end-user data, so give it its own role.</b> On December 7, 2026 Google Cloud removed Memory Bank and Sessions permissions from broad roles such as <code>roles/aiplatform.user</code> and <code>roles/aiplatform.viewer</code>. Custom service accounts now need a dedicated role such as <code>roles/aiplatform.memoryUser</code>. Copy the idea on any platform: access to the model should not imply access to what it remembers.</li>
+    <li><b>Write-gate shared memory.</b> Memory that many users can write to is a target for <dfn>poisoning</dfn> (planting false or harmful memories). Asana, a work-management app, (September 2026) lets anyone give an agent feedback on a task, but only admins and editors can commit it (save it for good) to permanent shared memory or delete from it. Everyone else's feedback applies only to the current task.</li>
+    <li><b>Operator-blind storage when required.</b> The <dfn>operator</dfn> is whoever runs the servers. For memory the provider itself must not read, the reference design is client-held keys with enclave processing and publicly attested server software. An <dfn>enclave</dfn> is a sealed part of a processor the operator cannot look into; <dfn>attested</dfn> means it can prove which software it runs. Google described this for Private AI Compute on September 23, 2026, as a plan with no product dates.</li>
+    <li><b>Memory is end-user data, so give it its own role.</b> A <dfn>role</dfn> is a named bundle of permissions you grant to a person or program. Memory Bank and Sessions are Google Cloud's stored-memory and conversation features for agents. On December 7, 2026 Google Cloud removed Memory Bank and Sessions permissions from broad roles such as <code>roles/aiplatform.user</code> and <code>roles/aiplatform.viewer</code>. Custom <dfn>service accounts</dfn>, the identities programs use to call Google Cloud, now need a dedicated role such as <code>roles/aiplatform.memoryUser</code>. Copy the idea on any platform: access to the model should not imply access to what it remembers.</li>
   </ul>
   <div class="box" data-activity>
     <h4>Try it: allow or deny? <span class="score" id="wg-score"></span></h4>
@@ -327,6 +327,12 @@
   </div>
   <p>See <a href="../07-agentic-systems/05-agent-memory-and-state.html">Agent Memory and State</a> for interview questions on memory poisoning and tenant isolation.</p>
 
+  <h2 id="arch">The whole system</h2>
+  <p>Before the interview questions, here is everything on this page joined into one system.</p>
+  <div class="box" id="fig-arch-box"><h4>The whole system on one picture</h4><p class="sub">Every part this page names, joined up. The write path runs after each turn, the read path runs while the user waits, and background jobs tidy the stores later. Every part was explained in the sections above, and the walkthrough after the picture builds it one box at a time and then follows three requests through it.</p><div id="fig-arch"></div></div>
+</div>
+<div id="w-arch"></div>
+<div class="text">
   <h2 id="questions">6. Interview Questions</h2>
   <p>Open each question, think first, then read the answer. Your "understood" marks are saved in this browser. Understood so far: <b id="und-n">0</b> of 3.</p>
 <section class="qcard" id="q1" data-q="1">
@@ -340,7 +346,7 @@
     <li><b>Knowledge graphs for structural semantic knowledge</b>: relationships, attributes and hierarchies, because you need "deterministic" traversal, the same answer every time you follow the same links.</li>
     <li><b>Hybrid in production.</b> The vector index points to graph IDs. The system finds the right starting node by vector search, then traverses the graph for high-precision context.</li>
     <li><b>Check before adding the graph.</b> Ask whether entity-aware retrieval in the vector store is enough. Mem0 dropped graph databases in v2 on exactly that bet.</li>
-    <li><b>When the graph earns its operational cost:</b> when queries are multi-hop or time-scoped.</li>
+    <li><b>When the graph earns its operational cost</b> (the work of running and maintaining a second database): when queries are multi-hop or time-scoped (asking what was true at a given date).</li>
   </ol>
   <div class="box">
     <h4>Try it: vector, graph, or entity-aware vector? <span class="score" id="vg-score"></span></h4>
@@ -363,12 +369,12 @@
     <div class="ans">Index overload: many low-quality new facts bury the good old ones, so retrieval precision drops. ADD-only write paths make it likelier. Mitigate with quality-weighted retrieval (boost supervisor-verified memories) and scheduled consolidation that merges duplicates and supersedes stale facts.</div></div>
   <h4>The answer, step by step</h4>
   <ol class="bs">
-    <li><b>In fine-tuned agents,</b> <dfn>catastrophic forgetting</dfn> happens when new training data wipes out old knowledge.</li>
+    <li><b>In fine-tuned agents,</b> <dfn>catastrophic forgetting</dfn> happens when new training data wipes out old knowledge. <dfn>Fine-tuning</dfn> is training an existing model further on new examples, which changes its weights (its learned numbers).</li>
     <li><b>In agentic memory (RAG-based),</b> it refers to <b>index overload</b>.</li>
-    <li>If an agent adds 1,000 low-quality new "facts" to its memory, retrieval <dfn>precision</dfn> (the share of retrieved items that are actually good) drops.</li>
+    <li>If an agent adds 1,000 low-quality new "facts" to its memory, retrieval <dfn>precision</dfn> (the share of retrieved items that are actually good) drops. Worked example: if 7 of the top 10 results are good, precision@10 (precision over the top 10) is 7 ÷ 10 = 70%.</li>
     <li>That effectively makes the agent "forget" the older, higher-quality facts, because they are buried in noise.</li>
-    <li><b>ADD-only write paths make it likelier.</b> Mem0 v2 has no update or delete pass, so this happens unless something consolidates later.</li>
-    <li><b>Mitigation one: quality-weighted retrieval.</b> Memories with high "verification scores" from a supervisor are boosted over raw logs.</li>
+    <li><b>ADD-only write paths make it likelier.</b> ADD-only means a save only ever adds new memories. Mem0 v2 has no update or delete pass, so this happens unless something consolidates later.</li>
+    <li><b>Mitigation one: quality-weighted retrieval.</b> A <dfn>supervisor</dfn> here is a reviewer, a person or a model, that checks memories and gives each a "verification score". Memories with high verification scores are boosted over raw logs.</li>
     <li><b>Mitigation two:</b> a scheduled consolidation job that merges duplicates and supersedes stale facts.</li>
   </ol>
   <div id="w-overload"></div>
@@ -396,14 +402,18 @@
     <div class="ans">Same task stream with memory off, plain retrieval over raw logs, and the new layer, over several seeds. Score success and cost separately. Change a policy halfway and check that the old rule is dropped. Trace failures back to the memory that caused them, which needs source links.</div></div>
   <h4>The answer, step by step</h4>
   <ol class="bs">
-    <li><b>Three arms.</b> Run the same task stream with memory off, with plain retrieval over raw logs, and with the new memory layer.</li>
-    <li><b>Several seeds each.</b> A <dfn>seed</dfn> is the starting value of the random number generator, so different seeds give different but repeatable runs. Seeds matter because memory adds variance.</li>
+    <li><b>Three arms.</b> An <dfn>arm</dfn> is one version of the system in a comparison. Run the same task stream with memory off, with plain retrieval over raw logs, and with the new memory layer.</li>
+    <li><b>Several seeds each.</b> A <dfn>seed</dfn> is the starting value of the random number generator, so different seeds give different but repeatable runs. Seeds matter because memory adds variance, meaning the results swing more from run to run.</li>
+    <li><b>How spread is measured.</b> The <dfn>pass rate</dfn> is the share of tasks a run completes. The <dfn>standard deviation</dfn> is the typical distance of each run's pass rate from the average of all runs. Worked example with the <span class="ex">example values</span> from the walkthrough below, three seeds with memory scoring 88%, 12% and 60%:
+      <div class="eq">Average: (88 + 12 + 60) ÷ 3 = 160 ÷ 3 ≈ 53.3<br>Distance of each run from the average: 88 − 53.3 = 34.7;  12 − 53.3 = −41.3;  60 − 53.3 = 6.7<br>Square each distance: 34.7² ≈ 1,201.8;  41.3² ≈ 1,708.4;  6.7² ≈ 44.4<br>Add them: 1,201.8 + 1,708.4 + 44.4 ≈ 2,954.7<br>Divide by one less than the number of runs: 2,954.7 ÷ (3 − 1) ≈ 1,477.3<br>Square root: √1,477.3 ≈ 38.4 points</div>
+      The same steps on the runs without memory, 52%, 47% and 55%, give about 4.0 points. The walkthrough after this answer plays these steps one at a time.</li>
     <li><b>The evidence.</b> On DejaVuBench, the pass-rate standard deviation across three seeds reached 41 points with memory, against at most 5 points without it. So one good run proves nothing.</li>
-    <li><b>Score success and cost separately.</b> On that benchmark, memory cut exploration cost without consistently raising success. Cheaper at equal quality can still be worth shipping, but it is a different claim.</li>
+    <li><b>Score success and cost separately.</b> On that benchmark, memory cut exploration cost (the steps and tokens an agent spends trying things out) without consistently raising success. Cheaper at equal quality can still be worth shipping, but it is a different claim.</li>
     <li><b>Stress test.</b> Change a policy halfway through the stream, and check whether the agent drops the old rule.</li>
     <li><b>Trace failures.</b> Trace each failure back from the bad action to the memory that caused it. That is only possible if every memory links to its source run.</li>
   </ol>
   <div id="w-seeds"></div>
+  <div id="w-sd"></div>
   <div class="box">
     <h4>Try it: how many seeds before you trust it?</h4>
     <p class="sub">A simulated agent whose true pass rate is the same with and without memory. Its run-to-run spread is the guide's DejaVuBench figures: up to 41 points of standard deviation with memory, at most 5 without. Press "Run seeds" to draw new runs; the true pass rate and seed count are <span class="ex">example values</span>.</p>
@@ -568,6 +578,87 @@ function initCode(){$$('.code').forEach(el=>{const src=document.getElementById(e
 
 </script>
 <script>
+/* ===== architecture helpers (diagram + build-up walkthrough share one data set) ===== */
+function archDraw(on,hot,A){const N=A.N,E=A.E,R=A.R||{},EL=A.EL||{};let g='';
+ on.forEach(k=>{if(R[k]){const [x,y,w,h,t,o]=R[k];g+=region(x,y,w,h,t,hot.has(k),o||{})}});
+ on.forEach(k=>{if(E[k]){let e=E[k],dash=false;if(typeof e==='string'&&e[0]==='~'){dash=true;e=e.slice(1)}if(Array.isArray(e)&&e[4]==='~')dash=true;g+=typeof e==='string'?pathArrow(e,hot.has(k),dash):arrow(e[0],e[1],e[2],e[3],hot.has(k),dash)}});
+ on.forEach(k=>{if(N[k]){const [x,y,w,h,l,o]=N[k];g+=box(x,y,w,h,l,hot.has(k),o||{})}});
+ on.forEach(k=>{if(EL[k]){const [x,y,t,a]=EL[k];g+=`<text x="${x}" y="${y}" font-size="10.5" text-anchor="${a||'middle'}" fill="${hot.has(k)?'#e91e63':'#555'}" font-weight="${hot.has(k)?700:400}" paint-order="stroke" stroke="#fff" stroke-width="3">${esc(t)}</text>`}});
+ return g}
+function archFig(id,W,H,A){const el=document.getElementById(id);const all=new Set([...Object.keys(A.R||{}),...Object.keys(A.E),...Object.keys(A.N)]);
+ const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker></defs>`;
+ el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${archDraw(all,new Set(),A).replace(/#AHH?\)/g,'#ah-'+id+')')}</svg>`}
+function archWalk(id,title,W,H,A,steps){const on=new Set(),slides=[];steps.forEach(st=>{(st.add||[]).forEach(k=>on.add(k));const hot=new Set(st.hot||st.add||[]);slides.push({svg:archDraw(on,hot,A),caption:st.c,panel:st.p})});return makeWidget(id,title,W,H,slides)}
+/* ===== architecture: long-term memory ===== */
+(function(){const A={R:{zW:[10,10,210,290,'Write path: after each turn'],zS:[240,10,200,290,'Stores, partitioned by user_id'],zR:[460,10,210,330,'Read path: while the user waits'],zB:[10,316,430,134,'Background, off the request path'],zA:[460,356,210,94,'Access control']},
+ N:{turn:[20,36,190,36,['A user turn or finished run'],{fill:'#fff',stroke:'#bbb'}],
+  sum:[20,88,190,44,['Trajectory summary','with its embedding']],
+  fx:[20,150,190,44,['Fact extraction agent','text → triplets'],{fill:'#fff3e0',stroke:'#ffb74d'}],
+  wg:[20,212,190,56,['Write gate','only admins and editors','write shared memory'],{fill:'#fdf1f1',stroke:'#e57373'}],
+  vec:[250,36,180,56,['Vector store','summaries and facts','with embeddings']],
+  ent:[250,104,180,44,['Entity index','name → facts (Mem0 v2)']],
+  gr:[250,160,180,56,['Temporal graph','Zep/Graphiti','edges with dates'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  fl:[250,228,180,44,['Memory files in git','Letta MemFS'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  q:[470,36,190,36,['Query'],{fill:'#fff',stroke:'#bbb'}],
+  gate:[470,88,190,50,['Memory gate','memories for this task?'],{fill:'#fff3e0',stroke:'#ffb74d'}],
+  fu:[470,156,190,56,['Fused retrieval','semantic + BM25','+ entity boost']],
+  tr:[470,230,190,44,['Graph traversal','multi-hop, time-scoped'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  ctx:[470,292,190,36,['Context for the LLM'],{fill:'#e3f2fd',stroke:'#64b5f6'}],
+  dec:[20,340,200,44,['Decay and forgetting','archive, GDPR delete'],{fill:'#f5f5f5',stroke:'#bbb'}],
+  cold:[20,398,200,44,['Cold storage','raw logs, archived episodes'],{fill:'#f5f5f5',stroke:'#bbb'}],
+  cons:[250,340,180,56,['Consolidation','merge duplicates,','supersede stale facts'],{fill:'#fff3e0',stroke:'#ffb74d'}],
+  role:[470,380,190,56,['Dedicated memory role','model access does not','grant memory access'],{fill:'#e3f2fd',stroke:'#64b5f6'}]},
+ E:{w1:[115,72,115,86],w2:[210,104,248,66],w3:[115,132,115,148],w4:[115,194,115,210],w5:[210,226,248,128],w6:[210,240,248,190],w7:[210,254,248,250],w8:'M20,54 H14 V420 H18',r1:[565,72,565,86],r2:[565,138,565,154],r3:[430,70,468,176],r4:[430,128,468,190],r5:[565,212,565,228],r6:[430,192,468,250],r7:[565,274,565,290],b1:[340,340,340,274],b2:[120,384,120,396]},
+ EL:{w2:[229,80,'summary'],w4:[122,206,'triplets','start'],w5:[234,170,'facts'],w6:[236,206,'edges'],w8:[24,312,'raw logs','start'],r2:[572,150,'yes','start'],r3:[449,112,'scores'],r5:[572,224,'start node','start'],r6:[449,232,'edges'],b1:[348,310,'merge','start'],b2:[127,393,'archive','start']}};
+ archFig('fig-arch',680,460,A);
+ archWalk('w-arch','Long-term memory, built box by box',680,460,A,[
+  {add:['zW','turn'],c:'The write path starts after each user turn, or when an agent run finishes.'},
+  {add:['sum','w1'],c:'Episodic memory: the run is stored as a summary of its trajectory, with an embedding of that summary.'},
+  {add:['zS','vec','w2'],c:'The summary goes into the vector store, so it can be found by meaning later.'},
+  {add:['w8','zB','cold'],c:'The full raw logs go to cold storage, for forensic analysis and for read-time curation.'},
+  {add:['fx','w3'],c:'Semantic memory: a fact extraction agent turns the text into triplets.'},
+  {add:['wg','w4'],c:'For shared memory, a write gate lets only admins and editors save facts for good, so others cannot poison it.'},
+  {add:['ent','w5'],c:'Mem0 v2 keeps the facts in the vector store with an entity index beside them.'},
+  {add:['gr','w6'],c:'A temporal graph such as Zep/Graphiti stores the facts as edges with world-time and system-time dates.'},
+  {add:['fl','w7'],c:'Small, reviewed memory can live as files in git, as in Letta MemFS.'},
+  {add:['zR','q','gate','r1'],c:'The read path starts with a query. A memory gate decides whether this task should get memories at all.'},
+  {add:['fu','r2','r3','r4'],c:'Fused retrieval scores memories by semantic similarity plus BM25, with a boost when they name the query’s entity.'},
+  {add:['tr','r5','r6'],c:'For multi-hop or time-scoped questions, the best hit becomes the starting node for a graph traversal.'},
+  {add:['ctx','r7'],c:'What is found becomes context for the LLM.'},
+  {add:['cons','b1'],c:'In the background, consolidation merges duplicates and supersedes stale facts, off the request path.'},
+  {add:['dec','b2'],c:'Decay archives memories nobody uses, and a GDPR request deletes everything tied to that user.'},
+  {add:['zA','role'],c:'Access to memory needs its own role. Access to the model does not grant it.'},
+  {c:'Trace 1, “What does Ana prefer?”: the gate says yes, fused retrieval finds Ana’s dark-mode fact through the entity boost, and it goes into the context.',hot:['q','r1','gate','r2','fu','r3','r4','vec','ent','r7','ctx']},
+  {c:'Trace 2, “Who owned Project Alpha on March 12?”: retrieval finds the Project Alpha node, then traversal follows dated edges to the team valid on that date.',hot:['fu','r5','tr','r6','gr','r7','ctx']},
+  {c:'Trace 3, a user turn says “I prefer dark mode”: the extraction agent writes a triplet, the write gate checks who may save it, and it lands in the stores.',hot:['turn','w1','sum','w3','fx','w4','wg','w5','w6','ent','gr']}
+ ])})();
+/* ===== standard deviation, step by step ===== */
+(function(){const b=builder(),S=b.S;S.arm=0;S.step=0;
+ const RUNS=[[52,47,55],[88,12,60]],NAME=['Memory off','Memory on'];
+ function render(s,hot){let g='';const x0=30,W=440;const X=v=>x0+W*v/100;
+  g+=`<line x1="${x0}" y1="150" x2="${x0+W}" y2="150" stroke="#999"/>`;[0,25,50,75,100].forEach(v=>{g+=label(X(v),168,v+'%',{fs:11,anchor:'middle',fill:'#777'})});
+  g+=label(20,24,NAME[s.arm]+': pass rate of three seeds (example values)',{fs:12,bold:true});
+  const r=RUNS[s.arm],m=r.reduce((a,c)=>a+c,0)/3;
+  r.forEach((v,i)=>{g+=`<circle cx="${X(v)}" cy="${110}" r="8" fill="${hot.has('runs')?'#e91e63':'#7e57c2'}" class="${hot.has('runs')?'pop':''}"/>`+label(X(v),92,v+'%',{fs:11.5,anchor:'middle',bold:true})});
+  if(s.step>=1){g+=`<line x1="${X(m)}" y1="60" x2="${X(m)}" y2="150" stroke="${hot.has('mean')?'#e91e63':'#43a047'}" stroke-width="2" stroke-dasharray="5 3"/>`+label(X(m),56,'average '+m.toFixed(1),{fs:11.5,anchor:'middle',bold:true,hot:hot.has('mean'),fill:'#2e7d32'})}
+  if(s.step>=2)r.forEach((v,i)=>{const y=124+i*0;g+=`<line x1="${X(m)}" y1="${128+i*6}" x2="${X(v)}" y2="${128+i*6}" stroke="${hot.has('dist')?'#e91e63':'#ffb74d'}" stroke-width="2.4" class="${hot.has('dist')?'grow':''}"/>`});
+  return g}
+ const pan=(arm,n)=>{const r=RUNS[arm],m=r.reduce((a,c)=>a+c,0)/3,d=r.map(v=>v-m),q=d.map(x=>x*x),sq=q.reduce((a,c)=>a+c,0);
+  const L=[`(${r.join(' + ')}) ÷ 3 = ${m.toFixed(1)}`,`distances: ${d.map(x=>x.toFixed(1)).join(';  ')}`,`squared: ${q.map(x=>fmt(x,1)).join(';  ')}`,`sum: ${fmt(sq,1)}`,`÷ (3 − 1) = ${fmt(sq/2,1)}`,`√${fmt(sq/2,1)} ≈ ${Math.sqrt(sq/2).toFixed(1)} points`];
+  return P('Working',F(L.slice(0,n),[n-1]))};
+ b.snap('The standard deviation measures how far runs typically sit from their average. Start with three seeds of the agent without memory: 52%, 47% and 55%.',['runs']);
+ S.step=1;b.snap('Step 1: the average is (52 + 47 + 55) ÷ 3 ≈ 51.3%.',['mean'],pan(0,1));
+ S.step=2;b.snap('Step 2: measure each run’s distance from the average. All three are close.',['dist'],pan(0,2));
+ b.snap('Step 3: square each distance, so negative and positive distances both count.',['dist'],pan(0,3));
+ b.snap('Step 4: add the squares, divide by one less than the number of runs, then take the square root. The result is about 4.0 points.',['dist'],pan(0,6));
+ S.arm=1;S.step=0;b.snap('Now three seeds of the same agent with memory: 88%, 12% and 60%. They are scattered.',['runs']);
+ S.step=1;b.snap('The average is (88 + 12 + 60) ÷ 3 ≈ 53.3%, almost the same as without memory.',['mean'],pan(1,1));
+ S.step=2;b.snap('But the distances are large: 34.7 above, 41.3 below and 6.7 above.',['dist'],pan(1,2));
+ b.snap('Squared, they are about 1,201.8, 1,708.4 and 44.4, which add to about 2,954.7.',['dist'],pan(1,4));
+ b.snap('Divided by 2 and square-rooted, that is about 38.4 points, close to the 41 points DejaVuBench reported with memory.',['dist'],pan(1,6));
+ b.snap('A demo from the 88% run would look excellent, yet the average is no better. That is why you run several seeds before trusting memory.',['runs']);
+ buildWalk('w-sd','Standard deviation across seeds, step by step',500,190,b,render)})();
+
 /* ===== W1 episode ===== */
 (function(){
  const N={run:[20,30,180,56,['Agent run, last month','builds a React component'],{fill:'#fff',stroke:'#bbb'}],
