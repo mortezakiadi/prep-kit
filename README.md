@@ -2,6 +2,10 @@
 
 Interactive lessons for AI engineer interviews. Each lesson is a single HTML page that runs in your browser, with no install needed.
 
+**Open the lessons here: https://mortezakiadi.github.io/prep-kit/**
+
+Clicking an .html file in the GitHub file list shows its source code. Use the link above to see the pages as a website.
+
 Every lesson teaches the idea in plain English, one step at a time:
 
 - **Animated walkthroughs.** Click Next, or press Play, to see one step at a time. Whatever changed turns pink, and one sentence explains it.
