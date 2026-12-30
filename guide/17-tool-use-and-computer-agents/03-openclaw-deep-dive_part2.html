@@ -1,0 +1,1107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenClaw Deep Dive (part 2 of 2)</title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:0 24px 80px}
+  .text{max-width:860px}
+  .crumb{font-size:13px;color:#777;margin:18px 0 6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px;line-height:1.6}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:44px 0 10px;scroll-margin-top:56px}
+  h3.sub{font-size:17px;margin:24px 0 8px;scroll-margin-top:56px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  a{color:#4f46e5}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8;white-space:pre-wrap;overflow-x:auto}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  table.sortable th{cursor:pointer;user-select:none;white-space:nowrap}
+  table.sortable th:after{content:" ⇅";color:#9c8fe0;font-size:12px}
+  table.sortable th.asc:after{content:" ▲";color:#4f46e5}
+  table.sortable th.desc:after{content:" ▼";color:#4f46e5}
+  table.sortable tr.hide{display:none}
+  input.filter{width:100%;box-sizing:border-box;font-size:14.5px;padding:7px 10px;border:1px solid #bbb;border-radius:6px;margin:6px 0 2px}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  dfn{font-style:normal;font-weight:700;color:#3730a3}
+  /* top bar */
+  .topbar{position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid #eee;margin:0 -24px;padding:8px 24px;display:flex;gap:16px;align-items:center;font-size:13.5px;color:#555;flex-wrap:wrap}
+  .topbar a{color:#4f46e5;text-decoration:none;font-weight:600}
+  .topbar .ttl{font-weight:600;color:#222;flex:1;min-width:200px}
+  .topbar .pbar{flex:0 0 180px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .topbar .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  .outline{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:8px;padding:10px 16px;margin:10px 0 18px;line-height:1.9;columns:2}
+  .outline a{color:#4f46e5;text-decoration:none;display:block;break-inside:avoid}
+  .outline a:hover{text-decoration:underline}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:16px;padding:14px 18px 4px;min-height:220px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work ul{margin:0 0 8px;padding-left:18px}.work li{font-size:13.5px;line-height:1.5;margin-bottom:3px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work tr.hot td{background:#ffc9de}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45;white-space:pre-wrap}
+  .f.hot{background:#ffc9de;border-color:#f48fb1;animation:fi .45s ease}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:66px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee;gap:10px}
+  .wrap footer select{font-size:14px;padding:5px 6px;border-radius:6px;border:1px solid #ccc}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer;font-family:inherit}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  svg .growx{transform-box:fill-box;transform-origin:0 50%;animation:gx .8s ease}
+  @keyframes gx{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  svg .growy{transform-box:fill-box;transform-origin:50% 100%;animation:gy .8s ease}
+  @keyframes gy{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  svg .fly{animation:fly .9s cubic-bezier(.3,.7,.3,1)}
+  @keyframes fly{from{transform:translate(var(--dx),var(--dy));opacity:.35}to{transform:translate(0,0);opacity:1}}
+  /* code */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555;gap:8px;flex-wrap:wrap}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  pre.show{margin:12px 0;background:#1e1e2e;color:#e4e4ef;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:12px 14px;border-radius:8px;overflow-x:auto;white-space:pre}
+  table.expl{border-collapse:collapse;width:100%;margin:10px 0}
+  table.expl td{border:1px solid #e3e3ea;padding:6px 10px;vertical-align:top;font-size:14.5px;line-height:1.5}
+  table.expl td:first-child{font-family:Menlo,Consolas,monospace;font-size:12.5px;white-space:pre;background:#1e1e2e;color:#e4e4ef;width:48%}
+  /* flip cards */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.two{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:110px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:24px}
+  .flip .t{font-weight:700;font-size:15.5px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  /* boxes and widgets */
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px;line-height:1.5}
+  .tryit h4:before{content:"🧪 Try it: ";color:#4f46e5}
+  .game h4:before{content:"🎮 Game: ";color:#4f46e5}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px;flex-wrap:wrap}
+  .row label{flex:0 0 280px}
+  .row input[type=range]{flex:1;min-width:160px}
+  .row .val{flex:0 0 110px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .row input[type=number],.row input[type=text],.row select{font-size:14px;padding:4px 6px;border:1px solid #bbb;border-radius:5px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .score{font-weight:700;color:#3730a3}
+  .lines{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#f7f7fb;border-radius:6px;padding:8px 10px;line-height:1.7;white-space:pre-wrap;margin-top:8px;overflow-x:auto}
+  .radios{display:flex;gap:14px;flex-wrap:wrap;font-size:14.5px;margin:6px 0}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 190px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .35s}
+  .bars .br .track i.good{background:#43a047}.bars .br .track i.bad{background:#e53935}
+  .bars .br span:last-child{flex:0 0 140px;font-variant-numeric:tabular-nums;font-weight:600}
+  table.mx{border-collapse:collapse;display:inline-table;vertical-align:top;margin:2px 8px 6px 0}
+  table.mx td{border:1px solid #d7d3ee;min-width:54px;height:26px;text-align:center;font-family:Menlo,Consolas,monospace;font-size:12.5px;padding:1px 4px;font-variant-numeric:tabular-nums;transition:background .3s}
+  table.mx th{font-size:11.5px;color:#666;font-weight:600;padding:0 6px}
+  table.mx caption{font-size:12.5px;font-weight:600;color:#444;text-align:left;padding-bottom:3px;white-space:nowrap}
+  table.mx input{width:52px;font-family:Menlo,Consolas,monospace;font-size:12.5px;text-align:center;border:1px solid #c9cdf6;border-radius:4px;padding:2px}
+  .mxrow{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:flex-start;margin:6px 0}
+  /* game items */
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:8px 12px;margin:7px 0;font-size:15px;line-height:1.5}
+  .item .btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  .item .btns button{font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{display:none;font-size:14px;color:#444;margin-top:6px}
+  .item.right .why,.item.wrong .why{display:block}
+  /* tabs */
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane p,.tabpane li{font-size:15px}
+  /* mcq */
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0;background:#fff}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px;line-height:1.5}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px;line-height:1.45}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none;line-height:1.55}
+  .mcq.done .fb{display:block}
+  .mcq.check:before{content:"✅ Check yourself";display:block;font-size:12.5px;color:#4f46e5;font-weight:700;margin-bottom:4px}
+  /* think first */
+  .think{background:#fff8e6;border:1px solid #f3d58a;border-radius:8px;padding:10px 14px;margin:12px 0;font-size:15px;line-height:1.6}
+  .think:before{content:"🤔 Think first";display:block;font-weight:700;color:#8a5a00;font-size:13px;margin-bottom:2px}
+  .think .reveal{margin-top:6px;font-size:13.5px;padding:4px 12px}
+  .think .ans{display:none;margin-top:8px;padding:8px 12px;background:#fff;border-radius:6px;border:1px solid #f3d58a}
+  .think.on .ans{display:block;animation:fi .3s ease}
+  /* question cards */
+  .qcard{border:1px solid #d7d3ee;border-radius:10px;margin:16px 0;background:#fff;scroll-margin-top:60px}
+  .qhead{display:flex;gap:12px;align-items:center;padding:12px 16px;background:#faf9ff;border-radius:10px 10px 0 0;border-bottom:1px solid #e6e4f5}
+  .qhead .qn{flex:0 0 auto;font-weight:700;color:#fff;background:#4f46e5;border-radius:6px;padding:2px 8px;font-size:13px}
+  .qhead h3{flex:1;margin:0;font-size:16.5px;line-height:1.4}
+  .qbody{padding:4px 18px 16px}
+  .qbody ol.bs{padding-left:22px}
+  .qbody ol.bs>li{margin-bottom:10px}
+  .qbody h4{font-size:15.5px;margin:20px 0 6px;color:#333}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .ccards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin:12px 0}
+  .ccard{border:1px solid #d7d3ee;border-radius:10px;padding:12px 14px;background:#faf9ff;font-size:14.5px;line-height:1.55}
+  .ccard .h{font-weight:700;font-size:15.5px;color:#3730a3;margin-bottom:4px}
+  .ccard .k{font-size:12.5px;color:#666;text-transform:uppercase;letter-spacing:.03em;margin-top:6px}
+  .summary{background:#f5f3ff;border:1px solid #d7d3ee;border-radius:10px;padding:12px 18px;margin:16px 0}
+  .flow{border:1px dashed #c9cdf6;border-radius:10px;padding:12px 14px;margin:14px 0;background:#fcfcff}
+  .flow .ft{font-size:13px;font-weight:700;color:#4f46e5;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+  .flow .ft button{font-size:12.5px;padding:3px 10px}
+  .chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0}
+  .chain .nd{border:1px solid #9c8fe0;background:#f5f3ff;border-radius:7px;padding:5px 9px;font-size:13px;line-height:1.35;max-width:220px;transition:background .3s,border-color .3s}
+  .chain .nd.hot{background:#ffc9de;border-color:#e91e63}
+  .chain .ar{color:#999;font-size:14px}
+  @media (max-width:900px){.stage{flex-direction:column}.cards{grid-template-columns:1fr 1fr}.outline{columns:1}}
+  .row .radios label{flex:0 0 auto}
+
+</style>
+
+</head>
+<body>
+<div class="page">
+<div class="topbar"><a href="../../index.html">← All lessons</a><span class="ttl">OpenClaw Deep Dive (part 2 of 2)</span><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI System Design Guide · Chapter 17: Tool Use and Computer Agents · Lesson 3, part 2 of 2</div>
+  <h1 class="title">OpenClaw Deep Dive: The Open-Source Personal AI Agent (part 2 of 2)</h1>
+  <p class="source">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
+  <p><a href="03-openclaw-deep-dive_part1.html">← Previous part: what OpenClaw is, architecture, skills, models, channels, security</a> · Part 2 of 2</p>
+  <p class="lede">Part 1 explained how OpenClaw is built: a Gateway that routes messages from chat apps to agents, a skill system, model settings and four permission layers. This part is about running it: how to deploy it, how much memory it needs, how to keep its prompts cheap and fast, what people use it for, where it falls short, how a 2026 change in Anthropic's subscription rules hit its users, how it compares with other agents, how to set it up, and how to answer "design a personal AI assistant platform" in an interview.</p>
+
+  <h2 id="about">What this part is about</h2>
+  <p>OpenClaw is a self-hosted personal AI agent: you run it yourself, and you talk to it from messaging apps. The <dfn>Gateway</dfn> is its main process, a server on <code>localhost:18789</code> (this same machine, port 18789) that owns sessions and routing. An <dfn>LLM</dfn> (large language model) does the thinking. A <dfn>token</dfn> is a small piece of text, about three quarters of a word, and the unit models are billed in. Click each card to flip it.</p>
+  <div class="cards">
+    <div class="flip"><div class="front"><div class="icon">🐳</div><div class="t">Docker for production</div></div><div class="back">Pin the extended-stable image, keep the port on 127.0.0.1, set a gateway token, cap memory at 2 GB.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">📈</div><div class="t">History costs grow fast</div></div><div class="back">Every turn re-sends the whole conversation, so input tokens grow roughly with the square of the turn count unless the prefix is cached.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">⚠️</div><div class="t">Know the limits</div></div><div class="back">Over-autonomy, configuration work, fragile memory, RAM use and unofficial APIs. Not for multi-tenant SaaS or regulated work.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">💳</div><div class="t">Policy is architecture</div></div><div class="back">When Anthropic stopped covering third-party harnesses with subscriptions, users with a second provider could reroute. Others had to pay or stop.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🗂️</div><div class="t">Memory is Markdown</div></div><div class="back">Plain files are the source of truth, indexed in an embedded SQLite store. Humans can read and fix them, and the index can be rebuilt.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🏗️</div><div class="t">One user, one process</div></div><div class="back">Going to 100K users is a change in the trust model, and more than scaling the Gateway.</div><span class="hint">click to flip</span></div>
+  </div>
+  <div class="outline">
+    <a href="#s-dep">1. Deployment Patterns</a><a href="#s-perf">2. Performance Optimization and Scaling</a><a href="#s-use">3. Real-World Use Cases</a><a href="#s-lim">4. Limitations and When NOT to Use OpenClaw</a><a href="#s-inc">5. The 2026 Anthropic Subscription-Policy Incident</a><a href="#s-cmp">6. Comparison with Alternatives</a><a href="#s-gs">7. Getting Started</a><a href="#s-sd">8. System Design Interview Angle</a><a href="#s-ref">9. References</a><a href="#quiz">10. Quiz and summary</a>
+  </div>
+
+  <!-- ================= 1 ================= -->
+  <h2 id="s-dep">1. Deployment Patterns</h2>
+  <h3 class="sub" id="s-d1">1.1 Option 1: Local Install (Fastest Start)</h3>
+  <pre class="show"># Install the CLI, then let onboarding set up keys, channels and the background service
+npm install -g openclaw@latest --allow-scripts=openclaw
+openclaw onboard --install-daemon
+openclaw gateway status
+openclaw security audit</pre>
+  <table class="expl">
+    <tr><td>npm install -g openclaw@latest ...</td><td>Installs the OpenClaw command-line tool for every folder on the machine.</td></tr>
+    <tr><td>openclaw onboard --install-daemon</td><td>Sets up keys and channels, and installs the Gateway as a background service.</td></tr>
+    <tr><td>openclaw gateway status</td><td>Checks that the Gateway is running.</td></tr>
+    <tr><td>openclaw security audit</td><td>Reports where the setup drifted from safe defaults.</td></tr>
+  </table>
+  <p><b>Requirements:</b> Node.js 24.16+ or 26.1+ (Node 26 recommended), 512 MB RAM, and macOS, Linux or Windows (WSL2 or the PowerShell installer).</p>
+  <h3 class="sub" id="s-d2">1.2 Option 2: Docker (Recommended for Production)</h3>
+  <p>The repo's <code>./scripts/docker/setup.sh</code> builds or pulls the image, runs onboarding, and writes a gateway token to a <code>.env</code> file. If you manage <dfn>Docker Compose</dfn> (a file that describes containers to start) yourself, a minimal service looks like this:</p>
+  <pre class="show"># docker-compose.yml
+services:
+  openclaw-gateway:
+    image: ghcr.io/openclaw/openclaw:extended-stable  # LTS-style train; :latest tracks stable
+                                                      # releases; -browser variants bundle Chromium
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18789:18789"               # keep the port off public interfaces
+    volumes:
+      - ./openclaw-state:/home/node/.openclaw # Config, state and memory
+    environment:
+      - OPENCLAW_GATEWAY_TOKEN=${OPENCLAW_GATEWAY_TOKEN}  # the image binds to an exposed interface
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+    mem_limit: 2g
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"</pre>
+  <table class="expl">
+    <tr><td>image: ...:extended-stable</td><td>The long-term-support image. <code>:latest</code> follows stable releases, and <code>-browser</code> versions include the Chromium browser.</td></tr>
+    <tr><td>restart: unless-stopped</td><td>Restart the container after a crash or reboot, unless you stopped it.</td></tr>
+    <tr><td>"127.0.0.1:18789:18789"</td><td>Publish the port only on this machine's loopback address, so it is not reachable from the network.</td></tr>
+    <tr><td>./openclaw-state:/home/node/.openclaw</td><td>Keep configuration, state and memory in a folder on the host, so they survive container rebuilds.</td></tr>
+    <tr><td>OPENCLAW_GATEWAY_TOKEN=...</td><td>The image listens on an exposed interface inside the container, so a token protects it.</td></tr>
+    <tr><td>ANTHROPIC_API_KEY, OPENAI_API_KEY</td><td>Model keys come from the environment, never from the file.</td></tr>
+    <tr><td>mem_limit: 2g</td><td>Cap the container at 2 GB of RAM.</td></tr>
+    <tr><td>max-size: "10m", max-file: "3"</td><td>Keep at most 3 log files of 10 MB each, so logs never fill the disk: 3 × 10 = 30 MB at most.</td></tr>
+  </table>
+  <pre class="show">docker compose up -d
+docker compose logs -f openclaw-gateway  # Watch logs</pre>
+  <p>The first command starts the container in the background (<code>-d</code>). The second follows its logs live (<code>-f</code>).</p>
+  <h3 class="sub" id="s-d3">1.3 Option 3: Cloud VPS (Always-On)</h3>
+  <p>OpenClaw is lightweight: any machine with 512 MB RAM and 1 CPU core is enough. A $4 to $6 a month <dfn>VPS</dfn> (rented virtual server) works.</p>
+  <div class="ccards">
+    <div class="ccard"><div class="h">DigitalOcean</div>1-Click App with security hardening built in.</div>
+    <div class="ccard"><div class="h">Railway</div>One-click deploy button from the GitHub README (about 5 minutes).</div>
+    <div class="ccard"><div class="h">Contabo</div>Free 1-click OpenClaw add-on for VPS plans.</div>
+    <div class="ccard"><div class="h">AWS Lightsail</div>A $3.50 a month instance runs it comfortably.</div>
+    <div class="ccard"><div class="h">Raspberry Pi</div>Runs well on a Pi 4 with 4 GB RAM.</div>
+  </div>
+  <h3 class="sub" id="s-d4">1.4 Production Architecture</h3>
+  <p>The walkthrough builds the source's production layout from the internet inward. A <dfn>CDN</dfn> is a network of servers in front of your site. A <dfn>WAF</dfn> (web application firewall) blocks bad requests. <dfn>SSL termination</dfn> means decrypting HTTPS at the edge. <dfn>DDoS</dfn> is a flood of traffic meant to knock a service over.</p>
+</div>
+<div id="w-prod"></div>
+<div class="text">
+  <h3 class="sub" id="s-d5">1.5 Nginx Configuration for Remote Access</h3>
+  <p><dfn>Nginx</dfn> is a popular web server, used here as the reverse proxy in front of the Gateway.</p>
+  <pre class="show"># /etc/nginx/sites-available/openclaw
+server {
+    listen 443 ssl http2;
+    server_name openclaw.yourdomain.com;
+
+    ssl_certificate /etc/letsencrypt/live/openclaw.yourdomain.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/openclaw.yourdomain.com/privkey.pem;
+
+    location / {
+        proxy_pass http://127.0.0.1:18789;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+
+        # Basic auth for web interface
+        auth_basic "OpenClaw";
+        auth_basic_user_file /etc/nginx/.htpasswd;
+    }
+}</pre>
+  <table class="expl">
+    <tr><td>listen 443 ssl http2;</td><td>Accept HTTPS on port 443.</td></tr>
+    <tr><td>server_name openclaw.yourdomain.com;</td><td>Answer for this domain name (the source's placeholder).</td></tr>
+    <tr><td>ssl_certificate ... ssl_certificate_key ...</td><td>The TLS certificate and private key, here from Let's Encrypt, a free certificate service.</td></tr>
+    <tr><td>proxy_pass http://127.0.0.1:18789;</td><td>Forward requests to the Gateway on loopback.</td></tr>
+    <tr><td>proxy_http_version 1.1; Upgrade; Connection "upgrade"</td><td>Lets the connection switch to a WebSocket, which the Gateway uses.</td></tr>
+    <tr><td>Host $host; X-Real-IP $remote_addr</td><td>Passes on the original host name and the caller's real address, so the Gateway does not see every caller as local.</td></tr>
+    <tr><td>auth_basic ...; auth_basic_user_file ...</td><td>Asks for a username and password, checked against the .htpasswd file, before anything reaches the Gateway.</td></tr>
+  </table>
+  <div class="box game" data-activity id="g-ng">
+    <h4>Safe or risky deployment choice?</h4>
+    <p class="sub">Example choices we wrote. Decide whether each one follows the source's deployment advice.</p>
+    <div class="items"></div>
+    <p class="score"></p>
+  </div>
+
+  <!-- ================= 2 ================= -->
+  <h2 id="s-perf">2. Performance Optimization and Scaling</h2>
+  <h3 class="sub" id="s-p1">2.1 Memory Guidelines</h3>
+  <div class="box tryit" data-activity id="t-ram">
+    <h4>How much RAM do you need?</h4>
+    <p class="sub">Pick the deployment from the source's table. The box shows the recommended RAM and the reason.</p>
+    <div class="row"><label>Deployment</label><select id="rm-d"><option value="0">Personal, light use</option><option value="1">Personal, daily use</option><option value="2">Team or high-frequency</option><option value="3">Production standard</option></select></div>
+    <div class="bars" id="rm-bars"></div>
+    <div class="say" id="rm-say"></div>
+  </div>
+  <h3 class="sub" id="s-p2">2.2 Context Window Management</h3>
+  <p>Two costs grow with the conversation history.</p>
+  <ul>
+    <li><b>Latency.</b> <dfn>Attention</dfn>, the part of the model that compares every token with every other token, needs compute that grows with the square of the context length. That shows up as slower answers on long prompts.</li>
+    <li><b>The bill.</b> Every turn re-sends the whole conversation, so the input tokens for a conversation grow roughly with the square of the number of turns, unless the stable <dfn>prefix</dfn> (the unchanging start of the prompt) is served from the <dfn>prompt cache</dfn> (stored input the provider bills at a lower price when reused).</li>
+  </ul>
+</div>
+<div id="w-ctx"></div>
+<div class="text">
+  <div class="box tryit" data-activity id="t-ctx">
+    <h4>What does a long conversation cost in input tokens?</h4>
+    <p class="sub">Each turn adds new tokens and re-sends everything before it. The stable prefix (SOUL.md, AGENTS.md and skill descriptions) is sent every turn and can be cached. Cache-read multipliers are from the source. Sizes are example values.</p>
+    <div class="row"><label>Stable prefix (tokens)</label><input type="range" id="cx-p" min="1000" max="40000" step="500" value="12000"><span class="val" id="cx-p-v"></span></div>
+    <div class="row"><label>New tokens added per turn</label><input type="range" id="cx-t" min="100" max="5000" step="100" value="1500"><span class="val" id="cx-t-v"></span></div>
+    <div class="row"><label>Turns in the conversation</label><input type="range" id="cx-n" min="1" max="200" value="40"><span class="val" id="cx-n-v"></span></div>
+    <div class="row"><label>Cache-read price</label><select id="cx-m"><option value="0.05">0.05x input (Opus 5.5, Sonnet 5.5, GPT-6.1+, Gemini 4)</option><option value="0.025">0.025x input (Fable 5.2)</option><option value="0.1">0.1x input (most other models)</option><option value="1">no cache (cold prefix every turn)</option></select></div>
+    <div class="stats"><div class="stat"><div class="v" id="cx-tot"></div><div class="l">input tokens sent in total</div></div><div class="stat"><div class="v" id="cx-bill"></div><div class="l">billed as full-price tokens</div></div><div class="stat"><div class="v" id="cx-last"></div><div class="l">size of the last turn's prompt</div></div></div>
+    <div class="lines" id="cx-lines"></div>
+  </div>
+  <p>Our runnable check of the "square of the turn count" claim, with the prefix left out so the pattern is clear:</p>
+  <div class="code" data-src="py-sq" data-name="history_growth.py"></div>
+  <p><b>Practical optimizations:</b></p>
+  <ul>
+    <li><b>Limit the context window.</b> 100K tokens is enough for most tasks.</li>
+    <li><b>Start new conversations.</b> Long history piles up hundreds of messages, so restart now and then.</li>
+    <li><b>Disable unused skills.</b> Each loaded skill adds to the context budget.</li>
+    <li><b>Keep the prefix cacheable.</b> Put SOUL.md, AGENTS.md and skill descriptions first, and keep them unchanged between turns. Cache reads cost 0.05x input on Opus 5.5, Sonnet 5.5, GPT-6.1 and later, and Gemini 4; 0.025x on Fable 5.2; and 0.1x on most other models. So a warm prefix is close to free, and a cold one is billed at the full input price. On GPT-6.2 and later, editing earlier turns also drops the model's saved reasoning, so add corrections at the end instead of rewriting history.</li>
+  </ul>
+  <h3 class="sub" id="s-p3">2.3 Skill Optimization</h3>
+  <div class="two">
+    <div class="ccard" style="background:#f1f8f1;border-color:#81c784"><div class="h">Do</div>Enable only skills you actually use · Write short SKILL.md descriptions · Say in the description when to use the skill · Set a per-agent skill allowlist</div>
+    <div class="ccard" style="background:#fdf1f1;border-color:#e57373"><div class="h">Don't</div>Enable everything "just in case" · Write long skill instructions · Load 50+ skills at the same time</div>
+  </div>
+  <p>Each enabled skill adds context the agent must weigh on every turn. If you have not used a skill in the past week, disable it.</p>
+  <h3 class="sub" id="s-p4">2.4 Latency Reduction</h3>
+  <ol class="bs">
+    <li><b>Reduce thinking.</b> The <code>thinkingDefault</code> setting controls the model's internal reasoning. For real-time chat, skipping <dfn>chain-of-thought</dfn> (step-by-step reasoning before the answer) cuts response time a lot. The newest Claude models no longer let you switch it off: Opus 5.5 and Fable always think, Sonnet 5.5's lowest setting is <code>between_tools</code>, and <code>disabled</code> returns HTTP 400. So lower the effort level instead, or route agents that need speed to a model that allows it.</li>
+    <li><b>Use faster models.</b> Route simple tasks such as reminders and lookups to smaller models.</li>
+    <li><b>Co-locate providers.</b> Use a model provider and region close to your server.</li>
+    <li><b>Monitor with Docker.</b> Run <code>docker stats</code> on the gateway container for live resource use.</li>
+  </ol>
+  <div class="box tryit" data-activity id="t-think">
+    <h4>Can I turn thinking off on this model?</h4>
+    <p class="sub">Pick a model named in the source and the setting you want. The box applies the source's rules.</p>
+    <div class="row"><label>Model</label><select id="th-m"><option value="opus">Claude Opus 5.5</option><option value="fable">Claude Fable</option><option value="sonnet">Claude Sonnet 5.5</option></select></div>
+    <div class="row"><label>Requested setting</label><select id="th-s"><option value="disabled">disabled</option><option value="between_tools">between_tools</option><option value="lower">lower effort level</option></select></div>
+    <div class="say" id="th-say"></div>
+  </div>
+
+  <!-- ================= 3 ================= -->
+  <h2 id="s-use">3. Real-World Use Cases</h2>
+  <h3 class="sub" id="s-u1">3.1 1. Development Workflow Orchestrator</h3>
+  <p>A supervisor agent named "Patch" coordinates 5 to 20 parallel Claude Code instances through Telegram. The developer sends high-level instructions from a phone. The supervisor starts coding agents, assigns tasks, reviews output, runs tests and merges code.</p>
+</div>
+<div id="w-patch"></div>
+<div class="text">
+  <h3 class="sub" id="s-u2">3.2 2. Email Triage at Scale</h3>
+  <p>One developer used the himalaya CLI integration (a command-line email client) to give OpenClaw access to an email account with 15,000 messages. The agent worked through the backlog: unsubscribing from spam, sorting by urgency, and drafting replies for review.</p>
+  <h3 class="sub" id="s-u3">3.3 3. Home Automation Hub</h3>
+  <p>An agent named "Claudette" controls a whole house through Home Assistant (open-source home-automation software), using the ha-mcp skill to reach every Home Assistant <dfn>entity</dfn> (each light, sensor or device). It controls Philips Hue lights and Elgato devices, and adjusts the boiler based on weather forecasts, all from WhatsApp commands.</p>
+  <h3 class="sub" id="s-u4">3.4 4. Content Production Pipeline</h3>
+  <p>Content workflows with several agents working in parallel on Discord:</p>
+  <div class="flow"><div class="ft">Content pipeline <button>▶ Play the sketch</button></div>
+    <div class="chain" data-c="Agent 1: research and outline;Agent 2: write the draft;Agent 3: thumbnails and social media assets;Supervisor: review, edit and publish"></div></div>
+  <h3 class="sub" id="s-u5">3.5 5. CI/CD Monitoring</h3>
+  <p>An always-on agent watches GitHub Actions, GitLab CI or Jenkins (systems that build and test code on every change) and alerts through Telegram when builds fail, tests error out or deployments finish. It can also triage failures by itself and open issues.</p>
+  <h3 class="sub" id="s-u6">3.6 6. Automated Client Onboarding</h3>
+  <p>When a new client signs on, an agent starts a full workflow:</p>
+  <div class="flow"><div class="ft">Client onboarding <button>▶ Play the sketch</button></div>
+    <div class="chain" data-c="Create a project folder;Send a welcome email;Schedule a kickoff call;Add follow-up reminders to the task list"></div></div>
+
+  <!-- ================= 4 ================= -->
+  <h2 id="s-lim">4. Limitations and When NOT to Use OpenClaw</h2>
+  <h3 class="sub" id="s-l1">4.1 Known Limitations</h3>
+  <div class="tabs">
+    <div class="tabbar"><button class="on">Over-autonomy</button><button>Configuration complexity</button><button>Memory fragility</button><button>Resource consumption</button><button>Unofficial APIs</button></div>
+    <div class="tabpane on">OpenClaw's autonomy can become a liability. You ask it to do one thing, and it may wander through reasoning loops, call tools again and again, or reinterpret your goal halfway through. Outcomes need manual review.</div>
+    <div class="tabpane">Running OpenClaw well means managing environments, permissions, tool connectors and execution sandboxes. Many users report spending more time configuring than using it.</div>
+    <div class="tabpane"><ul>
+      <li>Session history now lives in a per-agent SQLite store and survives Gateway restarts. But across sessions, the model only remembers what was written to the workspace memory files.</li>
+      <li>A fresh <code>/new</code> session loads <code>MEMORY.md</code> plus today's and yesterday's daily notes. Anything else has to be found by memory search.</li>
+      <li>A <code>MEMORY.md</code> that outgrows the <dfn>bootstrap budget</dfn> (the token allowance for files loaded at start) stays intact on disk, but the copy put into context is cut short.</li>
+      <li>The default background "dreaming" sweep distills daily notes into <code>MEMORY.md</code>. It is convenient, and it is also a write path into every future prompt, so a poisoned note can persist.</li></ul></div>
+    <div class="tabpane">The container can use 2 GB+ of RAM with many skills loaded. Long conversation history makes this worse.</div>
+    <div class="tabpane">The WhatsApp integration uses Baileys, an unofficial library. It can break when WhatsApp updates and may violate WhatsApp's terms of service. Other unofficial adapters carry similar risks.</div>
+  </div>
+  <div class="box tryit" data-activity id="t-mem">
+    <h4>What does a fresh /new session remember?</h4>
+    <p class="sub">An example fact was written to memory on some day, in some place. Choose both, and the box applies the source's rules for what loads at the start of a new session.</p>
+    <div class="row"><label>Where the fact was written</label><select id="mm-w"><option value="mem">MEMORY.md (within the bootstrap budget)</option><option value="memlong">MEMORY.md, past the bootstrap budget</option><option value="daily">memory/YYYY-MM-DD.md daily note</option><option value="chat">only said in chat, never written to a file</option></select></div>
+    <div class="row"><label>When</label><select id="mm-d"><option value="0">today</option><option value="1">yesterday</option><option value="7">a week ago</option></select></div>
+    <div class="say" id="mm-say"></div>
+  </div>
+  <h3 class="sub" id="s-l2">4.2 When NOT to Use OpenClaw</h3>
+  <div class="box game" data-activity id="g-not">
+    <h4>OpenClaw or something else?</h4>
+    <p class="sub">Each scenario comes from the source's table. Pick whether OpenClaw fits; the explanation gives the reason and the better alternative.</p>
+    <div class="items"></div>
+    <p class="score"></p>
+  </div>
+  <table class="plain">
+    <tr><th>Scenario</th><th>Why not</th><th>Better alternative</th></tr>
+    <tr><td>Multi-tenant SaaS</td><td>Not designed for isolating hostile users from each other</td><td>Custom agent framework with proper tenant boundaries</td></tr>
+    <tr><td>High-stakes automation</td><td>Unpredictable execution paths, hard to audit</td><td>Deterministic workflow engines (Temporal, Prefect)</td></tr>
+    <tr><td>Real-time systems</td><td>LLM latency (1 to 5 s per turn) is too slow</td><td>Event-driven architecture</td></tr>
+    <tr><td>Regulated industries</td><td>No compliance certifications; audit trails are basic</td><td>Enterprise AI platforms with SOC2/HIPAA</td></tr>
+    <tr><td>Teams &gt; 10 people</td><td>The single-operator trust model does not scale</td><td>Shared agent platforms with proper <dfn>RBAC</dfn> (role-based access control)</td></tr>
+    <tr><td>Ambiguous real-world tasks</td><td>Works best in tightly scoped environments where mistakes are cheap</td><td>Human operators</td></tr>
+  </table>
+
+  <!-- ================= 5 ================= -->
+  <h2 id="s-inc">5. The 2026 Anthropic Subscription-Policy Incident</h2>
+  <p>Until April 2026, running OpenClaw on a Claude Pro or Claude Max subscription was treated as a way to save money. Users could point OpenClaw at their existing personal Claude plan instead of paying <dfn>API rates</dfn> (the per-token prices for programmatic use).</p>
+  <ul>
+    <li>Starting April 4, 2026, Anthropic stopped letting subscription usage limits cover third-party harnesses such as OpenClaw. That usage could continue only as pay-as-you-go extra usage billed at API rates.</li>
+    <li>Anthropic tied the change to capacity, pointing at third-party tools that bypassed prompt caching.</li>
+    <li>For heavy agent workloads the effective price jumped several-fold. Press estimates put the subscription discount for that kind of use at 5x or more against API rates. Example: work that cost $40 of subscription value could cost $200 or more at API rates.</li>
+  </ul>
+  <p><b>The promised reversal is still unsettled.</b></p>
+  <ul>
+    <li>On May 13 Anthropic announced a monthly Agent SDK credit, due June 15, for programmatic use: $20 on Pro, $100 on Max 5x and $200 on Max 20x. It covered the Agent SDK, <code>claude -p</code>, Claude Code GitHub Actions and third-party apps that sign in through the Agent SDK. Use beyond the credit would bill at API rates, and only when extra usage is turned on.</li>
+    <li>On June 15, the day it was due, Anthropic paused the plan. Its help centre still says Agent SDK, <code>claude -p</code> and third-party app usage draw from the subscription's usage limits.</li>
+    <li>An October 7 notice in the same article added a different lever: Max, Ultra and Team plans now include monthly API credits. They apply when those tools run on an API key from the plan's linked Claude Console organization. Signing in with the plan itself changes nothing.</li>
+    <li>OpenClaw's own Anthropic provider docs say the credit is unavailable while Anthropic revises it.</li>
+    <li>In practice OpenClaw reaches a Pro or Max plan through Claude Code's own credentials, either the Claude CLI backend or a <code>claude setup-token</code> token, and that use draws on the plan's limits. For shared production automation, OpenClaw's docs recommend an Anthropic API key with pay-as-you-go billing.</li>
+  </ul>
+  <h3 class="sub" id="s-i1">5.1 Timeline of the Incident</h3>
+</div>
+<div id="w-inc"></div>
+<div class="text">
+  <h3 class="sub" id="s-i2">5.2 What It Means Architecturally</h3>
+  <p>The incident was not a security event. It was a product-policy event with security and reliability consequences. Three lessons follow.</p>
+  <p><b>Provider policy is part of your architecture.</b> Within ten weeks, Anthropic changed what subscriptions cover for third-party harnesses, announced a replacement scheme, and paused that scheme on its start date (April 4 to June 15 is 72 days, about 10.3 weeks). If your platform's economics depend on one provider plan, a change to what that plan covers is a price shock overnight, and requests simply stop if no fallback billing is turned on. The provider's policy team is on your <dfn>critical path</dfn> (the chain of things that must work for your service to work). Treat their Terms of Service as a runtime dependency, and not as a legal document only.</p>
+  <p><b>A multi-provider layer is basic hygiene.</b> OpenClaw users with a second provider set up per agent could reroute when the Claude economics changed. Users who had hard-coded one provider in every agent definition could only pay the new rate or stop. The abstraction layer is cheap to build, and the failure it covers is real. Ordinary outages make the same point: Anthropic logged at least 12 major or critical incidents between August 16 and September 29, 2026, and OpenAI had an outage of about 5 hours 20 minutes across the API, ChatGPT and Codex on September 29. A fallback that stays inside one vendor covers neither.</p>
+  <p><b>Self-host backstops matter for agents that hold personal data.</b> Keep at least one fallback path that no vendor's plan terms can switch off, such as a local model served through Ollama or <dfn>vLLM</dfn> (an open-source model server). Accept lower quality on that path in exchange for availability. Local models are not competitive with frontier models; the lesson is that a working fallback, even a worse one, is part of a serious deployment.</p>
+  <div class="box tryit" data-activity id="t-fb">
+    <h4>Which agents survive a provider shock?</h4>
+    <p class="sub">Three example agents, each with a primary and an optional fallback. Choose what happens, and see which agents keep answering.</p>
+    <div class="row"><label>Event</label><select id="fb-e"><option value="policy">Anthropic subscriptions stop covering third-party harnesses (no extra usage enabled)</option><option value="anth">Anthropic outage</option><option value="oai">OpenAI outage</option><option value="both">Anthropic and OpenAI both down</option></select></div>
+    <div id="fb-ag"></div>
+    <div class="lines" id="fb-lines"></div>
+  </div>
+  <h3 class="sub" id="s-i3">5.3 Vendor-Risk Checklist</h3>
+  <div class="box tryit" data-activity id="t-vr">
+    <h4>Vendor-risk checklist</h4>
+    <p class="sub">All six items from the source. Tick what your deployment does.</p>
+    <div id="vr-list"></div>
+    <div class="say" id="vr-say"></div>
+  </div>
+  <p><b>Sources the guide cites for this incident:</b></p>
+  <ul>
+    <li><a href="https://www.axios.com/2026/04/06/anthropic-openclaw-subscription-openai">Axios: Anthropic blocks OpenClaw third-party agents</a></li>
+    <li><a href="https://venturebeat.com/technology/anthropic-reinstates-openclaw-and-third-party-agent-usage-on-claude-subscriptions-with-a-catch">VentureBeat: Agent SDK credit announcement (May 13, 2026)</a></li>
+    <li><a href="https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan">Claude Help Center: Use the Claude Agent SDK with your Claude plan (pause notice, June 15, 2026; API credits notice, October 7, 2026)</a></li>
+    <li><a href="https://docs.openclaw.ai/providers/anthropic">OpenClaw docs: Anthropic provider</a></li>
+  </ul>
+
+  <!-- ================= 6 ================= -->
+  <h2 id="s-cmp">6. Comparison with Alternatives</h2>
+  <p>Type to filter the rows, for example "Memory".</p>
+  <input class="filter" placeholder="Filter rows">
+  <table class="plain sortable" style="font-size:13.5px">
+    <tr><th>Feature</th><th>OpenClaw</th><th>Hermes Agent</th><th>Claude Code</th><th>Open Interpreter</th></tr>
+    <tr><td><b>Primary interface</b></td><td>Messaging apps</td><td>Messaging apps</td><td>Terminal/CLI</td><td>Terminal/CLI</td></tr>
+    <tr><td><b>Architecture</b></td><td>Gateway + channel adapters</td><td>Learning loop + skill memory</td><td>Agentic CLI</td><td>Codex-derived harness (Rust rewrite, July 2026); the original Python REPL lives on as a community fork</td></tr>
+    <tr><td><b>LLM support</b></td><td>Any (Claude, GPT, Gemini, local)</td><td>Any</td><td>Claude only</td><td>Any; tuned for low-cost open models</td></tr>
+    <tr><td><b>Messaging platforms</b></td><td>20+ (WhatsApp, Telegram, Slack, etc.)</td><td>6 (Telegram, Discord, Slack, WhatsApp, Signal, email) plus the CLI, from one gateway process</td><td>Terminal first; Telegram, Discord and iMessage through channels (research preview), and Slack through Claude in Slack</td><td>None (terminal only)</td></tr>
+    <tr><td><b>Memory</b></td><td>Cross-session per assistant</td><td>Multi-level (session, persistent, skill)</td><td>CLAUDE.md you write plus auto memory Claude writes per repository (on by default in local sessions)</td><td>Session only</td></tr>
+    <tr><td><b>Skills/Plugins</b></td><td>~50 bundled plus plugin-shipped skills; ClawHub registry</td><td>Self-learning skill system</td><td>MCP tools, skills, plugins</td><td>Skills (for example a QA skill for browser and app testing)</td></tr>
+    <tr><td><b>Self-hosted</b></td><td>Yes (required)</td><td>Yes (required)</td><td>Runs locally; models hosted by Anthropic or a cloud provider; self-hosted runners for Team and Enterprise</td><td>Yes</td></tr>
+    <tr><td><b>GitHub stars (Nov 2026)</b></td><td>~394K</td><td>~260K</td><td>~154K (issues and plugins repo; not open source)</td><td>~69K</td></tr>
+    <tr><td><b>Best for</b></td><td>Multi-channel personal AI assistant</td><td>Personal agent that learns over time</td><td>Software development</td><td>Coding with low-cost models</td></tr>
+    <tr><td><b>Weakest at</b></td><td>Predictability, enterprise use</td><td>Platform reach</td><td>Non-coding tasks</td><td>Maturity (a months-old rewrite)</td></tr>
+  </table>
+  <p><b>Hermes Agent</b> reached 1.0.0 on December 8, 2026 (1.0.4 on December 14). Anyone on 0.20.1 through 0.21.0 should upgrade to 0.21.1 or later: CVE-2026-144411 (CVSS 7.2) let any allowed chat user run host shell commands through <code>/goal gate add</code>. It is the same lesson as OpenClaw's delegation bug: in a messaging agent, everyone on the channel allowlist is close to an operator.</p>
+  <h3 class="sub" id="s-c1">6.1 Choosing the Right Tool</h3>
+  <div class="box game" data-activity id="g-tool">
+    <h4>Choose the right tool</h4>
+    <p class="sub">Each need is from the source's chooser. Pick the tool it points to.</p>
+    <div class="items"></div>
+    <p class="score"></p>
+  </div>
+
+  <!-- ================= 7 ================= -->
+  <h2 id="s-gs">7. Getting Started</h2>
+  <h3 class="sub" id="s-g1">7.1 Minimal Setup (5 Minutes)</h3>
+  <pre class="show"># 1. Clone the repository
+git clone https://github.com/openclaw/openclaw.git
+cd openclaw
+
+# 2. Use the prebuilt image (skip to build locally as openclaw:local)
+export OPENCLAW_IMAGE="ghcr.io/openclaw/openclaw:latest"
+
+# 3. Run setup: onboarding prompts for your LLM API key,
+#    and a gateway token is generated and written to .env
+./scripts/docker/setup.sh
+
+# 4. Check logs
+docker compose logs -f openclaw-gateway</pre>
+  <table class="expl">
+    <tr><td>git clone ...; cd openclaw</td><td>Step 1: download the project and go into its folder.</td></tr>
+    <tr><td>export OPENCLAW_IMAGE=...:latest</td><td>Step 2: use the prebuilt image. Skip this line to build your own image locally, named openclaw:local.</td></tr>
+    <tr><td>./scripts/docker/setup.sh</td><td>Step 3: onboarding asks for your model API key, and a gateway token is created and written to .env.</td></tr>
+    <tr><td>docker compose logs -f openclaw-gateway</td><td>Step 4: watch the logs to check it started.</td></tr>
+  </table>
+  <h3 class="sub" id="s-g2">7.2 Connect Your First Channel (Telegram)</h3>
+  <p>Telegram is the easiest channel to set up. The fastest path writes the bot token into your config:</p>
+  <pre class="show"># Fastest path: the CLI writes the token into your config
+# (with the Docker setup, run CLI commands as: docker compose run --rm openclaw-cli &lt;command&gt;)
+openclaw channels add --channel telegram --token &lt;bot-token-from-BotFather&gt;</pre>
+  <p>BotFather is Telegram's own bot that creates bot accounts and gives you their tokens. Or set it up by hand:</p>
+  <pre class="show">// ~/.openclaw/openclaw.json
+{
+  channels: {
+    telegram: {
+      enabled: true,
+      botToken: "${TELEGRAM_BOT_TOKEN}",  // From @BotFather
+      dmPolicy: "pairing",                // unknown senders get a pairing code, not a reply
+    },
+  },
+  agents: {
+    defaults: {
+      model: "anthropic/claude-sonnet-5-5",  // key comes from ANTHROPIC_API_KEY or onboarding
+    },
+  },
+}</pre>
+  <table class="expl">
+    <tr><td>botToken: "${TELEGRAM_BOT_TOKEN}"</td><td>The token from BotFather, read from an environment variable.</td></tr>
+    <tr><td>dmPolicy: "pairing"</td><td>An unknown sender gets a pairing code instead of a reply.</td></tr>
+    <tr><td>model: "anthropic/claude-sonnet-5-5"</td><td>The default model; its key comes from ANTHROPIC_API_KEY or from onboarding.</td></tr>
+  </table>
+  <p>Then message the bot once and approve yourself: <code>openclaw pairing list telegram</code>, then <code>openclaw pairing approve telegram &lt;CODE&gt;</code>. Codes expire after an hour. For a locked-down bot, use <code>dmPolicy: "allowlist"</code> with <code>allowFrom: ["tg:&lt;your-user-id&gt;"]</code> instead.</p>
+</div>
+<div id="w-pair"></div>
+<div class="text">
+  <div class="box tryit" data-activity id="t-dm">
+    <h4>What happens when someone messages the bot?</h4>
+    <p class="sub">Pick the DM policy, the sender and how long ago a pairing code was issued. The box follows the source's rules; the senders are example values.</p>
+    <div class="row"><label>dmPolicy</label><select id="dm-p"><option value="pairing">"pairing"</option><option value="allowlist">"allowlist" with allowFrom: ["tg:111"]</option></select></div>
+    <div class="row"><label>Sender</label><select id="dm-s"><option value="111">tg:111 (you)</option><option value="222">tg:222 (a stranger)</option></select></div>
+    <div class="row"><label>Has the sender been approved?</label><span class="radios"><label><input type="radio" name="dm-a" value="1"> Yes</label><label><input type="radio" name="dm-a" value="0" checked> Not yet</label></span></div>
+    <div class="row"><label>Minutes since the pairing code was issued</label><input type="range" id="dm-m" min="0" max="120" value="20"><span class="val" id="dm-m-v"></span></div>
+    <div class="say" id="dm-say"></div>
+  </div>
+  <h3 class="sub" id="s-g3">7.3 Install Your First Skill</h3>
+  <pre class="show"># Install a community skill from ClawHub (read its SKILL.md and scripts first)
+openclaw skills install @owner/weather
+openclaw skills update --all
+
+# Or create your own (see AgentSkills section above)
+cd ~/.openclaw/skills
+mkdir my-skill &amp;&amp; cat > my-skill/SKILL.md &lt;&lt; 'EOF'
+---
+name: my-first-skill
+description: A simple greeting skill
+---
+When the user says hello, respond warmly and offer to help.
+EOF</pre>
+  <table class="expl">
+    <tr><td>openclaw skills install @owner/weather</td><td>Installs a community skill from ClawHub. Read its SKILL.md and scripts first.</td></tr>
+    <tr><td>openclaw skills update --all</td><td>Updates every installed skill.</td></tr>
+    <tr><td>mkdir my-skill &amp;&amp; cat > my-skill/SKILL.md ...</td><td>Makes your own skill folder and writes a SKILL.md with a name, a description and one instruction.</td></tr>
+  </table>
+  <h3 class="sub" id="s-g4">7.4 Verify Everything Works</h3>
+  <pre class="show"># Open the Control UI at http://127.0.0.1:18789/ and sign in with the token from .env
+# (npm installs: `openclaw gateway status` and `openclaw dashboard`)
+
+# Check logs for errors
+docker compose logs openclaw-gateway --tail 50
+
+# Confirm the channel is live
+openclaw channels status --probe
+
+# After pairing, send a test message via Telegram to your bot
+# It should respond within 2-5 seconds</pre>
+  <ol class="bs"><li>Open the Control UI at <code>http://127.0.0.1:18789/</code> and sign in with the token from <code>.env</code>. With an npm install, use <code>openclaw gateway status</code> and <code>openclaw dashboard</code>.</li><li>Check the last 50 log lines for errors.</li><li>Confirm the channel is live with <code>openclaw channels status --probe</code>.</li><li>After pairing, send a test message on Telegram. The bot should answer within 2 to 5 seconds.</li></ol>
+
+  <!-- ================= 8 ================= -->
+  <h2 id="s-sd">8. System Design Interview Angle</h2>
+  <h3 class="sub" id="s-sd0">8.1 Prompt: "Design a Personal AI Assistant Platform Like OpenClaw"</h3>
+  <p>This is an excellent system design question, because it covers messaging systems, agent orchestration, security, multi-tenancy and real-time communication.</p>
+  <h3 class="sub" id="s-sd1">8.2 Requirements Gathering</h3>
+  <div class="two">
+    <div class="ccard"><div class="h">Functional</div><ul style="margin:4px 0;padding-left:18px"><li>Users talk to it through messaging platforms (WhatsApp, Slack, Telegram).</li><li>The agent can do tasks: run commands, manage files, send emails, control devices.</li><li>Memory persists across sessions and channels.</li><li>Several isolated agents per user.</li><li>An extensible skill or plugin system.</li></ul></div>
+    <div class="ccard"><div class="h">Non-functional</div><ul style="margin:4px 0;padding-left:18px"><li>Low latency: under 5 s response time, including model inference.</li><li>Self-hostable: the user controls their data.</li><li>Secure: sandboxed execution and permission controls.</li><li>Reliable: 24/7 uptime for an always-on assistant.</li></ul></div>
+  </div>
+  <div class="box tryit" data-activity id="t-lat">
+    <h4>Does a turn fit the 5-second budget?</h4>
+    <p class="sub">Add up one example turn. The 5-second limit is the source's requirement; the parts are example values you set.</p>
+    <div class="row"><label>Webhook in and routing (ms)</label><input type="range" id="lt-a" min="20" max="800" step="10" value="150"><span class="val" id="lt-a-v"></span></div>
+    <div class="row"><label>Context assembly (ms)</label><input type="range" id="lt-b" min="10" max="1000" step="10" value="120"><span class="val" id="lt-b-v"></span></div>
+    <div class="row"><label>Model inference (ms)</label><input type="range" id="lt-c" min="300" max="8000" step="100" value="2500"><span class="val" id="lt-c-v"></span></div>
+    <div class="row"><label>Tool calls (ms)</label><input type="range" id="lt-d" min="0" max="4000" step="50" value="800"><span class="val" id="lt-d-v"></span></div>
+    <div class="row"><label>Reply out (ms)</label><input type="range" id="lt-e" min="20" max="800" step="10" value="150"><span class="val" id="lt-e-v"></span></div>
+    <div class="bars" id="lt-bars"></div>
+    <div class="say" id="lt-say"></div>
+  </div>
+  <h3 class="sub" id="s-sd2">8.3 High-Level Design</h3>
+  <p>The walkthrough builds the source's design from the messaging webhooks down to storage. A <dfn>webhook</dfn> is a web address a platform calls when a message arrives.</p>
+</div>
+<div id="w-hld"></div>
+<div class="text">
+  <h3 class="sub" id="s-sd3">8.4 Key Design Decisions</h3>
+  <p><b>1. Why a single Gateway process (not microservices)?</b> OpenClaw runs as one process because the personal-assistant use case does not need <dfn>horizontal scaling</dfn> (adding more machines). One user means one Gateway. This removes distributed-system complexity (service discovery, authentication between services, <dfn>eventual consistency</dfn> where copies of data agree only after a delay) and keeps deployment simple enough for a Raspberry Pi.</p>
+  <p><b>2. Why channel adapters, not one unified messaging API?</b> Each platform has its own limits: message size, media support, typing indicators, read receipts. A thin adapter per platform keeps those platform features while normalizing the core message format. This is the Adapter Pattern from the "Gang of Four" design-patterns book.</p>
+  <p><b>3. How to handle tool execution safety?</b> Defense in depth:</p>
+  <ol class="bs"><li>(a) Agent-level tool allowlists define what tools an agent can use in principle.</li><li>(b) Sandbox-level policy separately gates what tools can actually run.</li><li>(c) Elevated access needs authorization per user and per channel.</li><li>(d) Docker isolation for sub-agents means that even if a malicious prompt tricks the model, the blast radius is contained.</li></ol>
+  <p><b>4. How to manage memory without a vector database service?</b> OpenClaw keeps memory as plain Markdown files in the agent workspace: <code>MEMORY.md</code> for curated facts and <code>memory/YYYY-MM-DD.md</code> for daily notes. Those files are the source of truth. The default memory engine indexes them in an embedded SQLite store with keyword, vector and hybrid search, so there is no separate <dfn>vector database</dfn> (a database that searches by meaning using number lists called embeddings) to run. LanceDB and Honcho backends are optional plugins. For a single-user agent, a few hundred files fit comfortably in an embedded index. The design point for an interview: humans can read, diff and fix the memory, and the index can be rebuilt from it.</p>
+  <p><b>5. How to handle multi-channel session continuity?</b> All channels go through the same Router, which maps each platform's user IDs to one internal user identity. The memory store is keyed by agent, and not by channel, so switching from WhatsApp to Slack mid-conversation keeps the context. It is like a <dfn>CRM</dfn> (customer-relationship software) linking email, phone and chat to one customer record.</p>
+  <div class="box tryit" data-activity id="t-id">
+    <h4>Map platform IDs to one user</h4>
+    <p class="sub">The Router keeps a table from platform user IDs to an internal identity. The IDs are example values. Send a message from a platform and see which memory it reaches.</p>
+    <div class="lines">whatsapp:+15550001 → user U1 → agent "home" memory
+slack:U07ALEX      → user U1 → agent "home" memory
+telegram:9911      → user U2 → agent "home" memory (a different user)</div>
+    <div class="row"><label>Message arrives from</label><select id="id-s"><option>whatsapp:+15550001</option><option>slack:U07ALEX</option><option>telegram:9911</option><option>discord:new-person</option></select></div>
+    <div class="say" id="id-say"></div>
+  </div>
+  <h3 class="sub" id="s-sd4">8.5 Scaling Discussion</h3>
+</div>
+<div id="w-scale"></div>
+<div class="text">
+  <p>The jump from "personal assistant" to "multi-tenant platform" is large. OpenClaw deliberately does not cross that line. That is a strength (simplicity) and a limitation: it does not become a SaaS product without major redesign.</p>
+  <p>The hosted products launched in September 2026 show the far end of the scaling table. OpenAI dots, Meta Muse and Microsoft Copilot Autopilot each give every agent its own VM (or a computer inside the customer's tenant) and its own identity. They replace approval on every message with declarative rules. Dots, for example, can allow, block or require approval per action, reviews anything that touches accounts or shares information automatically, and drops to read-only research when no task is active. Credentials live in a <dfn>vault</dfn> (a secure store for secrets) the model never reads. In an interview, contrast this with OpenClaw's single-process, single-operator design: going to 100K users is a change in the trust model, and more than a scaling exercise on the Gateway.</p>
+  <h3 class="sub" id="s-sd5">8.6 Follow-up Questions an Interviewer Might Ask</h3>
+  <section class="qcard" id="q1"><div class="qhead"><span class="qn">Q1</span><h3>How would you add a vector database for long-term memory?</h3></div><div class="qbody">
+    <div class="think">Do you need one for a single user? At platform scale, how do writes and reads work, how do you keep tenants apart, and how would you check that retrieved memories help?<br><button class="reveal">Show the answer outline</button><div class="ans">For one user, an embedded hybrid index is enough. At platform scale, embed each saved memory into a per-tenant vector DB and retrieve top-K per turn. Keep readable files as the source of truth, and measure against a no-memory baseline (MemTrapBench).</div></div>
+    <h4>The answer, step by step</h4>
+    <ol class="bs">
+      <li><b>For one user you mostly do not need one.</b> An embedded index is enough; OpenClaw's SQLite engine does hybrid search.</li>
+      <li><b>At platform scale, add a <dfn>RAG</dfn> pipeline</b> (retrieval-augmented generation: look things up, then put them in the prompt). When the agent saves a memory, embed it and store it in a vector DB (Qdrant, Weaviate) partitioned per tenant.</li>
+      <li><b>On each turn,</b> retrieve the top-K most relevant memories (K is a number you choose) and put them in the context.</li>
+      <li><b>Caution 1:</b> keep the human-readable files as the source of truth, so the index can be rebuilt after a change of embedding model.</li>
+      <li><b>Caution 2:</b> measure whether retrieval helps at all. MemTrapBench (arXiv 2608.20202, August 2026, a work-in-progress preprint) builds tasks where faithfully stored, relevant memories distort reasoning. On those tasks every memory strategy it tested (two model families, five frameworks) did worse than using no memory.</li>
+      <li><b>So gate memory writes,</b> and evaluate recall against a no-memory baseline.</li>
+    </ol>
+    <h4>Follow-ups interviewers ask</h4>
+    <div class="cards two">
+      <div class="flip"><div class="front"><div class="t">Why partition the vector DB per tenant?</div></div><div class="back">So one tenant's memories can never be retrieved into another tenant's prompt.</div><span class="hint">click</span></div>
+      <div class="flip"><div class="front"><div class="t">Why keep the Markdown files?</div></div><div class="back">A new embedding model needs a re-index; the files let you rebuild it, and people can read and fix them.</div><span class="hint">click</span></div>
+    </div>
+    <div class="mcq check" data-ans="2"><div class="q">What did MemTrapBench find on its trap tasks?</div><button class="opt">Bigger vector DBs always helped</button><button class="opt">Only one framework failed</button><button class="opt">Every memory strategy tested did worse than no memory</button><button class="opt">Memory had no effect</button><div class="fb">Hence: gate writes and compare with a no-memory baseline.</div></div>
+  </div></section>
+  <section class="qcard" id="q2"><div class="qhead"><span class="qn">Q2</span><h3>How would you make this multi-tenant?</h3></div><div class="qbody">
+    <div class="think">What should each tenant get its own copy of? What orchestrates the containers, and what sits in front to send each tenant to the right one?<br><button class="reveal">Show the answer outline</button><div class="ans">Isolate per tenant at the container level (own Gateway, storage, network namespace, keys), run on Kubernetes with per-tenant namespaces, and add a routing layer mapping tenant domains to containers.</div></div>
+    <h4>The answer, step by step</h4>
+    <ol class="bs">
+      <li><b>Isolate at the container level:</b> each tenant gets its own Gateway container with separate storage volumes, <dfn>network namespace</dfn> (its own private view of the network) and API key configuration.</li>
+      <li><b>Use Kubernetes with per-tenant namespaces.</b> Kubernetes schedules containers across machines, and a namespace is a separate area for one tenant's resources.</li>
+      <li><b>Add a routing layer in front</b> that maps tenant domains to containers.</li>
+    </ol>
+    <h4>Follow-ups interviewers ask</h4>
+    <div class="cards two">
+      <div class="flip"><div class="front"><div class="t">Why not one shared Gateway for everyone?</div></div><div class="back">OpenClaw supports one trusted operator per gateway, not hostile tenants.</div><span class="hint">click</span></div>
+      <div class="flip"><div class="front"><div class="t">What breaks at 100K users?</div></div><div class="back">The trust model: you need per-agent VMs, identities, vaulted credentials and declarative approval rules, as dots, Muse and Autopilot do.</div><span class="hint">click</span></div>
+    </div>
+    <div class="mcq check" data-ans="0"><div class="q">What does each tenant get in the source's design?</div><button class="opt">Its own Gateway container, storage volumes, network namespace and API keys</button><button class="opt">A shared container with a tenant column</button><button class="opt">Nothing separate</button><button class="opt">A separate model only</button><div class="fb">Container-level isolation per tenant.</div></div>
+  </div></section>
+  <section class="qcard" id="q3"><div class="qhead"><span class="qn">Q3</span><h3>How would you handle rate limiting to control LLM costs?</h3></div><div class="qbody">
+    <div class="think">Where can you limit: messages, tokens, model choice? What should happen when a cap is hit, and which price should the budget assume?<br><button class="reveal">Show the answer outline</button><div class="ans">Three levels: per-user message limits at the Gateway, per-agent token budgets in the orchestrator, and routing simple queries to cheap models. Alert near the budget, cap daily/monthly, make the cap pause the agent, and budget at cache-miss prices.</div></div>
+    <h4>The answer, step by step</h4>
+    <ol class="bs">
+      <li><b>(a) Per-user message rate limiting</b> at the Gateway.</li>
+      <li><b>(b) A per-agent token budget</b> tracked in the orchestrator.</li>
+      <li><b>(c) Model routing</b> that sends simple queries to cheaper models.</li>
+      <li><b>Alert the user</b> when they near their budget, and allow configurable daily and monthly caps.</li>
+      <li><b>Make the cap pause the agent,</b> and not only alert. Claude Managed Agents' session budgets stop with <code>budget_reached</code>.</li>
+      <li><b>Budget against cache-miss list prices,</b> since a cold prompt cache can multiply the bill for an agent with a long history.</li>
+    </ol>
+    <h4>Follow-ups interviewers ask</h4>
+    <div class="cards two">
+      <div class="flip"><div class="front"><div class="t">Why pause instead of alert?</div></div><div class="back">Example: an alert sent at night may be read only in the morning, and the spend keeps running until then. The box below works this out.</div><span class="hint">click</span></div>
+      <div class="flip"><div class="front"><div class="t">Why budget at cache-miss prices?</div></div><div class="back">With cache reads at 0.05x input, a cold cache can make the same turns about 20 times more expensive (1 ÷ 0.05 = 20).</div><span class="hint">click</span></div>
+    </div>
+    <div class="box tryit" data-activity id="t-cap">
+      <h4>Alert or pause?</h4>
+      <p class="sub">An example agent spends at a steady rate through a day. Set the daily cap and the rate, and choose what the cap does.</p>
+      <div class="row"><label>Daily cap ($)</label><input type="range" id="cp-c" min="1" max="50" value="10"><span class="val" id="cp-c-v"></span></div>
+      <div class="row"><label>Spend per hour ($)</label><input type="range" id="cp-r" min="0.1" max="5" step="0.1" value="1.2"><span class="val" id="cp-r-v"></span></div>
+      <div class="row"><label>Hours until someone reads an alert</label><input type="range" id="cp-h" min="0" max="12" value="8"><span class="val" id="cp-h-v"></span></div>
+      <div class="row"><label>When the cap is hit</label><select id="cp-m"><option value="pause">pause the agent (budget_reached)</option><option value="alert">only alert</option></select></div>
+      <div class="lines" id="cp-lines"></div>
+    </div>
+    <div class="mcq check" data-ans="3"><div class="q">Which is one of the source's three levels of cost control?</div><button class="opt">Turning off logs</button><button class="opt">Using only the strongest model</button><button class="opt">Removing the cache</button><button class="opt">Routing simple queries to cheaper models</button><div class="fb">The other two are per-user message limits and per-agent token budgets.</div></div>
+  </div></section>
+
+  <!-- ================= 9 ================= -->
+  <h2 id="s-ref">9. References</h2>
+  <ul>
+    <li>OpenClaw Official Documentation: <a href="https://docs.openclaw.ai">https://docs.openclaw.ai</a></li>
+    <li>OpenClaw GitHub Repository and releases: <a href="https://github.com/openclaw/openclaw">https://github.com/openclaw/openclaw</a></li>
+    <li>OpenClaw Wikipedia: <a href="https://en.wikipedia.org/wiki/OpenClaw">https://en.wikipedia.org/wiki/OpenClaw</a></li>
+    <li>OpenClaw Skills Documentation: <a href="https://docs.openclaw.ai/tools/skills">https://docs.openclaw.ai/tools/skills</a></li>
+    <li>OpenClaw Security Architecture: <a href="https://docs.openclaw.ai/gateway/security">https://docs.openclaw.ai/gateway/security</a></li>
+    <li>OpenClaw Configuration Reference: <a href="https://docs.openclaw.ai/gateway/configuration">https://docs.openclaw.ai/gateway/configuration</a></li>
+    <li>OpenClaw Multi-Agent Routing: <a href="https://docs.openclaw.ai/concepts/multi-agent">https://docs.openclaw.ai/concepts/multi-agent</a></li>
+    <li>OpenClaw Sandboxing: <a href="https://docs.openclaw.ai/gateway/sandboxing">https://docs.openclaw.ai/gateway/sandboxing</a></li>
+    <li>OpenClaw advisory GHSA-pw3x-g8v8-fvj2: <a href="https://github.com/openclaw/openclaw/security/advisories/GHSA-pw3x-g8v8-fvj2">link</a></li>
+    <li>Hermes Agent advisory GHSA-8hwc-9vw4-p6q9 (CVE-2026-144411): <a href="https://github.com/advisories/GHSA-8hwc-9vw4-p6q9">link</a></li>
+    <li>OpenClaw Docker Install: <a href="https://docs.openclaw.ai/install/docker">https://docs.openclaw.ai/install/docker</a></li>
+    <li>Milvus Blog: Complete Guide to OpenClaw: <a href="https://milvus.io/blog/openclaw-formerly-clawdbot-moltbot-explained-a-complete-guide-to-the-autonomous-ai-agent.md">link</a></li>
+    <li>DigitalOcean: What is OpenClaw: <a href="https://www.digitalocean.com/resources/articles/what-is-openclaw">link</a></li>
+    <li>awesome-openclaw-agents (Community Skills): <a href="https://github.com/mergisi/awesome-openclaw-agents">link</a></li>
+  </ul>
+  <p>Next: <a href="04-computer-use-agents.html">Computer-Use Agents</a>.</p>
+
+  <!-- ================= quiz ================= -->
+  <h2 id="quiz">10. Quiz</h2>
+  <p>Eight questions on this part. Score: <span class="score" id="quiz-score">0 answered</span></p>
+  <div id="quiz">
+    <div class="mcq" data-ans="1"><div class="q">1. Why does the compose file publish the port as 127.0.0.1:18789:18789?</div><button class="opt">It is faster</button><button class="opt">To keep the port off public interfaces</button><button class="opt">Docker requires it</button><button class="opt">To enable TLS</button><div class="fb">Only this machine can reach it; remote access goes through an authenticated proxy.</div></div>
+    <div class="mcq" data-ans="3"><div class="q">2. A conversation adds 1,000 tokens per turn with no prefix. About how many input tokens do 10 turns send in total?</div><button class="opt">10,000</button><button class="opt">1,000</button><button class="opt">100,000</button><button class="opt">55,000</button><div class="fb">1,000 × (1 + 2 + … + 10) = 1,000 × 55 = 55,000. It grows with the square of the turns.</div></div>
+    <div class="mcq" data-ans="0"><div class="q">3. What does the source say about turning thinking off on Sonnet 5.5?</div><button class="opt">"disabled" returns HTTP 400; the lowest setting is between_tools</button><button class="opt">It works fine</button><button class="opt">It is the default</button><button class="opt">It saves memory</button><div class="fb">Lower the effort level or route to a model that allows it.</div></div>
+    <div class="mcq" data-ans="2"><div class="q">4. Why is the "dreaming" sweep a risk?</div><button class="opt">It deletes MEMORY.md</button><button class="opt">It uses too much RAM</button><button class="opt">It writes into every future prompt, so a poisoned note can persist</button><button class="opt">It sends data to Anthropic</button><div class="fb">Convenient, and also a write path into future prompts.</div></div>
+    <div class="mcq" data-ans="1"><div class="q">5. For high-stakes automation, which alternative does the source suggest?</div><button class="opt">More skills</button><button class="opt">Deterministic workflow engines such as Temporal or Prefect</button><button class="opt">A bigger model</button><button class="opt">WhatsApp</button><div class="fb">OpenClaw's execution paths are unpredictable and hard to audit.</div></div>
+    <div class="mcq" data-ans="3"><div class="q">6. Who could reroute when Anthropic's subscription coverage changed?</div><button class="opt">Everyone</button><button class="opt">Nobody</button><button class="opt">Users on a single provider</button><button class="opt">Users with a second provider configured per agent</button><div class="fb">Multi-provider abstraction is basic hygiene.</div></div>
+    <div class="mcq" data-ans="0"><div class="q">7. Why does OpenClaw run as a single Gateway process?</div><button class="opt">One user means one Gateway, so distributed complexity is avoided</button><button class="opt">Node.js cannot run more</button><button class="opt">For multi-tenancy</button><button class="opt">To save licence fees</button><div class="fb">Simple enough for a Raspberry Pi.</div></div>
+    <div class="mcq" data-ans="2"><div class="q">8. Going from 1 user to 100K+ users is mainly a change in what?</div><button class="opt">The font</button><button class="opt">The number of skills</button><button class="opt">The trust model, with per-agent VMs, identities and declarative rules</button><button class="opt">Nothing; just add Gateways</button><div class="fb">That is the source's interview contrast.</div></div>
+  </div>
+  <div class="summary">
+    <h3 class="sub" style="margin-top:4px">Summary</h3>
+    <ul>
+      <li>Deploy locally, with Docker (extended-stable image, loopback port, gateway token, 2 GB cap) or on a $4-6 VPS; in production put Cloudflare and authenticated Nginx in front and sandbox sub-agents with no network.</li>
+      <li>Size RAM from 512 MB to 16 GB by use. History cost grows with the square of the turns, so keep the prefix stable and cached, prune skills, and lower thinking effort where needed.</li>
+      <li>Use cases range from coding supervisors to home automation; limits include over-autonomy, fragile memory and unofficial APIs, and OpenClaw is the wrong tool for multi-tenant SaaS, regulated or high-stakes work.</li>
+      <li>The Anthropic subscription incident showed that provider policy is architecture: route through a multi-provider layer with tested fallbacks, including a self-hosted one.</li>
+      <li>In the interview, gather requirements, design router, orchestrator, tools and storage, explain the single-process and adapter choices, and show that scaling to many users changes the trust model.</li>
+    </ul>
+  </div>
+  <p><a href="03-openclaw-deep-dive_part1.html">← Previous part</a> · <a href="04-computer-use-agents.html">Next lesson: Computer-Use Agents →</a></p>
+</div>
+</div>
+<script id="py-sq" type="text/plain">
+# Each turn adds T new tokens and re-sends all earlier ones (our simple model).
+T = 1000
+for n in [5, 10, 20, 40, 80]:
+    total = sum(k * T for k in range(1, n + 1))      # turn k sends k*T tokens
+    print(f"{n:3d} turns: {total:>12,} input tokens   formula T*n*(n+1)/2 = {T*n*(n+1)//2:,}")
+print("Doubling the turns roughly quadruples the total: that is growth with the square.")
+</script>
+
+<script>
+/* ================= shared helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const fmt=(x,d=0)=>Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const r4=x=>(Math.round(x*1e4)/1e4).toFixed(4);
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+const SPEEDS=[['Slow',4200],['Normal',2600],['Fast',1300]];
+function makeWalk(id,title,W,H,slides){
+  const root=document.getElementById(id); root.className='wrap'; root.dataset.activity='';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next or Play, or press the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work"></div></div><div class="caption"></div>
+   <footer><span><button class="restart">&#8635; Start again</button> <button class="play">&#9654; Play</button> <select class="speed" aria-label="Play speed">${SPEEDS.map(([l,ms])=>`<option value="${ms}"${l==='Normal'?' selected':''}>${l}</option>`).join('')}</select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0,timer=null;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  if(!W)q('.chart').style.display='none';
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    if(W)q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${(s.svg||'').replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`;
+    q('.work').innerHTML=s.panel||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  function stop(){if(timer)clearInterval(timer);timer=null;q('.play').innerHTML='&#9654; Play'}
+  function tick(){show(cur+1);if(cur>=slides.length-1)stop()}
+  function play(){if(cur>=slides.length-1)show(0);q('.play').innerHTML='&#10074;&#10074; Pause';timer=setInterval(tick,+q('.speed').value)}
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1),stop,get cur(){return cur},get n(){return slides.length},get playing(){return !!timer}};
+  q('.next').onclick=()=>{ACTIVE.w=api;stop();show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;stop();show(cur-1)};q('.restart').onclick=()=>{stop();show(0)};
+  q('.play').onclick=()=>{ACTIVE.w=api;timer?stop():play()};
+  q('.speed').onchange=()=>{if(timer){clearInterval(timer);timer=setInterval(tick,+q('.speed').value)}};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0); root._api=api; return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+/* scene walk: named drawable items appear step by step; newly added (or listed hot) items are pink and animate in */
+function sceneWalk(id,title,W,H,items,steps){let vis=[];const slides=steps.map(st=>{
+    if(st.reset)vis=[];(st.rm||[]).forEach(k=>vis=vis.filter(x=>x!==k));(st.add||[]).forEach(k=>{if(!vis.includes(k))vis.push(k)});
+    const hot=new Set(st.hot||st.add||[]);
+    return {svg:vis.map(k=>{const f=items[k];if(!f)throw new Error('no item '+k);return f(hot.has(k))}).join(''),caption:st.cap,panel:st.panel||''}});
+  return makeWalk(id,title,W,H,slides)}
+/* SVG helpers */
+function box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  if(!Array.isArray(lines))lines=[lines];
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${o.rx??7}" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"${o.dash?' stroke-dasharray="5 4"':''}/>`;
+  const lh=o.lh||14,y0=y+h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${o.fs||(i===0?12:11)}" font-weight="${i===0&&!o.flat?600:400}" fill="#222"${o.mono?' font-family="Menlo,monospace"':''}>${esc(l)}</text>`});
+  return t+'</g>'}
+function arrow(x1,y1,x2,y2,hot,dash,both){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})"${both?` marker-start="url(#${hot?'AHH':'AH'})"`:''} class="${hot&&!dash?'draw':''}"/>`}
+function path(d,hot,o={}){return `<path d="${d}" fill="none" stroke="${hot?'#e91e63':(o.c||'#999')}" stroke-width="${hot?2.6:(o.sw||1.4)}" ${o.dash?'stroke-dasharray="5 4"':''} ${o.noarrow?'':`marker-end="url(#${hot?'AHH':'AH'})"`} class="${hot&&!o.dash?'draw':''}"/>`}
+function txt(x,y,s,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.a||'start'}" font-size="${o.fs||12}" font-weight="${o.w||400}" fill="${o.c||'#222'}"${o.mono?' font-family="Menlo,monospace"':''}${o.cls?` class="${o.cls}"`:''}>${esc(s)}</text>`}
+function hbar(x,y,w,h,frac,hot,col,lab){return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f1f1f5"/><rect x="${x}" y="${y}" width="${Math.max(0,w*Math.min(1,frac))}" height="${h}" rx="3" fill="${hot?'#e91e63':(col||'#7e57c2')}" class="${hot?'growx':''}"/>${lab?txt(x+Math.min(w,w*frac)+6,y+h/2+4,lab,{fs:11.5,w:600}):''}`}
+function vbar(x,yb,w,hmax,frac,hot,col,lab,top){const h=Math.max(0,hmax*Math.min(1,frac));return `<rect x="${x}" y="${yb-h}" width="${w}" height="${h}" rx="3" fill="${hot?'#e91e63':(col||'#7e57c2')}" class="${hot?'growy':''}"/>${lab?txt(x+w/2,yb+15,lab,{a:'middle',fs:11}):''}${top?txt(x+w/2,yb-h-5,top,{a:'middle',fs:11,w:600}):''}`}
+function cell(x,y,w,h,v,hot,o={}){return `<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${hot?'#ffc9de':(o.fill||'#f5f3ff')}" stroke="${hot?'#e91e63':(o.stroke||'#9c8fe0')}" stroke-width="${hot?2:1}"/><text x="${x+w/2}" y="${y+h/2+4}" text-anchor="middle" font-family="Menlo,monospace" font-size="${o.fs||12}" fill="${o.c||'#222'}">${esc(v)}</text></g>`}
+function grid(x,y,M,o={}){const cw=o.cw||48,ch=o.ch||26;let g='';const hot=o.hot||(()=>false);
+  if(o.label)g+=txt(x,y-(o.cl?20:7),o.label,{w:600,fs:12});
+  if(o.cl)o.cl.forEach((l,c)=>g+=txt(x+c*cw+cw/2,y-5,l,{a:'middle',c:'#777',fs:10.5}));
+  if(o.rl)o.rl.forEach((l,r)=>g+=txt(x-5,y+r*ch+ch/2+4,l,{a:'end',c:'#777',fs:10.5}));
+  M.forEach((row,r)=>row.forEach((v,c)=>{g+=cell(x+c*cw,y+r*ch,cw,ch,v,hot(r,c),(o.fill&&o.fill(r,c,v))||{})}));return g}
+const F=(lines,hotIdx)=>lines.map((t,i)=>`<div class="f${i===hotIdx||(Array.isArray(hotIdx)&&hotIdx.includes(i))||hotIdx==='*'?' hot':''}">${t}</div>`).join('');
+/* ================= code runners (Pyodide) ================= */
+let PY=null,PYLOAD=null;
+function loadPy(out){if(PY)return Promise.resolve(PY);if(PYLOAD)return PYLOAD;out.textContent='Loading Python in your browser. The first time takes 10 to 20 seconds…';
+  PYLOAD=(async()=>{await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+  PY=await loadPyodide();return PY})();return PYLOAD}
+function initCode(){$$('.code').forEach(el=>{
+  const src=document.getElementById(el.dataset.src).textContent.replace(/^\n/,'');
+  el.dataset.activity='';
+  el.innerHTML=`<div class="bar"><span>${el.dataset.name||'main.py'} · Python 3 · runs in your browser</span><span><button class="reset">Reset</button> <button class="run primary">Run</button></span></div><textarea spellcheck="false" rows="${el.dataset.rows||src.split('\n').length}"></textarea><pre class="out">Press Run to see the output.</pre>`;
+  const ta=el.querySelector('textarea'),out=el.querySelector('.out'),run=el.querySelector('.run');ta.value=src;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  el.querySelector('.reset').onclick=()=>{ta.value=src;out.textContent='Press Run to see the output.'};
+  run.onclick=async()=>{run.disabled=true;try{const p=await loadPy(out);let buf='';p.setStdout({batched:t=>{buf+=t+'\n'}});p.setStderr({batched:t=>{buf+=t+'\n'}});out.textContent='Running…';
+    try{await p.loadPackagesFromImports(ta.value);await p.runPythonAsync(ta.value)}catch(err){buf+=String(err.message||err)}out.textContent=buf||'(no output)'}catch(err){out.textContent=String(err.message||err)}run.disabled=false};
+})}
+/* ================= sortable, filterable tables ================= */
+function initTables(){$$('table.sortable').forEach(t=>{const ths=$$('tr:first-child th',t);let col=-1,dir=1;
+  ths.forEach((th,i)=>th.onclick=()=>{dir=col===i?-dir:1;col=i;ths.forEach(h=>h.classList.remove('asc','desc'));th.classList.add(dir>0?'asc':'desc');
+    const rows=$$('tr',t).slice(1);const key=r=>{const c=r.children[i];const s=(c.dataset.v??c.textContent).trim();const n=parseFloat(s.replace(/[,~]/g,''));return isNaN(n)?s.toLowerCase():n};
+    rows.sort((a,b)=>{const x=key(a),y=key(b);return (x>y?1:x<y?-1:0)*dir}).forEach(r=>r.parentNode.appendChild(r));markDone(t)});
+  const f=t.previousElementSibling;if(f&&f.classList.contains('filter'))f.addEventListener('input',()=>{const v=f.value.trim().toLowerCase();$$('tr',t).slice(1).forEach(r=>r.classList.toggle('hide',!!v&&!r.textContent.toLowerCase().includes(v)))})})}
+/* ================= sort-into-groups game ================= */
+function classifyGame(id,cats,items){const root=document.getElementById(id);const list=root.querySelector('.items');let right=0,done=0;
+  list.innerHTML=items.map(([t],i)=>`<div class="item" data-i="${i}"><div>${t}</div><div class="btns">${cats.map((c,j)=>`<button data-j="${j}">${c}</button>`).join('')}</div><div class="why"></div></div>`).join('');
+  const sc=root.querySelector('.score');sc.textContent=`0 of ${items.length} sorted`;
+  $$('.item',list).forEach(it=>{const [_,ans,why]=items[+it.dataset.i];$$('button',it).forEach(b=>b.onclick=()=>{if(it.dataset.done)return;it.dataset.done=1;done++;
+    const ok=+b.dataset.j===ans;if(ok)right++;it.classList.add(ok?'right':'wrong');b.style.fontWeight='700';
+    it.querySelector('.why').innerHTML=(ok?'✅ Right. ':'❌ It belongs in "'+cats[ans]+'". ')+why;sc.textContent=`${right} right out of ${done} sorted (${items.length} in total)`})})}
+/* ================= page pieces ================= */
+function initPage(){
+  initCode();initTables();
+  $$('.cards,.think,.mcq,.flow,.tabs').forEach(x=>x.dataset.activity='');
+  const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+  window.markDone=function(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}};
+  document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,select,th'))markDone(e.target)});
+  document.addEventListener('input',e=>markDone(e.target));
+  $$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+  $$('.think').forEach(t=>{const b=t.querySelector('.reveal');b.onclick=()=>{t.classList.toggle('on');b.textContent=t.classList.contains('on')?'Hide the answer outline':'Show the answer outline'}});
+  $$('.tabs').forEach(root=>{const bs=$$(':scope>.tabbar button',root),ps=$$(':scope>.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})});
+  $$('.mcq').forEach(d=>{const ans=+d.dataset.ans;const fb=d.querySelector('.fb');const why=fb.innerHTML;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');d.dataset.right=i===ans?1:0;
+      b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');fb.innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;
+      const quiz=d.closest('#quiz');if(quiz){const ds=$$('.mcq.done',quiz);$('#quiz-score').textContent=`${ds.filter(x=>x.dataset.right==='1').length} right out of ${ds.length} answered`}})});
+  $$('.flow').forEach(fl=>{$$('.chain',fl).forEach(c=>{c.innerHTML=c.dataset.c.split(';').map(p=>`<span class="nd">${p}</span>`).join('<span class="ar">→</span>')});
+    const b=fl.querySelector('.ft button');if(!b)return;let t=null;
+    b.onclick=()=>{const nds=$$('.nd',fl);if(t){clearInterval(t);t=null}nds.forEach(n=>n.classList.remove('hot'));let i=0;b.textContent='Playing…';
+      t=setInterval(()=>{nds.forEach(n=>n.classList.remove('hot'));if(i>=nds.length){clearInterval(t);t=null;b.textContent='▶ Play the sketch';return}nds[i].classList.add('hot');i++},700)}});
+}
+/* slider helper: wire inputs to value labels and a recompute function */
+function wire(ids,up,fm={}){const run=()=>{ids.forEach(id=>{const v=document.getElementById(id+'-v');if(v){const x=document.getElementById(id).value;v.textContent=fm[id]?fm[id](+x):x}});up()};
+  ids.forEach(id=>{const el=document.getElementById(id);el.addEventListener('input',run);el.addEventListener('change',run)});run();return run}
+
+/* label with a white halo so it stays readable over lines */
+function lbl(x,y,s,h,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.a||'start'}" font-size="${o.fs||10.5}" font-weight="${o.w||400}" fill="${h?'#e91e63':(o.c||'#666')}" stroke="#fff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">${esc(s)}</text>`}
+
+
+/* ===== W1: production architecture ===== */
+(function(){const I={};
+  I.net=h=>box(10,10,140,30,['Internet'],h,{fill:'#ffebee',stroke:'#e53935'});
+  I.cf=h=>arrow(80,40,80,56,h)+box(10,56,140,40,['Cloudflare','(CDN/WAF)'],h,{fill:'#fff8e6',stroke:'#e0b44c',fs:11});
+  I.cfn=h=>txt(160,72,'SSL termination, DDoS protection',{fs:11,c:h?'#e91e63':'#555'});
+  I.ng=h=>arrow(80,96,80,112,h)+box(10,112,140,40,['Nginx','(with auth)'],h,{fill:'#ede7f6',stroke:'#7e57c2',fs:11});
+  I.ngn=h=>txt(160,128,'reverse proxy, rate limiting,',{fs:11,c:h?'#e91e63':'#555'})+txt(160,142,'WebSocket upgrade',{fs:11,c:h?'#e91e63':'#555'});
+  I.dk=h=>arrow(80,152,80,168,h)+box(10,168,380,120,[''],h,{fill:'#f5f9ff',stroke:'#64b5f6',dash:true})+txt(20,184,'Docker',{fs:11.5,w:600,c:h?'#e91e63':'#1e88e5'});
+  I.gw=h=>box(30,192,170,40,['openclaw-gateway','(main process)'],h,{fill:'#fff',fs:11});
+  I.sb=h=>arrow(200,212,214,212,h)+box(216,192,164,52,['openclaw-sandbox','isolated sub-agents','network: none'],h,{fill:'#e8f5e9',stroke:'#43a047',fs:10.5,lh:14});
+  I.vol=h=>box(30,244,170,34,['Volume: ./openclaw-state (700)'],h,{fill:'#fff3e0',stroke:'#fb8c00',fs:10.5});
+  I.llm=h=>path('M390,262 C408,262 412,250 420,236',h)+box(420,196,170,40,['LLM APIs','Anthropic, OpenAI, etc.'],h,{fill:'#fff8e6',stroke:'#e0b44c',fs:11});
+  sceneWalk('w-prod','Production deployment, from the internet inward',600,296,I,[
+    {add:['net'],cap:'Requests start on the public internet.',panel:F(['untrusted'],0)},
+    {add:['cf'],cap:'Cloudflare sits in front as a CDN and web application firewall.',panel:F(['first layer'],0)},
+    {add:['cfn'],cap:'It ends the HTTPS encryption at the edge and absorbs DDoS floods.',panel:F(['SSL termination, DDoS protection'],0)},
+    {add:['ng'],cap:'Nginx is the reverse proxy, and it asks for a login before anything passes.',panel:F(['auth_basic'],0)},
+    {add:['ngn'],cap:'It also limits the request rate and upgrades connections to WebSockets for the Gateway.',panel:F(['rate limiting, WebSocket upgrade'],0)},
+    {add:['dk'],cap:'Behind Nginx, everything runs in Docker.',panel:F(['containers'],0)},
+    {add:['gw'],cap:'The openclaw-gateway container is the main process.',panel:F(['main process'],0)},
+    {add:['sb'],cap:'Sub-agents run in a separate openclaw-sandbox container with network "none", so they cannot send data out.',panel:F(['isolated sub-agents'],0)},
+    {add:['vol'],cap:'State lives on a volume with permissions 700, so only the owner can read it.',panel:F(['700 = owner read, write, enter'],0)},
+    {add:['llm'],cap:'The Gateway calls the model APIs, such as Anthropic and OpenAI, on the way out.',panel:F(['outbound to LLM APIs'],0)}]);
+})();
+/* ===== W2: context growth ===== */
+(function(){const I={};const T=2000,N=10;const tot=k=>k*T;
+  for(let k=1;k<=N;k++)I['b'+k]=h=>vbar(20+(k-1)*38,210,28,170,tot(k)/(N*T),h,null,'t'+k,fmt(tot(k)/1000)+'K');
+  I.cum=h=>box(420,30,170,70,['Total after 10 turns:','2,000 × 55','= 110,000 tokens'],h,{fill:'#ffebee',stroke:'#e53935',fs:11,lh:15});
+  I.sq=h=>box(420,110,170,70,['20 turns would send','2,000 × 210','= 420,000 (3.8x)'],h,{fill:'#fff3e0',stroke:'#fb8c00',fs:11,lh:15});
+  I.ca=h=>box(420,190,170,44,['cache the stable prefix','first, keep it unchanged'],h,{fill:'#c8e6c9',stroke:'#2e7d32',fs:11});
+  const st=[];for(let k=1;k<=N;k++)st.push({add:['b'+k],cap:k===1?'Turn 1 sends 2,000 tokens of conversation, an example size.':k===2?'Turn 2 re-sends turn 1 and adds 2,000 more, so it sends 4,000.':k===N?'Turn 10 sends all ten turns: 20,000 tokens in one prompt.':`Turn ${k} sends ${fmt(tot(k))} tokens.`,panel:F([`turn ${k}: ${k} × 2,000 = ${fmt(tot(k))}`],0)});
+  st.splice(3,6,{add:['b4','b5','b6','b7','b8','b9'],cap:'Each later turn re-sends everything again, so every bar is taller than the last.',panel:F(['turn k sends k × 2,000'],0)});
+  st.push({add:['cum'],cap:'Adding the bars: 2,000 × (1 + 2 + … + 10) = 2,000 × 55 = 110,000 input tokens.',panel:F(['1+2+…+n = n(n+1)/2','10 × 11 ÷ 2 = 55'],'*')});
+  st.push({add:['sq'],cap:'Twice the turns sends about four times the tokens, which is growth with the square of the turn count.',panel:F(['20 × 21 ÷ 2 = 210','210 ÷ 55 = 3.8'],'*')});
+  st.push({add:['ca'],cap:'Serving the stable prefix from the prompt cache makes the repeated part close to free.',panel:F(['cache reads 0.05x input on Opus 5.5, Sonnet 5.5'],0)});
+  sceneWalk('w-ctx','Why input tokens grow with the square of the turns',600,240,I,st);
+})();
+/* ===== W3: Patch ===== */
+(function(){const I={};
+  I.dev=h=>box(10,10,170,34,['Developer (phone)'],h,{fill:'#fff8e6',stroke:'#e0b44c'});
+  I.tg=h=>arrow(95,44,95,64,h)+lbl(250,58,'Telegram: "Fix auth bug and add rate limiting"',h,{a:'middle',fs:11});
+  I.p=h=>box(10,64,170,44,['Patch','(OpenClaw supervisor agent)'],h,{fill:'#ede7f6',stroke:'#7e57c2',fs:11});
+  const W=[['w1','Claude Code 1: fix auth bug',84],['w2','Claude Code 2: add rate limiting',130],['w3','Claude Code 3: update tests',176]];
+  W.forEach(([k,l,y])=>I[k]=h=>path(`M182,86 C230,86 230,${y+16} 278,${y+16}`,h)+box(280,y,230,32,[l],h,{fill:'#e3f2fd',stroke:'#64b5f6',fs:11}));
+  I.mg=h=>box(280,222,230,32,['Results merged, tests pass'],h,{fill:'#e8f5e9',stroke:'#43a047',fs:11});
+  I.pr=h=>box(10,222,240,32,['Pull request created automatically'],h,{fill:'#c8e6c9',stroke:'#2e7d32',fs:11});
+  I.sc=h=>txt(520,150,'5 to 20',{fs:12,w:700,c:h?'#e91e63':'#5e35b1'})+txt(520,166,'workers',{fs:11});
+  sceneWalk('w-patch','"Patch": a supervisor agent running parallel coding agents',600,262,I,[
+    {add:['dev'],cap:'A developer is away from the desk with only a phone.',panel:F(['real-world use case 1'],0)},
+    {add:['tg'],cap:'They send one high-level instruction over Telegram.',panel:F(['the source\'s example message'],0)},
+    {add:['p'],cap:'Patch, an OpenClaw supervisor agent, receives it and splits the work.',panel:F(['supervisor'],0)},
+    {add:['w1'],cap:'It starts a Claude Code instance to fix the authentication bug.',panel:F(['worker 1'],0)},
+    {add:['w2'],cap:'A second instance adds rate limiting at the same time.',panel:F(['worker 2, in parallel'],0)},
+    {add:['w3'],cap:'A third updates the tests.',panel:F(['worker 3'],0)},
+    {add:['sc'],cap:'The source says Patch coordinates between 5 and 20 such instances in parallel.',panel:F(['5-20 parallel Claude Code instances'],0)},
+    {add:['mg'],cap:'Patch reviews the output, runs the tests and merges the results.',panel:F(['review, test, merge'],0)},
+    {add:['pr'],cap:'A pull request is created automatically for the developer to check.',panel:F(['PR created'],0)}]);
+})();
+/* ===== W4: incident timeline ===== */
+(function(){const I={};const D=[['Apr 4',0,'Subscriptions stop covering third-party harnesses'],['May 13',39,'Agent SDK credit announced (due June 15)'],['Jun 15',72,'Credit plan paused on its start date'],['Oct 7',186,'Monthly API credits added to Max, Ultra and Team']];const X=d=>30+d*2.9;
+  I.ax=h=>`<line x1="30" y1="60" x2="${X(190)}" y2="60" stroke="#bbb" stroke-width="2"/>`;
+  D.forEach(([d,n,t],i)=>I['e'+i]=h=>`<circle cx="${X(n)}" cy="60" r="8" fill="${h?'#e91e63':'#7e57c2'}" class="${h?'pop':''}"/>`+txt(X(n),44,d,{a:i===3?'end':'middle',fs:11.5,w:600})+txt(i===3?X(n):X(n)-6,114+i*24,t,{a:i===3?'end':'start',fs:11,c:h?'#e91e63':'#333'}));
+  I.w=h=>path(`M${X(0)},82 L${X(72)},82`,h)+lbl(X(36),97,'72 days ≈ 10 weeks',h,{a:'middle'});
+  I.cr=h=>box(10,212,580,36,['$20 Pro · $100 Max 5x · $200 Max 20x (announced, then paused)'],h,{fill:'#fff3e0',stroke:'#fb8c00',fs:11});
+  sceneWalk('w-inc','Anthropic subscription policy and OpenClaw in 2026',600,256,I,[
+    {add:['ax','e0'],cap:'On April 4, 2026 subscription limits stop covering third-party harnesses such as OpenClaw.',panel:F(['now pay-as-you-go at API rates'],0)},
+    {hot:['e0'],cap:'Press estimates put the subscription discount for this kind of use at 5x or more, so heavy users saw a price shock.',panel:F(['example: $40 of usage → $200+ at API rates'],0)},
+    {add:['e1'],cap:'On May 13, 39 days later, Anthropic announces a monthly Agent SDK credit, due June 15.',panel:F(['Apr 4 → May 13 = 26 + 13 = 39 days'],0)},
+    {add:['cr'],cap:'The credits would be $20 on Pro, $100 on Max 5x and $200 on Max 20x.',panel:F(['beyond the credit: API rates, if extra usage is on'],0)},
+    {add:['e2'],cap:'On June 15, the day it was due, the credit plan is paused.',panel:F(['still paused per the help centre'],0)},
+    {add:['w'],cap:'From April 4 to June 15 is 72 days: three policy moves in about ten weeks.',panel:F(['26 + 31 + 15 = 72 days','72 ÷ 7 = 10.3 weeks'],'*')},
+    {add:['e3'],cap:'On October 7, Max, Ultra and Team plans get monthly API credits, used only through an API key from the linked Console organization.',panel:F(['signing in with the plan changes nothing'],0)},
+    {hot:['e0','e1','e2','e3'],cap:'The provider\'s policy is on your critical path, so route every agent through a layer that can switch providers.',panel:F(['treat ToS as a runtime dependency'],0)}]);
+})();
+/* ===== W5: DM pairing ===== */
+(function(){const I={};
+  I.s=h=>box(10,20,150,34,['Stranger messages the bot'],h,{fill:'#fff8e6',stroke:'#e0b44c',fs:11});
+  I.pc=h=>arrow(162,37,218,37,h)+box(220,20,170,34,['Bot replies with a pairing code'],h,{fill:'#ede7f6',stroke:'#7e57c2',fs:10.5});
+  I.nr=h=>txt(400,42,'no answer to the message itself',{fs:11,c:h?'#e91e63':'#555'});
+  I.ls=h=>box(10,80,280,34,['Owner: openclaw pairing list telegram'],h,{fill:'#fff',mono:true,fs:10.5});
+  I.ap=h=>box(10,124,380,34,['Owner: openclaw pairing approve telegram <CODE>'],h,{fill:'#fff',mono:true,fs:10.5});
+  I.ex=h=>box(400,124,190,34,['codes expire after 1 hour'],h,{fill:'#fff3e0',stroke:'#fb8c00',fs:11});
+  I.ok=h=>box(10,170,280,34,['Approved sender now gets answers'],h,{fill:'#c8e6c9',stroke:'#2e7d32',fs:11});
+  I.al=h=>box(10,216,580,34,['Locked down: dmPolicy "allowlist" with allowFrom: ["tg:<your-user-id>"]'],h,{fill:'#e3f2fd',stroke:'#64b5f6',fs:11});
+  sceneWalk('w-pair','DM pairing on Telegram, step by step',600,258,I,[
+    {add:['s'],cap:'Someone sends the bot a direct message for the first time.',panel:F(['dmPolicy: "pairing"'],0)},
+    {add:['pc'],cap:'The bot replies with a pairing code.',panel:F(['pairing code issued'],0)},
+    {add:['nr'],cap:'It does not answer the actual message, so an unknown sender cannot use the agent.',panel:F(['identity first'],0)},
+    {add:['ls'],cap:'The owner lists the waiting pairing requests.',panel:F(['pairing list'],0)},
+    {add:['ap'],cap:'The owner approves the request with its code.',panel:F(['pairing approve'],0)},
+    {add:['ex'],cap:'A code that is not approved within an hour expires.',panel:F(['60-minute window'],0)},
+    {add:['ok'],cap:'From now on that sender\'s messages reach the agent.',panel:F(['approved'],0)},
+    {add:['al'],cap:'For a fully locked-down bot, use an allowlist with your own Telegram user ID instead of pairing.',panel:F(['allowlist: nobody else, ever'],0)}]);
+})();
+/* ===== W6: high-level design ===== */
+(function(){const I={};
+  I.ag=h=>box(10,8,580,96,[''],h,{fill:'#fafafa',stroke:'#999',dash:true})+txt(20,24,'API Gateway',{fs:11.5,w:600,c:h?'#e91e63':'#333'});
+  I.wh=h=>['WhatsApp webhook','Telegram webhook','Slack Events API'].map((l,i)=>box(30+i*190,32,170,26,[l],h,{fill:'#e0f2f1',stroke:'#26a69a',fs:10.5})).join('');
+  I.mr=h=>[0,1,2].map(i=>path(`M${115+i*190},58 L${250+i*50},74`,h)).join('')+box(170,76,260,24,['Message router (user lookup, agent binding)'],h,{fill:'#ede7f6',stroke:'#7e57c2',fs:10});
+  I.or=h=>arrow(300,104,300,114,h)+box(130,114,340,130,[''],h,{fill:'#f5f9ff',stroke:'#64b5f6',dash:true})+txt(140,130,'Agent orchestrator',{fs:11.5,w:600,c:h?'#e91e63':'#1e88e5'});
+  I.ca=h=>box(150,136,300,26,['Context assembler: memory + skills + session history'],h,{fill:'#fff',fs:10.5});
+  I.lr=h=>arrow(300,162,300,173,h)+box(150,174,300,26,['LLM router: model selection, fallback, caching'],h,{fill:'#fff',fs:10.5});
+  I.te=h=>arrow(300,200,300,211,h)+box(150,212,300,26,['Tool executor: sandboxed, gated, audited'],h,{fill:'#fff',fs:10.5});
+  I.sl=h=>arrow(300,244,300,254,h)+['Memory store','State store','Audit log'].map((l,i)=>box(130+i*118,254,104,28,[l],h,{fill:'#f3e5f5',stroke:'#ab47bc',fs:10.5})).join('');
+  sceneWalk('w-hld','High-level design for a personal AI assistant platform',600,290,I,[
+    {add:['ag'],cap:'At the top is an API gateway that receives every incoming message.',panel:F(['entry point'],0)},
+    {add:['wh'],cap:'Each platform delivers messages its own way: WhatsApp and Telegram webhooks, the Slack Events API.',panel:F(['one adapter per platform'],0)},
+    {add:['mr'],cap:'A message router looks up the user and the agent binding for each message.',panel:F(['platform ID → user → agent'],0)},
+    {add:['or'],cap:'The message goes to the agent orchestrator.',panel:F(['the AI loop'],0)},
+    {add:['ca'],cap:'The context assembler gathers memory, skills and session history for the prompt.',panel:F(['context'],0)},
+    {add:['lr'],cap:'The LLM router picks the model, handles fallback to other providers and uses caching.',panel:F(['model selection, fallback, caching'],0)},
+    {add:['te'],cap:'The tool executor runs tools in a sandbox, behind gates, with every call audited.',panel:F(['sandboxed, gated, audited'],0)},
+    {add:['sl'],cap:'Underneath, a storage layer keeps the memory store, the state store and the audit log.',panel:F(['memory, state, audit'],0)},
+    {hot:['mr','lr','te'],cap:'These three parts carry the key decisions: routing identities, choosing models and keeping tools safe.',panel:F(['see the five design decisions below'],0)}]);
+})();
+/* ===== W7: scaling ===== */
+(function(){const I={};const R=[['1 user','Single process on a VPS','OpenClaw\'s default design'],['10 users','One Gateway instance per user','each user self-hosts their own'],['1,000 users','Managed multi-tenant platform','complete redesign: isolation, shared infra, billing'],['100K+ users','Distributed system with agent pools','horizontal scaling, queue-based dispatch, shared skill registry']];
+  R.forEach(([a,b,c],i)=>I['r'+i]=h=>box(10,10+i*58,110,46,[a],h,{fill:['#e8f5e9','#e3f2fd','#fff3e0','#ffebee'][i],fs:12})+box(130,10+i*58,460,46,[b,c],h,{fill:'#fff',fs:11}));
+  I.line=h=>`<line x1="10" y1="129" x2="590" y2="129" stroke="${h?'#e91e63':'#e53935'}" stroke-width="2.5" stroke-dasharray="6 4" class="${h?'draw':''}"/>`+lbl(300,133,'OpenClaw deliberately stops above this line',h,{a:'middle',fs:11});
+  I.tm=h=>box(10,244,580,30,['At the far end: per-agent VMs, own identities, vaulted credentials, declarative rules'],h,{fill:'#c8e6c9',stroke:'#2e7d32',fs:11});
+  sceneWalk('w-scale','Scaling from one user to 100K+',600,282,I,[
+    {add:['r0'],cap:'One user runs a single process on a VPS, which is OpenClaw\'s default design.',panel:F(['1 user'],0)},
+    {add:['r1'],cap:'Ten users each run their own Gateway, one instance per user.',panel:F(['10 users: 10 Gateways'],0)},
+    {add:['line'],cap:'This is the boundary: OpenClaw intentionally does not go beyond one trusted operator per Gateway.',panel:F(['strength: simplicity','limit: no SaaS without redesign'],'*')},
+    {add:['r2'],cap:'A thousand users need a managed multi-tenant platform, a complete redesign with isolation, shared infrastructure and billing.',panel:F(['1,000 users'],0)},
+    {add:['r3'],cap:'Beyond 100K users you need a distributed system with agent pools, queues and a shared skill registry.',panel:F(['100K+ users'],0)},
+    {add:['tm'],cap:'The hosted products of September 2026 show that end: each agent has its own VM, identity and vault, governed by declarative rules.',panel:F(['dots, Muse, Copilot Autopilot'],0)},
+    {hot:['line','tm'],cap:'So the jump to 100K users is a change in the trust model, and not just more Gateways.',panel:F(['interview point'],0)},
+    {hot:['r1'],cap:'In an interview, say where you are on this table before you draw any boxes.',panel:F(['scale decides the design'],0)}]);
+})();
+/* ===== Try it: RAM ===== */
+(function(){const R=[['Personal, light use','512 MB - 1 GB',1,'Few skills, short conversations'],['Personal, daily use','4 GB',4,'Moderate skill count, browser automation'],['Team or high-frequency','8 GB',8,'Multiple agents, concurrent sessions'],['Production standard','16 GB',16,'Full skill suite, heavy automation']];
+  const up=()=>{const d=+$('#rm-d').value;$('#rm-bars').innerHTML=R.map(([n,l,g],i)=>`<div class="br"><span>${n}</span><span class="track"><i class="${i===d?'bad':''}" style="width:${100*g/16}%"></i></span><span>${l}</span></div>`).join('');
+    $('#rm-say').textContent=`${R[d][0]}: ${R[d][1]}. Reason: ${R[d][3]}.`+(d===0?' A $4-6 a month VPS with 512 MB fits.':'')+(d>=1?' Remember the container can use 2 GB+ with many skills loaded.':'')};
+  $('#rm-d').addEventListener('change',up);up()})();
+/* ===== Try it: context cost ===== */
+(function(){wire(['cx-p','cx-t','cx-n'],()=>{const P=+$('#cx-p').value,T=+$('#cx-t').value,n=+$('#cx-n').value,m=+$('#cx-m').value;
+  const hist=T*n*(n+1)/2,tot=P*n+hist,bill=P+(n-1)*P*m+hist,last=P+n*T;
+  $('#cx-tot').textContent=fmt(tot);$('#cx-bill').textContent=fmt(bill);$('#cx-last').textContent=fmt(last);
+  $('#cx-lines').textContent=`Prefix sent ${n} times: ${fmt(P)} × ${n} = ${fmt(P*n)}\nHistory: ${fmt(T)} × (1 + … + ${n}) = ${fmt(T)} × ${fmt(n*(n+1)/2)} = ${fmt(hist)}\nTotal sent: ${fmt(tot)} tokens\nBilled as full-price tokens: first prefix ${fmt(P)} + ${n-1} cached prefixes × ${fmt(P)} × ${m} + history ${fmt(hist)} = ${fmt(bill)}\n(History is billed at full price here; only the stable prefix is assumed cached.)\n`+(last>100000?`The last prompt is ${fmt(last)} tokens, over the 100K the source says is enough for most tasks: start a new conversation.`:`The last prompt is ${fmt(last)} tokens, within the 100K the source suggests.`)},{'cx-p':v=>fmt(v),'cx-t':v=>fmt(v),'cx-n':v=>v});
+  $('#cx-m').addEventListener('change',()=>$('#cx-n').dispatchEvent(new Event('input')))})();
+/* ===== Try it: thinking ===== */
+(function(){const up=()=>{const m=$('#th-m').value,s=$('#th-s').value;const S=$('#th-say');let t,bad=false;
+  if(s==='disabled'){bad=true;t=m==='sonnet'?'Sonnet 5.5 returns HTTP 400 for "disabled". Its lowest setting is between_tools.':(m==='opus'?'Opus 5.5':'Fable')+' always thinks, so it cannot be switched off. Lower the effort level, or route this agent to a model that allows it.'}
+  else if(s==='between_tools'){bad=m!=='sonnet';t=m==='sonnet'?'Allowed: between_tools is Sonnet 5.5\'s lowest thinking setting.':'The source names between_tools only for Sonnet 5.5; '+(m==='opus'?'Opus 5.5':'Fable')+' always thinks, so lower the effort level instead.'}
+  else{t='Lowering the effort level is the source\'s advice for the newest Claude models when you need faster replies.'}
+  S.textContent=t;S.classList.toggle('bad',bad)};['th-m','th-s'].forEach(x=>$('#'+x).addEventListener('change',up));up()})();
+/* ===== Try it: memory ===== */
+(function(){const up=()=>{const w=$('#mm-w').value,d=+$('#mm-d').value;const S=$('#mm-say');let t,bad=false;
+  if(w==='mem'){t='Loaded: MEMORY.md is read at the start of every fresh /new session.'}
+  else if(w==='memlong'){t='Stored safely on disk, but the copy put into context is cut short at the bootstrap budget, so this part is not seen unless memory search finds it.';bad=true}
+  else if(w==='daily'){t=d<=1?`Loaded: a new session reads today's and yesterday's daily notes.`:'Not loaded: a note from a week ago is older than yesterday, so it has to be found by memory search.';bad=d>1}
+  else{t='Lost to the new session: across sessions the model only remembers what was written to the workspace memory files. The old session\'s history is in SQLite, but a fresh session does not load it.';bad=true}
+  S.textContent=t;S.classList.toggle('bad',bad)};['mm-w','mm-d'].forEach(x=>$('#'+x).addEventListener('change',up));up()})();
+/* ===== Try it: fallbacks ===== */
+(function(){const A=[['assistant','Anthropic (subscription)',''],['coding','Anthropic (API key)','OpenAI'],['home','OpenAI','Ollama (local)']];
+  $('#fb-ag').innerHTML='<table class="plain"><tr><th>Agent (example)</th><th>Primary</th><th>Fallback configured?</th></tr>'+A.map(([n,p,f],i)=>`<tr><td>${n}</td><td>${p}</td><td><label><input type="checkbox" data-i="${i}"${f?' checked':''}> ${f||'OpenAI'}</label></td></tr>`).join('')+'</table>';
+  const fbName=i=>A[i][2]||'OpenAI';
+  const up=()=>{const e=$('#fb-e').value;const down=p=>{if(e==='policy')return p==='Anthropic (subscription)';if(e==='anth')return p.startsWith('Anthropic');if(e==='oai')return p==='OpenAI';return p.startsWith('Anthropic')||p==='OpenAI'};
+    const L=A.map(([n,p],i)=>{const on=$$('#fb-ag input')[i].checked;if(!down(p))return `${n}: primary ${p} works → answering`;
+      if(!on)return `${n}: primary ${p} unavailable, no fallback → STOPPED`;const f=fbName(i);return down(f)?`${n}: primary and fallback ${f} both unavailable → STOPPED`:`${n}: switched to fallback ${f} → answering${f.startsWith('Ollama')?' (lower quality, but no vendor can switch it off)':''}`});
+    $('#fb-lines').textContent=L.join('\n')};
+  $('#fb-e').addEventListener('change',up);$$('#fb-ag input').forEach(x=>x.addEventListener('change',up));up()})();
+/* ===== Try it: vendor risk ===== */
+(function(){const L=['Every agent definition routes through a provider-abstraction layer; no agent hard-codes a single provider model name.','The configuration includes a documented fallback provider per agent, with a tested switchover script.','For personal-data or revenue-critical agents, at least one fallback path uses a self-hostable model (Ollama, vLLM, or a tenant-isolated cloud provider).','The runbook treats provider Terms of Service and Acceptable Use as monitored documents, with subscriptions to provider security advisories and policy update mailing lists.','Cost budgets in the agent config are set against the realistic worst case (direct API rates), not the optimistic case.','A weekly canary test invokes each provider through the abstraction layer and alerts on 4xx changes, surfacing policy shifts before they hit production traffic.'];
+  $('#vr-list').innerHTML=L.map((l,i)=>`<div class="row"><label style="flex:1"><input type="checkbox" data-i="${i}"> ${esc(l)}</label></div>`).join('');
+  const up=()=>{const n=$$('#vr-list input').filter(x=>x.checked).length;const s=$('#vr-say');s.textContent=`${n} of 6 done.`+(n<6?' A missing item is a way a policy change or an outage can stop your agents.':' Every item from the source is covered.');s.classList.toggle('bad',n<6)};
+  $$('#vr-list input').forEach(x=>x.addEventListener('change',up));up()})();
+/* ===== Try it: DM ===== */
+(function(){const up=()=>{const p=$('#dm-p').value,s=$('#dm-s').value,a=$('input[name=dm-a]:checked').value==='1',m=+$('#dm-m').value;$('#dm-m-v').textContent=m+' min';const S=$('#dm-say');let t,bad=false;
+  if(p==='allowlist'){if(s==='111'){t='tg:111 is on allowFrom, so the agent answers.'}else{t='tg:222 is not on allowFrom, so the bot does not answer. No pairing is offered in allowlist mode.';bad=true}}
+  else if(a){t=`${s==='111'?'You are':'This sender is'} approved, so the agent answers.`}
+  else if(m>60){t=`The pairing code is ${m} minutes old, past the one-hour expiry. The sender must message again for a new code.`;bad=true}
+  else{t=`Not approved yet: the sender only gets a pairing code. The owner has ${60-m} minutes left to run "openclaw pairing approve telegram <CODE>".`;bad=true}
+  S.textContent=t;S.classList.toggle('bad',bad)};
+  ['dm-p','dm-s'].forEach(x=>$('#'+x).addEventListener('change',up));$$('input[name=dm-a]').forEach(x=>x.addEventListener('change',up));$('#dm-m').addEventListener('input',up);up()})();
+/* ===== Try it: latency budget ===== */
+(function(){const K=[['lt-a','Webhook and routing'],['lt-b','Context assembly'],['lt-c','Model inference'],['lt-d','Tool calls'],['lt-e','Reply out']];
+  wire(K.map(k=>k[0]),()=>{const v=K.map(([k])=>+$('#'+k).value),t=v.reduce((a,b)=>a+b,0);
+    $('#lt-bars').innerHTML=K.map(([k,l],i)=>`<div class="br"><span>${l}</span><span class="track"><i style="width:${100*v[i]/Math.max(t,5000)}%"></i></span><span>${fmt(v[i])} ms</span></div>`).join('')+`<div class="br"><span><b>Total</b></span><span class="track"><i class="${t>5000?'bad':'good'}" style="width:${100*t/Math.max(t,5000)}%"></i></span><span><b>${fmt(t)} ms</b></span></div>`;
+    const S=$('#lt-say');S.textContent=`${v.map(x=>fmt(x)).join(' + ')} = ${fmt(t)} ms. `+(t<=5000?`That is inside the 5,000 ms requirement, with ${fmt(5000-t)} ms to spare.`:`That is ${fmt(t-5000)} ms over the 5,000 ms requirement. Route to a faster model, lower thinking effort or co-locate the provider.`);S.classList.toggle('bad',t>5000)},Object.fromEntries(K.map(([k])=>[k,v=>fmt(v)+' ms'])))})();
+/* ===== Try it: identity ===== */
+(function(){const M={'whatsapp:+15550001':'U1','slack:U07ALEX':'U1','telegram:9911':'U2'};
+  const up=()=>{const s=$('#id-s').value,u=M[s];const S=$('#id-say');
+    if(!u){S.textContent=`${s} is not in the table, so the Router has no user for it. With pairing on, this sender gets a pairing code first.`;S.classList.add('bad');return}
+    S.classList.remove('bad');S.textContent=`${s} maps to user ${u}, so the message reaches ${u}'s memory in agent "home".`+(u==='U1'?' WhatsApp and Slack both reach the same memory, so context carries across.':'')};
+  $('#id-s').addEventListener('change',up);up()})();
+/* ===== Try it: cap ===== */
+(function(){wire(['cp-c','cp-r','cp-h'],()=>{const c=+$('#cp-c').value,r=+$('#cp-r').value,h=+$('#cp-h').value,m=$('#cp-m').value;const tHit=c/r;
+  let L=`The cap of $${c} is reached after $${c} ÷ $${r.toFixed(1)} per hour = ${tHit.toFixed(1)} hours.\n`;
+  if(tHit>=24)L+='The agent never reaches the cap within a 24-hour day.';
+  else if(m==='pause')L+=`Pause: the agent stops at $${c}. Daily spend = $${c.toFixed(2)}.`;
+  else{const extra=Math.min(h,24-tHit)*r;L+=`Alert only: the agent keeps spending for ${Math.min(h,24-tHit).toFixed(1)} more hours before anyone acts.\nExtra spend = ${Math.min(h,24-tHit).toFixed(1)} × $${r.toFixed(1)} = $${extra.toFixed(2)}, so the day costs $${(c+extra).toFixed(2)}.`}
+  $('#cp-lines').textContent=L},{'cp-c':v=>'$'+v,'cp-r':v=>'$'+v.toFixed(1),'cp-h':v=>v+' h'});$('#cp-m').addEventListener('change',()=>$('#cp-c').dispatchEvent(new Event('input')))})();
+/* ===== games ===== */
+classifyGame('g-ng',['Safe','Risky'],[
+  ['Publishing the Gateway as "0.0.0.0:18789:18789" so you can reach it from anywhere.',1,'Keep the port on 127.0.0.1 and go through an authenticated reverse proxy.'],
+  ['Using the ghcr.io/openclaw/openclaw:extended-stable image in production.',0,'The LTS-style train is the source\'s production choice.'],
+  ['Writing ANTHROPIC_API_KEY directly into docker-compose.yml.',1,'Keys come from environment variables, never hardcoded.'],
+  ['Nginx forwarding to 127.0.0.1:18789 with auth_basic turned on.',0,'Authentication before anything reaches the Gateway.'],
+  ['Running the sandbox container with a full network so sub-agents can browse freely.',1,'The production layout uses network: none for sub-agents.'],
+  ['Setting mem_limit: 2g and rotating logs at 10 MB × 3 files.',0,'Caps memory and keeps logs from filling the disk.']]);
+classifyGame('g-not',['OpenClaw fits','Use something else'],[
+  ['One developer wants a personal assistant on Telegram and Slack.',0,'Messaging-first, one trusted operator: OpenClaw\'s sweet spot.'],
+  ['A SaaS product where thousands of customers share one agent install.',1,'Not designed for hostile multi-user isolation; use a custom framework with tenant boundaries.'],
+  ['Moving money between bank accounts automatically every night.',1,'High-stakes automation needs deterministic engines such as Temporal or Prefect.'],
+  ['A trading system that must react in milliseconds.',1,'LLM latency of 1 to 5 s per turn is too slow; use an event-driven architecture.'],
+  ['A hospital that needs HIPAA compliance for patient data.',1,'No compliance certifications; use an enterprise AI platform with SOC2/HIPAA.'],
+  ['A 40-person team sharing one bot with different permissions per role.',1,'The single-operator model does not scale past about 10 people; use RBAC.']]);
+classifyGame('g-tool',['OpenClaw','Hermes Agent','Claude Code','Open Interpreter (Rust)','Managed persistent agents','Custom or managed harness'],[
+  ['Need multi-channel messaging.',0,'OpenClaw: 20+ platforms.'],
+  ['Need an agent that learns from usage.',1,'Hermes Agent: self-learning skill system.'],
+  ['Need autonomous coding specifically.',2,'Claude Code: software development.'],
+  ['Need a coding agent on cheap models.',3,'Open Interpreter\'s Rust rewrite is tuned for low-cost models.'],
+  ['Need always-on without running any infrastructure.',4,'OpenAI dots or Meta Muse.'],
+  ['Need enterprise-grade reliability.',5,'A custom solution, or Claude Managed Agents, OpenAI Agents API, Bedrock Managed Agents.']]);
+document.addEventListener('change',e=>{if(window.markDone)markDone(e.target)});
+
+initPage();
+</script>
+</body>
+</html>

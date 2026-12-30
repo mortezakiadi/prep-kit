@@ -25,7 +25,7 @@ Every lesson teaches the idea in plain English, one step at a time:
 | `roles/` | 10 | What each engineering role is asked about AI, with every question taught step by step. |
 | `behavioral/` | 4 | Behavioral questions with a live answer builder, and a timed mock interview. |
 | `reference/` | 5 | Glossary flashcards, the cheatsheet, the AI Engineer 75 tracker, the study plan and resources. |
-| `guide/` | 140 | Every chapter of the AI System Design Guide, taught step by step with animated walkthroughs, live playgrounds, question cards and quizzes. |
+| `guide/` | 155 | Every chapter of the AI System Design Guide, taught step by step with animated walkthroughs, live playgrounds, question cards and quizzes. |
 
 Open `index.html` to see them all. On GitHub Pages the site is served from the repository root.
 

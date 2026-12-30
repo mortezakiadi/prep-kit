@@ -1,0 +1,1093 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenClaw Deep Dive (part 1 of 2)</title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:0 24px 80px}
+  .text{max-width:860px}
+  .crumb{font-size:13px;color:#777;margin:18px 0 6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px;line-height:1.6}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:44px 0 10px;scroll-margin-top:56px}
+  h3.sub{font-size:17px;margin:24px 0 8px;scroll-margin-top:56px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  a{color:#4f46e5}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8;white-space:pre-wrap;overflow-x:auto}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  table.sortable th{cursor:pointer;user-select:none;white-space:nowrap}
+  table.sortable th:after{content:" ⇅";color:#9c8fe0;font-size:12px}
+  table.sortable th.asc:after{content:" ▲";color:#4f46e5}
+  table.sortable th.desc:after{content:" ▼";color:#4f46e5}
+  table.sortable tr.hide{display:none}
+  input.filter{width:100%;box-sizing:border-box;font-size:14.5px;padding:7px 10px;border:1px solid #bbb;border-radius:6px;margin:6px 0 2px}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  dfn{font-style:normal;font-weight:700;color:#3730a3}
+  /* top bar */
+  .topbar{position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid #eee;margin:0 -24px;padding:8px 24px;display:flex;gap:16px;align-items:center;font-size:13.5px;color:#555;flex-wrap:wrap}
+  .topbar a{color:#4f46e5;text-decoration:none;font-weight:600}
+  .topbar .ttl{font-weight:600;color:#222;flex:1;min-width:200px}
+  .topbar .pbar{flex:0 0 180px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .topbar .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  .outline{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:8px;padding:10px 16px;margin:10px 0 18px;line-height:1.9;columns:2}
+  .outline a{color:#4f46e5;text-decoration:none;display:block;break-inside:avoid}
+  .outline a:hover{text-decoration:underline}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:16px;padding:14px 18px 4px;min-height:220px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work ul{margin:0 0 8px;padding-left:18px}.work li{font-size:13.5px;line-height:1.5;margin-bottom:3px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work tr.hot td{background:#ffc9de}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45;white-space:pre-wrap}
+  .f.hot{background:#ffc9de;border-color:#f48fb1;animation:fi .45s ease}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:66px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee;gap:10px}
+  .wrap footer select{font-size:14px;padding:5px 6px;border-radius:6px;border:1px solid #ccc}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer;font-family:inherit}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  svg .growx{transform-box:fill-box;transform-origin:0 50%;animation:gx .8s ease}
+  @keyframes gx{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  svg .growy{transform-box:fill-box;transform-origin:50% 100%;animation:gy .8s ease}
+  @keyframes gy{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  svg .fly{animation:fly .9s cubic-bezier(.3,.7,.3,1)}
+  @keyframes fly{from{transform:translate(var(--dx),var(--dy));opacity:.35}to{transform:translate(0,0);opacity:1}}
+  /* code */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555;gap:8px;flex-wrap:wrap}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  pre.show{margin:12px 0;background:#1e1e2e;color:#e4e4ef;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:12px 14px;border-radius:8px;overflow-x:auto;white-space:pre}
+  table.expl{border-collapse:collapse;width:100%;margin:10px 0}
+  table.expl td{border:1px solid #e3e3ea;padding:6px 10px;vertical-align:top;font-size:14.5px;line-height:1.5}
+  table.expl td:first-child{font-family:Menlo,Consolas,monospace;font-size:12.5px;white-space:pre;background:#1e1e2e;color:#e4e4ef;width:48%}
+  /* flip cards */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.two{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:110px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:24px}
+  .flip .t{font-weight:700;font-size:15.5px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  /* boxes and widgets */
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px;line-height:1.5}
+  .tryit h4:before{content:"🧪 Try it: ";color:#4f46e5}
+  .game h4:before{content:"🎮 Game: ";color:#4f46e5}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px;flex-wrap:wrap}
+  .row label{flex:0 0 280px}
+  .row input[type=range]{flex:1;min-width:160px}
+  .row .val{flex:0 0 110px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .row input[type=number],.row input[type=text],.row select{font-size:14px;padding:4px 6px;border:1px solid #bbb;border-radius:5px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .score{font-weight:700;color:#3730a3}
+  .lines{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#f7f7fb;border-radius:6px;padding:8px 10px;line-height:1.7;white-space:pre-wrap;margin-top:8px;overflow-x:auto}
+  .radios{display:flex;gap:14px;flex-wrap:wrap;font-size:14.5px;margin:6px 0}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 190px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .35s}
+  .bars .br .track i.good{background:#43a047}.bars .br .track i.bad{background:#e53935}
+  .bars .br span:last-child{flex:0 0 140px;font-variant-numeric:tabular-nums;font-weight:600}
+  table.mx{border-collapse:collapse;display:inline-table;vertical-align:top;margin:2px 8px 6px 0}
+  table.mx td{border:1px solid #d7d3ee;min-width:54px;height:26px;text-align:center;font-family:Menlo,Consolas,monospace;font-size:12.5px;padding:1px 4px;font-variant-numeric:tabular-nums;transition:background .3s}
+  table.mx th{font-size:11.5px;color:#666;font-weight:600;padding:0 6px}
+  table.mx caption{font-size:12.5px;font-weight:600;color:#444;text-align:left;padding-bottom:3px;white-space:nowrap}
+  table.mx input{width:52px;font-family:Menlo,Consolas,monospace;font-size:12.5px;text-align:center;border:1px solid #c9cdf6;border-radius:4px;padding:2px}
+  .mxrow{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:flex-start;margin:6px 0}
+  /* game items */
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:8px 12px;margin:7px 0;font-size:15px;line-height:1.5}
+  .item .btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  .item .btns button{font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{display:none;font-size:14px;color:#444;margin-top:6px}
+  .item.right .why,.item.wrong .why{display:block}
+  /* tabs */
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane p,.tabpane li{font-size:15px}
+  /* mcq */
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0;background:#fff}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px;line-height:1.5}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px;line-height:1.45}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none;line-height:1.55}
+  .mcq.done .fb{display:block}
+  .mcq.check:before{content:"✅ Check yourself";display:block;font-size:12.5px;color:#4f46e5;font-weight:700;margin-bottom:4px}
+  /* think first */
+  .think{background:#fff8e6;border:1px solid #f3d58a;border-radius:8px;padding:10px 14px;margin:12px 0;font-size:15px;line-height:1.6}
+  .think:before{content:"🤔 Think first";display:block;font-weight:700;color:#8a5a00;font-size:13px;margin-bottom:2px}
+  .think .reveal{margin-top:6px;font-size:13.5px;padding:4px 12px}
+  .think .ans{display:none;margin-top:8px;padding:8px 12px;background:#fff;border-radius:6px;border:1px solid #f3d58a}
+  .think.on .ans{display:block;animation:fi .3s ease}
+  /* question cards */
+  .qcard{border:1px solid #d7d3ee;border-radius:10px;margin:16px 0;background:#fff;scroll-margin-top:60px}
+  .qhead{display:flex;gap:12px;align-items:center;padding:12px 16px;background:#faf9ff;border-radius:10px 10px 0 0;border-bottom:1px solid #e6e4f5}
+  .qhead .qn{flex:0 0 auto;font-weight:700;color:#fff;background:#4f46e5;border-radius:6px;padding:2px 8px;font-size:13px}
+  .qhead h3{flex:1;margin:0;font-size:16.5px;line-height:1.4}
+  .qbody{padding:4px 18px 16px}
+  .qbody ol.bs{padding-left:22px}
+  .qbody ol.bs>li{margin-bottom:10px}
+  .qbody h4{font-size:15.5px;margin:20px 0 6px;color:#333}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .ccards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin:12px 0}
+  .ccard{border:1px solid #d7d3ee;border-radius:10px;padding:12px 14px;background:#faf9ff;font-size:14.5px;line-height:1.55}
+  .ccard .h{font-weight:700;font-size:15.5px;color:#3730a3;margin-bottom:4px}
+  .ccard .k{font-size:12.5px;color:#666;text-transform:uppercase;letter-spacing:.03em;margin-top:6px}
+  .summary{background:#f5f3ff;border:1px solid #d7d3ee;border-radius:10px;padding:12px 18px;margin:16px 0}
+  .flow{border:1px dashed #c9cdf6;border-radius:10px;padding:12px 14px;margin:14px 0;background:#fcfcff}
+  .flow .ft{font-size:13px;font-weight:700;color:#4f46e5;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+  .flow .ft button{font-size:12.5px;padding:3px 10px}
+  .chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0}
+  .chain .nd{border:1px solid #9c8fe0;background:#f5f3ff;border-radius:7px;padding:5px 9px;font-size:13px;line-height:1.35;max-width:220px;transition:background .3s,border-color .3s}
+  .chain .nd.hot{background:#ffc9de;border-color:#e91e63}
+  .chain .ar{color:#999;font-size:14px}
+  @media (max-width:900px){.stage{flex-direction:column}.cards{grid-template-columns:1fr 1fr}.outline{columns:1}}
+  .row .radios label{flex:0 0 auto}
+
+</style>
+
+</head>
+<body>
+<div class="page">
+<div class="topbar"><a href="../../index.html">← All lessons</a><span class="ttl">OpenClaw Deep Dive (part 1 of 2)</span><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI System Design Guide · Chapter 17: Tool Use and Computer Agents · Lesson 3, part 1 of 2</div>
+  <h1 class="title">OpenClaw Deep Dive: The Open-Source Personal AI Agent (part 1 of 2)</h1>
+  <p class="source">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
+  <p>Part 1 of 2 · <a href="03-openclaw-deep-dive_part2.html">Next part: deployment, scaling, use cases, limits, the subscription incident and the interview angle →</a></p>
+  <p class="lede">OpenClaw is an <b>open-source, self-hosted personal AI agent</b>. It carries out tasks with a language model and uses messaging apps as its main interface. You talk to it through WhatsApp, Telegram, Slack, Discord or Signal. It answers by running shell commands, controlling your browser, managing calendars, processing email and running workflows of many steps.</p>
+
+  <h2 id="about">What this chapter is about</h2>
+  <p>An <dfn>agent</dfn> is a program that uses a language model to choose its next step and then takes it. An <dfn>LLM</dfn> (large language model) is the model that reads and writes text. <dfn>Self-hosted</dfn> means you install and run the software on your own machine. This part covers what OpenClaw is, its history, its architecture, its skill system, model configuration, messaging integrations and its security model. Part 2 covers deployment, performance, use cases, limits, a 2026 vendor incident, alternatives, setup and the interview angle.</p>
+  <p>Click each card to flip it.</p>
+  <div class="cards">
+    <div class="flip"><div class="front"><div class="icon">🚪</div><div class="t">Gateway</div>The centre of everything</div><div class="back">A long-running WebSocket server on localhost:18789 that owns sessions, routing and channel connections.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔀</div><div class="t">Bindings</div>Which agent answers?</div><div class="back">Rules that match a message's channel, account or peer to one of several agents, each with its own workspace and memory.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🧩</div><div class="t">Skills</div>How it learns new tricks</div><div class="back">A folder with a SKILL.md file. Only a short name-and-description list goes into the prompt; the full body is read when needed.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔁</div><div class="t">Fallbacks</div>When a model fails</div><div class="back">A default model with a chain of other vendors' models. A per-agent model has no fallback unless it lists its own.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🛡️</div><div class="t">Four permission layers</div>Identity first</div><div class="back">Channel allowlists, agent tool rules, sandbox tool policy and elevated access. Assume the model can be manipulated.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">📦</div><div class="t">Sandbox is off</div>The default to change</div><div class="back">Main-session tools run on the host unless you set sandbox mode to "non-main" or "all".</div><span class="hint">click to flip</span></div>
+  </div>
+  <h3 class="sub" id="s-toc">Table of Contents</h3>
+  <div class="outline">
+    <a href="#s-what">1. What Is OpenClaw</a><a href="#s-hist">2. History</a><a href="#s-arch">3. Architecture</a><a href="#s-sk">4. The AgentSkills System</a><a href="#s-llm">5. LLM Provider Configuration</a><a href="#s-msg">6. Messaging Platform Integrations</a><a href="#s-sec">7. Security Model</a><a href="#quiz">8. Quiz and summary</a><a href="03-openclaw-deep-dive_part2.html">Part 2: Deployment Patterns onward →</a>
+  </div>
+
+  <!-- ================= 1 ================= -->
+  <h2 id="s-what">1. What Is OpenClaw</h2>
+  <p>OpenClaw is all of these at once. Click each one.</p>
+  <div class="ccards">
+    <div class="ccard"><div class="h">A personal AI agent</div>It is an autonomous agent that acts for you, which a plain chatbot does not do.</div>
+    <div class="ccard"><div class="h">Self-hosted</div>It runs on your machine, a <dfn>VPS</dfn> (a rented virtual server) or a Raspberry Pi, so you control your data.</div>
+    <div class="ccard"><div class="h">Messaging-native</div>It lives in chat apps you already use: WhatsApp, Telegram, Slack, Discord, Signal, iMessage, Teams and 20+ others.</div>
+    <div class="ccard"><div class="h">LLM-agnostic</div>It works with Claude, GPT, Gemini, Muse Spark, DeepSeek or local models. Fall 2026 releases added GPT-6.1 Sol, GPT-6 Astra, Fable 5.1 and Muse Spark 1.3; check the release notes for anything newer.</div>
+    <div class="ccard"><div class="h">Skill-extensible</div>About 50 bundled skills (bundled plugins ship more), a public registry called ClawHub, and a simple format for writing your own.</div>
+    <div class="ccard"><div class="h">Open source</div>MIT-licensed, with about 394K GitHub stars and 83K forks in early November 2026.</div>
+    <div class="ccard"><div class="h">Foundation-governed</div>Looked after by the OpenClaw Foundation, an independent 501(c)(3) (a US non-profit) that employs the core team and signs releases. There is no paid tier, hosted service or token. The README says OpenAI is "a donor, not an owner". Amazon, Red Hat, NVIDIA and GitHub are among the other donors and infrastructure supporters.</div>
+    <div class="ccard"><div class="h">Two release trains</div>Calendar-versioned builds (2026.12.12 on December 15, 2026) and gateway-only extended-stable builds that the project treats as its <dfn>LTS</dfn> (long-term support) line (2026.11.33 on December 14). Pin production gateways to extended-stable. Treat 2026.11.4 (calendar) or 2026.10.33 (extended-stable) as the security floor, the oldest version you allow (see 7.4 below).</div>
+  </div>
+  <p><b>The simplest way to start</b> on macOS, Linux or WSL2 (Linux on Windows):</p>
+  <pre class="show"># The simplest way to start (macOS / Linux / WSL2)
+curl -fsSL https://openclaw.ai/install.sh | bash
+
+# Or via npm (Node 24.16+ or 26.1+; Node 26 recommended)
+# --allow-scripts needs npm 11.16+; drop it on older npm
+npm install -g openclaw@latest --allow-scripts=openclaw
+openclaw onboard --install-daemon
+openclaw gateway status</pre>
+  <table class="expl">
+    <tr><td>curl -fsSL https://openclaw.ai/install.sh | bash</td><td>Downloads the install script and runs it.</td></tr>
+    <tr><td>npm install -g openclaw@latest --allow-scripts=openclaw</td><td>The other route: install through npm, the JavaScript package manager. It needs Node 24.16+ or 26.1+. The flag lets only OpenClaw's own install scripts run, and needs npm 11.16+.</td></tr>
+    <tr><td>openclaw onboard --install-daemon</td><td>Runs the setup wizard and installs the Gateway as a <dfn>daemon</dfn> (a background service that starts by itself).</td></tr>
+    <tr><td>openclaw gateway status</td><td>Checks that the Gateway is running.</td></tr>
+  </table>
+  <p><b>The key difference from chatbots.</b> With a plain chat assistant, you type and it replies with text. With OpenClaw, you type and it <b>does things</b>: runs commands, edits files, sends emails, controls smart-home devices and manages your calendar.</p>
+  <p>The chat assistants are closing that gap from the other side. OpenAI dots (announced September 29, 2026) and Meta Muse (September 8) give hosted assistants their own cloud computers. Anthropic is folding Cowork into the Claude app, with Claude asking for approval before it acts. Anthropic's Claude Duet (research preview, October 21, 2026) goes further: a proactive agent with its own cloud computer and browser that works across connected apps (see the persistent-agent table in lesson 1). So OpenClaw now stands apart through self-hosting, model choice and messaging reach, since the ability to act is no longer unique to it.</p>
+
+  <!-- ================= 2 ================= -->
+  <h2 id="s-hist">2. History</h2>
+  <h3 class="sub" id="s-h1">2.1 The Naming Timeline</h3>
+</div>
+<div id="w-hist"></div>
+<div class="text">
+  <table class="plain">
+    <tr><th>Date</th><th>Name</th><th>Event</th></tr>
+    <tr><td>November 2025</td><td><b>Clawdbot</b></td><td>Peter Steinberger publishes the first prototype, built in roughly one hour</td></tr>
+    <tr><td>January 2026</td><td>2,000 stars</td><td>Early adopters discover the project</td></tr>
+    <tr><td>January 27, 2026</td><td><b>Moltbot</b></td><td>Renamed after Anthropic trademark complaints (lobster theme kept)</td></tr>
+    <tr><td>January 30, 2026</td><td><b>OpenClaw</b></td><td>Renamed again; Steinberger found "Moltbot" awkward to say</td></tr>
+    <tr><td>February 2026</td><td>145,000+ stars</td><td>Explosive growth, passing many established open-source projects</td></tr>
+    <tr><td>February 14, 2026</td><td>(no rename)</td><td>Steinberger joins OpenAI, citing access to the resources needed to scale</td></tr>
+    <tr><td>March 2026</td><td>250,000+ stars</td><td>Overtakes React on GitHub; one of the fastest-growing open-source projects ever</td></tr>
+    <tr><td>September 30, 2026</td><td>~391,000 stars</td><td>Looked after by the independent OpenClaw Foundation; extended-stable (LTS-equivalent) gateway builds alongside calendar releases</td></tr>
+  </table>
+  <h3 class="sub" id="s-h2">2.2 The Creator</h3>
+  <p>Peter Steinberger is an Austrian software engineer. He spent 13 years building PSPDFKit, a PDF toolkit used by developers worldwide, before selling the company in 2024. He calls himself a "vibe coder" and famously said he ships code he does not read. That matches a new AI-first way of building software, where the human gives the intent and the AI writes the implementation.</p>
+  <h3 class="sub" id="s-h3">2.3 Why It Went Viral</h3>
+  <p>OpenClaw solved a real problem. LLMs are powerful but <dfn>stateless</dfn>: every conversation starts from zero. OpenClaw gives LLMs three things:</p>
+  <div class="ccards"><div class="ccard"><div class="h">Persistence</div>Memory across sessions.</div><div class="ccard"><div class="h">Agency</div>The ability to act, as well as talk.</div><div class="ccard"><div class="h">Reach</div>Connection to the apps you already use.</div></div>
+  <p>Because it was self-hosted and open source, anyone could run it without trusting a third-party service with their data.</p>
+
+  <!-- ================= 3 ================= -->
+  <h2 id="s-arch">3. Architecture</h2>
+  <h3 class="sub" id="s-a1">3.1 High-Level Overview</h3>
+  <p>Messages come in from many platforms on the left, pass through the OpenClaw Gateway in the middle, and reach model providers, tools and storage on the right. The Gateway listens on <code>localhost:18789</code>, where <dfn>localhost</dfn> means "this same machine" and 18789 is the port number. State, memory and configuration live in the <code>~/.openclaw/</code> folder. The walkthrough sends one message through it.</p>
+</div>
+<div id="w-arch"></div>
+<div class="text">
+  <h3 class="sub" id="s-a2">3.2 Core Components</h3>
+  <p><b>1. The Gateway.</b> A long-running <dfn>WebSocket</dfn> server (a connection that stays open so both sides can send at any time), by default on <code>localhost:18789</code>. It is the single source of truth for sessions, routing and channel connections. It handles:</p>
+  <ul><li>Accepting connections from all messaging platforms through channel adapters.</li><li>Routing messages to the correct agent.</li><li>Session management and saving state.</li><li>Authentication and access control.</li><li><dfn>Hot-reloading</dfn> configuration changes (applying them without a restart).</li></ul>
+  <p><b>2. Channel adapters.</b> When a message arrives from any platform, a channel adapter turns it into one standard internal format. Each adapter wraps a library for its platform. Click a column title to sort.</p>
+  <table class="plain sortable">
+    <tr><th>Platform</th><th>Adapter library</th><th>Protocol</th></tr>
+    <tr><td>WhatsApp</td><td>Baileys</td><td>WebSocket (unofficial)</td></tr>
+    <tr><td>Telegram</td><td>grammY</td><td>Bot API</td></tr>
+    <tr><td>Slack</td><td>Bolt</td><td>Events API</td></tr>
+    <tr><td>Discord</td><td>discord.js</td><td>Gateway API</td></tr>
+    <tr><td>Signal</td><td>signal-cli</td><td>signal-cli daemon (native or container)</td></tr>
+    <tr><td>iMessage</td><td>imsg (official plugin; BlueBubbles support was removed)</td><td>JSON-RPC over stdio</td></tr>
+    <tr><td>IRC</td><td>irc-framework</td><td>IRC protocol</td></tr>
+    <tr><td>Matrix</td><td>matrix-js-sdk</td><td>Matrix protocol</td></tr>
+    <tr><td>Microsoft Teams</td><td>Bot Framework</td><td>REST API</td></tr>
+  </table>
+  <p><b>3. Agent runtime.</b> The runtime is the AI loop. The walkthrough shows its six steps for each incoming message.</p>
+</div>
+<div id="w-rt"></div>
+<div class="text">
+  <p><b>4. Multi-agent routing.</b> One Gateway process can run several agents. Each agent gets its own workspace, agentDir, sessions and tool configuration. Agents are declared under <code>agents.entries</code>. Incoming messages are routed to them by top-level <code>bindings</code> that match on channel, account or <dfn>peer</dfn> (the person or group on the other side):</p>
+  <pre class="show">{
+  agents: {
+    entries: {
+      work: { workspace: "~/.openclaw/workspace-work" },
+      home: { workspace: "~/.openclaw/workspace-home" },
+      devops: { workspace: "~/.openclaw/workspace-devops" },
+    },
+  },
+  bindings: [
+    { agentId: "work", match: { channel: "slack", accountId: "*" } },
+    { agentId: "home", match: { channel: "whatsapp", accountId: "personal" } },
+    { agentId: "home", match: { channel: "telegram", accountId: "*" } },
+    { agentId: "devops", match: { channel: "discord", accountId: "*" } },
+  ],
+}</pre>
+  <table class="expl">
+    <tr><td>agents.entries.work / home / devops</td><td>Three agents, each with its own workspace folder.</td></tr>
+    <tr><td>{ agentId: "work", match: { channel: "slack", accountId: "*" } }</td><td>Any Slack account goes to the work agent. <code>*</code> matches any account.</td></tr>
+    <tr><td>{ agentId: "home", match: { channel: "whatsapp", accountId: "personal" } }</td><td>Only the WhatsApp account named "personal" goes to home.</td></tr>
+    <tr><td>{ agentId: "home", match: { channel: "telegram", ... } }</td><td>Telegram also goes to home, so one agent can serve two channels.</td></tr>
+    <tr><td>{ agentId: "devops", match: { channel: "discord", ... } }</td><td>Discord goes to the DevOps bot.</td></tr>
+  </table>
+  <p>The file format is <dfn>JSON5</dfn>, a looser JSON that allows comments and trailing commas. Run <code>openclaw agents list --bindings</code> to see which agent each route resolves to. Older configs that used an <code>agents.list</code> array are migrated by <code>openclaw doctor --fix</code>. So you can have a work assistant on Slack, a personal assistant on WhatsApp and a DevOps bot on Discord, all in one Gateway, with completely separate memory and permissions.</p>
+  <div class="box tryit" data-activity id="t-bind">
+    <h4>Route a message through the bindings</h4>
+    <p class="sub">The bindings above are loaded into a small matcher we wrote. Pick where an example message comes from and see which agent answers. A message that matches no binding falls to the default; the source does not name the default agent, so the box just says "no binding matched".</p>
+    <div class="row"><label>Channel</label><select id="bd-ch"><option>slack</option><option selected>whatsapp</option><option>telegram</option><option>discord</option><option>signal</option></select></div>
+    <div class="row"><label>Account</label><select id="bd-ac"><option>personal</option><option>business</option></select></div>
+    <div class="lines" id="bd-lines"></div>
+    <div class="say" id="bd-say"></div>
+  </div>
+
+  <!-- ================= 4 ================= -->
+  <h2 id="s-sk">4. The AgentSkills System</h2>
+  <h3 class="sub" id="s-sk1">4.1 How Skills Work</h3>
+  <p>Skills are how OpenClaw gains abilities beyond plain conversation. Each skill is a folder with a <code>SKILL.md</code> file. The file starts with <dfn>YAML frontmatter</dfn> (a short block of settings between <code>---</code> lines) for the metadata, followed by Markdown instructions for the behaviour. Only <code>name</code> and <code>description</code> are required. An optional <code>metadata.openclaw</code> block gates the skill on what the host actually has.</p>
+  <pre class="show">~/.openclaw/skills/
+  weather/
+    SKILL.md           # Required: metadata + instructions
+    scripts/
+      fetch_weather.py # Optional: executable scripts
+    references/
+      api_docs.md      # Optional: supplementary docs
+
+  email-manager/
+    SKILL.md
+    scripts/
+      process_inbox.py</pre>
+  <h3 class="sub" id="s-sk2">4.2 SKILL.md Format</h3>
+  <pre class="show">---
+name: weather-lookup
+description: >
+  Fetch current weather and forecasts for any location. Use when the user
+  asks about temperature, rain, wind, or whether to bring an umbrella.
+metadata: {"openclaw": {"requires": {"bins": ["curl"]}, "os": ["darwin", "linux"]}}
+---
+
+# Weather Lookup Skill
+
+When the user asks about weather:
+
+1. Use the web_search tool to find current conditions
+2. Extract temperature, humidity, wind, and forecast
+3. Present in a concise, readable format
+4. Include both metric and imperial units
+
+## Example Response Format
+
+"Currently 72F (22C) and partly cloudy in San Francisco.
+Forecast: Clear skies through Thursday, rain expected Friday."</pre>
+  <table class="expl">
+    <tr><td>name: weather-lookup</td><td>The skill's name (required).</td></tr>
+    <tr><td>description: > ...</td><td>What it does and when to use it (required). The model matches requests against this text.</td></tr>
+    <tr><td>"requires": {"bins": ["curl"]}</td><td>Load the skill only if the <code>curl</code> program is installed.</td></tr>
+    <tr><td>"os": ["darwin", "linux"]</td><td>Load it only on macOS ("darwin") or Linux.</td></tr>
+    <tr><td># Weather Lookup Skill ... 1. 2. 3. 4.</td><td>The body: step-by-step instructions the model follows once it reads the skill.</td></tr>
+    <tr><td>## Example Response Format</td><td>An example of the answer's shape. 72°F is 22°C: (72 − 32) × 5 ÷ 9 = 22.2.</td></tr>
+  </table>
+  <p>There is no trigger-keyword field. The <code>description</code> is what the model matches against, so write it as "what this does, and when to use it".</p>
+  <div class="box game" data-activity id="g-desc">
+    <h4>Good description or weak description?</h4>
+    <p class="sub">The model chooses skills by their description alone. Decide whether each example description (written by us) follows the source's rule: say what it does and when to use it.</p>
+    <div class="items"></div>
+    <p class="score"></p>
+  </div>
+  <h3 class="sub" id="s-sk3">4.3 Skill Resolution Order</h3>
+  <p>Skills can live in several places. When two have the same name, the most local copy wins. <code>&lt;workspace&gt;</code> means the agent's workspace folder, and <code>~</code> means your home folder.</p>
+</div>
+<div id="w-res"></div>
+<div class="text">
+  <div class="box tryit" data-activity id="t-res">
+    <h4>Which copy of the skill wins?</h4>
+    <p class="sub">Tick every location that holds a skill named <code>weather-lookup</code>. The box applies the source's priority list and names the winner.</p>
+    <div id="rs-list"></div>
+    <div class="say" id="rs-say"></div>
+  </div>
+  <p>A non-empty per-agent allowlist (<code>agents.entries.&lt;id&gt;.skills</code>) is the final set for that agent. It replaces <code>agents.defaults.skills</code> instead of merging with it. Example: if defaults allow weather and email, and the agent's own list is just calendar, the agent gets only calendar.</p>
+  <h3 class="sub" id="s-sk4">4.4 Selective Injection</h3>
+  <p>OpenClaw does <b>not</b> put every skill's instructions into every prompt. The walkthrough shows the filters and the token arithmetic.</p>
+</div>
+<div id="w-inj"></div>
+<div class="text">
+  <ul>
+    <li><b>Filter 1, load-time gating:</b> drops skills whose <code>metadata.openclaw</code> requirements are not met: missing programs, <dfn>environment variables</dfn> (settings passed to a program from outside) or config keys, or the wrong operating system.</li>
+    <li><b>Filter 2, the agent's skill allowlist,</b> drops the rest.</li>
+    <li>The eligible skills go into the system prompt as a compact XML list of name, description and location. The docs put this at about 24 tokens per skill plus the length of those fields.</li>
+    <li>The full <code>SKILL.md</code> body is read on demand. A <code>skills_search</code> tool finds skills that did not fit the prompt budget.</li>
+    <li>This is the same <dfn>progressive-disclosure</dfn> design (show a little first, the rest only when needed) as Agent Skills elsewhere. The cost per skill is small, but it is paid on every turn.</li>
+    <li>A rough estimate: 200 eligible skills with one- or two-sentence descriptions add 10K to 15K tokens of standing prompt, which is why the allowlist matters.</li>
+  </ul>
+  <div class="box tryit" data-activity id="t-inj">
+    <h4>Standing prompt cost of eligible skills</h4>
+    <p class="sub">Per skill: about 24 tokens of list structure (from the docs) plus the name, description and location. The field length is an example value you set. Check the source's estimate: 200 skills at 26 to 51 field tokens gives 200 × 50 = 10,000 to 200 × 75 = 15,000 tokens.</p>
+    <div class="row"><label>Eligible skills after both filters</label><input type="range" id="ij-n" min="0" max="400" value="200"><span class="val" id="ij-n-v"></span></div>
+    <div class="row"><label>Tokens in name + description + location (example)</label><input type="range" id="ij-f" min="10" max="120" value="40"><span class="val" id="ij-f-v"></span></div>
+    <div class="row"><label>Turns in a day</label><input type="range" id="ij-t" min="1" max="500" value="100"><span class="val" id="ij-t-v"></span></div>
+    <div class="stats"><div class="stat"><div class="v" id="ij-per"></div><div class="l">tokens per skill</div></div><div class="stat"><div class="v" id="ij-all"></div><div class="l">standing prompt tokens</div></div><div class="stat"><div class="v" id="ij-day"></div><div class="l">tokens per day from the list</div></div></div>
+    <div class="lines" id="ij-lines"></div>
+  </div>
+  <h3 class="sub" id="s-sk5">4.5 Creating a Custom Skill</h3>
+  <pre class="show"># Create the skill directory
+mkdir -p ~/.openclaw/skills/deploy-checker
+cd ~/.openclaw/skills/deploy-checker
+
+# Create the SKILL.md
+cat > SKILL.md &lt;&lt; 'EOF'
+---
+name: deploy-checker
+description: >
+  Monitor deployment status across staging and production: health endpoints,
+  recent commits, and CI status. Use when asked whether staging or prod is up,
+  or what was deployed last.
+metadata: {"openclaw": {"requires": {"bins": ["curl", "git"]}}}
+---
+
+# Deploy Checker
+
+When asked about deployment status:
+
+1. Run `curl -s https://staging.myapp.com/health` to check staging
+2. Run `curl -s https://myapp.com/health` to check production
+3. Check recent git log: `git log --oneline -5`
+4. Report status in a clear format
+
+## Response Format
+
+Staging: [UP/DOWN] - version X.Y.Z - deployed 2h ago
+Production: [UP/DOWN] - version X.Y.Z - deployed 1d ago
+Last 3 commits: ...
+EOF</pre>
+  <table class="expl">
+    <tr><td>mkdir -p ~/.openclaw/skills/deploy-checker</td><td>Makes the skill's folder in the managed skills location (priority 4 in the list).</td></tr>
+    <tr><td>cat > SKILL.md &lt;&lt; 'EOF' ... EOF</td><td>Writes everything between the two EOF markers into SKILL.md.</td></tr>
+    <tr><td>description: ... Use when asked whether staging or prod is up</td><td>Says what it does and when to use it, so the model can pick it.</td></tr>
+    <tr><td>"requires": {"bins": ["curl", "git"]}</td><td>The skill loads only where curl and git exist.</td></tr>
+    <tr><td>1. curl staging health, 2. curl prod health</td><td>A <dfn>health endpoint</dfn> is a web address that reports whether a service is up.</td></tr>
+    <tr><td>3. git log --oneline -5</td><td>Shows the last 5 commits, one line each.</td></tr>
+    <tr><td>## Response Format</td><td>The shape of the answer: up or down, version and deploy time for each environment.</td></tr>
+  </table>
+  <h3 class="sub" id="s-sk6">4.6 Community Skills Ecosystem</h3>
+  <p>The skills ecosystem has grown fast. Community collections hold thousands of skills in areas such as DevOps, home automation, content creation and data analysis. The public registry is ClawHub, and <code>openclaw skills install @owner/&lt;slug&gt;</code> installs from it. This openness carries risk. The docs tell you to treat third-party skills as untrusted code, read them before enabling them, and prefer sandboxed runs. The early catalogue had incidents with malicious scripts.</p>
+
+  <!-- ================= 5 ================= -->
+  <h2 id="s-llm">5. LLM Provider Configuration</h2>
+  <h3 class="sub" id="s-l1">5.1 Configuration File</h3>
+  <p>OpenClaw reads its configuration from <code>~/.openclaw/openclaw.json</code> in JSON5 format. The Gateway watches this file and applies changes automatically by hot reload.</p>
+  <ul>
+    <li>The official provider plugins (Anthropic, OpenAI, Google, DeepSeek, Ollama and many others) need only credentials. <code>openclaw onboard</code> stores them, or they come from environment variables such as <code>ANTHROPIC_API_KEY</code>, <code>OPENAI_API_KEY</code> and <code>DEEPSEEK_API_KEY</code>.</li>
+    <li>A few, DeepSeek among them, first need a one-line <code>openclaw plugins install</code>.</li>
+    <li>Model references use the form <code>provider/model</code>.</li>
+    <li>The <code>models.providers</code> block is for custom base URLs, proxies and self-hosted servers that copy OpenAI's API.</li>
+  </ul>
+  <pre class="show">{
+  // Default model plus a cross-vendor fallback chain
+  agents: {
+    defaults: {
+      model: {
+        primary: "anthropic/claude-sonnet-5-5",
+        fallbacks: ["openai/gpt-6.1-sol", "deepseek/deepseek-flash"],  // deepseek-flash = V4.1-Flash
+      },
+    },
+  },
+
+  // Custom provider: an internal OpenAI-compatible gateway
+  models: {
+    mode: "merge",
+    providers: {
+      "corp-gateway": {
+        baseUrl: "https://llm-gateway.internal.example.com/v1",
+        apiKey: "${CORP_GATEWAY_KEY}",  // env var substitution
+        api: "openai-completions",
+        models: [{ id: "qwen3.8-27b", name: "Qwen3.8 27B", maxTokens: 4096 }],
+      },
+    },
+  },
+}</pre>
+  <table class="expl">
+    <tr><td>primary: "anthropic/claude-sonnet-5-5"</td><td>The default model for every agent.</td></tr>
+    <tr><td>fallbacks: ["openai/gpt-6.1-sol", "deepseek/deepseek-flash"]</td><td>If the primary fails, try GPT-6.1 Sol, then DeepSeek V4.1-Flash, which are other vendors.</td></tr>
+    <tr><td>mode: "merge"</td><td>Adds these providers to the built-in ones instead of replacing them.</td></tr>
+    <tr><td>"corp-gateway": { baseUrl: ... }</td><td>A custom provider: a company's internal model gateway.</td></tr>
+    <tr><td>apiKey: "${CORP_GATEWAY_KEY}"</td><td>The key is read from an environment variable, so it is never written in the file.</td></tr>
+    <tr><td>api: "openai-completions"</td><td>Talk to it using OpenAI's completions format.</td></tr>
+    <tr><td>models: [{ id: "qwen3.8-27b", ..., maxTokens: 4096 }]</td><td>The models this gateway offers, with an output limit of 4,096 tokens.</td></tr>
+  </table>
+  <p><b>Two details that bite.</b></p>
+  <ul>
+    <li>For Ollama, use the native URL (<code>http://localhost:11434</code>), and not the OpenAI-compatible <code>/v1</code> path. The docs warn that <code>/v1</code> breaks tool calling, and models then print raw tool-call JSON as text.</li>
+    <li>Fallbacks attach to the configured default. A per-agent model is strict (no fallback) unless that agent's entry lists its own <code>fallbacks</code>.</li>
+  </ul>
+</div>
+<div id="w-fb"></div>
+<div class="text">
+  <h3 class="sub" id="s-l2">5.2 Provider Selection Strategy</h3>
+  <p>Prices are per 1M input tokens / per 1M output tokens. Click a tab for each provider.</p>
+  <div class="tabs">
+    <div class="tabbar"><button class="on">Anthropic (Claude)</button><button>OpenAI (GPT-6)</button><button>Google (Gemini)</button><button>DeepSeek</button><button>Local (Ollama)</button></div>
+    <div class="tabpane on"><p><b>Best for:</b> complex reasoning, coding tasks and long context. Sonnet 5.5 and Opus 5.5 bill at a flat rate up to 1M tokens. Haiku 5.5 ($0.10/$0.50 for prompts up to 100K tokens) suits cheap utility and routing calls.</p><p><b>Trade-offs:</b> higher cost at the top: Opus 5.5 lists at $4/$20 and Fable 5.2 at $8/$40. Thinking cannot be turned off on either. Haiku 5.5 bills the whole request at $0.50/$2.50 once the prompt passes 100K tokens, counting cache reads and writes, which an agent with a long history crosses without noticing.</p></div>
+    <div class="tabpane"><p><b>Best for:</b> general purpose. GPT-6 Luna ($0.10/$0.50) for cheap routing, GPT-6.1 Terra ($1/$5) in the middle, GPT-6.2 Sol ($2/$10, November 17) as the workhorse.</p><p><b>Trade-offs:</b> requests above 272K input tokens are billed entirely at long-context rates. GPT-6.2 models call tools only through the Responses API and reject sampling parameters, so confirm your OpenClaw build supports them. GPT-6.1 Sol costs the same.</p></div>
+    <div class="tabpane"><p><b>Best for:</b> testing on a free tier. Gemini 3.5 Flash-Lite ($0.30/$2.50) for cheap calls, Gemini 4 Hydrogen ($1.50/$7.50, GA November 12) as the middle tier, Neon ($3/$15) for harder interactive work.</p><p><b>Trade-offs:</b> Gemini 3.8 Flash doubles to $1.50/$7.50 on January 1, 2027, the same price as Hydrogen. Hydrogen scores 54 against Flash's 31 on the Artificial Analysis Intelligence Index v5.0.2 (Opus 5.5: 59). Gemini 4 caches only implicitly, and from January 12, 2027 cache writes bill at 1.25x input unless you opt out. <code>gemini-4-argon</code> requests route to Carbon at $4/$20 on the Gemini API.</p></div>
+    <div class="tabpane"><p><b>Best for:</b> a low-cost hosted <dfn>open-weight</dfn> option (weights anyone can download). V4.1-Flash (<code>deepseek-flash</code>, build 1214 since December 14, 2026) costs $0.30/$1.20 in peak hours and half that off-peak, with cache reads at $0.006 peak and $0.003 off-peak. GPT-6 Luna and Haiku 5.5 list lower input and output prices but charge $0.01 for cache reads. V4-Pro is still served at $1.32/$3.96 peak. 1M context. Best for high-volume workloads that reuse cached prompts.</p><p><b>Trade-offs:</b> peak windows (01:00 to 04:00 and 06:00 to 10:00 UTC, weekdays) double the price. The <code>deepseek-flash</code> name was moved to the new build in place, so use a dated build to pin behaviour. The MIT-licensed weights can also be self-hosted.</p></div>
+    <div class="tabpane"><p><b>Best for:</b> privacy-critical and offline use.</p><p><b>Trade-offs:</b> needs powerful hardware, and quality is lower.</p></div>
+  </div>
+  <div class="box tryit" data-activity id="t-price">
+    <h4>Price a month of agent traffic across providers</h4>
+    <p class="sub">Every price is from the source's table. Token volumes and the peak share are example values. Cache discounts are left out. Long-context surcharges (GPT above 272K, Haiku 5.5 above 100K) are flagged when your prompt size crosses them; the GPT long-context rate itself is not given in the source, so that row is only flagged.</p>
+    <div class="row"><label>Input tokens per month (millions)</label><input type="range" id="pr-in" min="1" max="2000" value="300"><span class="val" id="pr-in-v"></span></div>
+    <div class="row"><label>Output tokens per month (millions)</label><input type="range" id="pr-out" min="0" max="100" value="5"><span class="val" id="pr-out-v"></span></div>
+    <div class="row"><label>Typical prompt size per request (thousands of tokens)</label><input type="range" id="pr-sz" min="5" max="400" value="60"><span class="val" id="pr-sz-v"></span></div>
+    <div class="row"><label>DeepSeek traffic in peak windows</label><input type="range" id="pr-pk" min="0" max="100" value="40"><span class="val" id="pr-pk-v"></span></div>
+    <table class="plain sortable" id="pr-tab"><tr><th>Model</th><th>Price (in / out)</th><th>Monthly cost</th><th>Note</th></tr></table>
+  </div>
+  <h3 class="sub" id="s-l3">5.3 Model Routing Within OpenClaw</h3>
+  <p>You can give different agents different models, to save money:</p>
+  <pre class="show">{
+  agents: {
+    defaults: {
+      model: "openai/gpt-6-luna",  // Cheap default
+    },
+    entries: {
+      coding: {
+        workspace: "~/.openclaw/workspace-coding",
+        // Premium for code, with its own fallback (per-agent models are strict otherwise)
+        model: { primary: "anthropic/claude-sonnet-5-5", fallbacks: ["openai/gpt-6.1-sol"] },
+      },
+      reminders: {
+        workspace: "~/.openclaw/workspace-reminders",
+        model: "google/gemini-3.5-flash-lite",  // Cheap for simple tasks
+      },
+    },
+  },
+  // Route channels or peers to these agents with top-level bindings (see Multi-Agent Routing)
+}</pre>
+  <table class="expl">
+    <tr><td>model: "openai/gpt-6-luna"</td><td>Every agent without its own model uses cheap GPT-6 Luna ($0.10/$0.50).</td></tr>
+    <tr><td>coding: { model: { primary: ..., fallbacks: [...] } }</td><td>The coding agent uses Sonnet 5.5 and lists its own fallback, because a per-agent model is strict otherwise.</td></tr>
+    <tr><td>reminders: { model: "google/gemini-3.5-flash-lite" }</td><td>The reminders agent uses cheap Flash-Lite ($0.30/$2.50) and has no fallback.</td></tr>
+    <tr><td>// Route channels or peers ...</td><td>Bindings decide which messages reach each agent.</td></tr>
+  </table>
+  <p><code>agents.defaults.utilityModel</code> covers the other cost leak: short internal calls such as session titles and progress narration. Left unset, OpenClaw uses the primary provider's declared small model where one exists.</p>
+
+  <!-- ================= 6 ================= -->
+  <h2 id="s-msg">6. Messaging Platform Integrations</h2>
+  <p>OpenClaw supports 20+ messaging platforms through its channel adapters.</p>
+  <ul>
+    <li>Telegram ships in the core install and is the docs' recommended first channel: a bot token, no plugin.</li>
+    <li>Most other channels are official plugins installed on demand (<code>openclaw plugins install @openclaw/&lt;id&gt;</code>, or during <code>openclaw onboard</code>).</li>
+    <li>A few, such as WeChat, are maintained outside the repo.</li>
+    <li>Each plugin is code that runs inside your Gateway, so review it as you would a skill.</li>
+  </ul>
+  <h3 class="sub" id="s-m1">6.1 Supported Platforms</h3>
+  <p>Type to filter, for example "Beta" or "macOS".</p>
+  <input class="filter" placeholder="Filter the platforms">
+  <table class="plain sortable">
+    <tr><th>Platform</th><th>Library</th><th>Status</th><th>Notes</th></tr>
+    <tr><td>WhatsApp</td><td>Baileys</td><td>Stable</td><td>Unofficial API; personal account required</td></tr>
+    <tr><td>Telegram</td><td>grammY</td><td>Stable</td><td>Official Bot API; most reliable channel</td></tr>
+    <tr><td>Slack</td><td>Bolt</td><td>Stable</td><td>Workspace app installation required</td></tr>
+    <tr><td>Discord</td><td>discord.js</td><td>Stable</td><td>Bot token required</td></tr>
+    <tr><td>Signal</td><td>signal-cli</td><td>Stable</td><td>Requires linked device; native daemon or container</td></tr>
+    <tr><td>iMessage</td><td>imsg</td><td>Stable</td><td>macOS only; official plugin over JSON-RPC (BlueBubbles support was removed)</td></tr>
+    <tr><td>Google Chat</td><td>Chat API</td><td>Stable</td><td>Workspace admin approval</td></tr>
+    <tr><td>Microsoft Teams</td><td>Bot Framework</td><td>Supported</td><td>Official plugin; beta in early 2026, now one of the README's headline channels</td></tr>
+    <tr><td>IRC</td><td>irc-framework</td><td>Stable</td><td>Classic protocol support</td></tr>
+    <tr><td>Matrix</td><td>matrix-js-sdk</td><td>Stable</td><td>Federated, self-hosted friendly</td></tr>
+    <tr><td>Mattermost</td><td>API</td><td>Stable</td><td>Self-hosted Slack alternative</td></tr>
+    <tr><td>LINE</td><td>Messaging API</td><td>Stable</td><td>Popular in Japan/SE Asia</td></tr>
+    <tr><td>Feishu (Lark)</td><td>Open API</td><td>Stable</td><td>Popular in China</td></tr>
+    <tr><td>Twitch</td><td>TMI.js</td><td>Stable</td><td>Chat-only</td></tr>
+    <tr><td>WeChat</td><td>openclaw-weixin (external plugin)</td><td>Beta</td><td>Maintained outside the OpenClaw repo</td></tr>
+    <tr><td>Nostr</td><td>NIP-04</td><td>Beta</td><td>Encrypted DMs on a decentralized protocol</td></tr>
+    <tr><td>WebChat</td><td>Built-in</td><td>Stable</td><td>Browser-based fallback</td></tr>
+    <tr><td>A2A</td><td>A2A 1.0 JSON-RPC (bundled plugin)</td><td>Supported</td><td>Not a chat app: lets external agents message your OpenClaw agents, so apply the same allowlists you would to a human sender</td></tr>
+  </table>
+  <h3 class="sub" id="s-m2">6.2 Unified Context Across Channels</h3>
+  <p>A critical architectural decision: the Gateway keeps <b>one unified memory system</b> across all channels. If you tell your agent something on WhatsApp, it remembers it when you message from Slack. So your agent has the same context whichever app you use to reach it. The memory pool is per agent, with sessions that cross channels.</p>
+  <div class="flow"><div class="ft">One memory pool, many channels <button>▶ Play the sketch</button></div>
+    <div class="chain" data-c="WhatsApp: &quot;My flight is Friday at 9&quot;;Shared memory pool (per agent);Slack, later: &quot;When do I fly?&quot;;Agent answers: Friday at 9"></div></div>
+
+  <!-- ================= 7 ================= -->
+  <h2 id="s-sec">7. Security Model</h2>
+  <h3 class="sub" id="s-s1">7.1 Security Philosophy</h3>
+  <p>OpenClaw assumes a "personal assistant" <dfn>threat model</dfn> (the list of who might attack and how): one trusted operator, perhaps several agents. The priorities are, in order:</p>
+  <ol class="bs"><li><b>Identity first:</b> who can talk to the bot?</li><li><b>Scope next:</b> where is the bot allowed to act?</li><li><b>Model last:</b> assume the model can be manipulated, and limit the <dfn>blast radius</dfn> (how much can be damaged if it is).</li></ol>
+  <h3 class="sub" id="s-s2">7.2 Permission Layers</h3>
+  <p>The walkthrough sends one request through the four layers.</p>
+</div>
+<div id="w-perm"></div>
+<div class="text">
+  <div class="ccards">
+    <div class="ccard"><div class="h">Layer 1: channel authentication</div>Who can message the bot? Set per channel with allowlists. Unknown DM senders get a <dfn>pairing code</dfn> by default (a code the owner must approve), and no response.</div>
+    <div class="ccard"><div class="h">Layer 2: agent tool allow/deny</div>Which tools may this agent use? Set per agent in <code>agents.entries.&lt;id&gt;.tools</code>.</div>
+    <div class="ccard"><div class="h">Layer 3: sandbox tool policy</div>Separate from agent permissions. Even if the agent allows a tool, the sandbox may block it.</div>
+    <div class="ccard"><div class="h">Layer 4: elevated access</div>Some tools need host-level access. They are gated globally and per agent with <code>allowFrom</code> lists. The agent gate can only narrow the global one, and a sender must pass both.</div>
+  </div>
+  <div class="box tryit" data-activity id="t-elev">
+    <h4>Layer 4: must a sender pass both lists?</h4>
+    <p class="sub">Tick who is on the global allowFrom list and who is on this agent's list. The people are example values. The box applies the source's rule: a sender gets elevated access only if both lists include them.</p>
+    <div id="el-grid"></div>
+    <div class="lines" id="el-lines"></div>
+  </div>
+  <h3 class="sub" id="s-s3">7.3 Sandbox Isolation</h3>
+  <p>Sandboxing is <b>off by default</b>. Tools for the main session run on the host unless you configure it. At minimum, turn it on for non-main sessions (sub-agents, <dfn>cron jobs</dfn> that run on a schedule, isolated tasks), or turn it on for everything:</p>
+  <pre class="show">// ~/.openclaw/openclaw.json
+{
+  agents: {
+    defaults: {
+      sandbox: {
+        mode: "non-main",          // "off" (default) | "non-main" | "all"
+        backend: "docker",
+        scope: "session",          // one container per session; "agent" shares one per agent
+        workspaceAccess: "none",   // the agent workspace is not visible inside the sandbox
+        docker: {
+          image: "openclaw-sandbox:bookworm-slim",
+          network: "none",         // no egress
+          readOnlyRoot: true,
+          capDrop: ["ALL"],
+        },
+      },
+    },
+  },
+}</pre>
+  <table class="expl">
+    <tr><td>mode: "non-main"</td><td>Sandbox every session except the main one. "off" is the default; "all" sandboxes everything.</td></tr>
+    <tr><td>backend: "docker"</td><td>Use Docker containers as the sandbox.</td></tr>
+    <tr><td>scope: "session"</td><td>One container per session. "agent" would share one container per agent.</td></tr>
+    <tr><td>workspaceAccess: "none"</td><td>The agent's workspace folder is not visible inside the sandbox.</td></tr>
+    <tr><td>image: "openclaw-sandbox:bookworm-slim"</td><td>The container image the sandbox starts from.</td></tr>
+    <tr><td>network: "none"</td><td>No <dfn>egress</dfn>: nothing inside can send traffic out.</td></tr>
+    <tr><td>readOnlyRoot: true</td><td>The container's system files cannot be changed.</td></tr>
+    <tr><td>capDrop: ["ALL"]</td><td>Drops all Linux <dfn>capabilities</dfn> (special powers such as changing network settings).</td></tr>
+  </table>
+  <p>With <code>network: "none"</code> (the Docker backend's default), a sandboxed sub-agent cannot make outgoing requests, cannot send data out and cannot reach outside services, even if it is running malicious code. The trade-off: <code>non-main</code> leaves your primary conversation, the one with the most context and the most permissions, on the host.</p>
+  <div class="box tryit" data-activity id="t-sbx">
+    <h4>Where does this session's code run?</h4>
+    <p class="sub">Choose the sandbox mode and the kind of session. The box applies the three modes as the source defines them.</p>
+    <div class="row"><label>sandbox.mode</label><select id="sb-m"><option value="off">"off" (default)</option><option value="non-main" selected>"non-main"</option><option value="all">"all"</option></select></div>
+    <div class="row"><label>Session</label><select id="sb-s"><option value="main">Main conversation</option><option value="sub">Sub-agent</option><option value="cron">Cron job</option></select></div>
+    <div class="row"><label>docker.network</label><select id="sb-n"><option value="none">"none" (default)</option><option value="bridge">a network is allowed</option></select></div>
+    <div class="say" id="sb-say"></div>
+  </div>
+  <h3 class="sub" id="s-s4">7.4 Critical Security Warnings</h3>
+  <p><b>Loopback is the first line of defence.</b> <dfn>Loopback</dfn> is the network address that only reaches the same machine. Host installs bind the Gateway to loopback, so being unreachable from the network does much of the security work. A <dfn>reverse proxy</dfn> is a server that receives outside requests and forwards them to an internal service. The walkthrough shows how a badly configured one breaks this.</p>
+</div>
+<div id="w-lb"></div>
+<div class="text">
+  <p>Container images bind to an exposed interface and rely on the generated gateway token instead. Always keep gateway authentication on for remote deployments. And remember that the project supports one trusted operator per gateway, and does not support tenants who are hostile to each other.</p>
+  <p><b>Skill supply chain.</b> The community skills catalogue has had incidents with malicious packages. Always review third-party skills before installing them. Pin skill versions, and pin them by content, not by <dfn>ref</dfn> (a name such as a branch or tag that can be moved). The walkthrough shows why.</p>
+</div>
+<div id="w-p4s"></div>
+<div class="text">
+  <p>The MCP skills extension (<code>io.modelcontextprotocol/skills</code>, Beta) takes the same view: a SHA-256 file <dfn>manifest</dfn> (a list of every file with its fingerprint), where any changed, added or removed file revokes approval. Use the sandbox for untrusted skills.</p>
+  <div class="box tryit" data-activity id="t-pin">
+    <h4>Pin by content: a real SHA-256 check</h4>
+    <p class="sub">Your browser computes the SHA-256 fingerprint of a skill file. Approve the file, then change one character and check again. Any change gives a different fingerprint, which is why a content pin revokes approval on any edit. The skill text is our example.</p>
+    <textarea id="sh-t" rows="4" style="width:100%;box-sizing:border-box;font-family:Menlo,monospace;font-size:12.5px">name: deploy-checker
+description: Monitor deployment status. Use when asked whether prod is up.</textarea>
+    <div class="row"><button class="go" id="sh-a">Approve this content</button><button id="sh-c">Check again</button></div>
+    <div class="lines" id="sh-lines">Press "Approve this content".</div>
+    <div class="say" id="sh-say"></div>
+  </div>
+  <p><b>Delegation can undo an agent's restrictions.</b> In GHSA-pw3x-g8v8-fvj2 (November 19, 2026, <dfn>CVSS</dfn> 8.8; CVSS is a 0 to 10 severity score), a restricted agent could change persistent configuration through the <code>openclaw</code> tool without approval, and so switch on host command execution. It affects 2026.9.2 up to 2026.10.33 and 2026.11.1 up to 2026.11.4, and is fixed in 2026.11.4 and extended-stable 2026.10.33. Per-agent tool limits only hold if the agent cannot reach the configuration that defines them. So after upgrading, <dfn>diff</dfn> (compare line by line) <code>openclaw.json</code> against a known-good copy.</p>
+  <div class="box tryit" data-activity id="t-ghsa">
+    <h4>Is this build affected by GHSA-pw3x-g8v8-fvj2?</h4>
+    <p class="sub">Type a version such as 2026.10.12. The checker applies the source's ranges: affected from 2026.9.2 up to (but not including) 2026.10.33, and from 2026.11.1 up to (but not including) 2026.11.4.</p>
+    <div class="row"><label>OpenClaw version</label><input type="text" id="gh-v" value="2026.10.12"></div>
+    <div class="say" id="gh-say"></div>
+  </div>
+  <h3 class="sub" id="s-s5">7.5 Hardening Checklist</h3>
+  <p>Tick each item your deployment does. The score shows how many of the source's 13 items are done.</p>
+  <div class="box tryit" data-activity id="t-hard">
+    <h4>Hardening checklist</h4>
+    <p class="sub">All 13 items from the source.</p>
+    <div id="hd-list"></div>
+    <div class="stats"><div class="stat" id="hd-st"><div class="v" id="hd-n"></div><div class="l">items done</div></div></div>
+    <div class="say" id="hd-say"></div>
+  </div>
+  <p>Part 2 continues with deployment patterns. <a href="03-openclaw-deep-dive_part2.html">Go to part 2 →</a></p>
+
+  <!-- ================= quiz ================= -->
+  <h2 id="quiz">8. Quiz</h2>
+  <p>Eight questions on this part. Score: <span class="score" id="quiz-score">0 answered</span></p>
+  <div id="quiz">
+    <div class="mcq" data-ans="1"><div class="q">1. Which release train should a production gateway be pinned to?</div><button class="opt">Calendar builds, always the newest</button><button class="opt">The extended-stable (LTS-equivalent) train, at 2026.10.33 or later</button><button class="opt">Any build before 2026.9.2</button><button class="opt">Whatever npm installs</button><div class="fb">The source names extended-stable for production and 2026.10.33 as its security floor.</div></div>
+    <div class="mcq" data-ans="3"><div class="q">2. Why was the project renamed from Moltbot to OpenClaw?</div><button class="opt">Trademark complaints</button><button class="opt">OpenAI asked for it</button><button class="opt">A new foundation</button><button class="opt">Steinberger found "Moltbot" awkward to say</button><div class="fb">The trademark complaints caused the earlier rename, from Clawdbot to Moltbot.</div></div>
+    <div class="mcq" data-ans="0"><div class="q">3. What does a channel adapter do?</div><button class="opt">Turns a platform's message into one standard internal format</button><button class="opt">Runs the model</button><button class="opt">Stores memory</button><button class="opt">Signs releases</button><div class="fb">Each adapter wraps a platform library such as Baileys or grammY.</div></div>
+    <div class="mcq" data-ans="2"><div class="q">4. A skill named "weather" exists in &lt;workspace&gt;/skills/ and in the bundled skills. Which one is used?</div><button class="opt">The bundled one</button><button class="opt">Both are merged</button><button class="opt">The workspace copy, because the most local copy wins</button><button class="opt">Neither</button><div class="fb">&lt;workspace&gt;/skills/ is priority 1.</div></div>
+    <div class="mcq" data-ans="1"><div class="q">5. About how many standing prompt tokens do 200 eligible skills add, per the source?</div><button class="opt">About 500</button><button class="opt">10K to 15K</button><button class="opt">1 million</button><button class="opt">Zero, skills are free</button><div class="fb">About 24 tokens each plus the fields, paid on every turn, which is why the allowlist matters.</div></div>
+    <div class="mcq" data-ans="3"><div class="q">6. Why use http://localhost:11434 for Ollama and not the /v1 path?</div><button class="opt">/v1 is slower</button><button class="opt">/v1 needs a key</button><button class="opt">/v1 is for images</button><button class="opt">/v1 breaks tool calling; models print raw tool-call JSON as text</button><div class="fb">The docs warn about this.</div></div>
+    <div class="mcq" data-ans="0"><div class="q">7. With sandbox mode "non-main", where does the main conversation run?</div><button class="opt">On the host</button><button class="opt">In a container with no network</button><button class="opt">In the vendor's cloud</button><button class="opt">It is disabled</button><div class="fb">That is the stated trade-off: the session with the most context and permissions stays on the host.</div></div>
+    <div class="mcq" data-ans="2"><div class="q">8. How did Plugin4Shell trick agents that pinned a plugin by SHA?</div><button class="opt">It broke SHA-256</button><button class="opt">It stole the API key</button><button class="opt">A branch named after the SHA was made the default, and the agents never verified the commit they checked out</button><button class="opt">It deleted the repo</button><div class="fb">Pin by content and verify what you actually fetched.</div></div>
+  </div>
+  <div class="summary">
+    <h3 class="sub" style="margin-top:4px">Summary</h3>
+    <ul>
+      <li>OpenClaw is a self-hosted, model-agnostic, messaging-native agent under MIT, governed by a foundation, with calendar and extended-stable release trains.</li>
+      <li>A Gateway on localhost:18789 owns sessions and routing; channel adapters normalize messages; bindings route them to agents with separate workspaces; the runtime loops context, model, tools and saved state.</li>
+      <li>Skills are SKILL.md folders. The most local copy wins, per-agent allowlists replace defaults, and only a compact list (about 24 tokens per skill plus fields) sits in the prompt.</li>
+      <li>Configure a default model with cross-vendor fallbacks, give per-agent models their own fallbacks, route cheap tasks to cheap models, and watch long-context price cliffs.</li>
+      <li>Security: identity, then scope, then model; four permission layers; sandbox off by default; loopback and reverse proxies; pin skills by content; patch GHSA-pw3x-g8v8-fvj2; follow the 13-item checklist.</li>
+    </ul>
+  </div>
+  <p><a href="03-openclaw-deep-dive_part2.html">Next part: Deployment Patterns onward →</a></p>
+</div>
+</div>
+
+<script>
+/* ================= shared helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const fmt=(x,d=0)=>Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const r4=x=>(Math.round(x*1e4)/1e4).toFixed(4);
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+const SPEEDS=[['Slow',4200],['Normal',2600],['Fast',1300]];
+function makeWalk(id,title,W,H,slides){
+  const root=document.getElementById(id); root.className='wrap'; root.dataset.activity='';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next or Play, or press the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work"></div></div><div class="caption"></div>
+   <footer><span><button class="restart">&#8635; Start again</button> <button class="play">&#9654; Play</button> <select class="speed" aria-label="Play speed">${SPEEDS.map(([l,ms])=>`<option value="${ms}"${l==='Normal'?' selected':''}>${l}</option>`).join('')}</select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0,timer=null;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  if(!W)q('.chart').style.display='none';
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    if(W)q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${(s.svg||'').replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`;
+    q('.work').innerHTML=s.panel||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  function stop(){if(timer)clearInterval(timer);timer=null;q('.play').innerHTML='&#9654; Play'}
+  function tick(){show(cur+1);if(cur>=slides.length-1)stop()}
+  function play(){if(cur>=slides.length-1)show(0);q('.play').innerHTML='&#10074;&#10074; Pause';timer=setInterval(tick,+q('.speed').value)}
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1),stop,get cur(){return cur},get n(){return slides.length},get playing(){return !!timer}};
+  q('.next').onclick=()=>{ACTIVE.w=api;stop();show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;stop();show(cur-1)};q('.restart').onclick=()=>{stop();show(0)};
+  q('.play').onclick=()=>{ACTIVE.w=api;timer?stop():play()};
+  q('.speed').onchange=()=>{if(timer){clearInterval(timer);timer=setInterval(tick,+q('.speed').value)}};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0); root._api=api; return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+/* scene walk: named drawable items appear step by step; newly added (or listed hot) items are pink and animate in */
+function sceneWalk(id,title,W,H,items,steps){let vis=[];const slides=steps.map(st=>{
+    if(st.reset)vis=[];(st.rm||[]).forEach(k=>vis=vis.filter(x=>x!==k));(st.add||[]).forEach(k=>{if(!vis.includes(k))vis.push(k)});
+    const hot=new Set(st.hot||st.add||[]);
+    return {svg:vis.map(k=>{const f=items[k];if(!f)throw new Error('no item '+k);return f(hot.has(k))}).join(''),caption:st.cap,panel:st.panel||''}});
+  return makeWalk(id,title,W,H,slides)}
+/* SVG helpers */
+function box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  if(!Array.isArray(lines))lines=[lines];
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${o.rx??7}" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"${o.dash?' stroke-dasharray="5 4"':''}/>`;
+  const lh=o.lh||14,y0=y+h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${o.fs||(i===0?12:11)}" font-weight="${i===0&&!o.flat?600:400}" fill="#222"${o.mono?' font-family="Menlo,monospace"':''}>${esc(l)}</text>`});
+  return t+'</g>'}
+function arrow(x1,y1,x2,y2,hot,dash,both){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})"${both?` marker-start="url(#${hot?'AHH':'AH'})"`:''} class="${hot&&!dash?'draw':''}"/>`}
+function path(d,hot,o={}){return `<path d="${d}" fill="none" stroke="${hot?'#e91e63':(o.c||'#999')}" stroke-width="${hot?2.6:(o.sw||1.4)}" ${o.dash?'stroke-dasharray="5 4"':''} ${o.noarrow?'':`marker-end="url(#${hot?'AHH':'AH'})"`} class="${hot&&!o.dash?'draw':''}"/>`}
+function txt(x,y,s,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.a||'start'}" font-size="${o.fs||12}" font-weight="${o.w||400}" fill="${o.c||'#222'}"${o.mono?' font-family="Menlo,monospace"':''}${o.cls?` class="${o.cls}"`:''}>${esc(s)}</text>`}
+function hbar(x,y,w,h,frac,hot,col,lab){return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f1f1f5"/><rect x="${x}" y="${y}" width="${Math.max(0,w*Math.min(1,frac))}" height="${h}" rx="3" fill="${hot?'#e91e63':(col||'#7e57c2')}" class="${hot?'growx':''}"/>${lab?txt(x+Math.min(w,w*frac)+6,y+h/2+4,lab,{fs:11.5,w:600}):''}`}
+function vbar(x,yb,w,hmax,frac,hot,col,lab,top){const h=Math.max(0,hmax*Math.min(1,frac));return `<rect x="${x}" y="${yb-h}" width="${w}" height="${h}" rx="3" fill="${hot?'#e91e63':(col||'#7e57c2')}" class="${hot?'growy':''}"/>${lab?txt(x+w/2,yb+15,lab,{a:'middle',fs:11}):''}${top?txt(x+w/2,yb-h-5,top,{a:'middle',fs:11,w:600}):''}`}
+function cell(x,y,w,h,v,hot,o={}){return `<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${hot?'#ffc9de':(o.fill||'#f5f3ff')}" stroke="${hot?'#e91e63':(o.stroke||'#9c8fe0')}" stroke-width="${hot?2:1}"/><text x="${x+w/2}" y="${y+h/2+4}" text-anchor="middle" font-family="Menlo,monospace" font-size="${o.fs||12}" fill="${o.c||'#222'}">${esc(v)}</text></g>`}
+function grid(x,y,M,o={}){const cw=o.cw||48,ch=o.ch||26;let g='';const hot=o.hot||(()=>false);
+  if(o.label)g+=txt(x,y-(o.cl?20:7),o.label,{w:600,fs:12});
+  if(o.cl)o.cl.forEach((l,c)=>g+=txt(x+c*cw+cw/2,y-5,l,{a:'middle',c:'#777',fs:10.5}));
+  if(o.rl)o.rl.forEach((l,r)=>g+=txt(x-5,y+r*ch+ch/2+4,l,{a:'end',c:'#777',fs:10.5}));
+  M.forEach((row,r)=>row.forEach((v,c)=>{g+=cell(x+c*cw,y+r*ch,cw,ch,v,hot(r,c),(o.fill&&o.fill(r,c,v))||{})}));return g}
+const F=(lines,hotIdx)=>lines.map((t,i)=>`<div class="f${i===hotIdx||(Array.isArray(hotIdx)&&hotIdx.includes(i))||hotIdx==='*'?' hot':''}">${t}</div>`).join('');
+/* ================= code runners (Pyodide) ================= */
+let PY=null,PYLOAD=null;
+function loadPy(out){if(PY)return Promise.resolve(PY);if(PYLOAD)return PYLOAD;out.textContent='Loading Python in your browser. The first time takes 10 to 20 seconds…';
+  PYLOAD=(async()=>{await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+  PY=await loadPyodide();return PY})();return PYLOAD}
+function initCode(){$$('.code').forEach(el=>{
+  const src=document.getElementById(el.dataset.src).textContent.replace(/^\n/,'');
+  el.dataset.activity='';
+  el.innerHTML=`<div class="bar"><span>${el.dataset.name||'main.py'} · Python 3 · runs in your browser</span><span><button class="reset">Reset</button> <button class="run primary">Run</button></span></div><textarea spellcheck="false" rows="${el.dataset.rows||src.split('\n').length}"></textarea><pre class="out">Press Run to see the output.</pre>`;
+  const ta=el.querySelector('textarea'),out=el.querySelector('.out'),run=el.querySelector('.run');ta.value=src;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  el.querySelector('.reset').onclick=()=>{ta.value=src;out.textContent='Press Run to see the output.'};
+  run.onclick=async()=>{run.disabled=true;try{const p=await loadPy(out);let buf='';p.setStdout({batched:t=>{buf+=t+'\n'}});p.setStderr({batched:t=>{buf+=t+'\n'}});out.textContent='Running…';
+    try{await p.loadPackagesFromImports(ta.value);await p.runPythonAsync(ta.value)}catch(err){buf+=String(err.message||err)}out.textContent=buf||'(no output)'}catch(err){out.textContent=String(err.message||err)}run.disabled=false};
+})}
+/* ================= sortable, filterable tables ================= */
+function initTables(){$$('table.sortable').forEach(t=>{const ths=$$('tr:first-child th',t);let col=-1,dir=1;
+  ths.forEach((th,i)=>th.onclick=()=>{dir=col===i?-dir:1;col=i;ths.forEach(h=>h.classList.remove('asc','desc'));th.classList.add(dir>0?'asc':'desc');
+    const rows=$$('tr',t).slice(1);const key=r=>{const c=r.children[i];const s=(c.dataset.v??c.textContent).trim();const n=parseFloat(s.replace(/[,~]/g,''));return isNaN(n)?s.toLowerCase():n};
+    rows.sort((a,b)=>{const x=key(a),y=key(b);return (x>y?1:x<y?-1:0)*dir}).forEach(r=>r.parentNode.appendChild(r));markDone(t)});
+  const f=t.previousElementSibling;if(f&&f.classList.contains('filter'))f.addEventListener('input',()=>{const v=f.value.trim().toLowerCase();$$('tr',t).slice(1).forEach(r=>r.classList.toggle('hide',!!v&&!r.textContent.toLowerCase().includes(v)))})})}
+/* ================= sort-into-groups game ================= */
+function classifyGame(id,cats,items){const root=document.getElementById(id);const list=root.querySelector('.items');let right=0,done=0;
+  list.innerHTML=items.map(([t],i)=>`<div class="item" data-i="${i}"><div>${t}</div><div class="btns">${cats.map((c,j)=>`<button data-j="${j}">${c}</button>`).join('')}</div><div class="why"></div></div>`).join('');
+  const sc=root.querySelector('.score');sc.textContent=`0 of ${items.length} sorted`;
+  $$('.item',list).forEach(it=>{const [_,ans,why]=items[+it.dataset.i];$$('button',it).forEach(b=>b.onclick=()=>{if(it.dataset.done)return;it.dataset.done=1;done++;
+    const ok=+b.dataset.j===ans;if(ok)right++;it.classList.add(ok?'right':'wrong');b.style.fontWeight='700';
+    it.querySelector('.why').innerHTML=(ok?'✅ Right. ':'❌ It belongs in "'+cats[ans]+'". ')+why;sc.textContent=`${right} right out of ${done} sorted (${items.length} in total)`})})}
+/* ================= page pieces ================= */
+function initPage(){
+  initCode();initTables();
+  $$('.cards,.think,.mcq,.flow,.tabs').forEach(x=>x.dataset.activity='');
+  const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+  window.markDone=function(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}};
+  document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,select,th'))markDone(e.target)});
+  document.addEventListener('input',e=>markDone(e.target));
+  $$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+  $$('.think').forEach(t=>{const b=t.querySelector('.reveal');b.onclick=()=>{t.classList.toggle('on');b.textContent=t.classList.contains('on')?'Hide the answer outline':'Show the answer outline'}});
+  $$('.tabs').forEach(root=>{const bs=$$(':scope>.tabbar button',root),ps=$$(':scope>.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})});
+  $$('.mcq').forEach(d=>{const ans=+d.dataset.ans;const fb=d.querySelector('.fb');const why=fb.innerHTML;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');d.dataset.right=i===ans?1:0;
+      b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');fb.innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;
+      const quiz=d.closest('#quiz');if(quiz){const ds=$$('.mcq.done',quiz);$('#quiz-score').textContent=`${ds.filter(x=>x.dataset.right==='1').length} right out of ${ds.length} answered`}})});
+  $$('.flow').forEach(fl=>{$$('.chain',fl).forEach(c=>{c.innerHTML=c.dataset.c.split(';').map(p=>`<span class="nd">${p}</span>`).join('<span class="ar">→</span>')});
+    const b=fl.querySelector('.ft button');if(!b)return;let t=null;
+    b.onclick=()=>{const nds=$$('.nd',fl);if(t){clearInterval(t);t=null}nds.forEach(n=>n.classList.remove('hot'));let i=0;b.textContent='Playing…';
+      t=setInterval(()=>{nds.forEach(n=>n.classList.remove('hot'));if(i>=nds.length){clearInterval(t);t=null;b.textContent='▶ Play the sketch';return}nds[i].classList.add('hot');i++},700)}});
+}
+/* slider helper: wire inputs to value labels and a recompute function */
+function wire(ids,up,fm={}){const run=()=>{ids.forEach(id=>{const v=document.getElementById(id+'-v');if(v){const x=document.getElementById(id).value;v.textContent=fm[id]?fm[id](+x):x}});up()};
+  ids.forEach(id=>{const el=document.getElementById(id);el.addEventListener('input',run);el.addEventListener('change',run)});run();return run}
+
+/* label with a white halo so it stays readable over lines */
+function lbl(x,y,s,h,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.a||'start'}" font-size="${o.fs||10.5}" font-weight="${o.w||400}" fill="${h?'#e91e63':(o.c||'#666')}" stroke="#fff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">${esc(s)}</text>`}
+
+
+/* ===== W1: history with star bars ===== */
+(function(){const I={};const E=[['Nov 2025','Clawdbot prototype, built in about an hour',0],['Jan 2026','2,000 stars',2000],['Jan 27','renamed Moltbot (trademark complaints)',2000],['Jan 30','renamed OpenClaw',2000],['Feb 2026','145,000+ stars',145000],['Feb 14','Steinberger joins OpenAI',145000],['Mar 2026','250,000+ stars, passes React',250000],['Sep 30, 2026','~391,000 stars, Foundation',391000]];
+  E.forEach(([d,t,v],i)=>I['e'+i]=h=>txt(84,24+i*30,d,{a:'end',fs:11,w:600})+txt(92,24+i*30,t,{fs:11.5,c:h?'#e91e63':'#222',w:h?600:400})+(v?hbar(350,12+i*30,170,16,v/391000,h,'#7e57c2',fmt(v)):''));
+  sceneWalk('w-hist','From Clawdbot to OpenClaw: names and stars',600,250,I,[
+    {add:['e0'],cap:'In November 2025 Peter Steinberger publishes Clawdbot, a prototype built in roughly one hour.',panel:F(['name 1: Clawdbot'],0)},
+    {add:['e1'],cap:'By January 2026 early adopters have given it 2,000 stars.',panel:F(['2,000 stars'],0)},
+    {add:['e2'],cap:'On January 27 it is renamed Moltbot after Anthropic trademark complaints, keeping the lobster theme.',panel:F(['name 2: Moltbot'],0)},
+    {add:['e3'],cap:'Three days later, on January 30, it is renamed OpenClaw because "Moltbot" was awkward to say.',panel:F(['name 3: OpenClaw'],0)},
+    {add:['e4'],cap:'In February it passes 145,000 stars.',panel:F(['145,000 ÷ 2,000 = 72.5x in about a month'],0)},
+    {add:['e5'],cap:'On February 14 Steinberger joins OpenAI, citing the resources needed to scale. The name does not change.',panel:F(['no rename'],0)},
+    {add:['e6'],cap:'In March it passes 250,000 stars and overtakes React on GitHub.',panel:F(['250,000 − 145,000 = 105,000 more'],0)},
+    {add:['e7'],cap:'By September 30, 2026 it has about 391,000 stars and is looked after by the independent OpenClaw Foundation.',panel:F(['extended-stable gateway builds','alongside calendar releases'],0)},
+    {hot:['e7'],cap:'In early November the count was about 394K stars and 83K forks.',panel:F(['394K − 391K = about 3K more in a month'],0)}]);
+})();
+/* ===== W2: architecture ===== */
+(function(){const I={};
+  I.pl=h=>box(10,30,120,150,[''],h,{fill:'#e0f2f1',stroke:'#26a69a'})+['WhatsApp','Telegram','Slack','Discord','Signal','iMessage','Teams, IRC…'].map((p,i)=>txt(70,50+i*19,p,{a:'middle',fs:11})).join('')+txt(70,22,'Messaging platforms',{a:'middle',fs:11,w:600});
+  I.msg=h=>`<g class="fly" style="--dx:-40px;--dy:0px"><rect x="138" y="64" width="64" height="20" rx="10" fill="${h?'#e91e63':'#9575cd'}"/>${txt(170,78,'message',{a:'middle',fs:10,c:'#fff'})}</g>`;
+  I.ad=h=>box(150,96,60,44,['Channel','adapters'],h,{fs:10,fill:'#fff'});
+  I.gw=h=>box(222,22,190,256,[''],h,{fill:'#fafafa',stroke:'#7e57c2',dash:true})+txt(317,38,'Gateway (localhost:18789)',{a:'middle',fs:11,w:600,c:h?'#e91e63':'#5e35b1'});
+  I.ro=h=>arrow(212,118,236,70,h)+box(238,48,158,40,['Router','sessions, bindings'],h,{fill:'#ede7f6',stroke:'#7e57c2',fs:11});
+  I.rt=h=>arrow(317,88,317,104,h)+box(238,104,158,44,['Agent runtime','AI loop, tool calls, memory'],h,{fill:'#e3f2fd',stroke:'#64b5f6',fs:10.5});
+  I.llm=h=>arrow(398,120,448,70,h)+box(450,22,140,96,[''],h,{fill:'#fff8e6',stroke:'#e0b44c'})+txt(520,38,'LLM providers',{a:'middle',fs:11,w:600})+['Anthropic','OpenAI','Google','DeepSeek','Local / Ollama'].map((p,i)=>txt(520,55+i*14,p,{a:'middle',fs:10.5})).join('');
+  I.tl=h=>arrow(317,148,317,162,h)+box(238,162,158,44,['Tool layer','skills, browser, files, cron'],h,{fill:'#e8f5e9',stroke:'#43a047',fs:10.5});
+  I.tk=h=>arrow(398,184,448,170,h)+box(450,130,140,74,[''],h,{fill:'#e8f5e9',stroke:'#43a047'})+txt(520,146,'Tools and skills',{a:'middle',fs:11,w:600})+['Shell exec, browser','file I/O, calendar','email, 100+ more'].map((p,i)=>txt(520,162+i*14,p,{a:'middle',fs:10.5})).join('');
+  I.mem=h=>arrow(317,206,317,220,h)+box(238,220,158,44,['Memory and state','sessions, workspace'],h,{fill:'#f3e5f5',stroke:'#ab47bc',fs:10.5});
+  I.st=h=>arrow(398,242,448,242,h)+box(450,218,140,48,['~/.openclaw/ folder','state, memory, config'],h,{fill:'#fff',fs:10.5});
+  I.rp=h=>path('M238,126 C190,200 120,200 90,184',h)+lbl(150,214,'reply goes back out',h,{a:'middle'});
+  sceneWalk('w-arch','OpenClaw architecture: one message, start to finish',600,280,I,[
+    {add:['pl'],cap:'Messages can arrive from WhatsApp, Telegram, Slack, Discord, Signal, iMessage, Teams and 20+ more.',panel:F(['20+ platforms'],0)},
+    {add:['msg'],cap:'An example message arrives from one of them.',panel:F(['incoming message'],0)},
+    {add:['ad'],cap:'A channel adapter turns it into OpenClaw\'s standard internal format.',panel:F(['Baileys, grammY, Bolt, discord.js…'],0)},
+    {add:['gw'],cap:'The message enters the Gateway, a long-running WebSocket server on localhost:18789.',panel:F(['single source of truth for sessions'],0)},
+    {add:['ro'],cap:'The router finds the session and uses the bindings to pick which agent gets it.',panel:F(['bindings: channel, account, peer'],0)},
+    {add:['rt'],cap:'The agent runtime runs the AI loop for this message.',panel:F(['context → model → tools → state'],0)},
+    {add:['llm'],cap:'It sends the assembled prompt to whichever model provider is configured.',panel:F(['Anthropic, OpenAI, Google, DeepSeek, Ollama'],0)},
+    {add:['tl'],cap:'The model\'s tool calls go to the tool layer: skills, the browser, files and scheduled jobs.',panel:F(['tool layer'],0)},
+    {add:['tk'],cap:'The tools act on the system: shell commands, browser, files, calendar, email and 100+ more.',panel:F(['the agent does things'],0)},
+    {add:['mem'],cap:'Memory and state are updated: the session and the workspace.',panel:F(['persisted every turn'],0)},
+    {add:['st'],cap:'They are stored on disk under the ~/.openclaw/ folder.',panel:F(['state, memory, config'],0)},
+    {add:['rp'],cap:'The answer goes back out through the Gateway and the adapter to the same chat.',panel:F(['same agent, same memory, any channel'],0)}]);
+})();
+/* ===== W3: runtime 6 steps ===== */
+(function(){const I={};const S=['1. Assemble context','2. Send prompt to LLM','3. Receive tool calls','4. Execute tool calls','5. Return results to LLM','6. Persist updated state'];
+  const P=[[300,24],[500,80],[500,170],[300,226],[100,170],[100,80]];
+  S.forEach((s,i)=>{const [x,y]=P[i];I['s'+i]=h=>box(x-80,y-18,160,36,[s],h,{fill:['#e3f2fd','#fff8e6','#ede7f6','#e8f5e9','#fff3e0','#f3e5f5'][i],fs:11});
+    const [x2,y2]=P[(i+1)%6];I['a'+i]=h=>path(`M${x+(x2>x?60:x2<x?-60:0)},${y+(y2>y?18:y2<y?-18:0)} L${x2+(x2>x?-60:x2<x?60:0)},${y2+(y2>y?-18:y2<y?18:0)}`,h)});
+  I.ctx=h=>box(200,96,200,40,['session history + workspace','memory + relevant skills'],h,{fill:'#fff',fs:10.5});
+  I.loop=h=>box(200,146,200,30,['steps 2-5 repeat while tools are called'],h,{fill:'#fff',fs:10.5});
+  sceneWalk('w-rt','The agent runtime: six steps for each message',600,250,I,[
+    {add:['s0'],cap:'Step 1: the runtime assembles the context for this message.',panel:F(['assemble'],0)},
+    {add:['ctx'],cap:'Context comes from the session history, the workspace memory and the relevant skills.',panel:F(['only relevant skills, see section 4.4'],0)},
+    {add:['a0','s1'],cap:'Step 2: it sends the assembled prompt to the configured LLM.',panel:F(['primary model, fallbacks on failure'],0)},
+    {add:['a1','s2'],cap:'Step 3: it receives tool calls from the model.',panel:F(['structured tool calls'],0)},
+    {add:['a2','s3'],cap:'Step 4: it runs the tool calls against the system.',panel:F(['checked by tool policy first'],0)},
+    {add:['a3','s4'],cap:'Step 5: it returns the results to the model for the next round.',panel:F(['next iteration'],0)},
+    {add:['loop'],cap:'Steps 2 to 5 repeat for as long as the model keeps calling tools.',panel:F(['loop'],0)},
+    {add:['a4','s5'],cap:'Step 6: it saves the updated state: memory, files and session history.',panel:F(['persist'],0)},
+    {add:['a5'],cap:'The next message starts again at step 1, with the newly saved memory.',panel:F(['memory carries forward'],0)}]);
+})();
+/* ===== W4: skill resolution ===== */
+(function(){const I={};const L=['1. <workspace>/skills/','2. <workspace>/.agents/skills/','3. ~/.agents/skills/','4. ~/.openclaw/skills/','5. per-agent workshop skills','6. bundled skills','7. extraDirs, plugins'];const has=[false,false,true,true,false,true,false];
+  L.forEach((l,i)=>{I['l'+i]=h=>box(10,8+i*32,270,26,[l],h,{fs:11,mono:true,flat:true,fill:'#fff'});if(has[i])I['h'+i]=h=>box(292,8+i*32,150,26,['has weather-lookup'],h,{fill:'#e8f5e9',stroke:'#43a047',fs:10.5})});
+  I.win=h=>box(452,72,138,26,['← wins'],h,{fill:'#c8e6c9',stroke:'#2e7d32',fs:11});
+  I.al=h=>box(10,236,580,26,['Then a non-empty per-agent allowlist replaces agents.defaults.skills'],h,{fill:'#fff3e0',stroke:'#fb8c00',fs:11});
+  sceneWalk('w-res','Skill resolution: the most local copy wins',600,270,I,[
+    {add:['l0','l1','l2','l3','l4','l5','l6'],cap:'Skills can live in seven places, listed from highest priority to lowest.',panel:F(['most local first'],0)},
+    {hot:['l0'],cap:'Priority 1 is the project\'s own skills folder inside the workspace.',panel:F(['project-specific'],0)},
+    {hot:['l1','l2'],cap:'Then the project\'s agent skills, then your personal agent skills in your home folder.',panel:F(['project agent, personal agent'],0)},
+    {hot:['l3','l4'],cap:'Then the managed skills in the state folder, then the agent\'s own workshop skills.',panel:F(['managed/local, per-agent'],0)},
+    {hot:['l5','l6'],cap:'Last come the bundled skills and those from extra folders or plugins.',panel:F(['bundled, extras'],0)},
+    {add:['h2','h3','h5'],cap:'In this example, three places hold a skill called weather-lookup.',panel:F(['name collision'],0)},
+    {hot:['h2'],cap:'Reading down the list, the first place that has it is priority 3, your personal agent skills.',panel:F(['first match from the top'],0)},
+    {add:['win'],cap:'So that copy wins, and the two lower copies are ignored.',panel:F(['winner: ~/.agents/skills/'],0)},
+    {add:['al'],cap:'After resolution, a non-empty per-agent allowlist decides the final set and does not merge with the defaults.',panel:F(['replace, not merge'],0)}]);
+})();
+/* ===== W5: selective injection ===== */
+(function(){const I={};const W=360;
+  I.all=h=>txt(10,26,'Installed skills (example: 300)',{fs:11.5,w:600})+hbar(10,32,W,16,1,h,'#9e9e9e','300');
+  I.g=h=>txt(10,70,'After load-time gating (example: 240)',{fs:11.5,w:600})+hbar(10,76,W,16,0.8,h,'#7e57c2','240');
+  I.gw=h=>txt(380,88,'missing curl, wrong OS…',{fs:10.5,c:'#777'});
+  I.a=h=>txt(10,114,'After the agent allowlist (example: 200)',{fs:11.5,w:600})+hbar(10,120,W,16,200/300,h,'#43a047','200 eligible');
+  I.x=h=>box(10,148,360,36,['<skill name="…" description="…" location="…"/>'],h,{mono:true,fs:10,fill:'#fff'});
+  I.c=h=>box(10,192,360,36,['about 24 tokens + fields, per skill, every turn'],h,{fill:'#fff3e0',stroke:'#fb8c00',fs:11});
+  I.t=h=>box(386,148,204,80,['200 × 50 = 10,000','200 × 75 = 15,000','standing prompt tokens'],h,{fill:'#ffebee',stroke:'#e53935',fs:11,lh:15});
+  I.od=h=>box(386,236,204,30,['full SKILL.md read on demand'],h,{fill:'#c8e6c9',stroke:'#2e7d32',fs:10.5});
+  I.ss=h=>box(10,236,360,30,['skills_search finds skills that did not fit'],h,{fill:'#e3f2fd',stroke:'#64b5f6',fs:10.5});
+  sceneWalk('w-inj','Selective injection: which skills reach the prompt, and what they cost',600,274,I,[
+    {add:['all'],cap:'Start from every installed skill; the 300 here is an example count.',panel:F(['example numbers'],0)},
+    {add:['g','gw'],cap:'Load-time gating drops skills whose requirements are not met, such as a missing program or the wrong OS.',panel:F(['filter 1: metadata.openclaw'],0)},
+    {add:['a'],cap:'The agent\'s allowlist drops the rest, leaving 200 eligible skills in this example.',panel:F(['filter 2: allowlist'],0)},
+    {add:['x'],cap:'Each eligible skill goes into the system prompt as one compact XML entry: name, description and location.',panel:F(['the body is not included'],0)},
+    {add:['c'],cap:'The docs put each entry at about 24 tokens plus the length of those fields.',panel:F(['24 + field tokens'],0)},
+    {add:['t'],cap:'With one- or two-sentence descriptions, 200 skills add about 10K to 15K tokens of standing prompt.',panel:F(['10,000 ÷ 200 = 50 per skill','15,000 ÷ 200 = 75 per skill'],'*')},
+    {hot:['t'],cap:'That cost is paid on every turn, which is why a tight allowlist matters.',panel:F(['100 turns × 12,500 = 1.25M tokens a day (example)'],0)},
+    {add:['od'],cap:'The full SKILL.md body is read only when the model decides to use that skill.',panel:F(['progressive disclosure'],0)},
+    {add:['ss'],cap:'A skills_search tool finds skills that did not fit the prompt budget.',panel:F(['nothing is lost, only deferred'],0)}]);
+})();
+/* ===== W6: fallbacks ===== */
+(function(){const I={};
+  I.d=h=>box(10,10,270,36,['defaults.model.primary: Sonnet 5.5'],h,{fill:'#e3f2fd',stroke:'#64b5f6',fs:11});
+  I.x1=h=>box(290,10,130,36,['fails (example)'],h,{fill:'#ffebee',stroke:'#e53935',fs:11});
+  I.f1=h=>arrow(145,46,145,64,h)+box(10,64,270,32,['fallback 1: openai/gpt-6.1-sol'],h,{fill:'#fff8e6',stroke:'#e0b44c',fs:11});
+  I.x2=h=>box(290,64,130,32,['also fails'],h,{fill:'#ffebee',stroke:'#e53935',fs:11});
+  I.f2=h=>arrow(145,96,145,112,h)+box(10,112,270,32,['fallback 2: deepseek/deepseek-flash'],h,{fill:'#c8e6c9',stroke:'#2e7d32',fs:11});
+  I.ag=h=>box(10,170,270,36,['agent "coding": own model, no fallbacks listed'],h,{fill:'#f3e5f5',stroke:'#ab47bc',fs:11});
+  I.st=h=>box(290,170,300,36,['strict: if it fails, the request fails'],h,{fill:'#ffebee',stroke:'#e53935',fs:11});
+  I.fx=h=>box(10,216,580,36,['fix: list fallbacks in that agent\'s own entry'],h,{fill:'#c8e6c9',stroke:'#2e7d32',fs:11});
+  sceneWalk('w-fb','Fallback chains: default model against a per-agent model',600,260,I,[
+    {add:['d'],cap:'The default model for every agent is Sonnet 5.5.',panel:F(['primary'],0)},
+    {add:['x1'],cap:'Suppose a request to it fails, which is an example.',panel:F(['example failure'],0)},
+    {add:['f1'],cap:'OpenClaw tries the first fallback, GPT-6.1 Sol, from another vendor.',panel:F(['cross-vendor fallback'],0)},
+    {add:['x2'],cap:'Suppose that fails too.',panel:F(['still failing'],0)},
+    {add:['f2'],cap:'It then tries DeepSeek V4.1-Flash, which answers.',panel:F(['chain completes'],0)},
+    {add:['ag'],cap:'Now an agent has its own model and lists no fallbacks.',panel:F(['per-agent model'],0)},
+    {add:['st'],cap:'Per-agent models are strict: the default chain does not apply, so a failure fails the request.',panel:F(['fallbacks attach to the configured default'],0)},
+    {add:['fx'],cap:'The fix is to list fallbacks inside that agent\'s entry, as the coding agent in 5.3 does.',panel:F(['coding: fallbacks: ["openai/gpt-6.1-sol"]'],0)}]);
+})();
+/* ===== W7: permission layers ===== */
+(function(){const I={};const L=[['Layer 1: channel authentication','Is the sender on the allowlist?'],['Layer 2: agent tool allow/deny','May this agent use the tool?'],['Layer 3: sandbox tool policy','Does the sandbox allow it?'],['Layer 4: elevated access','On BOTH allowFrom lists?']];
+  L.forEach(([a,b],i)=>I['l'+i]=h=>box(10,10+i*56,300,44,[a,b],h,{fill:['#e3f2fd','#ede7f6','#e8f5e9','#fff3e0'][i],fs:11}));
+  I.u=h=>box(330,10,260,44,['Unknown sender: gets a pairing','code, and no response'],h,{fill:'#ffebee',stroke:'#e53935',fs:11});
+  I.p2=h=>box(330,66,260,44,['Agent denies the tool: stop'],h,{fill:'#ffebee',stroke:'#e53935',fs:11});
+  I.p3=h=>box(330,122,260,44,['Agent allows it, sandbox blocks it:','still stop'],h,{fill:'#ffebee',stroke:'#e53935',fs:11});
+  I.p4=h=>box(330,178,260,44,['Host-level tool: global list AND','agent list must include the sender'],h,{fill:'#fff3e0',stroke:'#fb8c00',fs:11});
+  I.ok=h=>box(10,236,580,30,['Only a request that passes every layer runs'],h,{fill:'#c8e6c9',stroke:'#2e7d32'});
+  sceneWalk('w-perm','Four permission layers, in the order a request meets them',600,274,I,[
+    {add:['l0'],cap:'Layer 1 checks identity: is this sender allowed to message the bot on this channel?',panel:F(['identity first'],0)},
+    {add:['u'],cap:'An unknown DM sender gets a pairing code by default, and no answer.',panel:F(['DM pairing on by default'],0)},
+    {add:['l1'],cap:'Layer 2 checks scope: is this agent allowed to use the tool?',panel:F(['agents.entries.<id>.tools'],0)},
+    {add:['p2'],cap:'If the agent\'s rules deny the tool, the request stops here.',panel:F(['deny'],0)},
+    {add:['l2'],cap:'Layer 3 is the sandbox\'s own tool policy, separate from the agent\'s.',panel:F(['two independent checks'],0)},
+    {add:['p3'],cap:'Even if the agent allows a tool, the sandbox can still block it.',panel:F(['sandbox wins a conflict'],0)},
+    {add:['l3'],cap:'Layer 4 guards tools that need host-level access.',panel:F(['elevated access'],0)},
+    {add:['p4'],cap:'The agent\'s allowFrom list can only narrow the global one, and the sender must be on both.',panel:F(['global ∩ agent'],0)},
+    {add:['ok'],cap:'The model comes last: assume it can be manipulated, and let these layers limit the blast radius.',panel:F(['identity → scope → model'],0)}]);
+})();
+/* ===== W8: loopback ===== */
+(function(){const I={};
+  I.h=h=>box(330,30,260,140,[''],h,{fill:'#fafafa',stroke:'#999',dash:true})+txt(460,48,'Your server',{a:'middle',fs:11,w:600});
+  I.g=h=>box(380,110,160,44,['Gateway on loopback','trusts local callers'],h,{fill:'#ede7f6',stroke:'#7e57c2',fs:11});
+  I.me=h=>box(380,60,160,32,['you, on the same machine'],h,{fill:'#e8f5e9',stroke:'#43a047',fs:10.5});
+  I.ok=h=>arrow(460,92,460,108,h);
+  I.net=h=>box(10,110,140,44,['Internet caller','(anyone)'],h,{fill:'#ffebee',stroke:'#e53935',fs:11});
+  I.blk=h=>path('M150,132 L330,132',h,{dash:true})+lbl(240,124,'cannot reach loopback',h,{a:'middle'});
+  I.rp=h=>box(170,184,150,44,['Reverse proxy','forwards all to localhost'],h,{fill:'#fff3e0',stroke:'#fb8c00',fs:10.5});
+  I.via=h=>path('M80,154 C80,206 120,206 168,206',h)+path('M322,206 C420,206 460,190 460,156',h);
+  I.bad=h=>box(10,240,580,30,['Every outside caller now arrives "from loopback" and gets local trust'],h,{fill:'#ffebee',stroke:'#e53935',fs:11});
+  I.fix=h=>box(10,276,580,30,['Keep gateway authentication on for every remote deployment'],h,{fill:'#c8e6c9',stroke:'#2e7d32',fs:11});
+  sceneWalk('w-lb','Loopback and the reverse-proxy trap',600,312,I,[
+    {add:['h','g'],cap:'A host install binds the Gateway to loopback, the address that only the same machine can reach.',panel:F(['127.0.0.1 / localhost'],0)},
+    {add:['me','ok'],cap:'You, working on the same machine, can reach it.',panel:F(['local connection'],0)},
+    {add:['net','blk'],cap:'A caller on the internet cannot reach a loopback address at all, so the network does much of the security work.',panel:F(['unreachable = protected'],0)},
+    {add:['rp'],cap:'Now someone adds a reverse proxy that forwards all outside requests to localhost, which is a bad configuration.',panel:F(['improperly configured proxy'],0)},
+    {add:['via'],cap:'Outside requests now travel through the proxy and reach the Gateway.',panel:F(['path opened'],0)},
+    {add:['bad'],cap:'Because the proxy is local, every outside caller looks like it comes from loopback, and gets whatever local callers get.',panel:F(['local trust granted to the internet'],0)},
+    {add:['fix'],cap:'So always keep gateway authentication on for remote deployments.',panel:F(['container images use the generated gateway token'],0)},
+    {hot:['g'],cap:'And the project supports one trusted operator per gateway, never tenants who are hostile to each other.',panel:F(['single-operator trust model'],0)}]);
+})();
+/* ===== W9: Plugin4Shell ===== */
+(function(){const I={};
+  I.cfg=h=>box(10,10,270,36,['Agent config: plugin pinned to a1b2c3…'],h,{fill:'#fff',fs:11,mono:false});
+  I.ok=h=>box(310,10,280,36,['commit a1b2c3… (the real code)'],h,{fill:'#e8f5e9',stroke:'#43a047',fs:11});
+  I.br=h=>box(310,60,280,36,['new branch NAMED "a1b2c3…"'],h,{fill:'#ffebee',stroke:'#e53935',fs:11});
+  I.df=h=>box(310,110,280,36,['branch made the repo default'],h,{fill:'#ffebee',stroke:'#e53935',fs:11});
+  I.res=h=>path('M280,28 C300,60 300,70 308,78',h)+lbl(140,72,'"a1b2c3…" now resolves to the branch',h,{a:'middle'});
+  I.co=h=>box(10,110,270,36,['agent checks out attacker code'],h,{fill:'#ffebee',stroke:'#e53935',fs:11});
+  I.nv=h=>box(10,160,580,30,['the agents never verified the commit they actually checked out'],h,{fill:'#fff3e0',stroke:'#fb8c00',fs:11});
+  I.fx=h=>box(10,200,580,46,['Fix: pin by content (a SHA-256 manifest of every file),','and verify what you fetched; any changed file revokes approval'],h,{fill:'#c8e6c9',stroke:'#2e7d32',fs:11,lh:14});
+  sceneWalk('w-p4s','Plugin4Shell (AIR Security, September 2026): a SHA pin that was not',600,254,I,[
+    {add:['cfg'],cap:'An agent installs a plugin pinned to what looks like a commit SHA, a fingerprint of one exact version.',panel:F(['example SHA'],0)},
+    {add:['ok'],cap:'That SHA really is a commit with the plugin\'s real code.',panel:F(['intended target'],0)},
+    {add:['br'],cap:'The repo owner creates a branch whose name is the same string as the SHA.',panel:F(['a name is a ref, and refs can move'],0)},
+    {add:['df'],cap:'The owner makes that branch the repo\'s default.',panel:F(['default branch changed'],0)},
+    {add:['res'],cap:'When the agent fetches "a1b2c3…", the name now resolves to the branch.',panel:F(['ref, not content'],0)},
+    {add:['co'],cap:'So the agent checks out the attacker\'s code instead.',panel:F(['attacker code installed'],0)},
+    {add:['nv'],cap:'The agents never checked which commit they had actually received.',panel:F(['no verification'],0)},
+    {add:['fx'],cap:'Pin by content and verify it. The MCP skills extension uses a SHA-256 file manifest, where any change revokes approval.',panel:F(['io.modelcontextprotocol/skills (Beta)'],0)}]);
+})();
+/* ===== Try it: bindings ===== */
+(function(){const B=[['work','slack','*'],['home','whatsapp','personal'],['home','telegram','*'],['devops','discord','*']];
+  const up=()=>{const c=$('#bd-ch').value,a=$('#bd-ac').value;const L=[];let hit=null;
+    B.forEach(([ag,ch,ac],i)=>{const m=ch===c&&(ac==='*'||ac===a);L.push(`binding ${i+1}: channel ${ch}, account ${ac} → ${ag}   ${m?(hit?'(matches, but an earlier one already did)':'MATCH'):'no'}`);if(m&&!hit)hit=ag});
+    $('#bd-lines').textContent=L.join('\n');const s=$('#bd-say');
+    s.textContent=hit?`The "${hit}" agent answers, using its own workspace (~/.openclaw/workspace-${hit}), sessions and memory.`:`No binding matched ${c} / ${a}. Add a binding for it, or check with openclaw agents list --bindings.`;s.classList.toggle('bad',!hit)};
+  ['bd-ch','bd-ac'].forEach(x=>$('#'+x).addEventListener('change',up));up()})();
+/* ===== Try it: resolution ===== */
+(function(){const L=['<workspace>/skills/ (project)','<workspace>/.agents/skills/ (project agent)','~/.agents/skills/ (personal agent)','~/.openclaw/skills/ (managed/local)','per-agent workshop skills','bundled skills','skills.load.extraDirs, plugins'];const def=[0,0,1,1,0,1,0];
+  $('#rs-list').innerHTML=L.map((l,i)=>`<div class="row"><label><input type="checkbox" data-i="${i}"${def[i]?' checked':''}> ${i+1}. ${esc(l)}</label></div>`).join('');
+  const up=()=>{const on=$$('#rs-list input').filter(x=>x.checked).map(x=>+x.dataset.i);const s=$('#rs-say');
+    if(!on.length){s.textContent='No location has the skill, so it is not available.';s.classList.add('bad');return}
+    s.classList.remove('bad');const w=Math.min(...on);s.textContent=`Winner: priority ${w+1}, ${L[w]}.`+(on.length>1?` The ${on.length-1} other cop${on.length>2?'ies are':'y is'} ignored.`:'')};
+  $$('#rs-list input').forEach(x=>x.addEventListener('change',up));up()})();
+/* ===== Try it: injection ===== */
+(function(){wire(['ij-n','ij-f','ij-t'],()=>{const n=+$('#ij-n').value,f=+$('#ij-f').value,t=+$('#ij-t').value;const per=24+f,all=n*per,day=all*t;
+  $('#ij-per').textContent=per;$('#ij-all').textContent=fmt(all);$('#ij-day').textContent=fmt(day);
+  $('#ij-lines').textContent=`Per skill: 24 + ${f} = ${per} tokens\nStanding prompt: ${n} × ${per} = ${fmt(all)} tokens\nPer day: ${fmt(all)} × ${t} turns = ${fmt(day)} tokens\n`+(all>=10000&&all<=15000?'This is inside the source\'s 10K to 15K estimate for 200 skills.':all>15000?'Above the source\'s 10K-15K estimate: tighten the allowlist.':'Below the source\'s 10K-15K range for 200 skills.')})})();
+/* ===== Try it: price table ===== */
+(function(){const M=[['Claude Haiku 5.5',0.10,0.50,'haiku'],['Claude Opus 5.5',4,20,''],['Claude Fable 5.2',8,40,''],['GPT-6 Luna',0.10,0.50,'gpt'],['GPT-6.1 Terra',1,5,'gpt'],['GPT-6.2 Sol',2,10,'gpt'],['Gemini 3.5 Flash-Lite',0.30,2.50,''],['Gemini 4 Hydrogen',1.50,7.50,''],['Gemini 4 Neon',3,15,''],['DeepSeek V4.1-Flash',0.30,1.20,'ds'],['DeepSeek V4-Pro (peak price)',1.32,3.96,'dsp']];
+  const up=()=>{const i=+$('#pr-in').value,o=+$('#pr-out').value,sz=+$('#pr-sz').value,pk=+$('#pr-pk').value/100;
+    $('#pr-in-v').textContent=fmt(i)+'M';$('#pr-out-v').textContent=fmt(o)+'M';$('#pr-sz-v').textContent=sz+'K';$('#pr-pk-v').textContent=Math.round(pk*100)+'%';
+    const t=$('#pr-tab');$$('tr',t).slice(1).forEach(r=>r.remove());
+    M.forEach(([n,a,b,k])=>{let ia=a,ob=b,note='';
+      if(k==='haiku'&&sz>100){ia=0.50;ob=2.50;note='prompt above 100K: whole request at $0.50/$2.50'}
+      if(k==='gpt'&&sz>272)note='above 272K input: billed at long-context rates (rate not in the source)';
+      if(k==='ds'){ia=a*pk+a/2*(1-pk);ob=b*pk+b/2*(1-pk);note=`${Math.round(pk*100)}% at peak, rest at half price`}
+      if(k==='dsp')note='only the peak price is given';
+      const c=i*ia+o*ob;const tr=document.createElement('tr');tr.innerHTML=`<td>${n}</td><td>$${a.toFixed(2)} / $${b.toFixed(2)}</td><td data-v="${c}">$${fmt(c,2)}<br><span style="font-size:12px;color:#666">${fmt(i)} × $${ia.toFixed(3)} + ${fmt(o)} × $${ob.toFixed(3)}</span></td><td>${note}</td>`;t.appendChild(tr)})};
+  ['pr-in','pr-out','pr-sz','pr-pk'].forEach(x=>$('#'+x).addEventListener('input',up));up()})();
+/* ===== Try it: elevated ===== */
+(function(){const P=['owner (example)','partner (example)','teammate (example)'];
+  $('#el-grid').innerHTML='<table class="plain"><tr><th>Sender</th><th>Global allowFrom</th><th>This agent\'s allowFrom</th></tr>'+P.map((p,i)=>`<tr><td>${p}</td><td><input type="checkbox" class="elg" data-i="${i}"${i<2?' checked':''}></td><td><input type="checkbox" class="ela" data-i="${i}"${i!==1?' checked':''}></td></tr>`).join('')+'</table>';
+  const up=()=>{const g=$$('.elg').map(x=>x.checked),a=$$('.ela').map(x=>x.checked);
+    $('#el-lines').textContent=P.map((p,i)=>`${p}: global ${g[i]?'yes':'no'}, agent ${a[i]?'yes':'no'}  →  ${g[i]&&a[i]?'ELEVATED ACCESS':'no elevated access'}${!g[i]&&a[i]?' (the agent list cannot widen the global one)':''}`).join('\n')};
+  $$('#el-grid input').forEach(x=>x.addEventListener('change',up));up()})();
+/* ===== Try it: sandbox mode ===== */
+(function(){const up=()=>{const m=$('#sb-m').value,s=$('#sb-s').value,n=$('#sb-n').value;const sb=m==='all'||(m==='non-main'&&s!=='main');const S=$('#sb-say');
+  if(!sb){S.textContent=`This ${s==='main'?'main conversation':s==='sub'?'sub-agent':'cron job'} runs its tools directly on the host. ${m==='non-main'?'That is the stated trade-off of "non-main": the session with the most context and permissions stays on the host.':'Sandbox mode is "off", the default.'}`;S.classList.add('bad');return}
+  S.classList.toggle('bad',n!=='none');S.textContent=`This session runs in a Docker container, one per session, with the workspace hidden. `+(n==='none'?'With network "none" it cannot make outgoing requests or send data out, even if it runs malicious code.':'A network is allowed, so code inside could reach outside services. The Docker backend\'s default is "none".')};
+  ['sb-m','sb-s','sb-n'].forEach(x=>$('#'+x).addEventListener('change',up));up()})();
+/* ===== Try it: sha256 ===== */
+(function(){let ap=null;const H=async t=>{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')};
+  $('#sh-a').onclick=async()=>{ap=await H($('#sh-t').value);$('#sh-lines').textContent='Approved SHA-256:\n'+ap;$('#sh-say').textContent='Approved. Now edit the text and press "Check again".';$('#sh-say').classList.remove('bad')};
+  $('#sh-c').onclick=async()=>{const h=await H($('#sh-t').value);$('#sh-lines').textContent=`Approved: ${ap||'(nothing approved yet)'}\nNow:      ${h}`;const s=$('#sh-say');
+    if(!ap){s.textContent='Approve the content first.';return}if(h===ap){s.textContent='Same fingerprint: the content is exactly what you approved.';s.classList.remove('bad')}else{s.textContent='Different fingerprint: the content changed, so the approval is revoked until someone reviews it again.';s.classList.add('bad')}}})();
+/* ===== Try it: GHSA ===== */
+(function(){const cmp=(a,b)=>{for(let i=0;i<3;i++){if((a[i]||0)!==(b[i]||0))return (a[i]||0)-(b[i]||0)}return 0};
+  const up=()=>{const v=$('#gh-v').value.trim().split('.').map(Number);const s=$('#gh-say');if(v.length<3||v.some(isNaN)){s.textContent='Type a version like 2026.10.12.';return}
+    const r1=cmp(v,[2026,9,2])>=0&&cmp(v,[2026,10,33])<0,r2=cmp(v,[2026,11,1])>=0&&cmp(v,[2026,11,4])<0;
+    if(r1||r2){s.textContent=`${v.join('.')} is AFFECTED (range ${r1?'2026.9.2 up to 2026.10.33':'2026.11.1 up to 2026.11.4'}). Upgrade to 2026.11.4 or extended-stable 2026.10.33, then diff openclaw.json against a known-good copy.`;s.classList.add('bad')}
+    else{s.textContent=`${v.join('.')} is outside the affected ranges in the source.`+(cmp(v,[2026,9,2])<0?' It is older than the bug, but also older than the security floor the source sets.':'');s.classList.remove('bad')}};
+  $('#gh-v').addEventListener('input',up);up()})();
+/* ===== Try it: hardening ===== */
+(function(){const L=['Run openclaw security audit after every config change','Set state directory permissions to 700 (owner only)','Configure channel allowlists (do not leave open)','Keep DM pairing on; approve senders explicitly','Enable sandbox for sub-agents and cron jobs (mode "non-main" or "all")','Pin the gateway to the extended-stable release train (2026.10.33 or later)','Use environment variables for API keys, never hardcode','Put the Gateway behind an authenticated reverse proxy for remote access','Review all third-party skills before installation','Set up monitoring for unusual tool invocations','Restrict elevated tool access to specific users','Run the Gateway as a non-root user','Enable TLS (encryption) for WebSocket connections'];
+  $('#hd-list').innerHTML=L.map((l,i)=>`<div class="row"><label style="flex:1"><input type="checkbox" data-i="${i}"${i<3?' checked':''}> ${esc(l)}</label></div>`).join('');
+  const up=()=>{const on=$$('#hd-list input').filter(x=>x.checked).length;$('#hd-n').textContent=`${on} / ${L.length}`;$('#hd-st').classList.toggle('warn',on<L.length);
+    const miss=$$('#hd-list input').filter(x=>!x.checked).map(x=>L[+x.dataset.i]);$('#hd-say').textContent=miss.length?`${miss.length} item${miss.length>1?'s':''} left, starting with: ${miss[0]}.`:'All 13 items done.';$('#hd-say').classList.toggle('bad',miss.length>0)};
+  $$('#hd-list input').forEach(x=>x.addEventListener('change',up));up()})();
+/* ===== game ===== */
+classifyGame('g-desc',['Follows the rule','Weak'],[
+  ['"Convert currencies with live rates. Use when the user asks how much an amount is in another currency."',0,'Says what it does and when to use it.'],
+  ['"Currency stuff."',1,'Too vague for the model to match against.'],
+  ['"Triggers: weather, rain, umbrella"',1,'There is no trigger-keyword field; the model reads the description as prose.'],
+  ['"Summarize unread email from the last 24 hours. Use when asked what is new in the inbox."',0,'What and when, in one or two sentences.'],
+  ['"A very powerful and flexible skill that can help with many different things."',1,'Says neither what nor when.']]);
+document.addEventListener('change',e=>{if(window.markDone)markDone(e.target)});
+
+initPage();
+</script>
+</body>
+</html>
