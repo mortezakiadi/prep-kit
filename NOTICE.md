@@ -1,6 +1,6 @@
 # Third-party notice
 
-The lessons in system-design/ and coding-challenges/ are adapted from https://github.com/ombharatiya/AI-Engineer-Interview-Questions, which is distributed under the following licence:
+Every lesson in this repository except ml-concepts/ is adapted from https://github.com/ombharatiya/AI-Engineer-Interview-Questions, which is distributed under the following licence:
 
 ```
 MIT License
