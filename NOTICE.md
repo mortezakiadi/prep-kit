@@ -1,6 +1,6 @@
 # Third-party notice
 
-Every lesson in this repository except ml-concepts/ is adapted from https://github.com/ombharatiya/AI-Engineer-Interview-Questions, which is distributed under the following licence:
+The lessons outside guide/ are adapted from https://github.com/ombharatiya/AI-Engineer-Interview-Questions, which is distributed under the following licence:
 
 ```
 MIT License

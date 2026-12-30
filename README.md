@@ -17,7 +17,6 @@ Every lesson teaches the idea in plain English, one step at a time:
 
 | Folder | Lessons | What it covers |
 |---|---|---|
-| `ml-concepts/` | 1 | One worked example, with every calculation shown step by step. |
 | `topics/` | 30 | The interview questions for each topic, split into Basic, Intermediate and Advanced pages. Every question has a think-first box, a plain answer with worked numbers, follow-ups and a quick check. |
 | `system-design/` | 10 | Ten system design interview case studies, each with step-by-step illustrations, calculators, games and a quiz. |
 | `coding-challenges/` | 19 | Nineteen coding challenges, each with animated walkthroughs of the solution code, live playgrounds, a test runner in the browser, a spot-the-bug game and a quiz. |
@@ -31,4 +30,4 @@ Open `index.html` to see them all. On GitHub Pages the site is served from the r
 
 ## Credit
 
-The lessons in `guide/` are adapted from AI System Design Guide by Om Bharatiya, MIT licence. The other lessons, except the machine learning concept page, are adapted from AI Engineer Interview Questions by Om, MIT licence. See [NOTICE.md](NOTICE.md).
+The lessons in `guide/` are adapted from AI System Design Guide by Om Bharatiya, MIT licence. The other lessons are adapted from AI Engineer Interview Questions by Om, MIT licence. See [NOTICE.md](NOTICE.md).
