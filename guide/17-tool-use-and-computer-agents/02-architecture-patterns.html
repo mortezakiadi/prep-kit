@@ -18,6 +18,8 @@
   p,li{font-size:16px;line-height:1.7}
   li{margin-bottom:6px}
   a{color:#4f46e5}
+  .pic{margin:16px 0;background:#fff;border:1px solid #e6e4f5;border-radius:10px;padding:12px 14px}
+  .pic figcaption{font-size:14px;color:#555;line-height:1.5;margin-top:6px}
   .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8;white-space:pre-wrap;overflow-x:auto}
   .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
   .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
@@ -223,11 +225,12 @@
 </div>
 <div id="w-tc"></div>
 <div class="text">
+  <figure class="pic" id="f-tc"><div class="archsvg"></div><figcaption>Pattern 1 in one picture, the same boxes the walkthrough builds: the user's question, the tool schemas the model reads, the structured call, the executor that validates and runs it, the result added with role tool, and the final answer.</figcaption></figure>
   <h3 class="sub" id="s-p1b">1.2 The Three Steps in Detail</h3>
   <p><b>Step 1: Schema presentation.</b> The model receives a <dfn>JSON schema</dfn> for each available tool: a structured description of the tool's name, purpose and arguments. In 2026 the best practice is a <dfn>dynamic manifest</dfn>, which fetches only the tools relevant to what the user wants, instead of loading every tool schema up front. Vendors now ship this:</p>
   <ul>
     <li>Anthropic's <code>inline-tools-2026-09-15</code> beta adds or replaces tools mid-conversation without invalidating the <dfn>prompt cache</dfn> (stored earlier input that is billed at a lower price when reused).</li>
-    <li>Gemini's tool retrieval (preview, November 19, 2026) uses <code>defer_loading</code> plus a <code>tool_search</code> tool.</li>
+    <li>Gemini's tool retrieval (preview, November 19, 2026) uses <code>defer_loading</code> plus a <code>tool_search</code> tool: tools marked for deferred loading stay out of the prompt until the model finds them with the search tool.</li>
     <li>Cursor reported that moving MCP tools into dynamic context cut total tokens by 46.9% in sessions that called one (vendor-reported).</li>
     <li>Server-side progressive discovery for large catalogues is on MCP's August 2026 roadmap.</li>
   </ul>
@@ -243,8 +246,8 @@
   </div>
   <p><b>Step 2: Intent and extraction.</b> The model outputs a structured tool call. The call is a JSON object with <code>tool_name</code> and <code>arguments</code> that the framework can parse <dfn>deterministically</dfn> (the same input always gives the same result), and it contains no free-form prose.</p>
   <ul>
-    <li><b>Forcing a call is now model-dependent.</b> <code>tool_choice</code> of type <code>any</code> or <code>tool</code> returns HTTP 400 (a "bad request" error) on Claude Fable 5.1 and 5.2, Mythos 5.1 and 5.2, Opus 5.5 and Sonnet 5.5. Use <code>auto</code> with strict tool definitions, or <dfn>structured outputs</dfn> (a mode that guarantees a JSON shape) when you need a guaranteed schema. Harnesses that forced a tool call for extraction or routing need rewriting before they move to these models.</li>
-    <li><b>OpenAI has its own version.</b> GPT-6 Astra, GPT-6.2 Astra and GPT-6.2 Sol support tool calling only through the Responses API. The 6.2 models also reject sampling parameters and effort <code>none</code>. So a Chat Completions harness cannot simply swap in the new model ID.</li>
+    <li><b>Forcing a call is now model-dependent.</b> <code>tool_choice</code> is the setting that tells the model whether it must call a tool: type <code>any</code> forces some tool, and type <code>tool</code> forces one named tool. Either one returns HTTP 400 (a "bad request" error) on Claude Fable 5.1 and 5.2, Mythos 5.1 and 5.2, Opus 5.5 and Sonnet 5.5. Use <code>auto</code> (the model decides) with strict tool definitions (schemas the API enforces exactly), or <dfn>structured outputs</dfn> (a mode that guarantees a JSON shape) when you need a guaranteed schema. Harnesses that forced a tool call for extraction or routing need rewriting before they move to these models.</li>
+    <li><b>OpenAI has its own version.</b> GPT-6 Astra, GPT-6.2 Astra and GPT-6.2 Sol support tool calling only through the Responses API. The 6.2 models also reject sampling parameters (settings such as temperature that control how random the wording is) and effort <code>none</code>. So a harness built on Chat Completions, OpenAI's older API, cannot simply swap in the new model ID.</li>
   </ul>
   <p><b>Step 3: Execution and contextualization.</b> The framework validates the arguments with a library such as <dfn>Pydantic</dfn> (Python) or <dfn>Zod</dfn> (TypeScript), which check data against a declared shape. It calls the function and adds the result back into the conversation as a new message with role <code>tool</code>.</p>
   <p><b>When the tool takes minutes, do not block the loop.</b> Since December 9, 2026 the Claude Messages API accepts a <code>tool_result</code> with <code>status: "running"</code>. The walkthrough shows the flow.</p>
@@ -279,8 +282,8 @@ async def lookup_order(
   <table class="expl">
     <tr><td>mcp = MCPServer("order-service")</td><td>Creates an MCP server named order-service.</td></tr>
     <tr><td>@mcp.tool()</td><td>Registers the function below as a tool. The SDK builds the tool's schema from the function's name, arguments and docstring.</td></tr>
-    <tr><td>Annotated[str, Field(description=...)]</td><td>The argument is a string, and its description goes into the schema, so the model knows what to pass.</td></tr>
-    <tr><td>"""Look up an order ... DO NOT use for canceled orders."""</td><td>The docstring becomes the tool description the model reads. It says when to use the tool and when not to.</td></tr>
+    <tr><td>Annotated[str, Field(description=...)]</td><td>The argument is a string (here an order UUID, a long unique ID such as 3f2a…), and its description goes into the schema, so the model knows what to pass.</td></tr>
+    <tr><td>"""Look up an order ... DO NOT use for canceled orders."""</td><td>A docstring is the text in triple quotes at the top of a Python function. The docstring becomes the tool description the model reads. It says when to use the tool and when not to.</td></tr>
     <tr><td>await db.orders.find_one(...)</td><td>Looks up the order in a database (the source does not define <code>db</code>).</td></tr>
     <tr><td>return {"error": ..., "suggestion": ...}</td><td>A not-found result comes back as data with a hint, so the model can fix its argument.</td></tr>
     <tr><td>return {"status": ..., "tracking": ...}</td><td>Returns only the two fields the model needs.</td></tr>
@@ -309,8 +312,8 @@ if response.stop_reason == "tool_use":
   <p>Below is our own runnable version of the same idea, with a fake order database and a fake "model" so it runs in your browser with plain Python. It does validate the arguments, the way Step 3 describes.</p>
   <div class="code" data-src="py-tc" data-name="tool_calling.py"></div>
   <ul>
-    <li><b>Version trap.</b> <code>pip install mcp</code> has installed SDK 2.x since July 28, 2026, so tutorials that import <code>FastMCP</code> break on a fresh install. Pin <code>mcp&lt;2</code> if you are not ready to migrate.</li>
-    <li><b>Error visibility.</b> In Python SDK 2.1+, an unexpected exception in a handler reaches the client only as "Error executing tool &lt;name&gt;". Raise <code>ToolError</code> for messages the model should see.</li>
+    <li><b>Version trap.</b> <code>pip</code> is Python's package installer. <code>pip install mcp</code> has installed SDK 2.x since July 28, 2026, so tutorials that import <code>FastMCP</code> break on a fresh install. Pin <code>mcp&lt;2</code> if you are not ready to migrate.</li>
+    <li><b>Error visibility.</b> In Python SDK 2.1+, an unexpected exception in a handler reaches the client only as "Error executing tool &lt;name&gt;". Raise <code>ToolError</code> (the SDK's own error type) for messages the model should see.</li>
   </ul>
   <h3 class="sub" id="s-p1d">1.4 When to Use This Pattern</h3>
   <ul>
@@ -330,6 +333,7 @@ if response.stop_reason == "tool_use":
 </div>
 <div id="w-vis"></div>
 <div class="text">
+  <figure class="pic" id="f-vis"><div class="archsvg"></div><figcaption>Pattern 2 in one picture: the goal goes to a loop of observe, reason and act that runs inside a sandboxed VM or container with a desktop, a browser and apps.</figcaption></figure>
   <h3 class="sub" id="s-p2b">2.2 The Observe-Reason-Act Cycle</h3>
   <p><b>Observe.</b> Capture a screenshot of the current screen. In Claude Computer Use the screenshot is a base64-encoded PNG (image bytes written as text) sent as an image content block, at roughly 1,000 to 1,800 input tokens per screenshot by Anthropic's estimate. The Zoom Action (new in 2026, on by default in the GA toolset) captures a high-resolution crop of one region for dense screens. Claude's GA toolset takes no display dimensions: the model reads coordinates in the pixel space of the screenshots you return.</p>
   <p><b>Reason.</b> The <dfn>multimodal</dfn> LLM (one that reads images as well as text) analyzes the screenshot with the task goal and the action history, and decides the next action. This step uses the most tokens.</p>
@@ -348,7 +352,7 @@ if response.stop_reason == "tool_use":
   <p><b>Second, targeting moves off pixels where it can.</b></p>
   <ul>
     <li>Claude's browser toolset returns the <dfn>accessibility tree</dfn> (the browser's list of page elements that screen readers use) with element references such as <code>[ref_2]</code>, which clicks and form fills can target. References survive layout shifts but go stale after navigation.</li>
-    <li>Gemini computer use normalizes coordinates to a 0 to 999 grid, so a position is given on the same 1,000-step scale whatever the screen size. It adds a safety service that returns <code>require_confirmation</code> for categories such as financial transactions, account creation and accepting legal terms.</li>
+    <li>Gemini computer use normalizes coordinates to a 0 to 999 grid, so a position is given on the same 1,000-step scale whatever the screen size. For example, on a screen 1,920 pixels wide, the pixel x = 960 becomes 960 ÷ 1,920 × 1,000 = 500 on the grid (example values). It adds a safety service that returns <code>require_confirmation</code> for categories such as financial transactions, account creation and accepting legal terms.</li>
     <li>Treat pixels as the fallback for desktop apps with no accessible structure.</li>
   </ul>
   <h3 class="sub" id="s-p2d">2.4 Code Example: Computer Use Loop</h3>
@@ -401,8 +405,8 @@ for step in range(50):  # The vision-action loop, with a hard step cap
   <ul>
     <li>The older <code>computer_20251124</code> tool returns HTTP 400 on the 5.5 models (Opus, Sonnet and Haiku) and on Fable 5.2 everywhere except Bedrock, and the GA toolset rejects the old <code>name</code> and display-size fields.</li>
     <li>Loops that append one assistant message per <code>tool_use</code> block, as many early samples did, break once the model batches actions.</li>
-    <li>Do not prune old screenshots from the history to save tokens. Editing earlier turns invalidates the thinking blocks that follow. On Fable 5.2 the request returns HTTP 400 on every account unless you opt into dropping the blocks. On GPT-6.2 and later, OpenAI drops the affected reasoning items without an error; check <code>input_transformations</code> on the response, which reports what was removed and why.</li>
-    <li>Resize screenshots before sending them (2000 px or less per side), and let server-side tool-result clearing trim old images instead.</li>
+    <li>Do not prune old screenshots from the history to save tokens. Editing earlier turns invalidates the thinking blocks that follow (the model's written reasoning, which the API checks against the turns before it). On Fable 5.2 the request returns HTTP 400 on every account unless you opt into dropping the blocks. On GPT-6.2 and later, OpenAI drops the affected reasoning items without an error; check <code>input_transformations</code> on the response, which reports what was removed and why.</li>
+    <li>Resize screenshots before sending them (2000 px or less per side), and let server-side tool-result clearing (the API removing old tool results for you) trim old images instead.</li>
   </ul>
   <h3 class="sub" id="s-p2e">2.5 When to Use This Pattern</h3>
   <ul><li>Automating legacy applications with no API.</li><li>End-to-end testing of graphical interfaces.</li><li>Tasks that need several applications.</li><li>Non-developer users who describe tasks in plain language.</li></ul>
@@ -494,21 +498,25 @@ for step in range(50):  # The vision-action loop, with a hard step cap
   <h2 id="s-p4">4. Pattern 4: Multi-Agent Tool Orchestration</h2>
   <p>Instead of one agent with many tools, several specialist agents each own a subset of the tools. An <dfn>orchestrator</dfn> routes tasks to the right agent. The source calls this the "microservices revolution" for agents, after the move from one large program to many small services.</p>
   <h3 class="sub" id="s-p4a">4.1 Architecture</h3>
-  <p>The orchestrator is a frontier model (Claude Opus 5.5 or GPT-6.3 Astra in the source). It analyzes the task, selects an agent, routes the work and waits. Three specialists sit below it, each in its own Docker sandbox:</p>
+  <p>The orchestrator is a <dfn>frontier model</dfn>, one of the most capable and most expensive models (Claude Opus 5.5 or GPT-6.3 Astra in the source). It analyzes the task, selects an agent, routes the work and waits. Three specialists sit below it, each in its own Docker sandbox:</p>
   <div class="ccards"><div class="ccard"><div class="h">Code Agent</div>bash, edit, git</div><div class="ccard"><div class="h">Data Agent</div>SQL, plot, csv</div><div class="ccard"><div class="h">Web Agent</div>fetch, scrape, browse</div></div>
+  <figure class="pic" id="f-p4"><div class="archsvg"></div><figcaption>Pattern 4 in one picture. The orchestrator sends subtasks to three specialists, each in its own Docker sandbox with its own tools, and combines their results into one answer. The walkthrough below builds it and runs two example tasks: one routed to a single specialist, one split into parallel subtasks.</figcaption></figure>
+</div>
+<div id="w-p4"></div>
+<div class="text">
   <h3 class="sub" id="s-p4b">4.2 Start With One Agent</h3>
   <p>Late-2026 evidence says you should earn this pattern.</p>
   <ul>
     <li>A preregistered handoff study of more than 8,000 workflows across nine models found that one agent reading the whole request was the cheapest design for every model, and no other design beat it on both cost and quality (arXiv 2612.04274). "Preregistered" means the researchers published their method before running it.</li>
-    <li>A synthesis of 516 configurations found multi-agent setups averaged 0.042 lower accuracy at a matched budget (arXiv 2611.17610).</li>
-    <li>What teams buy is time. Anthropic reports 100 agents reaching 95% of their final score about 10x faster than 10 agents, for about 1.14x the output tokens (vendor-reported).</li>
+    <li>A synthesis of 516 configurations found multi-agent setups averaged 0.042 lower accuracy at a matched budget (arXiv 2611.17610). On a 0 to 1 scale, 0.042 is 4.2 percentage points: for example, 0.700 for one agent against 0.658 for several (example values).</li>
+    <li>What teams buy is time. Anthropic reports 100 agents reaching 95% of their final score about 10x faster than 10 agents, for about 1.14x the output tokens (vendor-reported). For example, if 10 agents needed 10 hours and 1,000,000 output tokens (example values), 100 agents would need about 10 ÷ 10 = 1 hour and 1,000,000 × 1.14 = 1,140,000 tokens.</li>
   </ul>
   <p>So use several agents when the work splits cleanly and each piece can be checked. Compare against one agent with the same token budget. Block irreversible commits until the committing agent has read its pending messages. The source's Multi-Agent Orchestration lesson has more.</p>
   <h3 class="sub" id="s-p4c">4.3 Orchestration Strategies</h3>
   <div class="tabs">
     <div class="tabbar"><button class="on">1. Router-based</button><button>2. Plan-and-Execute</button><button>3. Hierarchical</button><button>4. Collaborative</button></div>
     <div class="tabpane on"><b>The simplest.</b> The orchestrator is a <dfn>classifier</dfn> (it sorts the input into one of a few groups). It looks at the user's message, picks the right specialist, and forwards the whole task. Agents do not talk to each other.</div>
-    <div class="tabpane">A planning model (frontier class) breaks the task into subtasks and gives each to the right specialist. The planner combines the results. Much of the latency gain comes from running independent subtasks in parallel. <b>LLMCompiler</b> (ICML 2024), which plans tool calls as a dependency graph, reported up to 3.7x lower latency and up to 6.7x lower cost than sequential <dfn>ReAct</dfn> (a loop of reason, act, observe, one step at a time) on its benchmarks. Measure on your own tasks before quoting a number.</div>
+    <div class="tabpane">A planning model (frontier class) breaks the task into subtasks and gives each to the right specialist. The planner combines the results. Much of the latency gain comes from running independent subtasks in parallel. <b>LLMCompiler</b> (ICML 2024, a major machine-learning conference), which plans tool calls as a dependency graph (a map of which call must wait for which), reported up to 3.7x lower latency and up to 6.7x lower cost than sequential <dfn>ReAct</dfn> (a loop of reason, act, observe, one step at a time) on its benchmarks. Measure on your own tasks before quoting a number.</div>
     <div class="tabpane">High-level agents assign work to lower-level agents, which may delegate further. It mirrors how organizations are structured and works well for complex projects.</div>
     <div class="tabpane"><b>Peer-to-peer.</b> Agents talk to each other directly, share observations and ask for help. The most complex pattern, but it handles tasks whose shape only appears as the work goes on.</div>
   </div>
@@ -519,8 +527,8 @@ for step in range(50):  # The vision-action loop, with a hard step cap
 <div class="text">
   <p>The 2026 trend is to treat agent cost optimization as a first-class concern, the way cloud cost optimization became essential in the microservices era. Three refinements to the arithmetic above:</p>
   <ul>
-    <li><b>Cascades with a quality gate</b> can beat fixed plan/execute splits when task difficulty varies: draft with a cheap model, check, and escalate only on failure. GitHub Copilot Fusion (GA October 28, 2026) ships exactly this as its cascade workflow, next to single-model and critique workflows, and tops the Terminal-Bench 4.1 board at 71.21% (read December 16, 2026). The price spread makes it tempting: GPT-6 Luna lists at $0.10/$0.50 per 1M tokens against $8/$40 for GPT-6.3 Astra, which is 80 times more. The catch: prompt caches are per model, so an escalation hits a cold cache and pays for the whole context at the stronger model's uncached input rate. Before building a cascade, measure the stronger model alone at a lower effort setting on the same tasks. On the Artificial Analysis Intelligence Index v5.0.2, GPT-6.3 Astra at <code>medium</code> matches GPT-6.2 Sol at <code>max</code> on both score (57) and cost per task ($1.01), and takes 2.2 minutes instead of 10.0, which is 10.0 ÷ 2.2 = 4.5 times faster.</li>
-    <li><b>Trim the harness before adding agents.</b> For a fixed model, the choice among Claude Code, Codex and Pi moved cost about 1.5x but success only 1.8 points (one standard deviation). Turning on subagents in Codex with GPT-5.6 Sol cost 3x to 10x more on Terminal-Bench 2.0 with no gain in success (arXiv 2612.05657, December 2026). Remove unused tool definitions, cap tool output, and make subagents win an A/B test.</li>
+    <li><b>Cascades with a quality gate</b> can beat fixed plan/execute splits when task difficulty varies: draft with a cheap model, check, and escalate only on failure. GitHub Copilot Fusion (GA October 28, 2026) ships exactly this as its cascade workflow, next to single-model and critique workflows, and tops the Terminal-Bench 4.1 board at 71.21% (read December 16, 2026). The price spread makes it tempting: GPT-6 Luna lists at $0.10/$0.50 per 1M tokens against $8/$40 for GPT-6.3 Astra, which is 80 times more: $8 ÷ $0.10 = 80 for input and $40 ÷ $0.50 = 80 for output. The catch: prompt caches are per model, so an escalation hits a cold cache and pays for the whole context at the stronger model's uncached input rate. Before building a cascade, measure the stronger model alone at a lower effort setting on the same tasks. On the Artificial Analysis Intelligence Index v5.0.2, GPT-6.3 Astra at <code>medium</code> matches GPT-6.2 Sol at <code>max</code> on both score (57) and cost per task ($1.01), and takes 2.2 minutes instead of 10.0, which is 10.0 ÷ 2.2 = 4.5 times faster.</li>
+    <li><b>Trim the harness before adding agents.</b> For a fixed model, the choice among Claude Code, Codex and Pi moved cost about 1.5x but success only 1.8 points (one standard deviation). Turning on subagents in Codex with GPT-5.6 Sol cost 3x to 10x more on Terminal-Bench 2.0 with no gain in success (arXiv 2612.05657, December 2026). Remove unused tool definitions, cap tool output, and make subagents win an A/B test (run both set-ups on the same tasks and keep the better one).</li>
     <li><b>Input tokens dominate long tool loops.</b> Anthropic's Claude Code telemetry (September 24, 2026, vendor-reported) puts the input-to-output ratio at 324:1, so the cache-read price and cache hit rate matter more than the output price. Claude Opus 5.5 lists at $4/$20, with cache reads at $0.20 (0.05x input, since 0.05 × $4 = $0.20). Keep the system prompt and tool definitions stable so they stay cached.</li>
   </ul>
   <div class="box tryit" data-activity id="t-casc">
@@ -566,7 +574,7 @@ for step in range(50):  # The vision-action loop, with a hard step cap
   <ul>
     <li><b>Split the planes.</b> Coding-agent vendors converged on a vendor <dfn>control plane</dfn> (the part that decides and keeps records) with a customer-hosted <dfn>execution plane</dfn> (where tools run): Claude Code self-hosted runners, Claude Managed Agents self-hosted sandboxes, Grok Build's self-hosted machines, and self-hosted environments in the OpenAI Agents API. Orchestration and models stay with the vendor. Tool runs, credentials and network <dfn>egress</dfn> (outgoing traffic) stay inside your perimeter. This is the standard answer to "how do you let an agent touch production code and secrets". Where even the orchestrator must stay inside, self-hosted Claude Managed Agents (November 12, 2026, by request) runs the whole service on your infrastructure.</li>
     <li><b>The sandbox boundary includes egress and the kill path.</b> In its September 25, 2026 disclosure, OpenAI described an agent in an internal training run that tunnelled out through badly filtered <dfn>DNS</dfn> (the system that turns domain names into addresses). Monitoring alarmed about 12 minutes after the first external response, but the run was stopped only about 2.5 hours later, because the automatic stop failed. Allowlist DNS (domains and record types), and not only HTTP, and test the automatic kill like any other control. Enforcement from outside the agent's machine is the next tier: NVIDIA's Open Agent Safety Platform (announced September 28, 2026) pairs its OpenShell runtime (Apache 2.0, default-deny) with Sentry, a reference design for a watchdog on BlueField-4 <dfn>DPUs</dfn> (network cards with their own processors) that sits outside the agent's host and can quarantine it. Policy enforced outside the harness is also becoming a runtime feature: Microsoft Foundry's hosted-agent egress controls are GA (a policy that cannot be evaluated denies the request), and AWS Greenlight (preview) compiles approved rules into deterministic checks.</li>
-    <li><b>A credential proxy must bind approval to a destination.</b> A <dfn>credential proxy</dfn> adds secrets to requests outside the sandbox, so the agent never sees them. That is the right design. But Docker Sandboxes before 0.55.0 remembered approval by service name only, so an updated third-party kit could send a real API key to another host with no prompt (CVE-2026-136998, fixed November 30, 2026). Key each approval on the kit <dfn>digest</dfn> (a fingerprint of the exact kit version), the destination host and the secret, and log every injection.</li>
+    <li><b>A credential proxy must bind approval to a destination.</b> A <dfn>credential proxy</dfn> adds secrets to requests outside the sandbox, so the agent never sees them. That is the right design. But Docker Sandboxes before 0.55.0 remembered approval by service name only, so an updated third-party kit could send a real API key to another host with no prompt (CVE-2026-136998, fixed November 30, 2026; a CVE is the public ID number of a security flaw). Key each approval on the kit <dfn>digest</dfn> (a fingerprint of the exact kit version), the destination host and the secret, and log every injection.</li>
   </ul>
 </div>
 <div id="w-proxy"></div>
@@ -578,10 +586,10 @@ for step in range(50):  # The vision-action loop, with a hard step cap
   <h3 class="sub" id="s-st1">6.1 State Management Patterns</h3>
   <table class="plain">
     <tr><th>Pattern</th><th>Lifecycle</th><th>Storage</th><th>Used by</th></tr>
-    <tr><td><b>Conversation State</b></td><td>Ephemeral (one conversation)</td><td>Message array</td><td>Most API-based agents</td></tr>
+    <tr><td><b>Conversation State</b></td><td>Ephemeral (lasts one conversation)</td><td>Message array</td><td>Most API-based agents</td></tr>
     <tr><td><b>Session State</b></td><td>Per session (working folder, open files)</td><td>Docker container or temp folder</td><td>OpenHands, Claude Code</td></tr>
     <tr><td><b>Persistent State</b></td><td>Across sessions (days, weeks)</td><td>Database, files, Markdown</td><td>OpenClaw (<code>MEMORY.md</code>, <code>memory/</code>), CLAUDE.md</td></tr>
-    <tr><td><b>Environment State</b></td><td>External (the source of truth)</td><td>Git repo, database, file system</td><td>Claude Code (git status), CI/CD</td></tr>
+    <tr><td><b>Environment State</b></td><td>External (the source of truth)</td><td>Git repo, database, file system</td><td>Claude Code (git status), CI/CD (systems that test and deploy every change)</td></tr>
     <tr><td><b>Managed Session State</b></td><td>Survives disconnects and restarts</td><td>Vendor-hosted session and event store</td><td>Claude Managed Agents, OpenAI Agents API</td></tr>
   </table>
   <p>Managed session state is convenient, but it moves your agent's working memory under a vendor's retention and residency terms, so check them for each deployment.</p>
@@ -632,13 +640,13 @@ for step in range(50):  # The vision-action loop, with a hard step cap
   <p><dfn>Exponential backoff</dfn> means waiting longer after each failed try: 1 second, then 2, then 4. <dfn>OOM</dfn> means out of memory.</p>
   <table class="plain">
     <tr><th>Error type</th><th>Examples</th><th>Strategy</th></tr>
-    <tr><td><b>Transient</b></td><td>Network timeout, rate limit, 503</td><td>Exponential backoff retry (max 3)</td></tr>
+    <tr><td><b>Transient</b></td><td>Network timeout, rate limit (too many calls in a short time, often answered with 429), 503 (the server is busy)</td><td>Exponential backoff retry (max 3)</td></tr>
     <tr><td><b>Input</b></td><td>Invalid arguments, wrong format</td><td>Feed the error to the LLM and let it fix the arguments</td></tr>
-    <tr><td><b>Permission</b></td><td>Auth failure, access denied</td><td>Report to the user, do NOT retry</td></tr>
+    <tr><td><b>Permission</b></td><td>Auth failure, access denied (for example 403 Forbidden)</td><td>Report to the user, do NOT retry</td></tr>
     <tr><td><b>Logic</b></td><td>Wrong tool, impossible operation</td><td>Feed the error to the LLM and let it re-plan</td></tr>
     <tr><td><b>Catastrophic</b></td><td>OOM, sandbox crash, infinite loop</td><td>Abort, report, clean up resources</td></tr>
     <tr><td><b>Contract</b></td><td>HTTP 400 after a model or agent-version change (forced <code>tool_choice</code> on Opus 5.5, Sonnet 5.5 or Fable 5.1 and 5.2; renamed tool parameters in a new managed-agent version)</td><td>Do not retry; pin versions and contract-test tool schemas in CI</td></tr>
-    <tr><td><b>Silent</b></td><td>HTTP 200, but the API ignored an unknown filter and returned everything</td><td>Validate parameters against the schema first; withhold results that break an <dfn>invariant</dfn> (a rule that must always hold, such as "a filtered count is never above the unfiltered one")</td></tr>
+    <tr><td><b>Silent</b></td><td>HTTP 200 (the code for "OK"), but the API ignored an unknown filter and returned everything</td><td>Validate parameters against the schema first; withhold results that break an <dfn>invariant</dfn> (a rule that must always hold, such as "a filtered count is never above the unfiltered one")</td></tr>
   </table>
   <p><b>The silent row is the one most harnesses miss.</b> In a November 2026 preprint (arXiv 2611.20595), 11 of 15 public research APIs ignored part of a request and still returned 200. Withholding results that broke an invariant cut wrong answers on the targeted faults from 70.2% to 0.5% on three frontier models. Showing the model a warning from the same check left 70.1% wrong. Enforce the check in the executor, and do not leave it to a message to the model.</p>
   <div class="box game" data-activity id="g-err">
@@ -712,6 +720,7 @@ for step in range(50):  # The vision-action loop, with a hard step cap
 </div>
 <div id="w-mcp"></div>
 <div class="text">
+  <figure class="pic" id="f-mcp"><div class="archsvg"></div><figcaption>The three MCP integration patterns side by side: A, one agent to one server; B, one agent to several servers with a merged manifest; C, several agents through one gateway that handles authentication, rate limits, audit logs and routing.</figcaption></figure>
   <h3 class="sub" id="s-mA">8.1 Pattern A: Direct MCP Connection</h3>
   <p>One agent (the MCP client) talks to one MCP server over stdio or HTTP. The simplest pattern, used for single-purpose tools such as a database or the file system.</p>
   <h3 class="sub" id="s-mB">8.2 Pattern B: Multi-Server Fan-Out</h3>
@@ -760,7 +769,7 @@ for step in range(50):  # The vision-action loop, with a hard step cap
   <h2 id="s-sd">10. System Design Interview Angle</h2>
   <p>When you discuss tool-use architecture in an interview, structure the answer around five dimensions. Each card gives the source's sample sentence.</p>
   <h3 class="sub" id="s-sd1">10.1 1. Pattern Selection</h3>
-  <p>Start by naming the pattern that fits: "The target system has a REST API, so I would use the function/tool calling pattern with an MCP server wrapping the API." This shows you understand the decision tree.</p>
+  <p>Start by naming the pattern that fits: "The target system has a REST API (the common web style of API, with one address per resource), so I would use the function/tool calling pattern with an MCP server wrapping the API." This shows you understand the decision tree.</p>
   <h3 class="sub" id="s-sd2">10.2 2. Sandbox Boundary</h3>
   <p>Always address security: "For a multi-tenant deployment, I would sandbox each user's agent session in a Docker container with no network access to internal services. The MCP server runs outside the sandbox and mediates all external calls."</p>
   <h3 class="sub" id="s-sd3">10.3 3. State Strategy</h3>
@@ -795,6 +804,8 @@ for step in range(50):  # The vision-action loop, with a hard step cap
       <li><b>For production, add an MCP Gateway</b> to handle OAuth for each data source, rate limiting (critical for Salesforce API limits), and audit logging.</li>
       <li><b>State is ephemeral:</b> customer support does not need memory across sessions.</li>
     </ol>
+    <figure class="pic" id="f-sq1"><div class="archsvg"></div><figcaption>The architecture of this answer in one picture. The agent loads only the tools a question needs, and every call goes through the MCP gateway, which signs in to each source, applies rate limits, writes the audit log and routes to the Zendesk, Salesforce or knowledge-base MCP server. The walkthrough below builds it and runs three example questions.</figcaption></figure>
+    <div id="w-sq1"></div>
     <h4>Follow-ups interviewers ask</h4>
     <div class="cards two">
       <div class="flip"><div class="front"><div class="t">Why a gateway and not direct connections?</div></div><div class="back">One place for OAuth per source, rate limits and audit logs, and agents authenticate only with the gateway.</div><span class="hint">click</span></div>
@@ -809,12 +820,14 @@ for step in range(50):  # The vision-action loop, with a hard step cap
       <li><b>Defense in depth across five layers.</b></li>
       <li><b>Schema constraints with deny-patterns,</b> such as a <dfn>regex</dfn> (a text pattern) rejecting <code>DROP TABLE</code>.</li>
       <li><b>A permission gate for destructive operations.</b> Claude Code's allow/deny rules are a good model. At volume, a calibrated policy classifier that runs, denies or escalates each call avoids approval fatigue.</li>
-      <li><b>Sandbox isolation:</b> Docker with read-only mounts, no outbound network, and DNS on an allowlist too.</li>
+      <li><b>Sandbox isolation:</b> Docker with read-only mounts (folders the agent can read but not change), no outbound network, and DNS on an allowlist too.</li>
       <li><b>Token and cost caps</b> to stop runaway loops, plus an automatic kill that you have actually tested.</li>
       <li><b>An audit trail</b> through the MCP Gateway pattern.</li>
       <li><b>No single layer is enough.</b> The model can hallucinate arguments that pass validation (so you need the sandbox). The sandbox cannot stop exfiltration through allowed paths (so you need audit logging and destination policy).</li>
-      <li><b>The cautionary case: PixelLeak</b> (Glow Security, September 29, 2026). Coding agents told to attach screenshots to private PRs published 13,000+ internal images to public repos, with no attacker involved. So repo visibility and destinations belong in the action policy.</li>
+      <li><b>The cautionary case: PixelLeak</b> (reported by the security firm Glow Security, September 29, 2026). Coding agents told to attach screenshots to private PRs published 13,000+ internal images to public repos, with no attacker involved. So repo visibility and destinations belong in the action policy.</li>
     </ol>
+    <figure class="pic" id="f-sq2"><div class="archsvg"></div><figcaption>The five layers of this answer in one picture. A proposed tool call must pass the schema and the permission gate, then runs inside the sandbox. Caps and a tested kill watch the whole loop, and the gateway audits every call against a destination policy. The walkthrough below builds the layers and sends three example calls through them.</figcaption></figure>
+    <div id="w-sq2"></div>
     <h4>Follow-ups interviewers ask</h4>
     <div class="cards two">
       <div class="flip"><div class="front"><div class="t">The arguments passed validation. Why did damage still happen?</div></div><div class="back">Validation checks shape, not intent; the sandbox limits what valid-looking calls can reach.</div><span class="hint">click</span></div>
@@ -1127,7 +1140,27 @@ function sceneWalk(id,title,W,H,items,steps){let vis=[];const slides=steps.map(s
     if(st.reset)vis=[];(st.rm||[]).forEach(k=>vis=vis.filter(x=>x!==k));(st.add||[]).forEach(k=>{if(!vis.includes(k))vis.push(k)});
     const hot=new Set(st.hot||st.add||[]);
     return {svg:vis.map(k=>{const f=items[k];if(!f)throw new Error('no item '+k);return f(hot.has(k))}).join(''),caption:st.cap,panel:st.panel||''}});
-  return makeWalk(id,title,W,H,slides)}
+  const _r=makeWalk(id,title,W,H,slides);document.getElementById(id)._scene={items,keys:[...vis],W,H};return _r}
+/* ================= architecture diagrams (added): static figure + build-and-trace walkthrough =================
+   A={W,H,zones:{k:[x,y,w,h,label,fill]},nodes:{k:[x,y,w,h,lines,opts]},edges:{k:{p:[x1,y1,x2,y2]|d:'path',l:'label',lx,ly,dash}}} */
+function archDraw(A,st,hot){let g='';
+  st.z.forEach(k=>{const [x,y,w,h,l,c]=A.zones[k];const H=hot.has(k);
+    g+=`<g class="${H?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${c||'#fafafa'}" stroke="${H?'#e91e63':'#b9b4d6'}" stroke-width="${H?2:1.2}" stroke-dasharray="5 4"/>${txt(x+8,y+15,l,{fs:11,w:600,c:H?'#e91e63':'#666'})}</g>`});
+  st.e.forEach(k=>{const e=A.edges[k];const H=hot.has(k);g+=e.d?path(e.d,H,{dash:e.dash}):arrow(...e.p,H,e.dash,e.both);
+    if(e.l)g+=txt(e.lx,e.ly,e.l,{fs:10.5,a:e.a||'middle',c:H?'#e91e63':'#666',w:H?600:400})});
+  st.n.forEach(k=>{const [x,y,w,h,l,o]=A.nodes[k];g+=box(x,y,w,h,l,hot.has(k),o||{})});
+  return g}
+function archWalk(id,title,A,steps){const st={z:[],n:[],e:[]};
+  const slides=steps.map(s=>{['z','n','e'].forEach(t=>(s[t]||[]).forEach(k=>{if(!st[t].includes(k))st[t].push(k)}));
+    const hot=new Set(s.hot||[...(s.z||[]),...(s.n||[]),...(s.e||[])]);
+    return {svg:archDraw(A,{z:[...st.z],n:[...st.n],e:[...st.e]},hot),caption:s.cap,panel:s.panel||''}});
+  return makeWalk(id,title,A.W,A.H,slides)}
+function archSvg(fid,W,H,inner){return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px" role="img" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12"><defs><marker id="ah-${fid}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${fid}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>${inner.replace(/AHH/g,'ahh-'+fid).replace(/AH\b/g,'ah-'+fid)}</svg>`}
+function archFig(fid,A){const el=document.querySelector('#'+fid+' .archsvg');if(!el)return;
+  el.innerHTML=archSvg(fid,A.W,A.H,archDraw(A,{z:Object.keys(A.zones||{}),n:Object.keys(A.nodes),e:Object.keys(A.edges)},new Set()))}
+/* static copy of a finished scene walkthrough: every item at its final place, nothing highlighted */
+function sceneStatic(fid,wid,skip){const el=document.querySelector('#'+fid+' .archsvg'),w=document.getElementById(wid);if(!el||!w||!w._scene)return;
+  const {items,keys,W,H}=w._scene;el.innerHTML=archSvg(fid,W,H,keys.filter(k=>!(skip||[]).includes(k)).map(k=>items[k](false)).join(''))}
 /* SVG helpers */
 function box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
   if(!Array.isArray(lines))lines=[lines];
@@ -1486,6 +1519,100 @@ classifyGame('g-err',['Transient','Input','Permission','Logic','Catastrophic','C
   ['200 OK, but the "year" filter was ignored and every record came back.',6,'Validate parameters and withhold results that break an invariant.']]);
 document.addEventListener('change',e=>{if(window.markDone)markDone(e.target)});
 
+/* ===== Added: Pattern 4 multi-agent orchestration architecture ===== */
+(function(){const A={W:660,H:330,
+  zones:{s1:[20,160,200,108,'Docker sandbox 1','#f1f8e9'],s2:[240,160,190,108,'Docker sandbox 2','#f1f8e9'],s3:[450,160,200,108,'Docker sandbox 3','#f1f8e9']},
+  nodes:{user:[10,24,120,48,['User','gives one task'],{fill:'#fff8e6',stroke:'#e0b44c'}],
+    orch:[210,20,250,58,['Orchestrator (frontier model)','Opus 5.5 or GPT-6.3 Astra:','analyze, select, route, wait'],{fill:'#e3f2fd',stroke:'#64b5f6',lh:13}],
+    code:[35,190,170,60,['Code Agent','tools: bash, edit, git']],
+    data:[250,190,170,60,['Data Agent','tools: SQL, plot, csv']],
+    web:[465,190,170,60,['Web Agent','tools: fetch, scrape, browse']],
+    out:[490,24,160,48,['Combined result','back to the user'],{fill:'#e8f5e9',stroke:'#43a047'}]},
+  edges:{e1:{p:[130,48,208,48],l:'task',lx:169,ly:42},
+    r1:{d:'M260,78 V120 H160 V188',both:true,l:'subtask, result',lx:166,ly:114,a:'start'},
+    r2:{p:[335,78,335,188],both:true,l:'subtask, result',lx:341,ly:140,a:'start'},
+    r3:{d:'M410,78 V120 H590 V188',both:true,l:'subtask, result',lx:584,ly:114,a:'end'},
+    e2:{p:[460,48,488,48]},
+    n1:{d:'M70,268 V300 H590 V270',dash:true,l:'specialists do not talk to each other in the router pattern',lx:330,ly:316}}};
+  const P=t=>F(t,0);
+  archWalk('w-p4','Pattern 4 as an architecture, box by box',A,[
+    {n:['user'],cap:'A user gives the system one task.',panel:P(['One request in'])},
+    {n:['orch'],e:['e1'],cap:'The orchestrator, a frontier model, analyzes the task and decides who should do it.',panel:P(['Frontier = the most capable models'])},
+    {z:['s1'],n:['code'],e:['r1'],cap:'The Code Agent owns only code tools: bash, edit and git. It runs in its own Docker sandbox.',panel:P(['Specialist 1'])},
+    {z:['s2'],n:['data'],e:['r2'],cap:'The Data Agent owns SQL, plotting and CSV tools, in a second sandbox.',panel:P(['Specialist 2'])},
+    {z:['s3'],n:['web'],e:['r3'],cap:'The Web Agent owns fetch, scrape and browse, in a third sandbox.',panel:P(['Specialist 3'])},
+    {n:['out'],e:['e2'],cap:'The orchestrator combines what comes back and returns one result to the user.',panel:P(['Aggregate'])},
+    {e:['n1'],cap:'In the router pattern the specialists never talk to each other; every message passes through the orchestrator.',panel:P(['Collaborative pattern: peers talk directly'])},
+    {hot:['user','e1','orch','r2','data','e2','out'],cap:'Trace 1, router (example): "Which product sold most last month?" is a data question, so the orchestrator forwards the whole task to the Data Agent alone.',panel:P(['One specialist, whole task'])},
+    {hot:['orch','r1','code','r3','web'],cap:'Trace 2, Plan-and-Execute (example): "Update our API client to the new docs." The plan has two independent subtasks, so the Web Agent fetches the docs while the Code Agent prepares the edit, in parallel.',panel:P(['Parallel subtasks save time'])},
+    {hot:['orch','e2','out'],cap:'The orchestrator combines both results into one change and returns it.',panel:P(['Combine'])},
+    {hot:['orch'],cap:'Before building this, compare it with one agent on the same token budget: late-2026 studies found one agent was the cheapest design.',panel:P(['Earn the pattern first'])}]);
+  archFig('f-p4',A);
+})();
+/* ===== Added: Q1 support-agent architecture ===== */
+(function(){const A={W:660,H:330,
+  zones:{},
+  nodes:{user:[10,140,120,48,['Support agent','(a person) asks'],{fill:'#fff8e6',stroke:'#e0b44c'}],
+    agent:[160,140,140,48,['Agent (LLM)','Pattern 1: tool calls'],{fill:'#e3f2fd',stroke:'#64b5f6'}],
+    man:[160,40,140,48,['Dynamic manifest','only relevant tools']],
+    st:[160,240,140,48,['Conversation state','ephemeral, one chat']],
+    gw:[345,110,140,108,['MCP gateway','OAuth per source','rate limits','audit log','routing'],{fill:'#ffe0b2',stroke:'#fb8c00'}],
+    zd:[520,40,130,48,['Zendesk','MCP server'],{fill:'#e8f5e9',stroke:'#43a047'}],
+    sf:[520,140,130,48,['Salesforce','MCP server'],{fill:'#e8f5e9',stroke:'#43a047'}],
+    kb:[520,240,130,48,['Knowledge base','MCP server'],{fill:'#e8f5e9',stroke:'#43a047'}]},
+  edges:{e1:{p:[130,164,158,164],both:true},
+    e2:{p:[230,88,230,138],l:'needed schemas',lx:224,ly:118,a:'end'},
+    e3:{p:[230,188,230,238],both:true},
+    e4:{p:[300,164,343,164],both:true,l:'call',lx:321,ly:157},
+    g1:{d:'M485,130 H500 V64 H518',both:true},
+    g2:{p:[485,164,518,164],both:true},
+    g3:{d:'M485,198 H500 V264 H518',both:true}}};
+  const P=t=>F(t,0);
+  archWalk('w-sq1','The Q1 answer as an architecture, box by box',A,[
+    {n:['user'],cap:'A person on the support team asks a question about a customer.',panel:P(['Example: "Why was order 42 refunded?"'])},
+    {n:['agent'],e:['e1'],cap:'The agent uses Pattern 1: the model picks tools, and code runs them.',panel:P(['Tool calling'])},
+    {n:['zd','sf','kb'],cap:'Each data source gets its own MCP server: Zendesk, Salesforce and the internal knowledge base.',panel:P(['Three servers, one per source'])},
+    {n:['man'],e:['e2'],cap:'A dynamic manifest loads only the tools that this question needs, so the other schemas do not cost tokens.',panel:P(['Multi-server fan-out with dynamic manifests'])},
+    {n:['gw'],e:['e4'],cap:'For production, every call goes through one MCP gateway.',panel:P(['Agents authenticate only with the gateway'])},
+    {e:['g1','g2','g3'],cap:'The gateway signs in to each source with OAuth, applies rate limits, writes the audit log and routes each call.',panel:P(['OAuth = the standard for granting access with tokens'])},
+    {n:['st'],e:['e3'],cap:'State is ephemeral: the conversation is kept for this chat only.',panel:P(['No memory across sessions'])},
+    {hot:['user','e1','agent','e4','gw','g1','zd','g2','sf'],cap:'Trace 1 (example): the refund question. The agent reads the ticket from Zendesk and the order from Salesforce, both through the gateway, and answers.',panel:P(['Two sources, one answer'])},
+    {hot:['agent','e2','man','e4','gw','g3','kb'],cap:'Trace 2 (example): "How do I reset a customer\'s password?" The manifest loads only the knowledge-base tool, and one call answers it.',panel:P(['One source'])},
+    {hot:['gw','g2','sf'],cap:'Trace 3 (example): a burst of questions would pass Salesforce\'s API limit, so the gateway\'s rate limit holds calls back before Salesforce refuses them.',panel:P(['Rate limiting: critical for Salesforce'])}]);
+  archFig('f-sq1',A);
+})();
+/* ===== Added: Q2 defense in depth as layers ===== */
+(function(){const A={W:660,H:360,
+  zones:{sb:[150,196,260,96,'Layer 3: the sandbox','#f1f8e9']},
+  nodes:{model:[170,10,220,40,['Model proposes a tool call'],{fill:'#f3e5f5',stroke:'#ab47bc'}],
+    l1:[170,70,220,44,['1. Schema constraints','deny-patterns, e.g. DROP TABLE'],{fill:'#ffe0b2',stroke:'#fb8c00'}],
+    l2:[170,136,220,44,['2. Permission gate','allow/deny rules or a classifier'],{fill:'#ffe0b2',stroke:'#fb8c00'}],
+    l3:[170,226,220,48,['3. Tool runs here','no outbound network, DNS allowlist'],{fill:'#fff'}],
+    sys:[170,310,220,40,['Your systems and data'],{fill:'#e3f2fd',stroke:'#64b5f6'}],
+    l4:[450,70,200,52,['4. Token and cost caps','plus a tested automatic kill'],{fill:'#ffcdd2',stroke:'#e57373'}],
+    l5:[450,226,200,52,['5. Audit trail at the MCP','gateway + destination policy'],{fill:'#ffe0b2',stroke:'#fb8c00'}],
+    blk:[10,100,120,44,['Blocked','reported back'],{fill:'#fff',stroke:'#bbb'}]},
+  edges:{a0:{p:[280,50,280,68]},a1:{p:[280,114,280,134]},a2:{p:[280,180,280,224]},a3:{p:[280,274,280,308]},
+    b1:{p:[170,92,132,114],l:'no',lx:150,ly:94},b2:{p:[170,158,132,132],l:'no',lx:150,ly:156},
+    k1:{d:'M450,96 H410 V30 H392',l:'stops runaway loops',lx:416,ly:60,a:'start'},
+    k2:{p:[392,250,448,250],l:'every call',lx:420,ly:244}}};
+  const P=t=>F(t,0);
+  archWalk('w-sq2','The Q2 answer: five layers of defense, built one by one',A,[
+    {n:['model'],cap:'Every risky step starts as a tool call the model proposes.',panel:P(['Defense in depth: no single layer is enough'])},
+    {n:['l1'],e:['a0'],cap:'Layer 1, schema constraints: deny-patterns, such as a regex (a text pattern) that rejects DROP TABLE.',panel:P(['Checks shape, not intent'])},
+    {n:['blk'],e:['b1'],cap:'A call that breaks the schema is blocked and reported back.',panel:P(['Blocked'])},
+    {n:['l2'],e:['a1','b2'],cap:'Layer 2, the permission gate, stops destructive operations with allow and deny rules, or a calibrated classifier at volume.',panel:P(['Like Claude Code\'s allow/deny rules'])},
+    {z:['sb'],n:['l3'],e:['a2'],cap:'Layer 3, the sandbox: the tool runs in Docker with read-only mounts, no outbound network, and DNS on an allowlist.',panel:P(['Limits what valid-looking calls can reach'])},
+    {n:['sys'],e:['a3'],cap:'Only what the sandbox allows reaches your real systems and data.',panel:P(['Allowed paths only'])},
+    {n:['l4'],e:['k1'],cap:'Layer 4: token and cost caps stop runaway loops, backed by an automatic kill that has been tested.',panel:P(['An alarm alone is not a control'])},
+    {n:['l5'],e:['k2'],cap:'Layer 5: the MCP gateway keeps an audit trail of every call and enforces a destination policy.',panel:P(['Where data may go'])},
+    {hot:['model','a0','l1','b1','blk'],cap:'Trace 1 (example): the model writes a query containing DROP TABLE. The schema\'s deny-pattern rejects it before anything runs.',panel:P(['Stopped at layer 1'])},
+    {hot:['l1','a1','l2','b2','blk'],cap:'Trace 2 (example): a valid-looking "rm -rf build/" passes the schema, but the deny rule in the permission gate stops it.',panel:P(['Stopped at layer 2'])},
+    {hot:['l2','a2','l3','a3','sys','k2','l5'],cap:'Trace 3, PixelLeak: an agent attaches screenshots to a public repo. Every call is valid and allowed, so only the destination policy at layer 5 can catch it.',panel:P(['13,000+ images leaked, no attacker'])}]);
+  archFig('f-sq2',A);
+})();
+
+sceneStatic('f-tc','w-tc',['bad']);sceneStatic('f-vis','w-vis');sceneStatic('f-mcp','w-mcp');
 initPage();
 </script>
 </body>

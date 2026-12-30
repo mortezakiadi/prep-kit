@@ -18,6 +18,8 @@
   h3.sub,h4.sub{font-size:17px;margin:22px 0 8px}
   p,li{font-size:16px;line-height:1.7}
   li{margin-bottom:6px}
+  .pic{margin:16px 0;background:#fff;border:1px solid #e6e4f5;border-radius:10px;padding:12px 14px}
+  .pic figcaption{font-size:14px;color:#555;line-height:1.5;margin-top:6px}
   .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8;white-space:pre-wrap;overflow-x:auto}
   .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
   .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
@@ -504,6 +506,9 @@ Target from OpenAI's halt control: 35 seconds
     <div class="tabpane"><ol><li>Turn on provider prompt caching for stable prefixes, then add semantic caching for repeated questions.</li><li>Add model routing for query complexity, and pin reasoning effort per route.</li><li>Batch where latency allows.</li></ol></div>
   </div>
   <div id="w-select"></div>
+  <p>Put together, the three build orders describe one assistant. The picture shows where each pattern from this page sits on the path of one question; the walkthrough after it builds the path and follows three example questions.</p>
+  <figure class="pic" id="f-arch"><div class="archsvg"></div><figcaption>The patterns from this page on one request path: input validation, semantic cache, router, hybrid retrieval with reranking, the reliability stack around the model call with a primary and a different-vendor fallback model, output filtering, and tracing with a golden set. Only patterns named on this page appear.</figcaption></figure>
+  <div id="w-arch"></div>
   <p>The <a href="../15-ai-design-patterns/01-design-patterns.html">AI design patterns chapter</a> has the detailed implementations.</p>
 
   <h2 id="quiz-h">13. Quiz <span class="score" id="quiz-score"></span></h2>
@@ -953,6 +958,64 @@ classifyGame('game-sec',['Egress allowlist','Bound approvals','Skill pinning','H
 (function(){sliders(['fl-in','fl-out'],{'fl-in':v=>v+' M','fl-out':v=>v+' M'},()=>{const i=+$('#fl-in').value,o=+$('#fl-out').value;const b=i*2+o*10,a=i*8+o*40;
   $('#fl-bars').innerHTML=`<div class="br"><span>Before ($2/$10)</span><span class="track"><i class="good" style="width:${100*b/a}%"></i></span><span>$${fmt(b)}</span></div><div class="br"><span>After ($8/$40)</span><span class="track"><i class="bad" style="width:100%"></i></span><span>$${fmt(a)}</span></div>`;
   $('#fl-calc').textContent=`before = ${i} × $2 + ${o} × $10 = $${fmt(b)}\nafter = ${i} × $8 + ${o} × $40 = $${fmt(a)}\nratio = ${fmt(a)} ÷ ${fmt(b)} = ${fmt(a/b,1)}x, with no change to your own code`})})();
+
+/* ================= architecture diagrams (added): static figure + build-and-trace walkthrough =================
+   A={W,H,zones:{k:[x,y,w,h,label,fill]},nodes:{k:[x,y,w,h,lines,opts]},edges:{k:{p:[x1,y1,x2,y2]|d:'path',l:'label',lx,ly,dash}}} */
+function archDraw(A,st,hot){let g='';
+  st.z.forEach(k=>{const [x,y,w,h,l,c]=A.zones[k];const H=hot.has(k);
+    g+=`<g class="${H?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${c||'#fafafa'}" stroke="${H?'#e91e63':'#b9b4d6'}" stroke-width="${H?2:1.2}" stroke-dasharray="5 4"/>${txt(x+8,y+15,l,{fs:11,w:600,c:H?'#e91e63':'#666'})}</g>`});
+  st.e.forEach(k=>{const e=A.edges[k];const H=hot.has(k);g+=e.d?aPath(e.d,H,e.dash):arrow(e.p[0],e.p[1],e.p[2],e.p[3],H,e.dash)+(e.both?arrow(e.p[2],e.p[3],e.p[0],e.p[1],H,e.dash):'');
+    if(e.l)g+=txt(e.lx,e.ly,e.l,{fs:10.5,a:e.a||'middle',c:H?'#e91e63':'#666',w:H?600:400})});
+  st.n.forEach(k=>{const [x,y,w,h,l,o]=A.nodes[k];g+=box(x,y,w,h,l,hot.has(k),o||{})});
+  return g}
+function archWalk(id,title,A,steps){const st={z:[],n:[],e:[]};
+  const slides=steps.map(s=>{['z','n','e'].forEach(t=>(s[t]||[]).forEach(k=>{if(!st[t].includes(k))st[t].push(k)}));
+    const hot=new Set(s.hot||[...(s.z||[]),...(s.n||[]),...(s.e||[])]);
+    return {svg:archDraw(A,{z:[...st.z],n:[...st.n],e:[...st.e]},hot),caption:s.cap,panel:s.panel||''}});
+  return makeWalk(id,title,A.W,A.H,slides)}
+function archSvg(fid,W,H,inner){return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px" role="img" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12"><defs><marker id="ah-${fid}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${fid}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>${inner.replace(/AHH/g,'ahh-'+fid).replace(/AH\b/g,'ah-'+fid)}</svg>`}
+function archFig(fid,A){const el=document.querySelector('#'+fid+' .archsvg');if(!el)return;
+  el.innerHTML=archSvg(fid,A.W,A.H,archDraw(A,{z:Object.keys(A.zones||{}),n:Object.keys(A.nodes),e:Object.keys(A.edges)},new Set()))}
+function aPath(d,hot,dash){return `<path d="${d}" fill="none" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot&&!dash?'draw':''}"/>`}
+/* ===== Added: the three build orders applied to one assistant ===== */
+(function(){const A={W:660,H:400,
+  zones:{ret:[180,170,300,120,'Retrieval','#f1f8e9'],rel:[180,300,300,92,'Reliability stack','#fff8e6']},
+  nodes:{user:[10,20,120,44,['User','asks a question'],{fill:'#fff8e6',stroke:'#e0b44c'}],
+    inv:[160,20,150,44,['Validate + sanitize','input check'],{fill:'#ffe0b2',stroke:'#fb8c00'}],
+    sem:[340,20,140,44,['Semantic cache','similar question?'],{fill:'#f3e5f5',stroke:'#ab47bc'}],
+    rt:[340,96,140,48,['Router','classifier: easy or hard'],{fill:'#e3f2fd',stroke:'#64b5f6'}],
+    vec:[195,196,120,36,['Vector search'],{fill:'#fff',fs:11}],
+    bm:[195,242,120,36,['BM25 search'],{fill:'#fff',fs:11}],
+    rr:[340,206,125,60,['Reranker','keep top K'],{fill:'#fff'}],
+    cb:[195,326,270,52,['Circuit breaker → retry → timeout','one call, wrapped'],{fill:'#fff',fs:11.5}],
+    pm:[510,170,140,52,['Primary model','prompt (prefix) cache'],{fill:'#e8f5e9',stroke:'#43a047'}],
+    fb:[510,250,140,52,['Fallback model','different vendor'],{fill:'#e8f5e9',stroke:'#43a047'}],
+    out:[510,330,140,52,['Filter + validate','PII, blocklists; to user'],{fill:'#ffe0b2',stroke:'#fb8c00'}],
+    tr:[10,110,140,48,['Tracing','every step recorded'],{fill:'#fff'}],
+    gs:[10,190,140,48,['Golden set','rerun after each change'],{fill:'#fff'}]},
+  edges:{e1:{p:[130,42,158,42]},e2:{p:[310,42,338,42]},hit:{d:'M410,20 V12 H70 V18',l:'hit: reuse the stored answer',lx:240,ly:9},
+    e3:{p:[410,64,410,94],l:'miss',lx:416,ly:84,a:'start'},e4:{d:'M370,144 V158 H255 V194'},e5:{p:[315,214,338,226]},e6:{p:[315,260,338,248]},
+    e7:{d:'M402,266 V296 H330 V324'},e8:{d:'M465,340 H490 V196 H508'},e9:{d:'M465,358 H496 V276 H508',dash:true},
+    e10:{p:[580,222,580,248],dash:true},e11:{d:'M650,222 H656 V356 H652'},
+    t1:{p:[80,64,80,108],dash:true},t2:{p:[80,158,80,188],dash:true}}};
+  const P=t=>F(t,0);
+  archWalk('w-arch','The build orders applied to one assistant, box by box',A,[
+    {n:['user','inv'],e:['e1'],cap:'A question arrives. Input validation checks and cleans it before anything else sees it.',panel:P(['Security: input validation'])},
+    {n:['sem'],e:['e2','hit'],cap:'A semantic cache looks for an earlier question that means nearly the same. On a hit, the stored answer is reused.',panel:P(['Cost step 1'])},
+    {n:['rt'],e:['e3'],cap:'On a miss, a small classifier judges how hard the question is, and the router picks the model and pins its effort.',panel:P(['Cost step 2: routing + pinned effort'])},
+    {z:['ret'],n:['vec'],e:['e4'],cap:'Retrieval starts as Basic RAG: vector search finds passages by meaning.',panel:P(['New project step 1'])},
+    {n:['rr'],e:['e5'],cap:'A reranker rescores the found passages and keeps the top K, because precision matters.',panel:P(['New project step 2'])},
+    {n:['bm'],e:['e6'],cap:'BM25 keyword search runs alongside for keyword-heavy content, and its results join before reranking.',panel:P(['New project step 3: hybrid search'])},
+    {z:['rel'],n:['cb'],e:['e7'],cap:'The model call is wrapped: retry and timeout first, then a circuit breaker for the external call.',panel:P(['Reliability steps 1 and 2'])},
+    {n:['pm'],e:['e8'],cap:'The primary model answers. Its stable prefix (system prompt, tools, history) is read from the provider\'s prompt cache.',panel:P(['Cost step 1: prompt caching'])},
+    {n:['fb'],e:['e9','e10'],cap:'If the primary vendor fails, a fallback model from a different vendor answers, because one incident can take out a whole vendor.',panel:P(['Reliability step 3'])},
+    {n:['out'],e:['e11'],cap:'The answer passes output filtering (PII, blocklists) and a final shape check before it reaches the user.',panel:P(['Security: output filtering'])},
+    {n:['tr','gs'],e:['t1','t2'],cap:'Every step is traced, and a golden set of questions is rerun after every change.',panel:P(['Anti-pattern avoided: no observability'])},
+    {hot:['user','e1','inv','e2','sem','hit'],cap:'Trace 1 (example): "How do I reset my password?" was asked yesterday in other words. The semantic cache hits, and no model runs.',panel:P(['Cheapest path'])},
+    {hot:['sem','e3','rt','e4','vec','bm','e5','e6','rr','e7','cb','e8','pm','e11','out'],cap:'Trace 2 (example): a new question about error code E-4012. BM25 finds the exact code, the reranker keeps the best passages, and the primary model answers from a warm cache.',panel:P(['Normal path'])},
+    {hot:['cb','e9','fb','e10','pm'],cap:'Trace 3 (example): the primary vendor has an incident. Retries time out, the breaker opens, and the fallback vendor answers.',panel:P(['Incident path'])}]);
+  archFig('f-arch',A);
+})();
 
 initPage('g-root-patterns');
 </script>

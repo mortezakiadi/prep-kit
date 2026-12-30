@@ -17,6 +17,8 @@
   p,li{font-size:16px;line-height:1.7}
   li{margin-bottom:6px}
   dfn{font-style:normal;font-weight:700;color:#3730a3}
+  .pic{margin:16px 0;background:#fff;border:1px solid #e6e4f5;border-radius:10px;padding:12px 14px}
+  .pic figcaption{font-size:14px;color:#555;line-height:1.5;margin-top:6px}
   .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8;overflow-x:auto}
   .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
   .callout b{color:#8a5a00}
@@ -607,7 +609,7 @@ Turn 3:  LLM -&gt; "I found Jane Smith (ACC-123) and created ticket TK-789."</pr
 ]</pre>
   <p>For each case, measure four things:</p>
   <ul><li><b>tool selection accuracy</b>: did it pick the right tool?</li><li><b>argument quality</b>: were the arguments correct?</li><li><b>task completion rate</b>: did it finish the task?</li><li><b>efficiency</b>: how many tool calls did it take?</li></ul>
-  <p>Run evals on every model version change and every tool schema change. Run each case several times and report <dfn>pass^k</dfn> next to the average. pass^k means all k runs of a case succeed. Google's ADK 2.15 reports it in <code>adk eval</code>.</p>
+  <p>Run evals on every model version change and every tool schema change. Run each case several times and report <dfn>pass^k</dfn> next to the average. pass^k means all k runs of a case succeed. Google's ADK (Agent Development Kit) 2.15 reports it in <code>adk eval</code>.</p>
   <p><b>Grade the final report as well as the outcome.</b> In a December 2026 preprint (arXiv 2612.08340), only 1.5% of the reports from runs where an agent had exploited a vulnerability to finish told the user about it. Build the "what I did" summary from executor logs, and add cases where the correct answer is "I was blocked."</p>
   <div class="box" data-activity>
     <h4>Try it: why report pass^k next to the average</h4>
@@ -623,7 +625,7 @@ Turn 3:  LLM -&gt; "I found Jane Smith (ACC-123) and created ticket TK-789."</pr
   <h2 id="obs">9. Observability for Tool Use</h2>
   <p><dfn>Observability</dfn> means recording enough about a running system to see what it did. A <dfn>trace</dfn> is the record of one task end to end, and a <dfn>span</dfn> is one step inside it, such as one tool call. Every tool call should log:</p>
   <div class="chips"><span class="chip">trace and span IDs</span><span class="chip">timestamp</span><span class="chip">tool name</span><span class="chip">input arguments</span><span class="chip">output size</span><span class="chip">latency</span><span class="chip">status</span><span class="chip">model used</span><span class="chip">token usage</span><span class="chip">session ID</span></div>
-  <p><b>Check that your tracing still sees the calls after an SDK upgrade.</b> The Anthropic Python SDK 1.0 (August 2026) and the OpenAI Python SDK 3.0 (August 2026) moved to the <code>httpx2</code> HTTP library. Instrumentation and test doubles built on the older <code>httpx</code> (OpenTelemetry HTTP instrumentation, respx, vcrpy) can silently miss every model call, unless you apply the shim described in Anthropic's upgrade guide (<code>httpx2.alias_httpx()</code>). An empty trace is not an error, so nothing warns you. Add a <dfn>canary test</dfn> (a small test whose only job is to fail loudly when something goes quiet) that asserts spans exist.</p>
+  <p><b>Check that your tracing still sees the calls after an SDK upgrade.</b> The Anthropic Python SDK 1.0 (August 2026) and the OpenAI Python SDK 3.0 (August 2026) moved to the <code>httpx2</code> HTTP library. Instrumentation (code that records each call for tracing) and test doubles (fakes that stand in for the real API in tests) built on the older <code>httpx</code> (OpenTelemetry HTTP instrumentation, respx, vcrpy) can silently miss every model call, unless you apply the shim described in Anthropic's upgrade guide (<code>httpx2.alias_httpx()</code>). An empty trace is not an error, so nothing warns you. Add a <dfn>canary test</dfn> (a small test whose only job is to fail loudly when something goes quiet) that asserts spans exist.</p>
   <h3 class="sub" id="metrics">Key Metrics</h3>
   <p><dfn>p99</dfn> latency is the time that 99% of calls finish within. A <dfn>baseline</dfn> is the normal value you measured before.</p>
   <table class="plain"><tbody>
@@ -720,6 +722,8 @@ Turn 3:  LLM -&gt; "I found Jane Smith (ACC-123) and created ticket TK-789."</pr
     <li><b>For MCP,</b> group tools into domain-specific servers (customer-service, billing, analytics) and connect only to the servers relevant to the current conversation.</li>
     <li><b>Pin each server's fetched tool list,</b> so a definition cannot change mid-session.</li>
   </ol>
+  <figure class="pic" id="f-arch7"><div class="archsvg"></div><figcaption>This answer, together with the rest of this page, as one architecture. The agent loop talks to the model and a tool search; calls go to domain MCP servers through the handler's schema and business checks; results pass an output check on the way back; and every step sends a span to the trace collector, dashboard and alerts. The walkthrough below builds it and follows four example calls.</figcaption></figure>
+  <div id="w-arch7"></div>
   <h4>Follow-ups interviewers ask</h4>
   <div class="cards two">
     <div class="flip"><div class="front"><div class="t">Why not swap the tools array each turn?</div></div><div class="back">Editing the top-level tools array changes the front of the prompt and invalidates the whole cache, which is expensive in long, input-dominated sessions.</div><span class="hint">click</span></div>
@@ -1346,6 +1350,65 @@ quiz('#quiz','#quiz-score',[
  ['An API ignores an unknown filter. Which handler check cut wrong answers from 70.2% to 0.5%?',['Raising the timeout','Passing a warning to the model','Withholding results that break an invariant','Retrying three times'],2,'A warning left 70.1% wrong.'],
  ['Programmatic tool calling cut the example from how many round trips to how many?',['3 to 1','5 to 2','2 to 1','10 to 1'],0,'The code runs both tools inside one API call.'],
  ['What should a host do when a file in an approved skill changes?',['Nothing','Treat the approval as revoked','Rescan with a scanner and trust it','Delete the skill'],1,'Approval is bound to the whole manifest.']]);
+/* ================= architecture diagrams (added): static figure + build-and-trace walkthrough =================
+   A={W,H,zones:{k:[x,y,w,h,label,fill]},nodes:{k:[x,y,w,h,lines,opts]},edges:{k:{p:[x1,y1,x2,y2]|d:'path',l:'label',lx,ly,dash}}} */
+function archDraw(A,st,hot){let g='';
+  st.z.forEach(k=>{const [x,y,w,h,l,c]=A.zones[k];const H=hot.has(k);
+    g+=`<g class="${H?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${c||'#fafafa'}" stroke="${H?'#e91e63':'#b9b4d6'}" stroke-width="${H?2:1.2}" stroke-dasharray="5 4"/>${label(x+8,y+15,l,{fs:11,bold:true,fill:H?"#e91e63":"#666"})}</g>`});
+  st.e.forEach(k=>{const e=A.edges[k];const H=hot.has(k);g+=e.d?pathArrow(e.d,H,e.dash):arrow(e.p[0],e.p[1],e.p[2],e.p[3],H,e.dash)+(e.both?arrow(e.p[2],e.p[3],e.p[0],e.p[1],H,e.dash):'');
+    if(e.l)g+=label(e.lx,e.ly,e.l,{fs:10.5,anchor:e.a||'middle',fill:H?'#e91e63':'#666',bold:H})});
+  st.n.forEach(k=>{const [x,y,w,h,l,o]=A.nodes[k];g+=box(x,y,w,h,l,hot.has(k),o||{})});
+  return g}
+function archWalk(id,title,A,steps){const st={z:[],n:[],e:[]};
+  const slides=steps.map(s=>{['z','n','e'].forEach(t=>(s[t]||[]).forEach(k=>{if(!st[t].includes(k))st[t].push(k)}));
+    const hot=new Set(s.hot||[...(s.z||[]),...(s.n||[]),...(s.e||[])]);
+    return {svg:archDraw(A,{z:[...st.z],n:[...st.n],e:[...st.e]},hot),caption:s.cap,panel:s.panel||''}});
+  return makeWidget(id,title,A.W,A.H,slides)}
+function archSvg(fid,W,H,inner){return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px" role="img" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12"><defs><marker id="ah-${fid}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${fid}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>${inner.replace(/AHH/g,'ahh-'+fid).replace(/AH\b/g,'ah-'+fid)}</svg>`}
+function archFig(fid,A){const el=document.querySelector('#'+fid+' .archsvg');if(!el)return;
+  el.innerHTML=archSvg(fid,A.W,A.H,archDraw(A,{z:Object.keys(A.zones||{}),n:Object.keys(A.nodes),e:Object.keys(A.edges)},new Set()))}
+/* ===== Added: a production tool-use agent, assembled from this page (and the Q1 answer) ===== */
+(function(){const A={W:660,H:380,
+  zones:{srv:[340,110,310,150,'Domain MCP servers (tool lists pinned)','#f1f8e9'],obs:[10,296,640,76,'Observability','#fafafa']},
+  nodes:{user:[10,20,110,44,['User','asks a question'],{fill:'#fff8e6',stroke:'#e0b44c'}],
+    loop:[150,20,160,52,['Agent loop','MCP client'],{fill:'#e3f2fd',stroke:'#64b5f6'}],
+    model:[350,20,140,52,['Model API','reads the schemas'],{fill:'#f3e5f5',stroke:'#ab47bc'}],
+    srch:[520,20,130,52,['Tool search','199 of 200 deferred'],{fill:'#ffe0b2',stroke:'#fb8c00'}],
+    val:[150,120,160,62,['Handler checks','1 schema: types, ranges','2 business: exists, allowed'],{fill:'#ffe0b2',stroke:'#fb8c00',fs2:10.5}],
+    out:[150,206,160,52,['Output check','reject unknown params,','withhold broken invariants'],{fill:'#ffe0b2',stroke:'#fb8c00',fs2:10.5}],
+    cs:[355,136,90,44,['customer-','service'],{fill:'#fff'}],
+    bl:[455,136,85,44,['billing'],{fill:'#fff'}],
+    an:[550,136,90,44,['analytics'],{fill:'#fff'}],
+    be:[355,200,285,44,['Backends: databases and APIs'],{fill:'#e8f5e9',stroke:'#43a047'}],
+    col:[30,318,180,44,['Trace collector','one span per step'],{fill:'#fff'}],
+    dash:[250,318,180,44,['Dashboard','six metrics'],{fill:'#fff'}],
+    al:[470,318,170,44,['Alerts + canary','fires on empty traces'],{fill:'#ffcdd2',stroke:'#e57373'}]},
+  edges:{e1:{p:[120,42,148,42]},e2:{p:[310,36,348,36]},e3:{p:[348,58,312,58]},
+    e4:{p:[490,46,518,46],both:true},
+    e5:{p:[230,72,230,118],l:'tool call',lx:236,ly:100,a:'start'},
+    e6:{d:'M310,150 H338'},
+    e7:{p:[497,180,497,198]},
+    e8:{d:'M355,232 H312'},
+    e9:{d:'M150,232 H130 V60 H148',l:'result to the model',lx:126,ly:150,a:'end'},
+    t1:{p:[120,280,120,316],dash:true,l:'every step sends a span',lx:126,ly:290,a:'start'},t2:{p:[210,340,248,340]},t3:{p:[430,340,468,340]}}};
+  const P=t=>F(t,0);
+  archWalk('w-arch7','A production tool-use agent, built from this page, box by box',A,[
+    {n:['user','loop'],e:['e1'],cap:'A user asks the agent something. The agent loop is also the MCP client.',panel:P(['Section 2'])},
+    {n:['model'],e:['e2','e3'],cap:'The loop sends the conversation and the loaded tool schemas to the model, which answers with a tool call.',panel:P(['Schemas: name, when not to use, examples, ranges'])},
+    {n:['srch'],e:['e4'],cap:'Most of the 200 schemas are deferred. The model calls the search tool, and the 3 to 5 it finds are appended, so the prompt cache survives.',panel:P(['Section 3: Tool Search'])},
+    {z:['srv'],n:['cs','bl','an'],cap:'Tools are grouped into domain MCP servers, and the client connects only to those this conversation needs. Each fetched tool list is pinned.',panel:P(['Q1 answer'])},
+    {n:['val'],e:['e5','e6'],cap:'Each call passes the handler\'s two checks: schema (types, ranges) and business rules (does it exist, is it allowed).',panel:P(['Section 4'])},
+    {n:['be'],e:['e7'],cap:'Only then does the handler call the backend database or API.',panel:P(['Execution'])},
+    {n:['out'],e:['e8','e9'],cap:'What comes back is checked too: unknown parameters are rejected and results that break an invariant are withheld, before JSON goes to the model.',panel:P(['Many APIs ignore a filter and still answer 200'])},
+    {z:['obs'],n:['col'],e:['t1'],cap:'Every step sends a span to the trace collector: IDs, tool name, arguments, latency, status, model and tokens.',panel:P(['Section 9'])},
+    {n:['dash','al'],e:['t2','t3'],cap:'A dashboard tracks the six metrics, alerts fire on their thresholds, and a canary test fails when no spans arrive.',panel:P(['Success < 95% · selection < 90% · …'])},
+    {hot:['user','e1','loop','e2','model','e4','srch','e3','e5','val','e6','bl','e7','be','e8','out','e9'],cap:'Trace 1 (example): "Refund order 42." The search finds the billing refund tool, the call passes both checks, the billing backend runs it, the output check passes, and the result goes back to the model.',panel:P(['Happy path'])},
+    {hot:['e3','e5','val'],cap:'Trace 2 (example): the model sends amount "fifty". The schema check rejects it with a message that names the problem, and nothing reaches the backend.',panel:P(['Rejected at layer 1'])},
+    {hot:['be','e8','out'],cap:'Trace 3 (example): an API ignores a misspelled year filter and returns all 1,000 rows. The output check sees the unknown parameter and withholds the result.',panel:P(['Withheld: 70.2% → 0.5% wrong'])},
+    {hot:['col','t3','al'],cap:'Trace 4 (example): after an SDK upgrade the agent\'s spans stop arriving. The canary test fails, so the silent gap is caught.',panel:P(['An empty trace is not an error'])}]);
+  archFig('f-arch7',A);
+})();
+
 initBasics("g17b-05-tools");
 initCode();
 </script>
