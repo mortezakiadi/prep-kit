@@ -187,6 +187,9 @@
   @media (max-width:900px){.stage{flex-direction:column}.cards{grid-template-columns:1fr 1fr}.outline{columns:1}}
   .row .radios label{flex:0 0 auto}
 
+.pic{overflow-x:auto}
+  .pic svg{display:block;margin:0 auto;max-width:100%;height:auto}
+  .pic .pcap{font-size:14px;color:#555;line-height:1.5;margin:8px 0 0}
 </style>
 </head>
 <body>
@@ -200,7 +203,7 @@
 
   <h2 id="about">What this chapter is about</h2>
   <p><dfn>Inference</dfn> means running a trained model to answer requests. An LLM answers by writing <dfn>tokens</dfn> (small pieces of text) one at a time. This page covers that generation loop, its two phases, sampling, stopping, speculative decoding, latency metrics, memory sizing, streaming and production serving.</p>
-  <p>Six ideas come back again and again. Click each card.</p>
+  <p>Some words used across the page. A <dfn>GPU</dfn> is the chip that runs the model; H100, H200, GB300 and Vera Rubin are NVIDIA GPUs and GPU systems from newest-but-one to newest, and Trainium is Amazon's (AWS's) own chip. An <dfn>API</dfn> is the web interface a provider sells a model through, and an <dfn>SDK</dfn> or <dfn>CLI</dfn> is the provider's code library or command-line tool for it. Numbers are stored in formats of different sizes: FP16 and BF16 take 2 bytes, FP8 and INT8 1 byte, FP4 and INT4 half a byte. Sizes use KiB, MB and GB for about a thousand, a million and a billion bytes. Six ideas come back again and again. Click each card.</p>
   <div class="cards">
     <div class="flip"><div class="front"><div class="icon">🔁</div><div class="t">One token at a time</div>How does a model write?</div><div class="back">It predicts one token, appends it, and runs again with the longer text. This is called <b>autoregressive</b> generation.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">⚖️</div><div class="t">Prefill and decode</div>Why two phases?</div><div class="back"><b>Prefill</b> reads the whole prompt at once and is limited by compute. <b>Decode</b> writes one token per step and is limited by memory bandwidth.</div><span class="hint">click to flip</span></div>
@@ -415,7 +418,7 @@ return sorted_indices[sampled_idx]</td><td>Keep the tokens up to and including t
   <ul>
     <li>Publishers now ship drafters with the weights (Tencent bundled a DFly2 drafter with both Hy4 releases in November 2026), so self-host throughput estimates should assume speculation is on, and evaluation parity checks should run through the same speculative path you serve.</li>
     <li>MLPerf Inference v6.1 (September 2026) allows speculative decoding in the gpt-oss-120b Interactive scenario, so results on that test may include it.</li>
-    <li>Speculation widens the attack surface. A vLLM advisory (GHSA-55m4-88pw-2875, CVSS 7.5) let structured output combined with speculative decoding crash the engine on Model Runner V1; 0.34.0 fixed it.</li>
+    <li>Speculation widens the attack surface. A vLLM advisory (GHSA-55m4-88pw-2875, CVSS 7.5; a GHSA is GitHub's ID for a security advisory and CVSS rates severity from 0 to 10) let structured output combined with speculative decoding crash the engine on Model Runner V1; 0.34.0 fixed it.</li>
   </ul>
   <p>The source's Speculative Decoding lesson in the Inference Optimization chapter has the full treatment.</p>
 
@@ -535,7 +538,7 @@ At 40 tokens/sec for one request: ≈ 5.6 TFLOPS sustained, under 1% of an H100'
 async def generate_stream(prompt: str):
     for token in model.generate_iter(prompt):
         yield f"data: {json.dumps({'token': token})}\n\n"
-    yield "data: [DONE]\n\n"</td><td>For each token, send one event: "data:" followed by a small JSON object and a blank line. A final "[DONE]" event says the stream is over.</td></tr>
+    yield "data: [DONE]\n\n"</td><td>For each token, send one event: "data:" followed by a small JSON object (a text format for data, such as {"token": "Hi"}) and a blank line. A final "[DONE]" event says the stream is over.</td></tr>
     <tr><td># Client
 async for event in sse_client.stream("/generate"):
     token = json.loads(event.data)["token"]
@@ -585,7 +588,7 @@ responses = model.generate_batch(batch)</td><td>Wait up to 10 ms to collect up t
   <ul>
     <li><b>TTFT reduction:</b> prefill for the shared prefix is skipped, so savings grow with the shared fraction of the prompt. Agent loops with long, stable prefixes benefit most.</li>
     <li><b>Mechanism:</b> vLLM hashes fixed-size KV blocks into a chain keyed by everything before them. The default block grew from 16 to 64 tokens in 0.34.0 (November 2026), so recheck any KV-aware router or external KV store that assumes 16. SGLang stores prefixes in a <dfn>radix tree</dfn> (a tree where shared beginnings are stored once). Evicted blocks can spill down a chain of storage tiers: GPU HBM, then host DRAM, then disk, object storage or other nodes.</li>
-    <li><b>Security:</b> a shared prefix cache is a cross-tenant <dfn>timing side channel</dfn>, because a hit returns faster than a miss, so one customer could learn what another sent. Salt cache keys per tenant (vLLM <code>cache_salt</code>) and keep the engine patched: vLLM advisory GHSA-935w-9g4m-p28p, fixed in 0.30.0, found tool-continuation turns on one API path dropping the salt. As of December 16, 2026 treat vLLM 0.35.0 as the minimum: 37 advisories name it as the patched version, including one where an integer wrap in CUDA kernels could expose another user's rows in the same batch (only once tokens times hidden size reaches 2³²). Even 0.35.0 still depends on orjson, which has unpatched critical bugs and no fixed release, so check transitive dependencies too. The source points to its Patching the AI Stack and Serving Infrastructure lessons for the full advisory list and current minimums.</li>
+    <li><b>Security:</b> a shared prefix cache is a cross-tenant <dfn>timing side channel</dfn>, because a hit returns faster than a miss, so one customer could learn what another sent. Salt cache keys per tenant (vLLM <code>cache_salt</code>) and keep the engine patched: vLLM advisory GHSA-935w-9g4m-p28p, fixed in 0.30.0, found tool-continuation turns on one API path dropping the salt. As of December 16, 2026 treat vLLM 0.35.0 as the minimum: 37 advisories name it as the patched version, including one where an integer wrap in CUDA kernels (GPU programs written in NVIDIA's CUDA language) could expose another user's rows in the same batch (only once tokens times hidden size reaches 2³²). Even 0.35.0 still depends on orjson, which has unpatched critical bugs and no fixed release, so check transitive dependencies too. The source points to its Patching the AI Stack and Serving Infrastructure lessons for the full advisory list and current minimums.</li>
   </ul>
 </div>
 <div id="w-prefix"></div>
@@ -650,6 +653,10 @@ class RequestMetrics:
   </div>
 
   <!-- 10 -->
+  <h3 class="sub" id="s-arch">The whole serving system</h3>
+  <p>The production sections above each describe one part of a serving system. Put together they form one architecture. The picture shows it, and the walkthrough builds it part by part and follows five requests through it.</p>
+  <figure class="box pic"><div id="p-serve"></div><figcaption class="pcap">The front door admits, times and orders requests. On the GPU servers, the scheduler batches them, prefill and decode run on separate pools, the prefix cache and LoRA adapters feed them, and tokens stream back. Fallbacks and cost tracking sit around the engine.</figcaption></figure>
+  <div id="w-serve"></div>
   <h2 id="s-iq">10. Interview Questions</h2>
   <section class="qcard" id="q1"><div class="qhead"><span class="qn">Q1</span><h3>Explain the difference between prefill and decode phases.</h3></div><div class="qbody">
     <div class="think">Which phase is compute-bound and which is memory-bound? Which one drives TTFT?<br><button class="reveal">Show the answer outline</button><div class="ans">Prefill is compute-bound and drives TTFT. Decode is memory-bound, writes one token per step and drives total generation time.</div></div>
@@ -1310,6 +1317,64 @@ classifyGame('g-fall',['Request queue','Timeout','Fallback model','Prefix cache 
 wire(['q5-w','q5-o','q5-m'],()=>{const w=+$('#q5-w').value,o=+$('#q5-o').value,m=$('#q5-m').checked;const per=m?21:2.68;const n=(80-w-o)/per;
   const say=$('#q5-say');say.className='say'+(m?' bad':'');
   say.innerHTML=m?`With 64 query heads each 8K request needs about 21 GB, so batch 8 needs 8 × 21 = 168 GB, 8 times too high, and only ${Math.max(0,Math.floor(n))} request(s) would seem to fit.`:`Room for KV = 80 − ${w} − ${o} = ${80-w-o} GB. At 2.68 GB per 8K request: ${80-w-o} ÷ 2.68 = <b>${n.toFixed(1)}</b>, so roughly ${Math.floor(n)} requests. The source's "13 or 14" spans this range of weight and overhead sizes.`},{'q5-w':v=>v+' GB','q5-o':v=>v+' GB'});
+
+function wrapLines(lines,w,fs,src){const out=[];const max=Math.max(6,Math.floor((w-10)/(fs*0.52)));
+  (Array.isArray(lines)?lines:[lines]).forEach((l,k)=>{const ws=String(l).split(' ');let cur='';ws.forEach(x=>{if((cur+' '+x).trim().length>max&&cur){out.push(cur);if(src)src.push(k);cur=x}else cur=(cur+' '+x).trim()});if(cur){out.push(cur);if(src)src.push(k)}});return out}
+function nbox(n,hot,isNew){const fs=n.fs||11.5;const src=[];const L=n.nowrap?n.t:wrapLines(n.t,n.w,fs,src);if(n.nowrap)n.t.forEach((_,i)=>src.push(i));const fill=hot?'#ffc9de':(n.fill||'#f5f3ff'),stroke=hot?'#e91e63':(n.stroke||'#9c8fe0');
+  const lh=fs+3,y0=n.y+n.h/2-(L.length-1)*lh/2+fs*0.36;
+  let t=`<g class="${isNew||hot?'pop':''}"><rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="${n.r??7}" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"${n.dash?' stroke-dasharray="5 4"':''}/>`;
+  L.forEach((l,i)=>{t+=`<text x="${n.x+n.w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${fs}" font-weight="${src[i]===0&&n.bold!==false?600:400}" fill="#222">${esc(l)}</text>`});return t+'</g>'}
+function edgeGeom(a,b,force){const ax=a.x+a.w/2,ay=a.y+a.h/2,bx=b.x+b.w/2,by=b.y+b.h/2;const dx=bx-ax,dy=by-ay;
+  const horiz=force==='h'||(force!=='v'&&Math.abs(dx)/(a.w/2+b.w/2)>Math.abs(dy)/(a.h/2+b.h/2));
+  if(horiz)return dx>0?[a.x+a.w,ay,b.x-3,by]:[a.x,ay,b.x+b.w+3,by];return dy>0?[ax,a.y+a.h,bx,b.y-3]:[ax,a.y,bx,b.y+b.h+3]}
+function flowWalk(id,title,W,H,nodes,steps,o={}){const vis=new Set(o.start||[]);const texts={};const slides=[];let prev=new Set(vis);
+  steps.forEach(st=>{(st.rm||[]).forEach(k=>vis.delete(k));(st.add||[]).forEach(k=>vis.add(k));Object.assign(texts,st.set||{});
+    const hot=new Set(st.hot||st.add||[]);let g=o.bg||'';
+    [...vis].filter(k=>!k.includes('>')).forEach(()=>{});
+    // edges first
+    [...vis].filter(k=>k.includes('>')).forEach(k=>{const [ab,lab]=k.split('|');const [a,b]=ab.split('>');const A=nodes[a],B=nodes[b];if(!A||!B)return;
+      const [x1,y1,x2,y2]=(o.geom&&o.geom[k])||edgeGeom(A,B,o.dir);const h=hot.has(k),nw=!prev.has(k);
+      g+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${h?'#e91e63':'#999'}" stroke-width="${h?2.6:1.4}" marker-end="url(#${h?'AHH':'AH'})" class="${h||nw?'draw':''}"/>`;
+      if(lab){const mx=(x1+x2)/2,my=(y1+y2)/2;g+=`<text x="${Math.abs(x2-x1)>Math.abs(y2-y1)?mx:mx+4}" y="${my-5}" text-anchor="${Math.abs(x2-x1)>Math.abs(y2-y1)?'middle':'start'}" font-size="10.5" fill="${h?'#c2185b':'#666'}" font-style="italic">${esc(lab)}</text>`}});
+    [...vis].filter(k=>!k.includes('>')).forEach(k=>{const n=nodes[k];if(!n)return;const nn=Object.assign({},n,texts[k]?{t:texts[k]}:{});g+=nbox(nn,hot.has(k),!prev.has(k))});
+    slides.push({svg:g+(st.extra||''),caption:st.cap,panel:st.panel||''});prev=new Set(vis)});
+  return makeWalk(id,title,W,H,slides)}
+/* ===== picture helpers: static diagrams drawn with the page's own box and arrow helpers ===== */
+function pic(id,W,H,g){const d=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  document.getElementById(id).innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${d}${g.replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`}
+/* the finished architecture as one static picture: every node and every labelled edge */
+function archPic(id,W,H,N,keys,o={}){let g=o.bg||'';
+  keys.filter(k=>k.includes('>')).forEach(k=>{const [ab,lab]=k.split('|');const [a,b]=ab.split('>');const A=N[a],B=N[b];
+    const [x1,y1,x2,y2]=(o.geom&&o.geom[k])||edgeGeom(A,B,o.dir);g+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#999" stroke-width="1.4" marker-end="url(#AH)"/>`;
+    if(lab){const mx=(x1+x2)/2,my=(y1+y2)/2,h=Math.abs(x2-x1)>Math.abs(y2-y1);g+=`<text x="${h?mx:mx+4}" y="${my-5}" text-anchor="${h?'middle':'start'}" font-size="10.5" fill="#666" font-style="italic">${esc(lab)}</text>`}});
+  keys.filter(k=>!k.includes('>')).forEach(k=>g+=nbox(N[k],false,false));pic(id,W,H,g)}
+/* ===== Architecture: a production inference service, from the Production Considerations sections ===== */
+(function(){const an=(x,y,w,h,t,o={})=>Object.assign({x,y,w,h,t,fs:10.5},o);const W=640;
+  const AQ={fill:'#e3f2fd',stroke:'#64b5f6'},AU={fill:'#fff8e6',stroke:'#f3d58a'},AE={fill:'#e8f5e9',stroke:'#43a047'};
+  const zone=(y,h,l)=>`<rect x="4" y="${y}" width="${W-8}" height="${h}" rx="10" fill="none" stroke="#bbb" stroke-dasharray="4 4"/><text x="${W-10}" y="${y+h-6}" text-anchor="end" font-size="10.5" fill="#777">${l}</text>`;
+  const PP=(h,t)=>`<h3>${h}</h3><p>${t}</p>`;
+  const N={cl:an(10,28,90,50,['Client'],AU),api:an(125,28,120,50,['API','timeouts, admission control']),q:an(270,28,130,50,['Request queue','high and low priority']),sch:an(425,28,140,50,['Scheduler','continuous batching']),
+    pf:an(425,128,140,50,['Prefill pool','compute-bound']),dc:an(270,128,130,50,['Decode pool','bandwidth-bound']),str:an(125,128,120,50,['SSE stream','tokens to the client'],AE),
+    pc:an(425,208,140,50,['Prefix cache','HBM, then DRAM, then disk'],AQ),lora:an(290,208,110,48,['LoRA adapters','in host RAM or SSD'],AQ),
+    fb:an(10,288,235,44,['Fallback models','another vendor, then a small fast model'],{dash:true}),cost:an(270,288,240,44,['Cost tracking','uncached, cached and output tokens per request'],AE)};
+  const o={bg:zone(8,96,'Front door')+zone(112,162,'On the GPU servers')+zone(280,58,'Around the engine'),geom:{'api>fb':[130,78,60,286],'str>cost|per-request metrics':[185,178,300,286],'sch>pf|batch':[495,78,495,126]}};
+  const st=[{add:['cl'],cap:'A <b>client</b> sends a prompt and wants the answer streamed back.',panel:PP('The design','Built from the Production Considerations and Streaming sections of this lesson.')},
+   {add:['api','cl>api'],cap:'The <b>API</b> applies a timeout to every request and admission control: when the queue is full it returns a fast error instead of letting requests wait forever.',panel:PP('Admission control','vLLM 0.29 added --max-num-queued-reqs and --max-num-queued-tokens for this.')},
+   {add:['q','api>q'],cap:'The <b>request queue</b> has a high and a low priority lane. Priority comes from the customer tier, the request type, the wait so far and the estimated compute cost.',panel:PP('Prioritization','High-priority requests are taken first.')},
+   {add:['sch','q>sch'],cap:'The <b>scheduler</b> runs continuous batching: a new request joins the batch as soon as any running request finishes.',panel:PP('Why','Anyscale measured up to 23 times the throughput of naive static batching.')},
+   {add:['pf','sch>pf|batch'],cap:'The <b>prefill pool</b> reads each whole prompt at once and builds its KV cache. That work is compute-bound.',panel:PP('Prefill','Many tokens in one big step.')},
+   {add:['dc','pf>dc'],cap:'The KV cache moves to the <b>decode pool</b>, which writes one token per step. That work is bandwidth-bound, so the two run on separate GPUs.',panel:PP('Disaggregated','Separate pools let each be sized for its own bottleneck.')},
+   {add:['str','dc>str','str>cl'],cap:'Each new token goes back to the client over an <b>SSE stream</b>, so the user sees text from the first token.',panel:PP('Streaming','SSE (server-sent events) sends one small event per token.')},
+   {add:['pc','pc>pf|cached prefix'],cap:'The <b>prefix cache</b> keeps the KV cache of shared prompt starts, hashed in 64-token blocks and salted per tenant. Old blocks spill from GPU memory (HBM) to host DRAM, then to disk.',panel:PP('Security','A cache hit returns faster than a miss, so without a per-tenant salt one tenant could detect another\'s prompts.')},
+   {add:['lora','lora>dc|adapter'],cap:'<b>LoRA adapters</b>, a few megabytes each, wait in host RAM or SSD and are swapped in per request, so one base model serves many fine-tuned versions.',panel:PP('Multi-LoRA','1,000 separate models would need terabytes of GPU memory.')},
+   {add:['fb','api>fb'],cap:'On a rate limit or a timeout, the request goes to a <b>fallback model</b>: at least one from another vendor, and a small fast model for timeouts.',panel:PP('Graceful degradation','A sibling model from the same vendor often fails at the same moment.')},
+   {add:['cost','str>cost|per-request metrics'],cap:'<b>Cost tracking</b> records uncached input, cached input and output tokens for every request, and prices each at its own rate.',panel:PP('Cost','Output tokens include reasoning tokens.')},
+   {add:[],hot:['cl','cl>api','api','api>q','q','q>sch','sch','sch>pf|batch','pf','pc','pc>pf|cached prefix','pf>dc','dc','dc>str','str','str>cl'],cap:'<b>Trace 1, an agent turn with a long shared system prompt.</b> The prefix is already in the cache, so prefill only reads the new part, and the first token arrives sooner.',panel:PP('Trace 1','Savings scale with the shared share of the prompt.')},
+   {add:[],hot:['pf','pf>dc','dc'],cap:'<b>Trace 2, a 10,000-token prompt.</b> Llama-3.1-70B in BF16 stores 320 KiB per token, so about 3 GB of KV cache moves from prefill to decode, roughly 65 ms at 400 Gb/s.',panel:PP('Trace 2',F(['10,000 × 327,680 bytes ≈ 3.3 GB','400 Gb/s ÷ 8 = 50 GB/s','3.3 GB ÷ 50 GB/s ≈ 0.065 s'],[0,1,2]))},
+   {add:[],hot:['lora','lora>dc|adapter','dc'],cap:'<b>Trace 3, a request for customer 417\'s fine-tuned model</b> (an example). Its adapter is loaded from host RAM and applied in the same batch as other customers\' requests.',panel:PP('Trace 3','S-LoRA kernels mix different adapters in one batch.')},
+   {add:[],hot:['cl','cl>api','api','api>fb','fb'],cap:'<b>Trace 4, the primary provider rate-limits.</b> The API sends the request to the cross-vendor fallback instead of failing.',panel:PP('Trace 4','Anthropic logged at least 12 major incidents in 44 days, so this path gets used.')},
+   {add:[],hot:['api'],cap:'<b>Trace 5, a traffic spike.</b> The queue is full, so admission control returns a fast error at once, and the requests already running keep their speed.',panel:PP('Trace 5','An unbounded queue would turn the spike into timeouts for everyone.')}];
+  flowWalk('w-serve','A production inference service, box by box',W,344,N,st,o);archPic('p-serve',W,344,N,[...new Set(st.flatMap(s=>s.add))],o)})();
 
 initPage();
 </script>

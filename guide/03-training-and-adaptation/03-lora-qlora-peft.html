@@ -185,6 +185,10 @@
   .chk{display:flex;align-items:center;gap:8px;font-size:14.5px;margin:6px 0;line-height:1.45}
   .chk input{flex:0 0 auto}
 
+  /* static figures added in the teaching pass */
+  .fig{margin:16px 0;padding:12px 14px;border:1px solid #e6e4f5;border-radius:10px;background:#fff}
+  .fig svg{display:block;max-width:100%;height:auto;margin:0 auto}
+  .fig figcaption{font-size:13.5px;color:#555;line-height:1.5;margin-top:8px}
 </style>
 </head>
 <body>
@@ -200,7 +204,7 @@
   <div class="cards" data-activity>
     <div class="flip"><div class="front"><div class="icon">🧊</div><div class="t">Freeze, then add</div>What does LoRA change?</div><div class="back">The original weight matrix <b>W</b> is frozen. Two small matrices, <b>A</b> and <b>B</b>, are trained, and their product is added to W's output.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">📐</div><div class="t">Rank and alpha</div>Which two numbers set the size and strength?</div><div class="back">The <b>rank r</b> sets how big A and B are. The update is multiplied by <b>alpha ÷ r</b>.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">🗜️</div><div class="t">QLoRA</div>How do you fit 70B on one GPU?</div><div class="back">Store the frozen base in <b>4 bits (NF4)</b>, keep the gradients in 16 bits, and page optimizer state to CPU memory during spikes.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🗜️</div><div class="t">QLoRA</div>How do you fit 70B on one GPU?</div><div class="back">Store the frozen base in <b>4 bits (NF4)</b>, keep the gradients in 16 bits, and page optimizer state (the running averages the optimizer keeps for each trained number) to CPU memory during spikes.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🧪</div><div class="t">DoRA, VeRA, RS-LoRA</div>What came after LoRA?</div><div class="back">DoRA splits the update into size and direction. VeRA shares random matrices and trains tiny vectors. RS-LoRA scales by alpha ÷ √r for high ranks.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🔀</div><div class="t">Many adapters, one base</div>How are adapters served?</div><div class="back">One base model serves a batch where each row can use a different adapter. Loading an adapter is an admin operation with security risk.</div><span class="hint">click to flip</span></div>
   </div>
@@ -220,7 +224,7 @@
   <pre class="show"># The LoRA Equation for a Weight Matrix W:
 h = Wx + (BA)x * (alpha/r)</pre>
   <ul>
-    <li><b>W:</b> the pretrained weights. They are frozen, so no gradient is computed for them.</li>
+    <li><b>W:</b> the pretrained weights. They are frozen, so no gradient is computed for them. A <b>gradient</b> is the number that says which way, and how much, a weight should change to lower the loss.</li>
     <li><b>A, B:</b> the LoRA adapters. These are trained.</li>
     <li><b>r:</b> the rank, for example 8, 16 or 64. A has r rows and B has r columns.</li>
     <li><b>alpha:</b> a scaling factor, typically 2 × rank.</li>
@@ -254,14 +258,14 @@ h = Wx + (BA)x * (alpha/r)</pre>
   <p><dfn>Quantization</dfn> means storing numbers with fewer bits, which saves memory at some cost in precision. <dfn>QLoRA</dfn> stores the frozen base model in 4 bits, using a format called <dfn>NF4</dfn>, while the gradients that train the adapters stay in 16 bits.</p>
   <table class="plain"><tr><th>Optimization</th><th>Method</th><th>Benefit</th></tr>
     <tr><td><b>NF4 quantization</b></td><td>Normalized Float 4</td><td>Better information density than standard Int4 (4-bit whole numbers)</td></tr>
-    <tr><td><b>Double quant</b></td><td>Quantizing the quantization constants, the small scale numbers stored alongside each block of 4-bit weights</td><td>Saves about 0.37 bits per parameter, about 3 GB on a 65B model</td></tr>
+    <tr><td><b>Double quant</b></td><td>Quantizing the quantization constants, the small scale numbers stored alongside each block of 4-bit weights</td><td>Saves about 0.37 bits per parameter, about 3 GB on a 65B model: 65 billion × 0.37 bits ÷ 8 = 3.0 billion bytes</td></tr>
     <tr><td><b>Paged optimizers</b></td><td>NVIDIA Unified Memory</td><td>Moves optimizer state to CPU memory during memory spikes, instead of failing with <dfn>OOM</dfn> (out of memory)</td></tr></table>
 </div>
 <div id="w-qlora"></div>
 <div class="text">
   <div class="box" data-activity>
     <h4>Try it: base-model memory at different bit widths</h4>
-    <p class="sub">Memory for the frozen base weights only = parameters × bits ÷ 8 bytes. Adapters, activations and optimizer state come on top.</p>
+    <p class="sub">Memory for the frozen base weights only = parameters × bits ÷ 8 bytes. Adapters, activations (the numbers computed for each token as it passes through the layers) and optimizer state come on top.</p>
     <div class="row"><label>Model parameters (billions)</label><input type="range" id="qm-n" min="1" max="405" value="70"><span class="val" id="qm-n-v"></span></div>
     <div class="row"><label>Bits per weight</label><select id="qm-b"><option value="16">16 (BF16)</option><option value="8">8</option><option value="4" selected>4 (NF4)</option></select></div>
     <div class="row"><label>Double quant on (saves 0.37 bits)</label><select id="qm-dq"><option value="1">Yes</option><option value="0">No</option></select></div>
@@ -273,7 +277,7 @@ h = Wx + (BA)x * (alpha/r)</pre>
   <h2 id="adv">4. Advanced Variants</h2>
   <h3 class="sub" id="dora">1. DoRA (Weight-Decomposed Low-Rank Adaptation)</h3>
   <p>DoRA splits the weight update into a <dfn>magnitude</dfn> (how big each column of weights is) and a <dfn>direction</dfn> (which way that column points).</p>
-  <ul><li><b>Result:</b> the paper reports steady gains over LoRA at the same rank on LLaMA, LLaVA and VL-BART tasks. DoRA closes part of the gap to full fine-tuning for a small extra training cost.</li>
+  <ul><li><b>Result:</b> the paper reports steady gains over LoRA at the same rank on LLaMA, LLaVA and VL-BART tasks (a language model and two models that read images and text). DoRA closes part of the gap to full fine-tuning for a small extra training cost.</li>
   <li><b>Why it wins:</b> the model can adjust how much it changes independently of what it changes.</li></ul>
 </div>
 <div id="w-dora"></div>
@@ -305,20 +309,27 @@ h = Wx + (BA)x * (alpha/r)</pre>
   <p>A small simulation of that pattern in Python. Each request in one batch shares the base output and adds its own adapter's change. The numbers are <span class="ex">example values</span>.</p>
   <div class="code" data-src="py-multi" data-name="multi_lora.py"></div>
   <ul>
-    <li><b>The technology:</b> batched LoRA kernels, such as Punica's <dfn>SGMV</dfn>, let one decode step apply different adapters to different rows of the batch. S-LoRA's <b>Unified Paging</b> keeps adapter weights and the <dfn>KV cache</dfn> (the stored attention keys and values of each request) in one paged memory pool, with idle adapters kept in host memory.</li>
-    <li>S-LoRA reported serving thousands of adapters with up to 30× the throughput of HuggingFace PEFT and up to 4× that of vLLM at the time (2023).</li>
+    <li><b>The technology:</b> batched LoRA kernels (GPU programs that do one specific calculation), such as Punica's <dfn>SGMV</dfn>, let one decode step (one round of writing the next token for every request in the batch) apply different adapters to different rows of the batch. S-LoRA's <b>Unified Paging</b> keeps adapter weights and the <dfn>KV cache</dfn> (the stored attention keys and values of each request) in one paged memory pool, with idle adapters kept in host memory (the server's ordinary memory, outside the GPU).</li>
+    <li>S-LoRA reported serving thousands of adapters with up to 30× the throughput (requests finished per second) of HuggingFace PEFT and up to 4× that of vLLM at the time (2023).</li>
     <li>In vLLM, the capacity settings are <code>--enable-lora</code>, <code>--max-loras</code> (adapters resident per batch) and <code>--max-lora-rank</code>. The overhead grows with the rank and with the number of different adapters per batch, so benchmark your own mix.</li>
   </ul>
   <h3 class="sub">Check feature interactions before you commit</h3>
-  <p>LoRA support often lags behind other serving features. For example, vLLM's adaptive speculative verification did not support LoRA when it launched in August 2026. If a tenant's adapter silently switches off speculative decoding or a fast kernel path, that tenant's latency differs from the base model's.</p>
+  <p>LoRA support often lags behind other serving features. For example, vLLM's adaptive speculative verification (part of speculative decoding, where cheap guesses of the next tokens are checked by the full model in one pass) did not support LoRA when it launched in August 2026. If a tenant's adapter silently switches off speculative decoding or a fast kernel path, that tenant's latency differs from the base model's.</p>
   <h3 class="sub">Loading an adapter is an admin operation</h3>
-  <p>Treat adapter uploads and load routes like code deployment, and never like an API that tenants can call. SGLang's CVE-2026-15969 (severity score CVSS 9.8, advisory December 14, 2026) allowed code execution through <code>/load_lora_adapter_from_tensors</code> when LoRA was enabled, in versions up to 0.5.20. Version 0.5.21 fixed it. SGLang 1.0.0 (December 4) now returns <dfn>403</dfn> (access refused) on LoRA load routes unless the server was started with <code>--admin-api-key</code>. Current minimum versions are listed on the page <a href="../12-security-and-access/03-patching-and-secure-defaults.html">Patching the AI Stack</a>.</p>
+  <p>Treat adapter uploads and load routes like code deployment, and never like an API that tenants can call. SGLang's CVE-2026-15969 (a CVE is a public ID for a known security flaw; its CVSS severity score is 9.8 out of 10, advisory December 14, 2026) allowed code execution through <code>/load_lora_adapter_from_tensors</code> when LoRA was enabled, in versions up to 0.5.20. Version 0.5.21 fixed it. SGLang 1.0.0 (December 4) now returns <dfn>403</dfn> (access refused) on LoRA load routes unless the server was started with <code>--admin-api-key</code>. Current minimum versions are listed on the page <a href="../12-security-and-access/03-patching-and-secure-defaults.html">Patching the AI Stack</a>.</p>
   <div class="box" data-activity>
     <h4>Try it: allow or deny? <span class="score" id="ad-score"></span></h4>
-    <p class="sub">You run a multi-tenant LoRA server. Decide whether each action should be allowed.</p>
+    <p class="sub">You run a multi-tenant LoRA server (one server shared by several separate customers). Decide whether each action should be allowed.</p>
     <div id="ad"></div>
   </div>
 
+  <h3 class="sub" id="mlora-arch">The server as one system, with its admin path</h3>
+  <p>The walkthrough above shows the request path. The source adds a second path that matters as much: loading adapters, which it treats as an admin operation. The diagram puts both paths and the memory they share in one picture, and the walkthrough builds it and follows three requests.</p>
+  <figure class="fig"><div id="fig-mlora"></div>
+  <figcaption>Tenant requests use the request path only: they share one base model, and the kernel adds each one's adapter from GPU memory. New adapters arrive only through the admin path, from your deploy pipeline with the admin key, and the load route refuses everyone else.</figcaption></figure>
+</div>
+<div id="w-mlora"></div>
+<div class="text">
   <h2 id="questions">6. Interview Questions</h2>
   <p>Open each question, think first, then read the answer. Your "understood" marks are saved in this browser. Understood so far: <b id="und-n">0</b> of 2.</p>
 <section class="qcard" id="q1" data-q="1">
@@ -697,6 +708,72 @@ quiz('#quiz','#quiz-score',[
  ['Why does RS-LoRA use alpha ÷ √r?',['It saves memory','It keeps high-rank updates stable, without a lower learning rate','It makes adapters mergeable','It is required by vLLM'],1,'alpha ÷ r over-shrinks the update as r grows; alpha ÷ √r stays stable at 256 and above.'],
  ['How should adapter uploads and load routes be treated?',['As a tenant-facing API','Like code deployment, an admin operation','As read-only data','They need no controls'],1,'CVE-2026-15969 allowed code execution through an adapter load route.']]);
 
+function makeWalk(i,t,W,H,s){return makeWidget(i,t,W,H,s)}
+/* ============ architecture helper (added in the teaching pass, self-contained) ============ */
+function A_esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function A_txt(x,y,s,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.a||'start'}" font-size="${o.fs||12}" font-weight="${o.w||400}" fill="${o.c||'#222'}">${A_esc(s)}</text>`}
+function A_arrow(x1,y1,x2,y2,hot,dash){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+function A_box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"/>`;
+  const lh=o.lh||13,y0=y+h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${i===0?11:10.5}" font-weight="${i===0?600:400}" fill="#222">${A_esc(l)}</text>`});
+  return t+'</g>'}
+function archClip(a,b){const cx=a.x+a.w/2,cy=a.y+a.h/2,dx=b.x+b.w/2-cx,dy=b.y+b.h/2-cy;
+  const tx=dx?Math.abs((a.w/2)/dx):1e9,ty=dy?Math.abs((a.h/2)/dy):1e9,t=Math.min(tx,ty);return [cx+dx*t,cy+dy*t]}
+function archSVG(spec,vis,hot,trace){const N={};spec.nodes.forEach(n=>N[n.id]=n);let g='',L='';
+  const on=id=>!vis||vis.has(id);
+  (spec.zones||[]).forEach(z=>{if(!on(z.id))return;const h=hot.has(z.id);
+    g+=`<g class="${h?'pop':''}"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="10" fill="${z.fill||'#fafafa'}" stroke="${h?'#e91e63':'#bbb'}" stroke-width="${h?2:1.2}" stroke-dasharray="6 4"/>`+A_txt(z.x+10,z.y+16,z.label,{fs:11,w:700,c:h?'#e91e63':'#666'})+'</g>'});
+  spec.edges.forEach(e=>{if(!on(e.id))return;const a=N[e.from],b=N[e.to];const h=hot.has(e.id)||(trace&&trace.includes(e.id));
+    let [x1,y1]=archClip(a,b),[x2,y2]=archClip(b,a);
+    if(e.off){x1+=e.off[0];y1+=e.off[1];x2+=e.off[0];y2+=e.off[1]}
+    g+=A_arrow(x1,y1,x2,y2,h,e.dash);
+    if(e.label){const mx=(x1+x2)/2+(e.lx||0),my=(y1+y2)/2+(e.ly||0);const lw=e.label.length*5.6+8;
+      L+=`<rect x="${mx-lw/2}" y="${my-9}" width="${lw}" height="14" rx="3" fill="#fff" opacity="0.92"/>`+A_txt(mx,my+2,e.label,{a:'middle',fs:10,c:h?'#e91e63':'#555',w:h?700:400})}});
+  spec.nodes.forEach(n=>{if(!on(n.id))return;g+=A_box(n.x,n.y,n.w,n.h,n.lines,hot.has(n.id)||(trace&&trace.includes(n.id)),{fs:11,lh:13,fill:n.fill,stroke:n.stroke})});
+  return g+L}
+function archFig(elId,spec,title){const el=document.getElementById(elId);if(!el)return;
+  el.innerHTML=`<svg viewBox="0 0 ${spec.W} ${spec.H}" width="${spec.W}" height="${spec.H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12"><defs><marker id="AH" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="AHH" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>${A_txt(10,18,title,{w:600,fs:13})}${archSVG(spec,null,new Set(),null).replace(/#AHH\)/g,'#AHH-'+elId+')').replace(/#AH\)/g,'#AH-'+elId+')')}</svg>`.replace('id="AH"','id="AH-'+elId+'"').replace('id="AHH"','id="AHH-'+elId+'"')}
+/* steps: [ids to add, ids hot, caption, trace ids (optional), panel note (optional)] */
+function archWalk(id,title,spec,steps){const vis=new Set();const notes=[];
+  const slides=steps.map(([add,hot,cap,trace,note])=>{(add||[]).forEach(x=>vis.add(x));if(note)notes.push(note);
+    const H=new Set(hot||[]);(trace||[]).forEach(x=>H.add(x));
+    return {svg:A_txt(10,18,spec.title||'',{w:600,fs:13})+archSVG(spec,new Set(vis),H,null),caption:cap,panel:'<h3>'+(spec.panelTitle||'What each part does')+'</h3><ul>'+notes.map((t,i)=>`<li class="${i===notes.length-1&&note?'fade-in':''}">${t}</li>`).join('')+'</ul>'}});
+  makeWalk(id,title,spec.W,spec.H,slides)}
+
+/* ============ a multi-LoRA server with its admin path (added in the teaching pass) ============ */
+(function(){
+  const spec={W:640,H:330,title:'A multi-tenant LoRA server: the request path and the admin path',zones:[
+    {id:'zt',x:8,y:32,w:140,h:290,label:'Callers'},{id:'zd',x:160,y:32,w:300,h:180,label:'Request path (data plane)',fill:'#f3f8ff'},
+    {id:'zc',x:160,y:222,w:300,h:100,label:'Admin path (control plane)',fill:'#fff8e6'},{id:'zm',x:472,y:32,w:160,h:290,label:'Memory',fill:'#f6fbf4'}],
+   nodes:[
+    {id:'ten',x:18,y:66,w:120,h:56,lines:['Tenants','finance, legal,','medical']},
+    {id:'adm',x:18,y:244,w:120,h:56,lines:['Your deploy','pipeline, with','the admin key']},
+    {id:'batch',x:172,y:58,w:130,h:50,lines:['Batch of requests','each names its adapter']},
+    {id:'kern',x:318,y:58,w:130,h:50,lines:['Base model plus','batched LoRA kernel']},
+    {id:'cfg',x:300,y:136,w:150,h:56,lines:['vLLM limits:','--max-loras per batch,','--max-lora-rank']},
+    {id:'load',x:172,y:250,w:276,h:50,lines:['LoRA load route','refused (403) without --admin-api-key']},
+    {id:'pool',x:484,y:58,w:138,h:66,lines:['GPU paged pool','resident adapters','and KV cache']},
+    {id:'host',x:484,y:200,w:138,h:56,lines:['Host memory','idle adapters']}],
+   edges:[
+    {id:'e1',from:'ten',to:'batch',label:'requests'},{id:'e2',from:'batch',to:'kern'},{id:'e3',from:'kern',to:'pool',label:'reads'},
+    {id:'e4',from:'host',to:'pool',label:'swap in',lx:30},{id:'e5',from:'adm',to:'load',label:'upload'},{id:'e6',from:'load',to:'host',label:'store'},
+    {id:'e7',from:'ten',to:'load',label:'blocked',dash:1,lx:-10}]};
+  archFig('fig-mlora',spec,spec.title);
+  archWalk('w-mlora','A multi-tenant LoRA server: built part by part, then three traces',spec,[
+    [['zt','ten'],['ten'],'Tenants, the separate customers sharing one server, each have their own adapter: finance, legal or medical.',null,'Each tenant has its own adapter.'],
+    [['zd','batch','e1'],['batch','e1'],'Their requests are grouped into one batch, and each request names the adapter it needs.',null,'One batch mixes requests for different adapters.'],
+    [['kern','e2'],['kern','e2'],'The base model runs once for the whole batch, and a batched LoRA kernel (a GPU program such as Punica\'s SGMV) adds each row\'s own adapter change.',null,'The batched kernel applies a different adapter per row.'],
+    [['zm','pool','e3'],['pool','e3'],'Resident adapters and the KV cache share one paged pool of GPU memory, as in S-LoRA\'s Unified Paging.',null,'Adapters and the KV cache share GPU memory.'],
+    [['host','e4'],['host','e4'],'Idle adapters wait in host memory, the server\'s ordinary memory, and are swapped in when a request needs them.',null,'Idle adapters wait in host memory.'],
+    [['cfg'],['cfg'],'vLLM\'s settings cap how many adapters can be resident per batch and how high their rank can be.',null,'Capacity is set by --max-loras and --max-lora-rank.'],
+    [['zc','adm','load','e5','e6'],['adm','load','e5','e6'],'Loading a new adapter is a separate admin path, used by your deploy pipeline with the admin key, like a code deployment.',null,'Adapter loading is an admin operation.'],
+    [['e7'],['e7'],'Tenants cannot reach the load route. SGLang 1.0.0 returns 403, the code for "access refused", unless the server was started with --admin-api-key.',null,'Tenants get 403 on the load route.'],
+    [[],[],'Trace 1. A legal-tenant request joins the batch, the base model runs once, and the kernel adds the legal adapter\'s change from the GPU pool.',['ten','e1','batch','e2','kern','e3','pool']],
+    [[],[],'Trace 2. A medical request arrives while the medical adapter is idle. It is swapped in from host memory first, which adds a little delay for that request.',['host','e4','pool','kern']],
+    [[],[],'Trace 3. A tenant calls the load route directly with its own tensors, the attack behind CVE-2026-15969. The route refuses it with 403, and only the deploy pipeline can upload.',['ten','e7','load'],'CVE-2026-15969 (CVSS 9.8) allowed code execution through that route up to SGLang 0.5.20.'],
+  ]);
+})();
 initBasics("g03-03-lora");
 initCode();
 </script>

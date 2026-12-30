@@ -197,6 +197,10 @@
   .report h6{font-size:14px;margin:10px 0 4px;color:#3730a3}
   .report p,.report li{font-size:14.5px}
 
+  /* static figures added in the teaching pass */
+  .fig{margin:16px 0;padding:12px 14px;border:1px solid #e6e4f5;border-radius:10px;background:#fff}
+  .fig svg{display:block;max-width:100%;height:auto;margin:0 auto}
+  .fig figcaption{font-size:13.5px;color:#555;line-height:1.5;margin-top:8px}
 </style>
 </head>
 <body>
@@ -411,6 +415,13 @@ response = model.generate(
   <h3 class="sub">2.7 Cost Optimization Summary</h3>
   <div class="tblwrap"><table class="plain "><tr><th>Strategy</th><th>Effort</th><th>Potential Savings</th></tr><tr><td>Model routing</td><td>Medium</td><td>50-70%</td></tr><tr><td><b>Context Caching</b></td><td>Low</td><td><b>90-97.5% (cached input)</b></td></tr><tr><td>Prompt optimization</td><td>Low</td><td>20-40%</td></tr><tr><td>Response caching</td><td>Medium</td><td>20-40%</td></tr><tr><td>Batch / Flex tiers</td><td>Low</td><td>50% (OpenAI, Anthropic, Google, OpenRouter); 30-40% on OpenAI background windows</td></tr><tr><td>Prompt-length routing</td><td>Low</td><td>Up to 50% on requests near OpenAI's or xAI's threshold, up to 80% near Haiku 5.5's</td></tr><tr><td>Off-peak scheduling</td><td>Low</td><td>50% (DeepSeek)</td></tr></table></div>
 
+  <h3 class="sub" id="costarch">2.8 The strategies as one system</h3>
+  <p>Interview question 1 asks how to cut the cost of a high-volume RAG application, and its answer stacks the strategies above into one service. The diagram shows where each strategy sits. The walkthrough builds it part by part and follows four requests through it. Prices are the guide's, for the request shape of 2,600 input and 300 output tokens.</p>
+  <figure class="fig"><div id="fig-costrag"></div>
+  <figcaption>A question first meets the response cache. On a miss it gets retrieved context, passes the prompt-length check, and the classifier picks the cheapest tier that can answer. A failed quality check falls back to GPT-6.2 Sol. Offline work goes to Batch, and monitoring watches the cost.</figcaption></figure>
+</div>
+<div id="w-costrag"></div>
+<div class="text">
   <h2 id="cache">3. Context Caching Economics</h2>
   <p><b>The rule still holds:</b> if a stable prefix (the system prompt, tool definitions, a shared document set) is more than a few thousand tokens and gets reused within the TTL, cache it. A <dfn>prefix</dfn> is the unchanging start of a prompt. What changed in 2026 is that cache terms differ by model, so you have to do the arithmetic per model.</p>
   <p><b>Break-even.</b> Caching costs a write premium of <code>(write_mult − 1)</code> once, and saves <code>(1 − read_mult)</code> on every reread. So:</p>
@@ -444,7 +455,7 @@ response = model.generate(
       <li><b>OpenAI</b> (GPT-5.6 and later): the minimum cacheable prompt is 1,024 tokens. <code>prompt_cache_options.ttl</code> accepts <code>"30m"</code> (the default) or <code>"12h"</code> (Responses API only), and reads cost the same for both. The 272K long-context rate applies to cached tokens too. Cache entries written by 2-hour or 8-hour background requests cannot be reused by ordinary Standard requests.</li>
       <li><b>OpenAI GPT-6.2 and later bill top-level <code>instructions</code> uncached.</b> They are appended after <code>input</code>, so they cost the full input rate even on a cache hit. Moving from GPT-6.1 without changing anything turns a cached system prompt into full-price input. Put stable rules in a first <code>developer</code> message instead. Editing earlier conversation items now also drops reasoning, as well as cache hits, so append instead of editing (see the Context Engineering lesson).</li>
       <li><b>Anthropic:</b> the minimum cacheable prompt on Fable 5.2 and the 5.5 models is 512 tokens. Thinking blocks are bound to the conversation prefix. Editing the system prompt, tools or earlier messages returns error 400 on Fable 5.2 for every account, and on Fable 5.1, Opus 5.5 and Sonnet 5.5 for accounts created on or after August 31, 2026 (other accounts lose the block). Treat history as append-only, the same habit that keeps caches warm.</li>
-      <li><b>Gemini 4</b> caches implicitly only, so explicit-cache code written for earlier Gemini models does nothing there. Changing <code>thinking_level</code> invalidates the whole cache, so per-request effort routing quietly destroys hits. On the Gemini API, evicted prefixes can persist for up to 12 hours with no storage fee, on a best-effort basis. On Gemini 3.x, explicit caches pay storage per hour, so a cache that is written and then sits idle can cost more than it saves.</li>
+      <li><b>Gemini 4</b> caches implicitly only, so explicit-cache code written for earlier Gemini models does nothing there. Changing <code>thinking_level</code> invalidates the whole cache, so per-request effort routing quietly destroys hits. On the Gemini API, evicted prefixes (cached starts that were pushed out of the cache) can persist for up to 12 hours with no storage fee, on a best-effort basis. On Gemini 3.x, explicit caches pay storage per hour, so a cache that is written and then sits idle can cost more than it saves.</li>
       <li><b>Anthropic Haiku 5.5:</b> cache reads and writes count toward the 100K-token threshold, so caching lowers the per-token rate but never keeps a long prompt in the cheap tier.</li>
       <li><b>Observe it.</b> OpenAI's Prompt Cache Diagnostics went GA on September 8, 2026 and Anthropic's cache diagnostics on September 23. Track the hit rate as an <dfn>SLO</dfn> (service-level objective, a target you alert on). Prompt rewrites and model upgrades silently drop it to zero.</li>
     </ul></div>
@@ -455,8 +466,8 @@ response = model.generate(
   <div class="tblwrap"><table class="plain "><tr><th>Model Size</th><th>Serverless (RunPod/Together)</th><th>Reserved (Lambda/AWS)</th></tr><tr><td><b>Burst Capacity</b></td><td>Infinite (cold starts)</td><td>Fixed</td></tr><tr><td><b>Utilization</b></td><td>Pay only for compute time</td><td>24/7 fixed cost</td></tr><tr><td><b>TCO Break-even</b></td><td><b>Cost-effective &lt; 40% util</b></td><td><b>Cost-effective &gt; 40% util</b></td></tr></table></div>
   <p>The 40% line means: if your GPUs would be busy less than 40% of the time, pay per use; above that, reserve.</p>
   <p><b>GPU cloud arbitrage</b> moves production workloads between providers based on <dfn>spot instance</dfn> availability (spare capacity sold cheaply that can be taken back). Tools such as SkyPilot automate this, and the guide says they save up to 60% on self-hosting costs by following low-demand regions around the world. <dfn>MoE</dfn> (mixture-of-experts) models use only part of their weights per token, which cuts the compute, but every weight must still be held in GPU memory. Llama 4 Scout (109B total) fits one H100 at INT4 (4-bit numbers); Maverick (about 400B total) needs an 8×H100 node; Xiaomi says MiMo-V2.6-Flash (309B total, 15B active) fits one 8-GPU node.</p>
-  <p><b>GPU prices moved the other way from API prices in 2026, and are still rising.</b> The Silicon Data rental index on December 15 put B300 at $9.06 per GPU-hour (from $7.56 on November 5, up 20%), B200 at $7.55 (from $6.70, up 13%), H200 at $3.75 (up 7%) and H100 at $3.20 (up 8%). Read the daily table: the page labels an 18.4% rise as "7D" (seven days) that its own table shows took a month. On-demand list prices: Lambda's November 16 increase took effect, so an 8×HGX H100 is $4.59 and an 8×HGX B200 $7.69 per GPU-hour, with a single H100 SXM at $4.89 and B200 at $7.99. RunPod Secure Cloud lists H100 SXM at $4.39, H200 at $5.29, B200 at $8.99 and B300 at $9.29.</p>
-  <p><b>Vera Rubin now has public prices at a hyperscaler.</b> AWS Capacity Blocks list P7-VeraRubin at $28.93 per GPU-hour (72-GPU UltraServer) and the 8-GPU P7-Rubin at $25.83, against $16.15 for P6-B300 and $14.21 for P6-B200 on the same page. AWS plans its next rate update for January 2027. P7-Rubin costs 1.6 times the B300 price ($25.83 ÷ $16.15) for a vendor-claimed 2.6 times the dense FP4 compute, so it is cheaper only if your workload can use that compute.</p>
+  <p><b>GPU prices moved the other way from API prices in 2026, and are still rising.</b> The Silicon Data rental index on December 15 put B300 at $9.06 per GPU-hour (from $7.56 on November 5, up 20%), B200 at $7.55 (from $6.70, up 13%), H200 at $3.75 (up 7%) and H100 at $3.20 (up 8%). Read the daily table: the page labels an 18.4% rise as "7D" (seven days) that its own table shows took a month. On-demand list prices: Lambda's November 16 increase took effect, so an 8×HGX H100 (an NVIDIA board holding eight H100s) is $4.59 and an 8×HGX B200 $7.69 per GPU-hour, with a single H100 SXM (the version that plugs straight into the board) at $4.89 and B200 at $7.99. RunPod Secure Cloud lists H100 SXM at $4.39, H200 at $5.29, B200 at $8.99 and B300 at $9.29.</p>
+  <p><b>Vera Rubin now has public prices at a hyperscaler.</b> AWS Capacity Blocks (GPUs reserved for a fixed block of time) list P7-VeraRubin, a machine with NVIDIA's newest Vera Rubin chips, at $28.93 per GPU-hour (72-GPU UltraServer, many GPUs wired together as one system) and the 8-GPU P7-Rubin at $25.83, against $16.15 for P6-B300 and $14.21 for P6-B200 on the same page. AWS plans its next rate update for January 2027. P7-Rubin costs 1.6 times the B300 price ($25.83 ÷ $16.15) for a vendor-claimed 2.6 times the dense FP4 compute (the calculations per second it can do on 4-bit numbers), so it is cheaper only if your workload can use that compute.</p>
 
   <h3 class="sub">4.1 When Self-Hosting Makes Sense</h3>
   <p>The guide compares API bills at 1M requests a month, each with 2,000 input and 500 output tokens, against one self-hosted node.</p>
@@ -475,11 +486,19 @@ Self-hosted MiMo-V2.6-Flash (309B / 15B active, MIT) on one 8x H100 node:
 - Engineering time: $5,000/month (0.5 FTE)
 - Ops overhead: $2,000/month
 - Total: ~$25,700 to $33,800/month, before N+1 redundancy</pre>
+  <div class="eq">index rate:     $18,688 + $5,000 + $2,000 = $25,688 a month
+Lambda rate:    $26,806 + $5,000 + $2,000 = $33,806 a month</div>
   <p>Two terms: 730 is the number of hours in an average month (8,760 hours a year ÷ 12). <dfn>N+1 redundancy</dfn> means one spare node so the service survives a failure, and <dfn>FTE</dfn> means one full-time engineer.</p>
 </div>
 <div id="w-self"></div>
 <div class="text">
-  <p>At this volume self-hosting loses to <b>every</b> API row, including Opus. The old rule of thumb, "self-host above roughly 500K requests a month", assumed only frontier APIs existed. It does not survive a $0.10 / $0.50 closed tier and hosted open weights at $0.14 / $0.28. Break-even is now about utilization: the node has to replace roughly $26K of API spend a month (about $34K at Lambda's on-demand rate). At this request shape that is about 2.9M requests a month against Sonnet 5.5 or GPT-6.2 Sol, about 5.7M against GPT-6.1 Terra, but about 57M requests (roughly 143B tokens, or about 54K tokens a second around the clock) against GPT-6 Luna. Measure your own throughput on the target model before believing either number.</p>
+  <p>At this volume self-hosting loses to <b>every</b> API row, including Opus. The old rule of thumb, "self-host above roughly 500K requests a month", assumed only frontier APIs existed. It does not survive a $0.10 / $0.50 closed tier and hosted open weights at $0.14 / $0.28. Break-even is now about utilization: the node has to replace roughly $26K of API spend a month (about $34K at Lambda's on-demand rate). At this request shape that is about 2.9M requests a month against Sonnet 5.5 or GPT-6.2 Sol, about 5.7M against GPT-6.1 Terra, but about 57M requests (roughly 143B tokens, or about 54K tokens a second around the clock) against GPT-6 Luna. Each number is the node's monthly cost divided by one API request's cost:</p>
+  <div class="eq">Sol or Sonnet: $25,688 ÷ $0.009   (2,000 × $2 + 500 × $10, ÷ 1M)   ≈ 2.9M requests
+Terra:         $25,688 ÷ $0.0045 (2,000 × $1 + 500 × $5, ÷ 1M)    ≈ 5.7M requests
+Luna:          $25,688 ÷ $0.00045 (2,000 × $0.10 + 500 × $0.50, ÷ 1M) ≈ 57M requests
+tokens:        57M × 2,500 tokens = 143B tokens a month
+per second:    143B ÷ (730 hours × 3,600 seconds) ≈ 54,000 tokens a second</div>
+  <p> Measure your own throughput on the target model before believing either number.</p>
   <div class="box tryit" id="t-self"><h4>Self-host or API?</h4><p class="sub">Uses the guide's request shape and node costs. Change the volume and the API you would otherwise use.</p>
     <div class="row"><label>Requests per month</label><input type="range" id="sh-n" min="100000" max="80000000" step="100000" value="1000000"><span class="val" id="sh-n-v"></span></div>
     <div class="row"><label>API it would replace</label><select id="sh-api"><option value="18000">Claude Opus 5.5 ($18,000 per 1M requests)</option><option value="9000" selected>Sonnet 5.5 / GPT-6.2 Sol ($9,000)</option><option value="4500">GPT-6.1 Terra ($4,500)</option><option value="1200">DeepSeek V4.1-Flash peak ($1,200)</option><option value="450">GPT-6 Luna / Haiku 5.5 ($450)</option><option value="315">Muse Ember 1.1 ($315)</option></select></div>
@@ -490,11 +509,11 @@ Self-hosted MiMo-V2.6-Flash (309B / 15B active, MIT) on one 8x H100 node:
   </div>
 
   <h3 class="sub">4.2 Self-Hosting Cost Components</h3>
-  <div class="tblwrap"><table class="plain "><tr><th>Component</th><th>Monthly Cost</th><th>Notes</th></tr><tr><td>GPU compute</td><td>$5K-50K</td><td>One 8x H100 node is $19K-27K; HA doubles it</td></tr><tr><td>Storage</td><td>$200-500</td><td>Model weights, logs</td></tr><tr><td>Networking</td><td>$100-500</td><td>Egress, load balancing</td></tr><tr><td>Engineering</td><td>$5K-15K</td><td>Partial FTE for ops</td></tr><tr><td>Monitoring</td><td>$100-500</td><td>Observability tools</td></tr></table></div>
+  <div class="tblwrap"><table class="plain "><tr><th>Component</th><th>Monthly Cost</th><th>Notes</th></tr><tr><td>GPU compute</td><td>$5K-50K</td><td>One 8x H100 node is $19K-27K; HA doubles it</td></tr><tr><td>Storage</td><td>$200-500</td><td>Model weights, logs</td></tr><tr><td>Networking</td><td>$100-500</td><td>Egress (data leaving the cloud), load balancing (spreading requests across servers)</td></tr><tr><td>Engineering</td><td>$5K-15K</td><td>Partial FTE for ops</td></tr><tr><td>Monitoring</td><td>$100-500</td><td>Observability tools</td></tr></table></div>
   <p>HA (high availability) means running a second copy for failover, which is why it doubles the GPU line.</p>
   <h3 class="sub">4.3 GPU Requirements by Model Size</h3>
   <p>Model size is the number of weights (7B = 7 billion). <dfn>FP16</dfn> stores each weight in 16 bits, <dfn>FP8</dfn> in 8 and <dfn>INT4</dfn> in 4, so lower precision fits a bigger model on fewer GPUs. <dfn>Tensor parallel</dfn> splits one model across several GPUs.</p>
-  <div class="tblwrap"><table class="plain sortable" data-search="Type to filter the rows, for example a model or vendor name"><tr><th>Model Size</th><th>GPU Config</th><th>Estimated Cost/Month</th></tr><tr><td>7B (INT4)</td><td>1x A10G</td><td>$500-800</td></tr><tr><td>7B (FP16)</td><td>1x A100 40GB</td><td>$1,500-2,500</td></tr><tr><td>70B (INT4)</td><td>2x A100 80GB</td><td>$5,000-8,000</td></tr><tr><td>70B (FP16)</td><td>4x A100 80GB</td><td>$10,000-15,000</td></tr><tr><td>~35B MoE, ~3B active (Qwen4-35B-A3B, FP8)</td><td>1x H100 80GB, plus 20.5 GB of host RAM for the n-gram table</td><td>$2,300-3,600</td></tr><tr><td>405B dense (INT4), e.g. Llama 3.1 405B</td><td>8x H100</td><td>$19,000-27,000</td></tr><tr><td>~300B MoE, ~15B active (MiMo-V2.6-Flash)</td><td>1x 8-GPU node</td><td>$19,000-27,000 (H100)</td></tr><tr><td>~1T MoE, ~42B active (MiMo-V2.6-Pro)</td><td>2x 8-GPU nodes (16-way tensor parallel in Xiaomi's SGLang recipe)</td><td>$37,000-54,000 (H100)</td></tr></table></div>
+  <div class="tblwrap"><table class="plain sortable" data-search="Type to filter the rows, for example a model or vendor name"><tr><th>Model Size</th><th>GPU Config</th><th>Estimated Cost/Month</th></tr><tr><td>7B (INT4)</td><td>1x A10G (an older, smaller NVIDIA GPU; the A100 below sits between it and the H100)</td><td>$500-800</td></tr><tr><td>7B (FP16)</td><td>1x A100 40GB</td><td>$1,500-2,500</td></tr><tr><td>70B (INT4)</td><td>2x A100 80GB</td><td>$5,000-8,000</td></tr><tr><td>70B (FP16)</td><td>4x A100 80GB</td><td>$10,000-15,000</td></tr><tr><td>~35B MoE, ~3B active (Qwen4-35B-A3B, FP8)</td><td>1x H100 80GB, plus 20.5 GB of host RAM for the n-gram table</td><td>$2,300-3,600</td></tr><tr><td>405B dense (INT4), e.g. Llama 3.1 405B</td><td>8x H100</td><td>$19,000-27,000</td></tr><tr><td>~300B MoE, ~15B active (MiMo-V2.6-Flash)</td><td>1x 8-GPU node</td><td>$19,000-27,000 (H100)</td></tr><tr><td>~1T MoE, ~42B active (MiMo-V2.6-Pro)</td><td>2x 8-GPU nodes (16-way tensor parallel in Xiaomi's SGLang recipe)</td><td>$37,000-54,000 (H100)</td></tr></table></div>
   <p>The H100 node rows assume $3.20 to $4.59 per GPU-hour (the Silicon Data index on December 15 up to Lambda's 8-GPU on-demand rate), and the single-GPU row tops out at Lambda's $4.89. Check one row: 8 GPUs × $3.20 × 730 hours = $18,688 and 8 × $4.59 × 730 = $26,806, which is the "$19,000-27,000" range. Extreme quantization changes the small end: Ternary Bonsai 2 27B packs a Qwen3.8-27B base into 5.95 GB at 1.72 bits per weight (Apache 2.0), but needs PrismML's own versions of the inference software.</p>
 
   <h3 class="sub">4.4 Decision Framework</h3>
@@ -561,7 +580,7 @@ Self-hosted MiMo-V2.6-Flash (309B / 15B active, MIT) on one 8x H100 node:
     <li><b>Team capabilities.</b> With no ML operations skills, use an API at any scale. With a strong infrastructure team, consider self-hosting earlier.</li>
     <li><b>Quality and licence.</b> If you need the absolute best, use APIs (frontier models). If good enough works, use self-hosted open models, after checking the licence: Kimi K3.1 Pro, Amazon Ergo, Tencent Hy4, Mistral Large 4, Muse Spark Open, MiniMax-M3.1-Flash, GLM-5.3 and Qwen's larger models all carry commercial gates.</li>
     <li><b>Other factors.</b> Data privacy may force self-hosting, though ZDR-eligible APIs (Opus 5.5, Sonnet 5.5) cover many cases. Self-hosting gives more control over latency. Fine-tuning: OpenAI ended self-serve fine-tuning on December 15, 2026, three weeks earlier than first announced, which pushes customization toward open weights.</li>
-    <li><b>The recommendation process.</b> (1) Start with APIs for the fastest iteration. (2) Build an abstraction layer so you can switch models. (3) Evaluate self-hosting when one stable workload's API spend approaches the cost of two nodes (one plus redundancy). (4) Pilot with a shadow deployment before committing.</li>
+    <li><b>The recommendation process.</b> (1) Start with APIs for the fastest iteration. (2) Build an abstraction layer (one internal interface your code calls, which hides which vendor answers) so you can switch models. (3) Evaluate self-hosting when one stable workload's API spend approaches the cost of two nodes (one plus redundancy). (4) Pilot with a shadow deployment before committing.</li>
   </ol>
   <h4>Follow-ups to practise</h4>
   <div class="cards two">
@@ -836,6 +855,76 @@ function makeWalk(id,title,W,H,slides){
 }
 document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
   if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+/* ============ architecture helper (added in the teaching pass, self-contained) ============ */
+function A_esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function A_txt(x,y,s,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.a||'start'}" font-size="${o.fs||12}" font-weight="${o.w||400}" fill="${o.c||'#222'}">${A_esc(s)}</text>`}
+function A_arrow(x1,y1,x2,y2,hot,dash){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+function A_box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"/>`;
+  const lh=o.lh||13,y0=y+h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${i===0?11:10.5}" font-weight="${i===0?600:400}" fill="#222">${A_esc(l)}</text>`});
+  return t+'</g>'}
+function archClip(a,b){const cx=a.x+a.w/2,cy=a.y+a.h/2,dx=b.x+b.w/2-cx,dy=b.y+b.h/2-cy;
+  const tx=dx?Math.abs((a.w/2)/dx):1e9,ty=dy?Math.abs((a.h/2)/dy):1e9,t=Math.min(tx,ty);return [cx+dx*t,cy+dy*t]}
+function archSVG(spec,vis,hot,trace){const N={};spec.nodes.forEach(n=>N[n.id]=n);let g='',L='';
+  const on=id=>!vis||vis.has(id);
+  (spec.zones||[]).forEach(z=>{if(!on(z.id))return;const h=hot.has(z.id);
+    g+=`<g class="${h?'pop':''}"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="10" fill="${z.fill||'#fafafa'}" stroke="${h?'#e91e63':'#bbb'}" stroke-width="${h?2:1.2}" stroke-dasharray="6 4"/>`+A_txt(z.x+10,z.y+16,z.label,{fs:11,w:700,c:h?'#e91e63':'#666'})+'</g>'});
+  spec.edges.forEach(e=>{if(!on(e.id))return;const a=N[e.from],b=N[e.to];const h=hot.has(e.id)||(trace&&trace.includes(e.id));
+    let [x1,y1]=archClip(a,b),[x2,y2]=archClip(b,a);
+    if(e.off){x1+=e.off[0];y1+=e.off[1];x2+=e.off[0];y2+=e.off[1]}
+    g+=A_arrow(x1,y1,x2,y2,h,e.dash);
+    if(e.label){const mx=(x1+x2)/2+(e.lx||0),my=(y1+y2)/2+(e.ly||0);const lw=e.label.length*5.6+8;
+      L+=`<rect x="${mx-lw/2}" y="${my-9}" width="${lw}" height="14" rx="3" fill="#fff" opacity="0.92"/>`+A_txt(mx,my+2,e.label,{a:'middle',fs:10,c:h?'#e91e63':'#555',w:h?700:400})}});
+  spec.nodes.forEach(n=>{if(!on(n.id))return;g+=A_box(n.x,n.y,n.w,n.h,n.lines,hot.has(n.id)||(trace&&trace.includes(n.id)),{fs:11,lh:13,fill:n.fill,stroke:n.stroke})});
+  return g+L}
+function archFig(elId,spec,title){const el=document.getElementById(elId);if(!el)return;
+  el.innerHTML=`<svg viewBox="0 0 ${spec.W} ${spec.H}" width="${spec.W}" height="${spec.H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12"><defs><marker id="AH" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="AHH" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>${A_txt(10,18,title,{w:600,fs:13})}${archSVG(spec,null,new Set(),null).replace(/#AHH\)/g,'#AHH-'+elId+')').replace(/#AH\)/g,'#AH-'+elId+')')}</svg>`.replace('id="AH"','id="AH-'+elId+'"').replace('id="AHH"','id="AHH-'+elId+'"')}
+/* steps: [ids to add, ids hot, caption, trace ids (optional), panel note (optional)] */
+function archWalk(id,title,spec,steps){const vis=new Set();const notes=[];
+  const slides=steps.map(([add,hot,cap,trace,note])=>{(add||[]).forEach(x=>vis.add(x));if(note)notes.push(note);
+    const H=new Set(hot||[]);(trace||[]).forEach(x=>H.add(x));
+    return {svg:A_txt(10,18,spec.title||'',{w:600,fs:13})+archSVG(spec,new Set(vis),H,null),caption:cap,panel:'<h3>'+(spec.panelTitle||'What each part does')+'</h3><ul>'+notes.map((t,i)=>`<li class="${i===notes.length-1&&note?'fade-in':''}">${t}</li>`).join('')+'</ul>'}});
+  makeWalk(id,title,spec.W,spec.H,slides)}
+
+/* ============ a cost-optimised RAG service (added in the teaching pass) ============ */
+(function(){
+  const spec={W:640,H:370,title:'A cost-optimised RAG service, from the strategies in section 2',zones:[
+    {id:'zr',x:8,y:32,w:624,h:236,label:'Request path: every live question'},{id:'zb',x:8,y:278,w:624,h:84,label:'Offline path: nobody is waiting',fill:'#f6fbf4'}],
+   nodes:[
+    {id:'user',x:18,y:60,w:80,h:44,lines:['User','question']},
+    {id:'rc',x:118,y:56,w:130,h:52,lines:['Response cache','exact, then','semantic (0.95)']},
+    {id:'vdb',x:118,y:150,w:130,h:44,lines:['Vector database','retrieved context']},
+    {id:'len',x:118,y:214,w:130,h:44,lines:['Prompt-length check','100K / 200K / 272K']},
+    {id:'cls',x:278,y:128,w:130,h:52,lines:['Complexity','classifier','score 0 to 1']},
+    {id:'luna',x:440,y:90,w:150,h:34,lines:['GPT-6 Luna (under 0.3)']},
+    {id:'terra',x:440,y:136,w:150,h:34,lines:['GPT-6.1 Terra (under 0.7)']},
+    {id:'sol',x:440,y:182,w:184,h:34,lines:['GPT-6.2 Sol (the rest)']},
+    {id:'qc',x:440,y:40,w:184,h:36,lines:['Quality check on the answer','not good enough: use Sol']},
+    {id:'mon',x:278,y:212,w:150,h:48,lines:['Monitoring: cost per','query type, cache hit','SLO, spend-cap alerts']},
+    {id:'jobs',x:18,y:306,w:170,h:44,lines:['Embedding refresh,','offline evals']},
+    {id:'batch',x:240,y:306,w:170,h:44,lines:['Batch API','0.5x, results in 24 h']}],
+   edges:[
+    {id:'e1',from:'user',to:'rc'},{id:'e2',from:'rc',to:'cls',label:'miss'},{id:'e3',from:'rc',to:'vdb',label:'search',lx:22},
+    {id:'e4',from:'vdb',to:'len',lx:22},{id:'e5',from:'cls',to:'luna',label:'easy',ly:-6},{id:'e6',from:'cls',to:'terra',label:'medium'},{id:'e7',from:'cls',to:'sol',label:'hard',ly:6},
+    {id:'e8',from:'luna',to:'qc',dash:1},{id:'e9',from:'qc',to:'sol',off:[76,0]},
+    {id:'e10',from:'len',to:'mon',dash:1},{id:'e11',from:'jobs',to:'batch',label:'queue'}]};
+  archFig('fig-costrag',spec,spec.title);
+  archWalk('w-costrag','A cost-optimised RAG service: built part by part, then four traces',spec,[
+    [['zr','user','rc','e1'],['user','rc','e1'],'Every question first meets the response cache. An exact hit, or a stored answer to a question with similarity 0.95 or more, costs no model call at all.',null,'Response cache: exact, then semantic.'],
+    [['vdb','e3'],['vdb','e3'],'On a miss, the service searches the vector database and adds the retrieved context to the prompt. That is the RAG step.',null,'The vector database supplies retrieved context.'],
+    [['len','e4'],['len','e4'],'The prompt-length check keeps each prompt under its vendor\'s cliff: 100K on Haiku 5.5, 200K on xAI and 272K on OpenAI.',null,'Keep prompts under each vendor\'s cliff.'],
+    [['cls','e2'],['cls','e2'],'A complexity classifier rates how hard the question is, from 0 to 1. It can be a decision model, which charges nothing for output.',null,'The classifier scores each question from 0 to 1.'],
+    [['luna','terra','sol','e5','e6','e7'],['luna','terra','sol','e5','e6','e7'],'Below 0.3 goes to GPT-6 Luna, below 0.7 to GPT-6.1 Terra at low or medium effort, and the rest to GPT-6.2 Sol.',null,'Three tiers, 20 times apart in price from Luna to Sol.'],
+    [['qc','e8','e9'],['qc','e8','e9'],'The fallback method checks the cheap model\'s answer and sends the question to GPT-6.2 Sol when the answer is not good enough.',null,'A quality check falls back to Sol.'],
+    [['mon','e10'],['mon','e10'],'Monitoring tracks cost per query type, the cache hit rate as an SLO, and alerts before a spend cap stops traffic.',null,'Monitoring watches cost and the cache hit rate.'],
+    [['zb','jobs','batch','e11'],['jobs','batch','e11'],'Work nobody waits for, such as embedding refreshes and offline evals, goes to the Batch API at half price.',null,'Offline work runs on Batch at 0.5x.'],
+    [[],[],'Trace 1. A question that was asked an hour ago is asked again. The exact cache returns the stored answer and no model is called.',['user','e1','rc']],
+    [[],[],'Trace 2. A simple new question misses the cache, gets its context, scores 0.2 and goes to GPT-6 Luna for $0.00041 at 2,600 input and 300 output tokens.',['rc','e3','vdb','e2','cls','e5','luna']],
+    [[],[],'Trace 3. Luna\'s answer to a trickier question fails the quality check, so the question goes to GPT-6.2 Sol for $0.0082 instead.',['luna','e8','qc','e9','sol']],
+    [[],[],'Trace 4. Tonight\'s embedding refresh is queued on the Batch API, so it costs half the real-time price.',['jobs','e11','batch'],'With 60% of questions on Luna, the average request costs $0.0035, 57% less than all-Sol.'],
+  ]);
+})();
 /* ================= scene builder: keep named shapes, snapshot them per slide ================= */
 function scene(){const E={},order=[],out=[];
   const api={

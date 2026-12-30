@@ -185,6 +185,10 @@
   .chk{display:flex;align-items:center;gap:8px;font-size:14.5px;margin:6px 0;line-height:1.45}
   .chk input{flex:0 0 auto}
 
+  /* static figures added in the teaching pass */
+  .fig{margin:16px 0;padding:12px 14px;border:1px solid #e6e4f5;border-radius:10px;background:#fff}
+  .fig svg{display:block;max-width:100%;height:auto;margin:0 auto}
+  .fig figcaption{font-size:13.5px;color:#555;line-height:1.5;margin-top:8px}
 </style>
 </head>
 <body>
@@ -200,7 +204,7 @@
   <div class="cards" data-activity>
     <div class="flip"><div class="front"><div class="icon">⚖️</div><div class="t">Bits versus quality</div>How small can a model get?</div><div class="back">An 8B model is 16 GB in BF16, 8 GB in FP8 and about 4.5–5 GB in 4 bits. Naive 2-bit loses 10–15% quality; a model adapted for ternary weights can hold up.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🎯</div><div class="t">NF4 and AWQ</div>How do 4-bit methods keep accuracy?</div><div class="back">NF4 places its 16 values to fit normally distributed weights. AWQ scales up the ~1% of salient channels before rounding.</div><span class="hint">click to flip</span></div>
-    <div class="flip"><div class="front"><div class="icon">🔢</div><div class="t">FP8 and FP4</div>Which floats run on GPUs?</div><div class="back">FP8 on Hopper and later; NVFP4 (blocks of 16) and MXFP4 (blocks of 32) on Blackwell, Rubin and AMD MI350-class chips.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔢</div><div class="t">FP8 and FP4</div>Which floats run on GPUs?</div><div class="back">FP8 on Hopper and later; NVFP4 (blocks of 16) and MXFP4 (blocks of 32) on Blackwell, Rubin and AMD MI350-class chips. Hopper, Blackwell and Rubin are three NVIDIA GPU generations, oldest first.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🗄️</div><div class="t">The KV cache</div>What else fills GPU memory?</div><div class="back">At long context the <b>KV cache</b> can be larger than the weights: 128 KiB per token for Llama 3.1 8B in BF16. FP8 halves it.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🔬</div><div class="t">Measure, then switch</div>Is lower precision always faster?</div><div class="back">No. BF16 was 80% faster than NVFP4 on one kernel path. And flat accuracy can hide flipped decisions. Benchmark and diff.</div><span class="hint">click to flip</span></div>
   </div>
@@ -235,19 +239,19 @@
   <p>NF4 is the gold standard for fine-tuning with QLoRA. It assumes the weights follow a <dfn>normal distribution</dfn> (the bell curve: most values near zero, few far out) and maps them to a set of 16 values. Interview Q1 explains why that placement matters.</p>
   <h3 class="sub" id="awq">2. AWQ (Activation-aware Weight Quantization)</h3>
   <p>An <dfn>activation</dfn> is a value flowing into a layer; each weight multiplies one. AWQ observes that about <b>1% of weights are "salient"</b>: they multiply large activations, so their rounding errors dominate. Keeping them in higher precision would fix that, but mixed precision is unfriendly to hardware. So AWQ <b>scales the salient input channels up before quantization</b> and folds the inverse scale into the operation before it. That protects them while every weight still ends up in 4 bits.</p>
-  <ul><li><b>Pro:</b> better accuracy than GPTQ at the same bit width in many settings, with no backpropagation and a small <dfn>calibration set</dfn> (a few sample inputs used to measure activations).</li></ul>
+  <ul><li><b>Pro:</b> better accuracy than GPTQ (another common 4-bit method, compared in interview Q2) at the same bit width in many settings, with no backpropagation (the training step that computes how every weight should change) and a small <dfn>calibration set</dfn> (a few sample inputs used to measure activations).</li></ul>
 </div>
 <div id="w-awq"></div>
 <div class="text">
   <h3 class="sub" id="fp8">3. FP8</h3>
-  <p>FP8 is hardware-native on NVIDIA Hopper and later through NVIDIA's Transformer Engine, and on AMD MI300-class parts.</p>
-  <ul><li><b>Why it wins:</b> it gives the speed of Int8 with far more <dfn>dynamic range</dfn> (the span from the smallest to the largest number it can hold), so it is stable for both training and inference.</li>
+  <p>FP8 is hardware-native on NVIDIA Hopper and later through NVIDIA's Transformer Engine (NVIDIA's library that runs layers in FP8), and on AMD MI300-class parts.</p>
+  <ul><li><b>Why it wins:</b> it gives the speed of Int8 (8-bit whole numbers) with far more <dfn>dynamic range</dfn> (the span from the smallest to the largest number it can hold), so it is stable for both training and inference.</li>
   <li>A float has a sign bit, <dfn>exponent</dfn> bits (which set the range) and <dfn>mantissa</dfn> bits (which set the precision). <b>E4M3</b> has 4 exponent and 3 mantissa bits and is used for weights and activations. <b>E5M2</b> has 5 and 2 and is used where range matters more, for gradients.</li></ul>
   <h3 class="sub" id="fp4">4. FP4: NVFP4 and MXFP4</h3>
   <p>FP4 is the 2026 headline serving precision. Both formats are 4-bit floats (<b>E2M1</b>: 1 sign, 2 exponent and 1 mantissa bit) with <dfn>block scaling</dfn>: a small block of values shares one scale number. They differ in block size and scale format.</p>
   <table class="plain"><tr><th>Format</th><th>Block size</th><th>Scale</th><th>Where</th></tr>
     <tr><td><b>NVFP4</b></td><td>16 values</td><td>FP8 (E4M3) per block, plus an FP32 per-tensor scale</td><td>NVIDIA Blackwell, Rubin</td></tr>
-    <tr><td><b>MXFP4</b> (OCP Microscaling)</td><td>32 values</td><td>Power-of-two (E8M0) per block</td><td>AMD MI350 and MI455X, NVIDIA Blackwell</td></tr></table>
+    <tr><td><b>MXFP4</b> (OCP Microscaling, a format defined by the Open Compute Project, an industry hardware group)</td><td>32 values</td><td>Power-of-two (E8M0) per block</td><td>AMD MI350 and MI455X, NVIDIA Blackwell</td></tr></table>
 </div>
 <div id="w-fp4"></div>
 <div class="text">
@@ -255,12 +259,12 @@
   <div class="tabs">
     <div class="tabbar"><button class="on">Hardware</button><button>MLPerf</button><button>Shipped models</button><button>Portability</button></div>
     <div class="tabpane on"><p>NVIDIA rates a Vera Rubin NVL72 rack at 3,600 PFLOPS NVFP4 for inference. That is a <dfn>sparse</dfn> figure, counting a speed-up from skipping zero values; the dense training rating is 2,520 PFLOPS.</p></div>
-    <div class="tabpane"><p>MLPerf Inference v6.1 (September 2026) had submissions moving from FP8 to FP4, including NVFP4 weights with an FP8 KV cache.</p></div>
+    <div class="tabpane"><p>MLPerf Inference v6.1 (September 2026; MLPerf is an industry benchmark of AI hardware speed) had submissions moving from FP8 to FP4, including NVFP4 weights with an FP8 KV cache.</p></div>
     <div class="tabpane"><ul><li>DeepSeek-V4 ships FP4 MoE expert weights with FP8 for most other parameters.</li><li>Amazon Ergo (December 2026, 1.1T total) publishes an MXFP4 build at 626 GB beside MXFP8 at 1.17 TB and BF16 at 2.22 TB. The MXFP4 build is 626 ÷ 2,220 ≈ 28% of the BF16 size.</li><li>Inkling 2 Small (November 2026) used NVFP4 forward passes in its expert layers from pretraining through RL, so its checkpoint needs no post-training calibration (vendor-reported).</li></ul></div>
-    <div class="tabpane"><p>Checkpoints are more and more portable across vendors. SGLang v0.5.18 requantizes NVFP4 checkpoints to MXFP4 at load time on AMD, reporting 97.5% to 100.2% GSM8K recovery across five large MoE models. <dfn>Recovery</dfn> is the quantized model's score as a share of the original's.</p></div>
+    <div class="tabpane"><p>Checkpoints are more and more portable across vendors. SGLang v0.5.18 requantizes NVFP4 checkpoints to MXFP4 at load time on AMD, reporting 97.5% to 100.2% GSM8K (a test of school maths word problems) recovery across five large MoE models. <dfn>Recovery</dfn> is the quantized model's score as a share of the original's.</p></div>
   </div>
   <h3 class="sub">The kernel caveat</h3>
-  <p>A <dfn>kernel</dfn> is the GPU program that does one operation, such as a matrix multiply. Lower precision only wins when the kernel path is good. NVIDIA's own Dynamo recipe for Nemotron 3.5 Lightning on B200/GB200 measured BF16 <b>80% faster</b> than NVFP4 with Marlin kernels, and still 12% faster than NVFP4 with CuTeDSL kernels. vLLM v0.30.0 made FlashInfer CuTeDSL the default NVFP4 W4A16 path on SM100/103 instead of Marlin, so the same checkpoint can change speed across an engine upgrade. Benchmark the exact model, engine version and kernel backend before you migrate.</p>
+  <p>A <dfn>kernel</dfn> is the GPU program that does one operation, such as a matrix multiply. Lower precision only wins when the kernel path is good. NVIDIA's own Dynamo recipe for Nemotron 3.5 Lightning on B200/GB200 measured BF16 <b>80% faster</b> than NVFP4 with Marlin kernels, and still 12% faster than NVFP4 with CuTeDSL kernels. vLLM v0.30.0 made FlashInfer CuTeDSL the default NVFP4 W4A16 path (4-bit weights with 16-bit activations) on SM100/103 (the chip codes for Blackwell GPUs) instead of Marlin, so the same checkpoint can change speed across an engine upgrade. Benchmark the exact model, engine version and kernel backend before you migrate.</p>
   <div class="box" data-activity>
     <h4>Relative speed in NVIDIA's Dynamo recipe</h4>
     <p class="sub">Taking NVFP4 with Marlin kernels as 1.00: BF16 is 80% faster, so 1.80. BF16 is 12% faster than CuTeDSL, so CuTeDSL is 1.80 ÷ 1.12 ≈ 1.61. Pick a kernel path.</p>
@@ -280,8 +284,8 @@
   <div class="tabs">
     <div class="tabbar"><button class="on">GGUF (llama.cpp)</button><button>EXL2 / EXL3 (ExLlama)</button><button>Datacenter serving formats</button></div>
     <div class="tabpane on"><h3 class="sub" id="gguf" style="margin-top:4px">GGUF (llama.cpp)</h3><ul><li><b>Deployment:</b> CPU plus GPU offloading; the local format for llama.cpp, Ollama and LM Studio.</li><li><b>Pros:</b> cross-platform (Mac, Linux, Windows), a single file, very portable.</li><li><b>Cons:</b> slower than GPU-native serving formats when many requests run at once.</li></ul></div>
-    <div class="tabpane"><h3 class="sub" id="exl" style="margin-top:4px">EXL2 / EXL3 (ExLlama)</h3><ul><li><b>Deployment:</b> GPU-only (NVIDIA), single-user local inference.</li><li><b>Pros:</b> very fast on consumer NVIDIA GPUs, with flexible bits per weight. ExLlamaV3's EXL3 format is a streamlined variant of QTIP.</li><li><b>Cons:</b> NVIDIA-only, and not a format for serving many tenants.</li></ul></div>
-    <div class="tabpane"><h3 class="sub" id="dc" style="margin-top:4px">Datacenter serving formats</h3><ul><li><b>AWQ / GPTQ</b> int4 checkpoints, served with Marlin-family kernels in vLLM, SGLang and TensorRT-LLM.</li><li><b>FP8, NVFP4, MXFP4</b> checkpoints, produced with tools such as NVIDIA Model Optimizer or llm-compressor, and often published officially by the model vendor. For example, IBM's Granite 4.2 ships FP8, MXFP4, NVFP4, GGUF and MLX builds.</li><li><b>bitsandbytes (NF4)</b> is a training-time format first. vLLM moved bitsandbytes to an out-of-tree plugin in v0.28.0 (August 2026). Merge QLoRA adapters and requantize to a serving format before production.</li><li><b>TorchAO</b> is next: vLLM 0.35.0 (December 8, 2026) deprecates it for removal in 0.37.0.</li></ul></div>
+    <div class="tabpane"><h3 class="sub" id="exl" style="margin-top:4px">EXL2 / EXL3 (ExLlama)</h3><ul><li><b>Deployment:</b> GPU-only (NVIDIA), single-user local inference.</li><li><b>Pros:</b> very fast on consumer NVIDIA GPUs, with flexible bits per weight. ExLlamaV3's EXL3 format is a streamlined variant of QTIP, a research quantization method.</li><li><b>Cons:</b> NVIDIA-only, and not a format for serving many tenants.</li></ul></div>
+    <div class="tabpane"><h3 class="sub" id="dc" style="margin-top:4px">Datacenter serving formats</h3><ul><li><b>AWQ / GPTQ</b> int4 checkpoints, served with Marlin-family kernels in vLLM, SGLang and TensorRT-LLM (NVIDIA's serving engine).</li><li><b>FP8, NVFP4, MXFP4</b> checkpoints, produced with tools such as NVIDIA Model Optimizer or llm-compressor, and often published officially by the model vendor. For example, IBM's Granite 4.2 ships FP8, MXFP4, NVFP4, GGUF and MLX builds.</li><li><b>bitsandbytes (NF4)</b> is a training-time format first. vLLM moved bitsandbytes to an out-of-tree plugin (a separate add-on package, no longer in vLLM's own code) in v0.28.0 (August 2026). Merge QLoRA adapters and requantize to a serving format before production.</li><li><b>TorchAO</b> is next: vLLM 0.35.0 (December 8, 2026) deprecates it for removal in 0.37.0.</li></ul></div>
   </div>
   <div class="box" data-activity>
     <h4>Try it: pick the format <span class="score" id="fm-score"></span></h4>
@@ -289,7 +293,11 @@
   </div>
 
   <h2 id="kv">4. KV Cache Quantization (The VRAM Saver)</h2>
-  <p>The <dfn>KV cache</dfn> stores the attention keys and values of every token a request has seen, so they need not be recomputed for each new token. In long-context serving the KV cache often takes more GPU memory (VRAM) than the model weights. The guide's example is Llama 3.1 8B, with 32 layers, 8 KV heads and a head dimension of 128.</p>
+  <p>The <dfn>KV cache</dfn> stores the attention keys and values of every token a request has seen, so they need not be recomputed for each new token. In long-context serving the KV cache often takes more GPU memory (VRAM) than the model weights. The guide's example is Llama 3.1 8B, with 32 layers, 8 KV heads (the sets of keys and values each layer stores) and a head dimension of 128 (the length of each key or value vector).</p>
+  <div class="eq">bytes per token = 2 (keys and values) × 32 layers × 8 KV heads × 128 × 2 bytes (BF16)
+                = 2 × 32 × 8 × 128 × 2 = 131,072 bytes
+                = 131,072 ÷ 1,024 = 128 KiB   (a KiB is 1,024 bytes)
+in FP8 (1 byte per value): 64 KiB, half as much</div>
 </div>
 <div id="w-kv"></div>
 <div class="text">
@@ -307,7 +315,7 @@
   </div>
   <ul>
     <li><b>Detail:</b> serving engines (vLLM, SGLang, TensorRT-LLM) quantize the KV cache as it is written. FP8 KV roughly doubles the number of concurrent long-context requests per GPU at a small quality cost. That is why FP4 weights plus FP8 KV is the default pairing.</li>
-    <li><b>The bigger lever in 2026 is architecture</b>, more than the number format. DeepSeek V4.1-Flash stores FP4 main KV with compressed sparse attention, for about 890 bytes per token of global KV. A BF16 Llama-3.1-70B needs 320 KiB per token, which is 327,680 ÷ 890 ≈ 368 times as much. See <a href="../04-inference-optimization/02-kv-cache-and-context-caching.html">KV Cache and Context Caching</a>.</li>
+    <li><b>The bigger lever in 2026 is architecture</b>, more than the number format. DeepSeek V4.1-Flash stores FP4 main KV with compressed sparse attention, for about 890 bytes per token of global KV. A BF16 Llama-3.1-70B, with 80 layers and the same 8 KV heads of 128, needs 2 × 80 × 8 × 128 × 2 = 327,680 bytes, which is 320 KiB per token, which is 327,680 ÷ 890 ≈ 368 times as much. See <a href="../04-inference-optimization/02-kv-cache-and-context-caching.html">KV Cache and Context Caching</a>.</li>
     <li>NVFP4 KV is also arriving in engines: TensorRT-LLM 1.3.0 (November 20, 2026) added it.</li>
   </ul>
   <div class="callout"><b>Test authority as well as answers.</b> If you go beyond lower precision to KV <em>compression</em>, the damage may not show in quality scores. A December 2026 preprint (arXiv:2612.14376, single author, three models) found three common compressors reversed 2,055 of 7,200 decisions that the uncompressed models got right, which is 28.5%. The compressed models followed lower-authority text instead of the governing instruction. Protecting spans of text by chat role and provenance removed 91% of those reversals, about 0.91 × 2,055 ≈ 1,870. Put instruction-hierarchy tests in the acceptance suite.</div>
@@ -320,6 +328,13 @@
   <p>The quantization round trip from the first walkthrough, as Python you can edit. Try changing <code>bits</code> to 2 or 8.</p>
   <div class="code" data-src="py-q" data-name="quantize.py"></div>
 
+  <h3 class="sub" id="q-arch">A precision change as one system</h3>
+  <p>Interview question 3 asks what to check before moving serving from FP8 to NVFP4, and sections 2 to 4 name every part involved. The diagram puts them in one picture: how the checkpoint is built, what serves it, and the acceptance suite that must pass. The walkthrough builds it and follows three events through it.</p>
+  <figure class="fig"><div id="fig-q"></div>
+  <figcaption>A quantization tool or the vendor supplies the 4-bit checkpoint. A pinned engine and its kernel backend serve it on Blackwell or Rubin GPUs, with an FP8 KV cache. The acceptance suite checks task quality, flipped decisions, instruction hierarchy and the measured cost per million tokens before anyone signs off.</figcaption></figure>
+</div>
+<div id="w-qsys"></div>
+<div class="text">
   <h2 id="questions">6. Interview Questions</h2>
   <p>Open each question, think first, then read the answer. Your "understood" marks are saved in this browser. Understood so far: <b id="und-n">0</b> of 3.</p>
 <section class="qcard" id="q1" data-q="1">
@@ -721,6 +736,75 @@ quiz('#quiz','#quiz-score',[
  ['What should you do with a QLoRA (NF4) model before production serving on vLLM?',['Serve it as is','Merge the adapters and requantize to a serving format','Convert it to EXL3','Delete the adapters'],1,'bitsandbytes is a training-time format first.'],
  ['Accuracy stays flat after a precision change. What else should you check?',['Nothing','Individual decision flips and any score cutoffs','Only perplexity','The file name'],1,'Q4_K_M flipped 3.50% of answers with almost no net accuracy change.']]);
 
+function makeWalk(i,t,W,H,s){return makeWidget(i,t,W,H,s)}
+/* ============ architecture helper (added in the teaching pass, self-contained) ============ */
+function A_esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function A_txt(x,y,s,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.a||'start'}" font-size="${o.fs||12}" font-weight="${o.w||400}" fill="${o.c||'#222'}">${A_esc(s)}</text>`}
+function A_arrow(x1,y1,x2,y2,hot,dash){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+function A_box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"/>`;
+  const lh=o.lh||13,y0=y+h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${i===0?11:10.5}" font-weight="${i===0?600:400}" fill="#222">${A_esc(l)}</text>`});
+  return t+'</g>'}
+function archClip(a,b){const cx=a.x+a.w/2,cy=a.y+a.h/2,dx=b.x+b.w/2-cx,dy=b.y+b.h/2-cy;
+  const tx=dx?Math.abs((a.w/2)/dx):1e9,ty=dy?Math.abs((a.h/2)/dy):1e9,t=Math.min(tx,ty);return [cx+dx*t,cy+dy*t]}
+function archSVG(spec,vis,hot,trace){const N={};spec.nodes.forEach(n=>N[n.id]=n);let g='',L='';
+  const on=id=>!vis||vis.has(id);
+  (spec.zones||[]).forEach(z=>{if(!on(z.id))return;const h=hot.has(z.id);
+    g+=`<g class="${h?'pop':''}"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="10" fill="${z.fill||'#fafafa'}" stroke="${h?'#e91e63':'#bbb'}" stroke-width="${h?2:1.2}" stroke-dasharray="6 4"/>`+A_txt(z.x+10,z.y+16,z.label,{fs:11,w:700,c:h?'#e91e63':'#666'})+'</g>'});
+  spec.edges.forEach(e=>{if(!on(e.id))return;const a=N[e.from],b=N[e.to];const h=hot.has(e.id)||(trace&&trace.includes(e.id));
+    let [x1,y1]=archClip(a,b),[x2,y2]=archClip(b,a);
+    if(e.off){x1+=e.off[0];y1+=e.off[1];x2+=e.off[0];y2+=e.off[1]}
+    g+=A_arrow(x1,y1,x2,y2,h,e.dash);
+    if(e.label){const mx=(x1+x2)/2+(e.lx||0),my=(y1+y2)/2+(e.ly||0);const lw=e.label.length*5.6+8;
+      L+=`<rect x="${mx-lw/2}" y="${my-9}" width="${lw}" height="14" rx="3" fill="#fff" opacity="0.92"/>`+A_txt(mx,my+2,e.label,{a:'middle',fs:10,c:h?'#e91e63':'#555',w:h?700:400})}});
+  spec.nodes.forEach(n=>{if(!on(n.id))return;g+=A_box(n.x,n.y,n.w,n.h,n.lines,hot.has(n.id)||(trace&&trace.includes(n.id)),{fs:11,lh:13,fill:n.fill,stroke:n.stroke})});
+  return g+L}
+function archFig(elId,spec,title){const el=document.getElementById(elId);if(!el)return;
+  el.innerHTML=`<svg viewBox="0 0 ${spec.W} ${spec.H}" width="${spec.W}" height="${spec.H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12"><defs><marker id="AH" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="AHH" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>${A_txt(10,18,title,{w:600,fs:13})}${archSVG(spec,null,new Set(),null).replace(/#AHH\)/g,'#AHH-'+elId+')').replace(/#AH\)/g,'#AH-'+elId+')')}</svg>`.replace('id="AH"','id="AH-'+elId+'"').replace('id="AHH"','id="AHH-'+elId+'"')}
+/* steps: [ids to add, ids hot, caption, trace ids (optional), panel note (optional)] */
+function archWalk(id,title,spec,steps){const vis=new Set();const notes=[];
+  const slides=steps.map(([add,hot,cap,trace,note])=>{(add||[]).forEach(x=>vis.add(x));if(note)notes.push(note);
+    const H=new Set(hot||[]);(trace||[]).forEach(x=>H.add(x));
+    return {svg:A_txt(10,18,spec.title||'',{w:600,fs:13})+archSVG(spec,new Set(vis),H,null),caption:cap,panel:'<h3>'+(spec.panelTitle||'What each part does')+'</h3><ul>'+notes.map((t,i)=>`<li class="${i===notes.length-1&&note?'fade-in':''}">${t}</li>`).join('')+'</ul>'}});
+  makeWalk(id,title,spec.W,spec.H,slides)}
+
+/* ============ a quantized serving rollout as a system (added in the teaching pass) ============ */
+(function(){
+  const spec={W:640,H:340,title:'Moving serving to NVFP4: the parts and the checks, from sections 2 to 4 and Q3',zones:[
+    {id:'zb',x:8,y:32,w:190,h:300,label:'Build the checkpoint'},{id:'zs',x:210,y:32,w:220,h:300,label:'Serve',fill:'#f3f8ff'},{id:'za',x:442,y:32,w:190,h:300,label:'Acceptance suite',fill:'#fff8e6'}],
+   nodes:[
+    {id:'src',x:18,y:234,w:170,h:44,lines:['BF16 or FP8 model']},
+    {id:'tool',x:18,y:144,w:170,h:56,lines:['Quantization tool','NVIDIA Model Optimizer','or llm-compressor']},
+    {id:'ck',x:18,y:58,w:170,h:56,lines:['NVFP4 checkpoint','or a vendor-published','or QAT build']},
+    {id:'eng',x:220,y:58,w:200,h:56,lines:['Serving engine','vLLM, SGLang or','TensorRT-LLM (pinned version)']},
+    {id:'kern',x:220,y:144,w:200,h:50,lines:['Kernel backend','Marlin or CuTeDSL']},
+    {id:'gpu',x:220,y:224,w:200,h:66,lines:['Blackwell or Rubin GPU','NVFP4 weights plus an','FP8 KV cache']},
+    {id:'q',x:452,y:58,w:170,h:44,lines:['Task evals, long','context and reasoning']},
+    {id:'diff',x:452,y:118,w:170,h:44,lines:['Decision diff against','the FP8 build']},
+    {id:'auth',x:452,y:178,w:170,h:44,lines:['Instruction-hierarchy','tests']},
+    {id:'bench',x:452,y:238,w:170,h:56,lines:['Throughput against','interactivity curve;','cost per 1M tokens at SLO']}],
+   edges:[
+    {id:'e1',from:'src',to:'tool'},{id:'e2',from:'tool',to:'ck'},{id:'e3',from:'ck',to:'eng',label:'load'},
+    {id:'e4',from:'eng',to:'kern'},{id:'e5',from:'kern',to:'gpu'},
+    {id:'e6',from:'eng',to:'q',label:'answers'},{id:'e7',from:'eng',to:'diff',ly:6},{id:'e8',from:'gpu',to:'bench',label:'timings',ly:8}]};
+  archFig('fig-q',spec,spec.title);
+  archWalk('w-qsys','Moving serving to NVFP4: built part by part, then three traces',spec,[
+    [['zb','src'],['src'],'The starting point is the model the team serves today, in BF16 or FP8.',null,'Start from the current BF16 or FP8 model.'],
+    [['tool','e1'],['tool','e1'],'A quantization tool such as NVIDIA Model Optimizer or llm-compressor turns it into a 4-bit float checkpoint.',null,'A quantization tool writes the 4-bit checkpoint.'],
+    [['ck','e2'],['ck','e2'],'A vendor-published or quantization-aware-trained build is preferred over your own post-training quantization.',null,'Prefer a vendor or QAT checkpoint.'],
+    [['zs','eng','e3'],['eng','e3'],'A serving engine loads the checkpoint. Pin its version, because an engine upgrade can change the kernel path and the speed.',null,'Pin the engine version.'],
+    [['kern','e4'],['kern','e4'],'The kernel backend, the GPU programs that do the matrix multiplies, decides whether 4 bits is actually faster.',null,'The kernel path decides the speed.'],
+    [['gpu','e5'],['gpu','e5'],'NVFP4 needs Blackwell or Rubin tensor cores. The engine writes the KV cache in FP8 as tokens arrive, which roughly doubles the long-context requests per GPU.',null,'FP4 weights pair with an FP8 KV cache.'],
+    [['za','q','e6'],['q','e6'],'The acceptance suite starts with task evals, with long-context and reasoning tasks given special attention.',null,'Task evals beyond perplexity.'],
+    [['diff','e7'],['diff','e7'],'A decision diff compares individual answers with the FP8 build, because flat accuracy can hide flipped decisions.',null,'Diff decisions, not just averages.'],
+    [['auth'],['auth'],'Instruction-hierarchy tests check that the model still follows the governing instruction over lower-authority text.',null,'Test authority as well as answers.'],
+    [['bench','e8'],['bench','e8'],'The benchmark is a curve of throughput against interactivity at real batch sizes, and the decision is the measured cost per million tokens at the SLO.',null,'Decide on cost per 1M tokens at the SLO.'],
+    [[],[],'Trace 1. The NVFP4 build matches FP8 on task accuracy, but the decision diff shows answers that flipped, so a downstream cutoff is refitted before sign-off.',['ck','e3','eng','e7','diff']],
+    [[],[],'Trace 2. An engine upgrade switches the default path from Marlin to CuTeDSL. In NVIDIA\'s recipe BF16 ran 80% faster than NVFP4 on Marlin and 12% faster on CuTeDSL, so the speed changes and the benchmark runs again.',['eng','e4','kern','e8','bench']],
+    [[],[],'Trace 3. A long-context request arrives. Weights are read in NVFP4 and its KV cache is written in FP8, half the BF16 size, so more such requests fit on the GPU.',['eng','kern','e5','gpu']],
+  ]);
+})();
 initBasics("g03-07-quant");
 initCode();
 </script>

@@ -201,7 +201,7 @@
   <h2 id="about">What this chapter is about</h2>
   <p>A <dfn>transformer</dfn> is the kind of neural network behind today's large language models. It reads text as <dfn>tokens</dfn>, small pieces such as words or parts of words, and stores each token as a <dfn>vector</dfn>, a list of numbers. <dfn>Attention</dfn> is the operation that lets each token's vector take in information from the other tokens' vectors.</p>
   <p>The source calls attention the core innovation that makes transformers work. This chapter covers its maths, its variants, and the optimizations that matter for system design and interviews.</p>
-  <p>Six ideas come back again and again. Click each card.</p>
+  <p>Some names appear in the cards before their sections. A model has several attention <dfn>heads</dfn>, and each head computes a key and a value vector for every token; the <dfn>KV cache</dfn> stores those keys and values so they are not computed again. <dfn>MHA (multi-head attention)</dfn> gives every head its own keys and values, which is the baseline. GQA, MQA and MLA are ways to store less, explained in the cards and in sections 7 and 8. A <dfn>GPU</dfn> is the chip that runs models; NVIDIA's generations here are the A100, then the H100 and H200 (called Hopper), then the B200 (Blackwell). Numbers are stored in formats of different sizes: FP32 uses 4 bytes, FP16 and BF16 2 bytes, FP8 1 byte and FP4 half a byte. Sizes use KB, MB, GB and TB for about a thousand, a million, a billion and a trillion bytes. Six ideas come back again and again. Click each card.</p>
   <div class="cards">
     <div class="flip"><div class="front"><div class="icon">🔎</div><div class="t">Query, key, value</div>What does each token bring?</div><div class="back">Each token makes a <b>query</b> (what it looks for), a <b>key</b> (what it contains) and a <b>value</b> (what it contributes). A query that matches a key gets a high score.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🚧</div><div class="t">Causal mask</div>Why can't a token look ahead?</div><div class="back">When writing text, later tokens do not exist yet. The <b>causal mask</b> sets those scores to minus infinity, so their weights become exactly 0.</div><span class="hint">click to flip</span></div>
@@ -219,7 +219,7 @@
   <h2 id="s-fund">1. Attention Fundamentals</h2>
   <h3 class="sub" id="s-core">1.1 The Core Idea</h3>
   <p>Attention lets each position in a sequence gather information from all other positions. A <dfn>recurrent</dfn> network passes information along one step at a time. Attention instead creates direct connections between every pair of positions.</p>
-  <p><b>A picture for distributed systems engineers, from the source.</b> An RNN is like message passing along a chain. Attention is like publish/subscribe where every node can query every other node.</p>
+  <p><b>A picture for distributed systems engineers, from the source.</b> An RNN (a recurrent network, which reads one token at a time) is like message passing along a chain. Attention is like publish/subscribe where every node can query every other node.</p>
   <h3 class="sub" id="s-qkv">1.2 Query, Key, Value Framework</h3>
   <p>Attention makes three <dfn>projections</dfn> of the input. A projection is a multiplication by a learned weight matrix, which turns each token's vector into a new vector.</p>
   <table class="plain">
@@ -430,8 +430,8 @@ attention = (Q @ (K.T @ V))  # Associativity trick</div>
     <tr><td>Standard</td><td data-v="2">O(n²)</td><td data-v="2">O(n²)</td><td data-v="1">Best</td><td>Baseline</td></tr>
     <tr><td>Sparse (Longformer)</td><td data-v="1">O(n)</td><td data-v="1">O(n)</td><td data-v="2">Near best</td><td>For long documents</td></tr>
     <tr><td>Linear (Performer)</td><td data-v="1">O(n)</td><td data-v="1">O(n)</td><td data-v="3">Degraded</td><td>Best for very long inputs</td></tr>
-    <tr><td>Flash Attention</td><td data-v="2">O(n²)</td><td data-v="1">O(n)</td><td data-v="1">Best</td><td>Exact attention, IO-aware kernel</td></tr>
-    <tr><td>Hybrid (linear or SWA plus some full or sparse layers)</td><td data-v="1.1">Mostly O(n)</td><td data-v="1.1">Mostly O(n)</td><td data-v="2">Near best</td><td>Common in 2026 open flagships</td></tr>
+    <tr><td>Flash Attention</td><td data-v="2">O(n²)</td><td data-v="1">O(n)</td><td data-v="1">Best</td><td>Exact attention, IO-aware kernel (designed around the cost of moving data in and out of memory)</td></tr>
+    <tr><td>Hybrid (linear or SWA, sliding window attention from section 8, plus some full or sparse layers)</td><td data-v="1.1">Mostly O(n)</td><td data-v="1.1">Mostly O(n)</td><td data-v="2">Near best</td><td>Common in 2026 open flagships</td></tr>
   </table>
   <p>A <dfn>kernel</dfn> is a single program that runs on the GPU. "IO-aware" means it is designed around how much data moves between memories.</p>
 
@@ -457,9 +457,9 @@ attention = (Q @ (K.T @ V))  # Associativity trick</div>
   <p><b>What this changes for system design.</b></p>
   <ul>
     <li><b>KV sizing depends on the architecture.</b> The formula 2 × layers × kv_heads × head_dim × bytes is right for Llama-style GQA (320 KiB per token for a 70B) but does not describe these models. DeepSeek V4.1-Flash reports 890 bytes of global KV per token: 327,680 ÷ 890 ≈ 368, roughly 370 times less than the Llama figure. The 890 bytes cover only the global cache. The model card also describes sliding-window KV, which is capped at the window length instead of growing, so the ratio describes long-context growth and not the total cache memory of a short request. Compare per-token KV bytes from configs and model cards (parameter counts do not tell you this), and check which parts of the cache a published figure includes.</li>
-    <li><b>The trend is steep.</b> Epoch AI (December 10, 2026) found that across 79 large open-weight models, context tokens stored per GB of memory per layer rose 2.3 times a year since July 2023. At FP8 its examples are 2,048 bytes per token per layer for Llama 3.1 70B (2 × 8 KV heads × 128 × 1 byte = 2,048), 576 for DeepSeek V3 and about 82 for DeepSeek V4 Pro. Multiply by the number of layers to get bytes per token.</li>
+    <li><b>The trend is steep.</b> Epoch AI (December 10, 2026) found that across 79 large open-weight models, context tokens stored per GB of memory per layer rose 2.3 times a year since July 2023. July 2023 to December 2026 is about 3.4 years, so by our arithmetic the growth compounds to 2.3 to the power 3.4 ≈ 17: about 17 times as many tokens per GB as in July 2023. At FP8 its examples are 2,048 bytes per token per layer for Llama 3.1 70B (2 × 8 KV heads × 128 × 1 byte = 2,048), 576 for DeepSeek V3 and about 82 for DeepSeek V4 Pro. Multiply by the number of layers to get bytes per token.</li>
     <li><b>Sparse attention reads less, but it does not automatically store less.</b> Indexer-based schemes pick the top-k keys for each query, which cuts attention compute and memory traffic at long context. The cache only shrinks when sparse attention is paired with compression: an MLA latent in Hy4, compressed FP4 KV in V4.1-Flash.</li>
-    <li><b>Prefix caching needs engines that understand hybrids.</b> <dfn>Prefix caching</dfn> reuses the stored state for a prompt start seen before. Sliding-window and linear layers carry state that is not a plain per-token KV list. SGLang v0.5.20's SWA-aware radix tree raised the token hit rate from 43.8% to 60.8% and cut mean <dfn>TTFT</dfn> (time to first token) from 1.57 s to 1.07 s, a 32% cut, on DeepSeek-V4-Flash with a shared system prompt (SGLang-reported). Check that your engine version supports the model's cache layout before assuming prefix-cache savings.</li>
+    <li><b>Prefix caching needs engines that understand hybrids.</b> <dfn>Prefix caching</dfn> reuses the stored state for a prompt start seen before. Sliding-window and linear layers carry state that is not a plain per-token KV list. SGLang v0.5.20's SWA-aware radix tree raised the token hit rate from 43.8% to 60.8% and cut mean <dfn>TTFT</dfn> (time to first token) from 1.57 s to 1.07 s, a 32% cut ((1.57 − 1.07) ÷ 1.57 = 0.32), on DeepSeek-V4-Flash with a shared system prompt (SGLang-reported). Check that your engine version supports the model's cache layout before assuming prefix-cache savings.</li>
   </ul>
 
   <!-- 6 -->
@@ -510,7 +510,7 @@ Flash:    Q, K → Tiles (block_size × block_size) → Incremental Output</div>
     <li><b>Speed:</b> about 1.5 to 2.0 times faster than FlashAttention-2 in FP16. All figures are reported by the paper.</li>
   </ul>
   <h3 class="sub" id="s-fa4">6.5 FlashAttention-4 (Hopper and Blackwell)</h3>
-  <p>FlashAttention-3 targets Hopper only. <b>FlashAttention-4</b> is written in CuTe DSL, targets both Hopper and Blackwell (H100, B200), and ships as its own package (<code>flash-attn-4</code>), which is still in beta (4.0.0b43, December 9, 2026). Serving engines on Blackwell-class parts also ship other attention backends (FlashInfer and vendor kernels), so check which backend your engine actually picks before quoting attention throughput.</p>
+  <p>FlashAttention-3 targets Hopper only. <b>FlashAttention-4</b> is written in CuTe DSL (NVIDIA's small programming language for GPU kernels), targets both Hopper and Blackwell (H100, B200), and ships as its own package (<code>flash-attn-4</code>), which is still in beta (4.0.0b43, December 9, 2026). Serving engines on Blackwell-class parts also ship other attention backends (FlashInfer and vendor kernels), so check which backend your engine actually picks before quoting attention throughput.</p>
 
   <!-- 7 -->
   <h2 id="s-mla">7. Multi-head Latent Attention (MLA)</h2>
@@ -522,7 +522,7 @@ Key, Value (down-projected) ─▶ [Low-dim Latent Cache] ─▶ [Output]
                               └─ Projection matrices</div>
   <table class="plain">
     <tr><th>Metric</th><th>MHA</th><th>GQA</th><th>MLA</th></tr>
-    <tr><td>KV cache size</td><td>100%</td><td>12.5%</td><td><b>A few percent.</b> DeepSeek-V2 caches 576 values per token per layer, about 1.8% of MHA at its 128 heads. DeepSeek reports a 93.3% smaller cache than its dense DeepSeek 67B.</td></tr>
+    <tr><td>KV cache size</td><td>100%</td><td>12.5%</td><td><b>A few percent.</b> DeepSeek-V2 caches 576 values per token per layer, about 1.8% of MHA at its 128 heads (MHA would store 2 × 128 heads × 128 numbers = 32,768, and 576 ÷ 32,768 = 0.018). DeepSeek reports a 93.3% smaller cache than its dense DeepSeek 67B.</td></tr>
     <tr><td>Quality</td><td>Baseline</td><td>Near baseline</td><td><b>Matched or beat MHA</b> in DeepSeek's ablations (tests that remove or swap one part)</td></tr>
     <tr><td>Latency</td><td>Baseline</td><td>Faster</td><td><b>Fastest at long context</b>, because less data is read</td></tr>
   </table>
@@ -720,7 +720,7 @@ V: [batch, 8, seq, d_k]   # 8 KV heads
     <ol class="bs">
       <li>Not with the textbook formula alone. 2 × layers × kv_heads × head_dim × bytes assumes every layer stores full K and V for every token. That holds for Llama-style GQA (320 KiB per token for a 70B in BF16) but not for current open flagships.</li>
       <li><b>Hybrid layers:</b> MiMo-V2.6-Pro has 60 sliding-window layers with a 128-token window and 10 global layers, so only the global layers grow with context. Qwen3.8-Flash-Next and Qwen4-35B-A3B keep fixed-size linear-attention state in three of every four layers.</li>
-      <li><b>Compressed or shared KV:</b> DeepSeek V4.1-Flash projects the decoder's global KV from encoder states and stores FP4 main KV, for 890 bytes of global KV per token (DeepSeek-reported), more than 300 times less than the Llama 70B figure. That excludes its sliding-window KV, a fixed amount per request bounded by the window, so the gap is widest at long context.</li>
+      <li><b>Compressed or shared KV:</b> DeepSeek V4.1-Flash projects the decoder's global KV from encoder states and stores FP4 main KV, for 890 bytes of global KV per token (DeepSeek-reported), more than 300 times less than the Llama 70B figure (327,680 bytes ÷ 890 bytes ≈ 368). That excludes its sliding-window KV, a fixed amount per request bounded by the window, so the gap is widest at long context.</li>
       <li><b>Precision:</b> FP8 KV halves BF16; FP4 halves it again, with quality checks.</li>
       <li><b>The process:</b> read <code>config.json</code> (layer types, window sizes, KV heads or latent sizes, KV data type); take the vendor's KV-per-token number if published; then measure actual cache use in the target engine at your real context distribution, since engine support for hybrid cache layouts varies by version.</li>
       <li><b>Capacity</b> = (HBM − weights) ÷ KV per request at the <dfn>P95</dfn> context length (the length that 95% of requests stay under), plus whatever host-memory offload tier the engine supports.</li>

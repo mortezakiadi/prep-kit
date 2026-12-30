@@ -184,6 +184,9 @@
   .summary li{font-size:15.5px}
 
 
+.pic{overflow-x:auto}
+  .pic svg{display:block;margin:0 auto;max-width:100%;height:auto}
+  .pic .pcap{font-size:14px;color:#555;line-height:1.5;margin:8px 0 0}
 </style>
 </head>
 <body>
@@ -193,6 +196,7 @@
   <h1 class="title">AI Design Patterns</h1>
   <p class="source">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
   <p class="lede">A <dfn>design pattern</dfn> is a named, reusable solution to a problem that keeps coming up, the way software engineers talk about "retry" or "circuit breaker". This chapter catalogues common patterns for building AI systems in five groups: retrieval (RAG), agents, optimization, reliability and cost. For each pattern it says when to use it, how to build it, and what it costs you. The code samples are the guide's; each is explained line by line, and several have runnable plain-Python versions you can try in the page.</p>
+  <p>A few words used throughout. An <dfn>LLM (large language model)</dfn> is a model that reads and writes text one token at a time, and an <dfn>API</dfn> is the web interface a provider sells it through; an <dfn>HTTP status</dfn> is the code a web call returns, such as 200 for success. <dfn>JSON</dfn> is a text format for structured data. A <dfn>TTL (time to live)</dfn> is how long a cache entry lasts. An <dfn>MVP (minimum viable product)</dfn> is the smallest version worth shipping to learn from.</p>
   <p>Click each card to see its main idea.</p>
   <div class="cards" data-activity>
     <div class="flip"><div class="front"><div class="icon">🔎</div><div class="t">RAG patterns</div>Five ways to retrieve</div><div class="back">Naive, Advanced, Parent-Child, Self-RAG and Corrective RAG: more stages buy accuracy at the cost of latency.</div><span class="hint">click to flip</span></div>
@@ -408,6 +412,8 @@
   </ol>
   <p><b>When to use:</b> complex multi-step tasks, when you need visibility into the plan, and tasks that benefit from decomposition.</p>
 
+<figure class="box pic"><div id="p-plan"></div><figcaption class="pcap">Plan once, run the steps in order, re-plan (dashed) only when a result needs it, then synthesize. The vendor task in the walkthrough is an example.</figcaption></figure>
+<div id="w-plan"></div>
   <h3 class="sub" id="critic">Pattern: Critic/Verifier</h3>
   <p>One agent generates, another critiques:</p>
   <pre class="show">class CriticPattern:
@@ -469,6 +475,8 @@
   </ol>
   <p><b>When to use:</b> complex tasks spanning domains, different tools per subtask, and parallelization opportunities.</p>
 
+<figure class="box pic"><div id="p-hier"></div><figcaption class="pcap">The manager splits the task, three specialist workers each do one part with their own tools, and the manager joins their results into the final answer.</figcaption></figure>
+<div id="w-hier"></div>
   <h3 class="sub" id="late">Pattern: Late Tool Result</h3>
   <p>Answer a slow tool call at once, let the agent keep working, and deliver the real result later:</p>
   <pre class="show">Model calls run_test_suite → app replies "running" → model does other work
@@ -627,7 +635,7 @@
   </ol>
   <p><b>When to use:</b> latency-critical applications, when you have an aligned draft model (one that guesses like the target), and predictable generation patterns.</p>
   <ul>
-    <li><b>In production you rarely write this loop yourself; the serving engine runs it.</b> vLLM and SGLang ship EAGLE-3 and native <dfn>multi-token-prediction</dfn> (MTP) heads, plus DFlash block-diffusion drafters. Inco AI reports 2.7× to 3.4× throughput for DFlash 2 on Qwen3.8-27B. vLLM also runs DeepSeek's DSpark modules, which ship bundled in the model checkpoint.</li>
+    <li><b>In production you rarely write this loop yourself; the serving engine runs it.</b> vLLM and SGLang (open-source serving engines) ship EAGLE-3 (a small trained draft model) and native <dfn>multi-token-prediction</dfn> (MTP) heads, plus DFlash block-diffusion drafters. Inco AI reports 2.7× to 3.4× throughput for DFlash 2 on Qwen3.8-27B. vLLM also runs DeepSeek's DSpark modules, which ship bundled in the model checkpoint.</li>
     <li><b>Speedups shrink as batch size grows,</b> so measure at production concurrency. vLLM says its adaptive verification keeps speculation beneficial up to a concurrency of 256.</li>
     <li><b>On a hosted API the equivalent lever is a paid speed tier:</b> OpenAI Fast at 2× the standard rate; OpenAI Ultrafast on GPT-6.2 Astra and Sol at 3× through February 28, 2027 and 6× after that (GPT-6.3 Astra has no Ultrafast tier); or Anthropic's fast mode at 2× on Claude Opus 5.5 ($8/$40) and Claude Fable 5.2 ($16/$80).</li>
   </ul>
@@ -944,6 +952,9 @@ async def generate_response(query: str):
     <div class="fb">A refusal is a deliberate answer from the model, so handle it on purpose.</div></div>
 </div></section>
 
+  <p>The answer to Q2 describes one architecture. The picture shows the layers and how a request moves between them, and the walkthrough builds it and follows five requests.</p>
+  <figure class="box pic"><div id="p-rel"></div><figcaption class="pcap">Every request passes timeouts, its own bulkhead and the two cache layers. A miss goes through the circuit breaker to the primary, which retries transient errors; an open breaker or a refusal leads to the fallback vendor; if everything fails, graceful degradation answers. The eval suite checks every model in the chain.</figcaption></figure>
+  <div id="w-rel"></div>
   <h2 id="quiz">7. Quiz <span class="score" id="quiz-score"></span></h2>
   <div id="quiz"></div>
   <h2 id="summary">Summary</h2>
@@ -1441,6 +1452,73 @@ quiz('#quiz','#quiz-score',[
  ['Claude returns HTTP 200 with stop_reason “refusal”. What should a fallback loop do?',['Try another vendor','Handle it deliberately','Retry forever','Ignore it'],1,'Route on stop_reason instead of HTTP status.'],
  ['With the guide’s circuit breaker, when does it open?',['After 1 failure','After 5 failures','After 60 seconds','Never'],1,'Threshold 5; it tries again (half-open) after 60 s.'],
  ['Which lane fits multi-step agents that need tool results between calls?',['Batch API (50%)','OpenAI background windows (30% or 40%)','Standard only','Flex on GPT-6.2'],1,'Flex is not offered on GPT-6.2 or later.']]);
+/* ===== pic helper: a static diagram with the page's own boxes and arrows ===== */
+function pic(id,W,H,g){const d=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  document.getElementById(id).innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${d}${g.replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`}
+function staticFlow(id,W,H,N,E,R={},labels=''){let g='';Object.keys(R).forEach(k=>{const [x,y,w,h,t,o]=R[k];g+=region(x,y,w,h,t,false,o||{})});
+  Object.keys(E).forEach(k=>{let e=E[k],dash=false;if(typeof e==='string'&&e[0]==='~'){dash=true;e=e.slice(1)}g+=typeof e==='string'?pathArrow(e,false,dash):arrow(e[0],e[1],e[2],e[3],false,dash)});
+  Object.keys(N).forEach(k=>{const [x,y,w,h,l,o]=N[k];g+=box(x,y,w,h,l,false,o||{})});pic(id,W,H,g+labels)}
+const LBL=(x,y,t,a)=>`<text x="${x}" y="${y}" font-size="10.5" font-style="italic" fill="#666" text-anchor="${a||'middle'}">${esc(t)}</text>`;
+const GU={fill:'#fff8e6',stroke:'#f3d58a'},GE={fill:'#e8f5e9',stroke:'#43a047'},GQ={fill:'#e3f2fd',stroke:'#64b5f6'},GO={fill:'#fff3e0',stroke:'#ffb74d'};
+/* ===== W: Plan-and-Execute ===== */
+(function(){const N={task:[10,90,110,44,['Task'],GU],plan:[150,84,120,56,['Planner LLM','writes a JSON plan']],
+  s1:[300,20,160,36,['Step 1: read vendor A']],s2:[300,70,160,36,['Step 2: read vendor B']],s3:[300,120,160,36,['Step 3: read vendor C']],
+  rp:[300,176,160,40,['Re-plan','if a result needs it'],GO],syn:[500,84,130,56,['Synthesize','the final answer'],GE]};
+ const E={e1:[120,112,148,112],e2:[270,100,298,38],e3:[270,110,298,88],e4:[270,122,298,138],e5:[380,156,380,174],e6:'~M300,196 C230,196 210,170 210,142',e7:[460,38,498,96],e8:[460,88,498,108],e9:[460,138,498,124]};
+ flowWalk('w-plan','Plan-and-Execute, step by step',640,224,N,E,[
+  {add:['task'],c:'A task comes in. The example: "Compare the refund policies of vendors A, B and C" (an example task).'},
+  {add:['plan','e1'],c:'First the <b>planner</b>, an LLM, writes the whole plan as JSON: a numbered list of steps, each with a description and a tool.'},
+  {add:['s1','e2'],c:'Then each step runs in order. Step 1 reads vendor A\'s refund page with a search tool.'},
+  {add:['s2','e3'],c:'Step 2 reads vendor B\'s page. Each step can use the results of the steps before it.'},
+  {add:['s3','e4'],c:'Step 3 tries vendor C, but the page has moved, so the result says the plan needs changing.'},
+  {add:['rp','e5','e6'],c:'A result that needs it triggers a <b>re-plan</b>: the planner sees the results so far and writes a new plan, here adding "search vendor C\'s help centre".'},
+  {add:['syn','e7','e8','e9'],c:'When the steps are done, a last LLM call <b>synthesizes</b> the final answer from all the results.'},
+  {add:[],hot:['plan','s1','s2','s3'],c:'Use it for complex multi-step tasks that split into parts, and when you want to see the plan before or while it runs.'},
+  {add:[],hot:['task','e1','plan','e2','s1','e3','s2','e4','s3','e5','rp','e6','e7','e8','e9','syn'],c:'The whole run: plan once, execute step by step, re-plan only when a result asks for it, then synthesize.'}
+ ]);staticFlow('p-plan',640,224,N,E,{},LBL(240,212,'re-plan'))})();
+/* ===== W: Hierarchical agents ===== */
+(function(){const R={wz:[318,6,164,212,'Specialist workers']};
+ const N={task:[10,95,100,44,['Task'],GU],mgr:[135,80,140,74,['Manager agent','splits the task','into subtasks']],
+  r:[330,28,140,40,['Research agent']],c:[330,98,140,40,['Coding agent']],w:[330,168,140,40,['Writing agent']],
+  syn:[500,80,130,74,['Manager','synthesizes','the results']],ans:[500,176,130,36,['Final answer'],GE]};
+ const E={t1:[110,117,133,117],m1:[275,105,328,48],m2:[275,117,328,118],m3:[275,130,328,188],r1:[470,48,498,100],c1:[470,118,498,118],w1:[470,188,498,138],a1:[565,154,565,174]};
+ flowWalk('w-hier','Hierarchical agents, box by box',640,224,N,E,[
+  {add:['task'],c:'A task that spans several kinds of work arrives. The example: "write a short blog post about our new API with a working code sample" (an example task).'},
+  {add:['mgr','t1'],c:'The <b>manager agent</b> splits the task into subtasks and labels each with the kind of worker it needs.'},
+  {add:['r','m1','wz'],c:'The research subtask goes to the <b>research agent</b>, which gathers the facts about the API.'},
+  {add:['c','m2'],c:'The coding subtask goes to the <b>coding agent</b>, which writes and tests the code sample with its own tools.'},
+  {add:['w','m3'],c:'The writing subtask goes to the <b>writing agent</b>, which drafts the post.'},
+  {add:['syn','r1','c1','w1'],c:'Each worker returns its result, and the <b>manager synthesizes</b> them into one piece of work.'},
+  {add:['ans','a1'],c:'The <b>final answer</b> goes back to the user.'},
+  {add:[],hot:['r','c','w'],c:'Each worker has its own tools and prompt, which is why the pattern suits tasks that span domains and need different tools per subtask.'},
+  {add:[],hot:['m1','m2','m3','r','c','w'],c:'When subtasks do not depend on each other, the workers can run at the same time. That is the parallelization opportunity the source names.'},
+  {add:[],hot:['task','t1','mgr','m1','m2','m3','r','c','w','r1','c1','w1','syn','a1','ans'],c:'<b>Trace, the blog post.</b> Task, split, three workers, synthesis, answer.'}
+ ],R);staticFlow('p-hier',640,224,N,E,R)})();
+/* ===== W: reliability architecture from the interview answer ===== */
+(function(){const N={req:[10,20,100,40,['Request'],GU],to:[130,20,120,40,['Timeouts','at every level']],bh:[270,10,170,60,['Bulkheads','RAG pool: 20 at once','agent pool: 5 at once']],
+  ca:[460,10,170,60,['Caching layers','exact match, then','semantic (0.95)'],GQ],cb:[460,100,170,44,['Circuit breaker','opens after N failures']],
+  p1:[250,100,170,44,['Primary provider','prompt cache underneath']],rt:[40,100,170,44,['Retry with backoff','transient errors']],
+  p2:[250,176,170,44,['Fallback provider','another vendor']],dg:[40,176,170,56,['Graceful degradation','cached answer, message','or a queue'],GO],
+  ev:[10,262,620,40,['Eval suite run on every model in the chain, so a failover does not silently change quality'],GE]};
+ const E={e1:[110,40,128,40],e2:[250,40,268,40],e3:[440,40,458,40],e4:[545,70,545,98],e5:[460,122,422,122],e6:[250,122,212,122],e7:'~M125,100 C125,84 300,84 320,98',e8:[460,136,422,186],e9:[335,144,335,174],e10:[250,198,212,202]};
+ const L=LBL(545,88,'miss','start')+LBL(441,116,'closed')+LBL(231,116,'error')+LBL(452,170,'open')+LBL(339,162,'refusal','start')+LBL(231,192,'all fail');
+ flowWalk('w-rel','Reliability layers for a production LLM system, box by box',640,310,N,E,[
+  {add:['req'],c:'The interview answer assumes failures will happen and adds a layer for each kind. A <b>request</b> comes in.'},
+  {add:['to','e1'],c:'<b>Timeouts</b> sit at every level, because LLM calls can hang.'},
+  {add:['bh','e2'],c:'<b>Bulkheads</b> give each kind of work its own capped pool, here 20 RAG calls and 5 agent calls at once, so one workload\'s failures cannot use up everything.'},
+  {add:['ca','e3'],c:'<b>Caching layers</b> answer repeats: an exact-match cache first, then a semantic cache for questions with similarity of 0.95 or more.'},
+  {add:['cb','e4'],c:'On a cache miss the request reaches the <b>circuit breaker</b>, which opens after N failures and sends traffic straight to the fallback while the primary recovers.'},
+  {add:['p1','e5'],c:'While the breaker is closed, the <b>primary provider</b> answers. Its prompt cache sits under both cache layers and helps every request with a shared prefix.'},
+  {add:['rt','e6','e7'],c:'A transient error, such as a rate limit, goes to <b>retry with exponential backoff</b>, which tries the primary again after a growing wait.'},
+  {add:['p2','e8','e9'],c:'An open breaker routes to the <b>fallback provider</b>, another vendor. A safety refusal arrives as a successful response with stop_reason "refusal", so the loop routes on the stop reason rather than the HTTP status.'},
+  {add:['dg','e10'],c:'If every provider fails, <b>graceful degradation</b> returns a cached answer, shows a fallback message, or queues the request for later, instead of an error.'},
+  {add:['ev'],c:'Underneath, the <b>eval suite</b> runs against every model in the chain, because a failover to another model can change answer quality without any error.'},
+  {add:[],hot:['req','e1','to','e2','bh','e3','ca'],c:'<b>Trace 1, a repeated question.</b> The exact-match cache has it, and no model is called.'},
+  {add:[],hot:['ca','e4','cb','e5','p1','e6','rt','e7'],c:'<b>Trace 2, a rate-limited call.</b> The primary returns a transient error, the retry waits and tries again, and the second try succeeds.'},
+  {add:[],hot:['cb','e8','p2'],c:'<b>Trace 3, an outage.</b> After N failures the breaker opens, and requests go straight to the fallback vendor without waiting on the primary.'},
+  {add:[],hot:['p1','e9','p2','p2','e10','dg'],c:'<b>Trace 4, every provider down.</b> The fallback fails too, so the user gets a cached answer or a queued job instead of an error page.'},
+  {add:[],hot:['bh'],c:'<b>Trace 5, a flood of agent tasks.</b> The agent pool is capped at 5, so the 6th agent call waits while RAG keeps its own 20 slots.'}
+ ]);staticFlow('p-rel',640,310,N,E,{},L)})();
 initBasics("g08-p01-patterns");
 initCode();
 </script>

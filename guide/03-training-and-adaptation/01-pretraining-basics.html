@@ -185,6 +185,10 @@
   .chk{display:flex;align-items:center;gap:8px;font-size:14.5px;margin:6px 0;line-height:1.45}
   .chk input{flex:0 0 auto}
 
+  /* static figures added in the teaching pass */
+  .fig{margin:16px 0;padding:12px 14px;border:1px solid #e6e4f5;border-radius:10px;background:#fff}
+  .fig svg{display:block;max-width:100%;height:auto;margin:0 auto}
+  .fig figcaption{font-size:13.5px;color:#555;line-height:1.5;margin-top:8px}
 </style>
 </head>
 <body>
@@ -208,9 +212,9 @@
     <a href="#objective">The Pretraining Objective</a><a href="#data">Data Curriculum and Quality</a><a href="#scaling">Scaling Laws</a><a href="#compute">Computational Requirements</a><a href="#stability">Training Stability</a><a href="#questions">Interview Questions</a><a href="#quiz">Quiz</a><a href="#refs">References</a></div>
 
   <h2 id="objective">1. The Pretraining Objective</h2>
-  <p>A <dfn>token</dfn> is a small piece of text, often a word or part of a word. A <dfn>decoder-only</dfn> model is a transformer that reads tokens from left to right and writes new tokens one at a time. Most modern LLMs are decoder-only.</p>
+  <p>A <dfn>token</dfn> is a small piece of text, often a word or part of a word. A <dfn>transformer</dfn> is the kind of neural network almost every LLM uses; it learns how each token relates to the tokens around it. A <dfn>decoder-only</dfn> model is a transformer that reads tokens from left to right and writes new tokens one at a time. Most modern LLMs are decoder-only.</p>
   <p>These models are trained with <dfn>causal language modeling (CLM)</dfn>. Causal language modeling means the model looks at the tokens so far and guesses the next one. It may only look backwards, never at tokens that come later.</p>
-  <p>The guess is a list of probabilities, one for every token in the vocabulary. The <dfn>loss</dfn> is a single number that says how wrong the guesses were. Training changes the model's weights to make the loss smaller. The guide writes the loss like this:</p>
+  <p>The guess is a list of probabilities, one for every token in the vocabulary (the fixed list of every token the model knows, often 100,000 or more). The <dfn>loss</dfn> is a single number that says how wrong the guesses were. Training changes the model's weights, the millions or billions of numbers inside it, to make the loss smaller. The guide writes the loss like this:</p>
   <pre class="show"># Objective: Minimize Cross-Entropy Loss
 Loss = -sum(log P(token_i | token_1, ..., token_{i-1}))</pre>
   <ol class="lines">
@@ -233,7 +237,24 @@ Loss = -sum(log P(token_i | token_1, ..., token_{i-1}))</pre>
   <div class="code" data-src="py-loss" data-name="loss.py"></div>
   <p>This simple goal, repeated over trillions of tokens, is what leads to the reasoning abilities large models show. The guide calls these abilities <dfn>emergent</dfn>, meaning they appear at scale without being trained for directly.</p>
   <h3 class="sub">Multi-token prediction</h3>
-  <p>Many current models add a second goal called <dfn>multi-token prediction (MTP)</dfn>. With multi-token prediction, extra small output parts, called <dfn>heads</dfn>, also guess the token two or more places ahead. DeepSeek-V3 made this popular. Multi-token prediction helps in two ways:</p>
+  <p>Many current models add a second goal called <dfn>multi-token prediction (MTP)</dfn>. With multi-token prediction, extra small output parts, called <dfn>heads</dfn>, also guess the token two or more places ahead. DeepSeek-V3 made this popular. The picture shows one extra head on an example sentence. Multi-token prediction helps in two ways:</p>
+  <figure class="fig">
+  <svg viewBox="0 0 760 206" width="760" height="206" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12" xmlns="http://www.w3.org/2000/svg">
+    <defs><marker id="fm1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker></defs>
+    <text x="10" y="20" font-size="13" font-weight="600">Multi-token prediction on the text "the cat sat on the"</text>
+    <rect x="10" y="70" width="150" height="50" rx="8" fill="#f5f3ff" stroke="#9c8fe0"/><text x="85" y="91" text-anchor="middle" font-weight="600">tokens so far</text><text x="85" y="108" text-anchor="middle" font-size="11">"the cat sat on the"</text>
+    <line x1="160" y1="95" x2="208" y2="95" stroke="#999" stroke-width="1.4" marker-end="url(#fm1)"/>
+    <rect x="210" y="60" width="150" height="70" rx="8" fill="#f5f3ff" stroke="#9c8fe0"/><text x="285" y="88" text-anchor="middle" font-weight="600">the model's main body</text><text x="285" y="106" text-anchor="middle" font-size="11">shared by every head</text>
+    <line x1="360" y1="82" x2="418" y2="58" stroke="#999" stroke-width="1.4" marker-end="url(#fm1)"/>
+    <line x1="360" y1="108" x2="418" y2="132" stroke="#999" stroke-width="1.4" marker-end="url(#fm1)"/>
+    <rect x="420" y="34" width="150" height="44" rx="8" fill="#e8f5e9" stroke="#43a047"/><text x="495" y="52" text-anchor="middle" font-weight="600">main head</text><text x="495" y="68" text-anchor="middle" font-size="11">guesses the next token</text>
+    <rect x="420" y="112" width="150" height="44" rx="8" fill="#fff3e0" stroke="#fb8c00"/><text x="495" y="130" text-anchor="middle" font-weight="600">extra head</text><text x="495" y="146" text-anchor="middle" font-size="11">guesses two places ahead</text>
+    <text x="586" y="52" font-size="11.5">true token: "mat"</text><text x="586" y="68" font-size="11.5">one loss term</text>
+    <text x="586" y="130" font-size="11.5">true token after "mat"</text><text x="586" y="146" font-size="11.5">a second loss term</text>
+    <text x="10" y="180" font-size="11.5">In training both guesses are scored, so each position gives two signals.</text><text x="10" y="196" font-size="11.5">In serving, the extra head's guess becomes a cheap draft that the full model checks.</text>
+  </svg>
+  <figcaption>One extra head is shown; models can have more, each looking one place further ahead. The sentence is an example.</figcaption>
+  </figure>
   <ul>
     <li>Each position gives more training signal, because the model is checked on more than one guess.</li>
     <li>The extra heads stay in the finished model as <dfn>draft heads</dfn>. Serving engines reuse them for <a href="../04-inference-optimization/03-speculative-decoding.html">speculative decoding</a>, where cheap guesses of the next few tokens are checked by the full model in one pass.</li>
@@ -260,19 +281,19 @@ Loss = -sum(log P(token_i | token_1, ..., token_{i-1}))</pre>
   </div>
   <p>Closed labs (OpenAI, Anthropic and Google) do not publish token counts. So treat any specific figure for GPT, Claude or Gemini as a guess.</p>
   <p>At this scale, two cleaning steps separate good models from average ones. <dfn>Deduplication</dfn> removes repeated copies of the same text. <dfn>Quality filtering</dfn> removes low-quality text such as spam or broken pages.</p>
-  <p>If you want to inspect or continue a real pretraining run, look for open <em>data</em> as well as open weights. Nex-N3-266B-Base (December 2026, Apache 2.0 licence) is one example. It has 265.4B parameters in total, of which 13.8B are active for each token, and was trained on 15.8T tokens. It ships with more than 500B of its pretraining tokens and a <dfn>pre-annealing checkpoint</dfn>, which is a saved copy of the model from before the final high-quality phase, meant for continued pretraining.</p>
+  <p>If you want to inspect or continue a real pretraining run, look for open <em>data</em> as well as open weights. Nex-N3-266B-Base (December 2026, Apache 2.0 licence) is one example. It has 265.4B parameters in total, of which 13.8B are active for each token (13.8 ÷ 265.4 = 0.052, about 5%), and was trained on 15.8T tokens. It ships with more than 500B of its pretraining tokens and a <dfn>pre-annealing checkpoint</dfn>, which is a saved copy of the model from before the final high-quality phase, meant for continued pretraining.</p>
 
   <h3 class="sub" id="loss-disclose">What Labs Now Disclose: Loss, Not Tokens</h3>
-  <p><dfn>Log-perplexity</dfn> is the average loss per token on a fixed set of text. Lower means the model predicts that text better. In November 2026, OpenAI published base-model log-perplexity measured on a fixed snapshot of its own internal codebase:</p>
+  <p><dfn>Log-perplexity</dfn> is the average loss per token on a fixed set of text. Lower means the model predicts that text better. In November 2026, OpenAI published base-model (the model straight out of pretraining) log-perplexity measured on a fixed snapshot of its own internal codebase:</p>
   <div class="box" data-activity>
     <div class="tabbar steps" id="lpx-steps"></div>
     <div id="lpx-svg"></div>
     <div class="say" id="lpx-say"></div>
   </div>
-  <p>METR, an organisation that measures AI abilities, read the data for 13 models. METR's reading is that the loss has fallen roughly 4 to 10 times faster since early 2026 than it did from 2022 to 2025. METR also warned that the numbers could be overfitted to one dataset. Anthropic published its own curve on December 4. The guide gives two cautions:</p>
+  <p>METR, an organisation that measures AI abilities, read the data for 13 models. METR's reading is that the loss has fallen roughly 4 to 10 times faster since early 2026 than it did from 2022 to 2025. METR also warned that the numbers could be overfitted to one dataset, which means tuned so closely to that one set of text that they say little about any other. Anthropic published its own curve on December 4. The guide gives two cautions:</p>
   <ul>
     <li><b>Never compare the values across labs.</b> Each lab measures on different data and in different units.</li>
-    <li><b>Do not use loss to choose a model.</b> Loss misses what reinforcement learning adds later, and it is fragile even inside one lab. Reflection found that formatting choices changed the ranking of some base models. Reflection also found that test text held out from the training corpus still looked memorised after fuzzy decontamination, which is a search for near-copies of test text in the training data.</li>
+    <li><b>Do not use loss to choose a model.</b> Loss misses what reinforcement learning (training a model by rewarding good answers, covered later in this chapter) adds later, and it is fragile even inside one lab. Reflection found that formatting choices changed the ranking of some base models. Reflection also found that test text held out from the training corpus still looked memorised after fuzzy decontamination, which is a search for near-copies of test text in the training data.</li>
   </ul>
 
   <h3 class="sub" id="mixture">Data Mixture Standard</h3>
@@ -337,10 +358,10 @@ Loss = -sum(log P(token_i | token_1, ..., token_{i-1}))</pre>
 <div class="text">
   <table class="plain"><tr><th>Model</th><th>N (per token)</th><th>D</th><th>≈ FLOPs</th><th>Reported compute</th></tr>
     <tr><td>Llama 3.1 405B (dense)</td><td>405B</td><td>15.6T</td><td>3.8 × 10<sup>25</sup></td><td>30.84M H100 GPU-hours (Meta model card)</td></tr>
-    <tr><td>DeepSeek-V3 (MoE, 671B total)</td><td>37B active</td><td>14.8T</td><td>about 3.3 × 10<sup>24</sup></td><td>2.788M H800 GPU-hours (DeepSeek report)</td></tr></table>
+    <tr><td>DeepSeek-V3 (MoE, 671B total)</td><td>37B active</td><td>14.8T</td><td>about 3.3 × 10<sup>24</sup></td><td>2.788M H800 GPU-hours (DeepSeek report; the H800 is a version of the H100 made for export to China)</td></tr></table>
   <p>A <dfn>dense</dfn> model uses every parameter for every token. A <dfn>mixture-of-experts (MoE)</dfn> model has many smaller sub-networks called experts and sends each token through only a few of them. The parameters a token actually goes through are its <dfn>active parameters</dfn>. Interviewers probe two lessons here:</p>
   <ul>
-    <li><b>For MoE, use the active parameters instead of the total.</b> Counting DeepSeek-V3's 671B total would overstate its compute by about 18 times, because 671 ÷ 37 = 18.1. With 37B active parameters against Llama 3.1 405B's 405B, on similar token counts, DeepSeek-V3's training FLOPs are about a tenth.</li>
+    <li><b>For MoE, use the active parameters instead of the total.</b> Counting DeepSeek-V3's 671B total would overstate its compute by about 18 times, because 671 ÷ 37 = 18.1. With 37B active parameters against Llama 3.1 405B's 405B, on similar token counts, DeepSeek-V3's training FLOPs are about a tenth: 3.3 × 10<sup>24</sup> ÷ 3.8 × 10<sup>25</sup> = 0.087.</li>
     <li><b>GPU-hours = FLOPs ÷ (peak FLOPs per second × MFU) ÷ 3,600.</b> <dfn>Model FLOPs utilisation (MFU)</dfn> is the share of a GPU's peak speed that the training actually achieves. An MFU of 35–45% is typical for well-tuned large dense runs in BF16, a 16-bit number format explained in section 5. Meta reports 390 TFLOPs per GPU (390 × 10<sup>12</sup> operations per second) in FP8 on 32,000 GPUs for Llama 4 Behemoth.</li>
   </ul>
   <div class="box" data-activity>
@@ -374,8 +395,8 @@ Loss = -sum(log P(token_i | token_1, ..., token_{i-1}))</pre>
     <div class="tabpane"><p><b>FP4 (NVFP4 or MXFP4)</b> is the emerging frontier.</p><ul>
       <li>NVIDIA trained a 12B model on 10T tokens in NVFP4, with results comparable to an FP8 baseline. NVIDIA used random Hadamard transforms (a mixing step that spreads out extreme values) and stochastic rounding (rounding up or down at random in proportion to the distance) (arXiv:2509.25149).</li>
       <li>NVIDIA rates a Vera Rubin NVL72 rack at 2,520 PFLOPS NVFP4 for training.</li>
-      <li>The Register reports Meta's MTIA 400 as a chip built for training first, rated at 12 PFLOPS MXFP4.</li>
-      <li>A shipped model trained this way from start to finish is Thinking Machines' Inkling 2 Small (November 2026, 594B total and 17B active parameters). It used NVFP4 forward passes in the expert layers and MXFP8 backward passes, from pretraining through reinforcement learning. The reported speedup over using MXFP8 everywhere was 8% in wall-clock time in pretraining and 20% in RL (vendor-reported).</li></ul>
+      <li>The Register, a technology news site, reports Meta's MTIA 400, Meta's own AI chip, as a chip built for training first, rated at 12 PFLOPS MXFP4.</li>
+      <li>A shipped model trained this way from start to finish is Thinking Machines' Inkling 2 Small (November 2026, 594B total and 17B active parameters). It used NVFP4 forward passes in the expert layers and MXFP8 backward passes, from pretraining through reinforcement learning. The reported speedup over using MXFP8 everywhere was 8% in wall-clock time (real elapsed time, as on a clock) in pretraining and 20% in RL (vendor-reported).</li></ul>
       <p>So treat FP4 training as a question of the right recipe and the right GPU code. Halving the bits does not make training twice as fast for free.</p></div>
   </div>
   <div class="box" data-activity>
@@ -386,6 +407,13 @@ Loss = -sum(log P(token_i | token_1, ..., token_{i-1}))</pre>
     <div class="say" id="fp-say"></div>
   </div>
 
+  <h3 class="sub" id="pre-arch">The whole run as one system</h3>
+  <p>Sections 2 to 5 each describe one part of a pretraining run. The diagram puts the parts the guide names into one system: the data pipeline, the training cluster and what comes out. The walkthrough builds it and follows three events through it.</p>
+  <figure class="fig"><div id="fig-pre"></div>
+  <figcaption>Cleaned, recorded and ordered data goes to a sharded GPU cluster. The loss is watched every step and checkpoints are saved, so a spike can be rolled back. The run ends with a base model, which later stages turn into an assistant.</figcaption></figure>
+</div>
+<div id="w-pre"></div>
+<div class="text">
   <h2 id="questions">6. Interview Questions</h2>
   <p>Open each question. Think first, then read the answer step by step. Mark each one as understood when you can explain it out loud; your marks are saved in this browser. Understood so far: <b id="und-n">0</b> of 3.</p>
 </div>
@@ -422,7 +450,7 @@ Loss = -sum(log P(token_i | token_1, ..., token_{i-1}))</pre>
     <li><b>Definition.</b> The curriculum is the order and the mixture of the data.</li>
     <li><b>Phase 1, general knowledge:</b> 80% of the tokens, from the web and books.</li>
     <li><b>Phase 2, reasoning focus:</b> 15% of the tokens, from code, maths and logic.</li>
-    <li><b>Phase 3, high-quality "cooling":</b> the last 1–5% of the tokens are very high quality, chosen by people, or textbook data. The cooling phase helps the model jitter less and follow instructions better before any fine-tuning starts.</li>
+    <li><b>Phase 3, high-quality "cooling":</b> the last 1–5% of the tokens are very high quality, chosen by people, or textbook data. The cooling phase helps the model jitter less (its answers vary less from one similar question to the next) and follow instructions better before any fine-tuning starts.</li>
     <li><b>Mid-training.</b> Labs increasingly run a longer, reasoning-heavy version of phase 3 as its own <dfn>mid-training</dfn> stage before reinforcement learning (RL). Mid-training raises the base ability that RL then sharpens. See <a href="08-rlvr-and-reasoning-models.html">RLVR and Reasoning Models</a>.</li>
   </ol>
   <p>The walkthrough spreads a 15T-token run (an <span class="ex">example value</span>) over the three phases.</p>
@@ -809,6 +837,76 @@ quiz('#quiz','#quiz-score',[
  ['What is the standard fix for a loss spike?',['Raise the learning rate','Periodic checkpointing and automatic rollbacks','Delete the training data','Switch to FP4'],1,'Saving the model regularly lets training roll back to the last good copy.'],
  ['What should a team keep in addition to a licence field for each corpus?',['Records of how each corpus was obtained','The model’s loss on that corpus','The GPU type used','Nothing else'],0,'Courts separate whether training is lawful from how the work was acquired, as in Bartz v. Anthropic.']]);
 
+function makeWalk(i,t,W,H,s){return makeWidget(i,t,W,H,s)}
+/* ============ architecture helper (added in the teaching pass, self-contained) ============ */
+function A_esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function A_txt(x,y,s,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.a||'start'}" font-size="${o.fs||12}" font-weight="${o.w||400}" fill="${o.c||'#222'}">${A_esc(s)}</text>`}
+function A_arrow(x1,y1,x2,y2,hot,dash){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+function A_box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"/>`;
+  const lh=o.lh||13,y0=y+h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${i===0?11:10.5}" font-weight="${i===0?600:400}" fill="#222">${A_esc(l)}</text>`});
+  return t+'</g>'}
+function archClip(a,b){const cx=a.x+a.w/2,cy=a.y+a.h/2,dx=b.x+b.w/2-cx,dy=b.y+b.h/2-cy;
+  const tx=dx?Math.abs((a.w/2)/dx):1e9,ty=dy?Math.abs((a.h/2)/dy):1e9,t=Math.min(tx,ty);return [cx+dx*t,cy+dy*t]}
+function archSVG(spec,vis,hot,trace){const N={};spec.nodes.forEach(n=>N[n.id]=n);let g='',L='';
+  const on=id=>!vis||vis.has(id);
+  (spec.zones||[]).forEach(z=>{if(!on(z.id))return;const h=hot.has(z.id);
+    g+=`<g class="${h?'pop':''}"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="10" fill="${z.fill||'#fafafa'}" stroke="${h?'#e91e63':'#bbb'}" stroke-width="${h?2:1.2}" stroke-dasharray="6 4"/>`+A_txt(z.x+10,z.y+16,z.label,{fs:11,w:700,c:h?'#e91e63':'#666'})+'</g>'});
+  spec.edges.forEach(e=>{if(!on(e.id))return;const a=N[e.from],b=N[e.to];const h=hot.has(e.id)||(trace&&trace.includes(e.id));
+    let [x1,y1]=archClip(a,b),[x2,y2]=archClip(b,a);
+    if(e.off){x1+=e.off[0];y1+=e.off[1];x2+=e.off[0];y2+=e.off[1]}
+    g+=A_arrow(x1,y1,x2,y2,h,e.dash);
+    if(e.label){const mx=(x1+x2)/2+(e.lx||0),my=(y1+y2)/2+(e.ly||0);const lw=e.label.length*5.6+8;
+      L+=`<rect x="${mx-lw/2}" y="${my-9}" width="${lw}" height="14" rx="3" fill="#fff" opacity="0.92"/>`+A_txt(mx,my+2,e.label,{a:'middle',fs:10,c:h?'#e91e63':'#555',w:h?700:400})}});
+  spec.nodes.forEach(n=>{if(!on(n.id))return;g+=A_box(n.x,n.y,n.w,n.h,n.lines,hot.has(n.id)||(trace&&trace.includes(n.id)),{fs:11,lh:13,fill:n.fill,stroke:n.stroke})});
+  return g+L}
+function archFig(elId,spec,title){const el=document.getElementById(elId);if(!el)return;
+  el.innerHTML=`<svg viewBox="0 0 ${spec.W} ${spec.H}" width="${spec.W}" height="${spec.H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12"><defs><marker id="AH" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="AHH" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>${A_txt(10,18,title,{w:600,fs:13})}${archSVG(spec,null,new Set(),null).replace(/#AHH\)/g,'#AHH-'+elId+')').replace(/#AH\)/g,'#AH-'+elId+')')}</svg>`.replace('id="AH"','id="AH-'+elId+'"').replace('id="AHH"','id="AHH-'+elId+'"')}
+/* steps: [ids to add, ids hot, caption, trace ids (optional), panel note (optional)] */
+function archWalk(id,title,spec,steps){const vis=new Set();const notes=[];
+  const slides=steps.map(([add,hot,cap,trace,note])=>{(add||[]).forEach(x=>vis.add(x));if(note)notes.push(note);
+    const H=new Set(hot||[]);(trace||[]).forEach(x=>H.add(x));
+    return {svg:A_txt(10,18,spec.title||'',{w:600,fs:13})+archSVG(spec,new Set(vis),H,null),caption:cap,panel:'<h3>'+(spec.panelTitle||'What each part does')+'</h3><ul>'+notes.map((t,i)=>`<li class="${i===notes.length-1&&note?'fade-in':''}">${t}</li>`).join('')+'</ul>'}});
+  makeWalk(id,title,spec.W,spec.H,slides)}
+
+/* ============ a pretraining run as a system (added in the teaching pass) ============ */
+(function(){
+  const spec={W:640,H:350,title:'A pretraining run, from the data to the base model',zones:[
+    {id:'zd',x:8,y:32,w:200,h:310,label:'Data pipeline'},{id:'zt',x:220,y:32,w:240,h:310,label:'Training cluster',fill:'#f3f8ff'},{id:'zo',x:472,y:32,w:160,h:310,label:'What comes out',fill:'#f6fbf4'}],
+   nodes:[
+    {id:'src',x:18,y:56,w:180,h:50,lines:['Sources: web, code, books,','papers, synthetic text']},
+    {id:'clean',x:18,y:132,w:180,h:44,lines:['Deduplication and','quality filtering']},
+    {id:'prov',x:18,y:200,w:180,h:40,lines:['Provenance records']},
+    {id:'mix',x:18,y:266,w:180,h:56,lines:['Mixture and curriculum','phase 1 general, phase 2','reasoning, phase 3 cooling']},
+    {id:'gpu',x:232,y:260,w:216,h:66,lines:['Thousands of GPUs','weights, gradients and optimizer','state sharded (ZeRO/FSDP)']},
+    {id:'loss',x:232,y:150,w:100,h:50,lines:['Loss per step','watch for spikes']},
+    {id:'ckpt',x:346,y:150,w:102,h:50,lines:['Checkpoints','saved often']},
+    {id:'base',x:484,y:268,w:138,h:50,lines:['Base model','weights']},
+    {id:'ppl',x:484,y:180,w:138,h:50,lines:['Log-perplexity on','a fixed text set']},
+    {id:'mid',x:484,y:64,w:138,h:56,lines:['Mid-training,','then RL and','fine-tuning']}],
+   edges:[
+    {id:'e1',from:'src',to:'clean'},{id:'e2',from:'clean',to:'prov',lx:0},{id:'e3',from:'prov',to:'mix'},
+    {id:'e4',from:'mix',to:'gpu',label:'token batches',ly:-10},{id:'e5',from:'gpu',to:'loss',lx:-10},{id:'e6',from:'gpu',to:'ckpt'},
+    {id:'e7',from:'ckpt',to:'gpu',label:'rollback',lx:34,dash:1,off:[22,0]},
+    {id:'e8',from:'gpu',to:'base',label:'end of run',ly:-10},{id:'e9',from:'base',to:'ppl'},{id:'e10',from:'ppl',to:'mid'}]};
+  archFig('fig-pre',spec,spec.title);
+  archWalk('w-pre','A pretraining run: built part by part, then three traces',spec,[
+    [['zd','src'],['src'],'Text comes from many sources: web pages from CommonCrawl, code, books, research papers and some model-written text.',null,'Five kinds of source text.'],
+    [['clean','e1'],['clean','e1'],'Deduplication removes repeated copies, and quality filtering removes spam and broken pages. The guide says these two steps separate good models from average ones.',null,'Deduplication and quality filtering.'],
+    [['prov','e2'],['prov','e2'],'Provenance records say where each corpus came from and how it was obtained, because a court can treat lawful training and unlawful collection as separate questions.',null,'Provenance records for every corpus.'],
+    [['mix','e3'],['mix','e3'],'The mixture sets the shares, such as about half web pages, and the curriculum sets the order: general text, then reasoning, then a short cooling phase of the best data.',null,'The curriculum orders the data in three phases.'],
+    [['zt','gpu','e4'],['gpu','e4'],'Batches of tokens go to the training cluster. Each parameter needs about 16 bytes, so the weights, gradients and optimizer state are split across many GPUs.',null,'Sharding spreads 16 bytes per parameter across GPUs.'],
+    [['loss','e5'],['loss','e5'],'Every step computes the loss, the number that says how wrong the next-token guesses were, and the team watches it for sudden spikes.',null,'The loss is watched for spikes.'],
+    [['ckpt','e6','e7'],['ckpt','e6','e7'],'A full copy of the model is saved every so often, so a bad step can be undone by rolling back to the last good copy.',null,'Checkpoints make rollback possible.'],
+    [['zo','base','e8'],['base','e8'],'At the end of the run the weights are the base model, which only guesses next tokens.',null,'The output is a base model.'],
+    [['ppl','e9'],['ppl','e9'],'Labs now report log-perplexity, the average loss per token on a fixed set of text. The values are not comparable between labs.',null,'Log-perplexity measures the base model.'],
+    [['mid','e10'],['mid','e10'],'Mid-training, reinforcement learning (training by rewarding good answers) and fine-tuning come after, and they add abilities the loss does not show.',null,'Later stages add what the loss cannot measure.'],
+    [[],[],'Trace 1. A web page that appears 40 times (an example) is kept once by deduplication, recorded in the provenance log, and placed in the phase 1 mix.',['src','e1','clean','e2','prov','e3','mix']],
+    [[],[],'Trace 2. A batch from phase 1 trains on the sharded GPUs, its loss is logged, and a checkpoint is written on schedule.',['mix','e4','gpu','e5','loss','e6','ckpt']],
+    [[],[],'Trace 3. The loss suddenly jumps. The run rolls back to the last good checkpoint and carries on from there, losing only the steps since that save.',['loss','ckpt','e7','gpu']],
+  ]);
+})();
 initBasics("g03-01-pretraining");
 initCode();
 </script>
