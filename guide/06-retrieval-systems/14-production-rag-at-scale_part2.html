@@ -1,0 +1,1167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Production RAG at Scale (part 2 of 2)</title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:0 24px 80px}
+  .text{max-width:830px}
+  h1.title{font-size:30px;margin:18px 0 6px;line-height:1.25}
+  .source{font-size:13px;color:#777;margin:0 0 16px}
+  .source a{color:#4f46e5}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  h2{font-size:22px;margin:44px 0 10px;scroll-margin-top:50px}
+  h3.sub{font-size:17.5px;margin:26px 0 8px;scroll-margin-top:50px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  dfn{font-style:normal;font-weight:700;color:#3730a3}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8;overflow-x:auto}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .callout b{color:#8a5a00}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  .ex{font-size:12px;font-weight:700;color:#8a5a00;background:#fff3cd;border-radius:3px;padding:0 5px;white-space:nowrap}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  table.sortable th{cursor:pointer;user-select:none}
+  table.sortable th:after{content:" ⇅";color:#999;font-size:12px}
+  table.sortable tr.hide{display:none}
+  input.filter{width:100%;box-sizing:border-box;font-size:14.5px;padding:7px 10px;border:1px solid #bbb;border-radius:6px;margin:6px 0}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  pre.show{font-family:Menlo,Consolas,monospace;font-size:13px;background:#1e1e2e;color:#e4e4ef;padding:10px 14px;border-radius:6px;white-space:pre-wrap;line-height:1.5}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin:10px 0;line-height:1.9}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:16px;white-space:nowrap}
+  .toc b{margin-right:8px}
+  /* top bar */
+  .progress{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eee;padding:8px 24px;margin:0 -24px 8px;font-size:13px;color:#555;display:flex;gap:14px;align-items:center}
+  .progress a{color:#4f46e5;text-decoration:none;font-weight:600;white-space:nowrap}
+  .progress .ptitle{flex:1;font-weight:600;color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .progress .pbar{flex:0 0 200px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .progress .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  .partnav{display:flex;justify-content:space-between;font-size:14px;margin:8px 0}
+  .partnav a{color:#4f46e5}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:18px;padding:14px 20px 4px;min-height:360px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work ul{padding-left:18px;margin:0 0 8px}.work li{font-size:13.5px;line-height:1.5;margin-bottom:3px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums;vertical-align:top}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work td.num{text-align:right;white-space:nowrap}
+  .work tr.hot td{background:#ffc9de}
+  .work pre{font-family:Menlo,Consolas,monospace;font-size:11.5px;background:#1e1e2e;color:#e4e4ef;padding:8px 10px;border-radius:6px;white-space:pre-wrap;margin:0 0 8px;line-height:1.45}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45}
+  .f.hot{background:#ffc9de;border-color:#f48fb1}
+  .hot{background:#ffc9de;transition:background .4s}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:50px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer;font-family:inherit}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  select.speed{font-size:13.5px;padding:5px 6px;border:1px solid #ccc;border-radius:6px;margin-left:4px}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  svg .grow{transform-box:fill-box;transform-origin:left center;animation:gw .8s ease}
+  @keyframes gw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  svg .growv{transform-box:fill-box;transform-origin:center bottom;animation:gv .8s ease}
+  @keyframes gv{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  svg .fly{animation:fl .8s ease}
+  @keyframes fl{from{transform:translate(var(--dx),var(--dy));opacity:.3}to{transform:none;opacity:1}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  ol.lines{font-size:15px;padding-left:22px}ol.lines li{font-size:15px;line-height:1.6}
+  /* interactive pieces */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.two{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:110px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:26px}
+  .flip .t{font-weight:700;font-size:15.5px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px;line-height:1.5}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px}
+  .row label{flex:0 0 300px}
+  .row input[type=range]{flex:1}
+  .row input[type=number]{width:110px;font-size:14px;padding:4px 6px;border:1px solid #bbb;border-radius:5px}
+  .row select{font-size:14px;padding:4px 6px}
+  .row .val{flex:0 0 120px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.6;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:9px 12px;margin:7px 0;font-size:15px}
+  .item .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .item .btns{flex:0 0 auto;text-align:right}
+  .item .btns button{margin:2px 0 2px 6px;font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{font-size:14px;color:#333;margin-top:6px;display:none;line-height:1.5}
+  .item.right .why,.item.wrong .why{display:block}
+  .score{font-weight:700;color:#3730a3}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button{font-size:14px}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane p,.tabpane li{font-size:15px}
+  .tabpane ul{margin:6px 0;padding-left:20px}
+  .meter{height:18px;background:#eee;border-radius:9px;overflow:hidden;margin:10px 0 4px;position:relative}
+  .meter i{display:block;height:100%;background:#7e57c2;transition:width .3s}
+  .meter.over i{background:#e53935}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 230px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .35s}
+  .bars .br .track i.alt{background:#26a69a}.bars .br .track i.bad{background:#e53935}.bars .br .track i.grey{background:#bdbdbd}
+  .bars .br span:last-child{flex:0 0 130px;font-variant-numeric:tabular-nums;font-weight:600}
+  .steps{display:flex;gap:0;margin:10px 0;flex-wrap:wrap}
+  .steps button{flex:1;border-radius:0;border-right:none;font-size:13.5px;padding:8px 4px}
+  .steps button:first-child{border-radius:6px 0 0 6px}.steps button:last-child{border-radius:0 6px 6px 0;border-right:1px solid #ccc}
+  .steps button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0;background:#fff}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px;line-height:1.5}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px;line-height:1.45}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none;line-height:1.55}
+  .mcq.done .fb{display:block}
+  .mcq.check:before{content:"✅ Check yourself";display:block;font-size:12.5px;color:#4f46e5;font-weight:700;margin-bottom:4px}
+  details.show-code{margin:10px 0}
+  details.show-code summary{cursor:pointer;color:#4f46e5;font-weight:600;font-size:15px}
+  /* think first */
+  .think{background:#fff8e6;border:1px solid #f3d58a;border-radius:8px;padding:10px 14px;margin:12px 0;font-size:15px;line-height:1.6}
+  .think:before{content:"🤔 Think first";display:block;font-weight:700;color:#8a5a00;font-size:13px;margin-bottom:2px}
+  .think .reveal{margin-top:6px;font-size:13.5px;padding:4px 12px}
+  .think .ans{display:none;margin-top:8px;padding:8px 12px;background:#fff;border-radius:6px;border:1px solid #f3d58a}
+  .think.on .ans{display:block;animation:fi .3s ease}
+  /* question cards */
+  .qcard{border:1px solid #d7d3ee;border-radius:10px;margin:14px 0;background:#fff;scroll-margin-top:60px}
+  .qcard.understood{border-color:#43a047}
+  .qhead{display:flex;gap:12px;align-items:center;padding:12px 16px;cursor:pointer;background:#faf9ff;border-radius:10px}
+  .qcard.open .qhead{border-bottom:1px solid #e6e4f5;border-radius:10px 10px 0 0}
+  .qhead .qn{flex:0 0 auto;font-weight:700;color:#fff;background:#4f46e5;border-radius:6px;padding:2px 8px;font-size:13px}
+  .qcard.understood .qhead .qn{background:#2e7d32}
+  .qhead h3{flex:1;margin:0;font-size:16.5px;line-height:1.4}
+  .qhead .tog{flex:0 0 auto;color:#7a7aa0;font-size:13px}
+  .qbody{display:none;padding:4px 18px 16px}
+  .qcard.open .qbody{display:block;animation:fi .3s ease}
+  .qbody ol.bs{padding-left:22px}
+  .qbody ol.bs>li{margin-bottom:10px}
+  .qbody h4{font-size:15.5px;margin:20px 0 6px;color:#333}
+  .understood-btn{margin-top:14px}
+  .qcard.understood .understood-btn{background:#e8f5e9;border-color:#43a047;color:#1b5e20}
+  .refs li{font-size:14.5px}
+  .summary{background:#f1f8f1;border:1px solid #c8e6c9;border-radius:8px;padding:10px 18px}
+  .summary li{font-size:15.5px}
+
+  .mini{font-size:13px;color:#666}
+  .hl{background:#ffc9de;border-radius:3px;padding:0 2px}
+  .chunk{font-family:Menlo,Consolas,monospace;font-size:13px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:8px 12px;margin:6px 0;white-space:pre-wrap;line-height:1.5}
+  .toc a{display:inline-block}
+
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="progress"><a href="../../index.html">&#8592; All lessons</a><span class="ptitle">Production RAG at Scale (part 2 of 2)</span><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+  <div class="text">
+  <h1 class="title">Production RAG at Scale (part 2 of 2)</h1>
+  <p class="source">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
+  </div>
+<div class="text">
+  <div class="partnav"><a href="14-production-rag-at-scale_part1.html">&#8249; Previous part: long context, routing, caching, pipeline speed, CRAG, cost</a><span>Part 2 of 2</span></div>
+  <p class="lede">Part 1 covered how a production RAG system decides what to do with each query and how it keeps cost and latency down. This part covers what goes wrong and how to find it, what to monitor, how to grow from thousands to millions of documents, how to keep tenants' data apart, three worked architectures, and the guide's three system-design interview questions.</p>
+  <p>Click each card to see its main idea.</p>
+  <div class="cards" data-activity>
+    <div class="flip"><div class="front"><div class="icon">⛓</div><div class="t">Failures compound</div>Why is 95% per stage not enough?</div><div class="back">Three stages at 95% each give 0.95 × 0.95 × 0.95 = 0.86 overall.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔍</div><div class="t">Debug in order</div>Where do you look first?</div><div class="back">Retrieval, then chunking, then reranking, then generation. Many retrieval failures are really chunking failures.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">📈</div><div class="t">Four monitoring layers</div>What do you watch?</div><div class="back">Infrastructure, pipeline, quality and business metrics, all tied together by one trace per request.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🗄</div><div class="t">Scale</div>What changes at 100M documents?</div><div class="back">About 1B chunks and 5 TB of index: sharding, read replicas, quantized vectors in RAM and full ones on disk.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔒</div><div class="t">Tenant isolation</div>Is a tenant filter enough?</div><div class="back">It stops cross-tenant results, but shared BM25 statistics, caches, batch memory and engine bugs can still leak signals.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">💵</div><div class="t">10K QPS</div>What does it cost?</div><div class="back">864M queries a day; even with a 50% cache hit rate and a 70/30 model split it is about $1.2M a day.</div><span class="hint">click to flip</span></div>
+  </div>
+  <div class="toc"><b>On this page:</b>
+    <a href="#fail">Failure Modes and Debugging</a><a href="#mon">Monitoring and Alerting</a><a href="#scale">Scaling to Millions</a><a href="#tenant">Multi-Tenant Isolation</a><a href="#ex">Real-World Examples</a><a href="#questions">Interview Angle</a><a href="#quiz">Quiz</a><a href="#refs">References</a></div>
+
+  <h2 id="fail">9. Failure Modes and Debugging</h2>
+  <p>Production RAG systems have compounding failure probabilities. With 95% reliability at each of three stages, overall reliability drops to 0.95 × 0.95 × 0.95 = 0.86. The walkthrough multiplies it out; the box after it lets you add stages.</p>
+</div>
+<div id="w-rel"></div>
+<div class="text">
+  <div class="box" data-activity>
+    <h4>Try it: compounding reliability</h4>
+    <p class="sub">Overall reliability = per-stage reliability raised to the number of stages, when every stage must work.</p>
+    <div class="row"><label>Stages that must all work</label><input type="range" id="rl-n" min="1" max="10" value="3"><span class="val" id="rl-n-v"></span></div>
+    <div class="row"><label>Reliability of each stage</label><input type="range" id="rl-p" min="80" max="99.9" step="0.1" value="95"><span class="val" id="rl-p-v"></span></div>
+    <div class="f" id="rl-work"></div>
+  </div>
+  <h3 class="sub" id="tax">The RAG Failure Taxonomy</h3>
+  <p>The guide groups failures into four families. Sort each failure into its family in the game; the tabs list the full taxonomy.</p>
+  <div class="tabs" data-activity>
+    <div class="tabbar"><button class="on">Retrieval failures</button><button>Generation failures</button><button>System failures</button><button>Quality failures</button></div>
+    <div class="tabpane on"><ul><li>Missing documents (not indexed)</li><li>Wrong chunks (low precision)</li><li>Missed chunks (low recall)</li><li>Stale embeddings (drift)</li></ul></div>
+    <div class="tabpane"><ul><li>Hallucination despite good context</li><li>Ignoring retrieved context</li><li>Over-reliance on one source</li><li>Citation fabrication</li></ul></div>
+    <div class="tabpane"><ul><li>Index unavailable</li><li>Embedding service timeout</li><li>Reranker OOM (out of memory)</li></ul></div>
+    <div class="tabpane"><ul><li>Chunking artifacts</li><li>Context window overflow</li><li>Answer too vague (over-hedging)</li></ul></div>
+  </div>
+  <div class="box" data-activity>
+    <h4>Game: which family?</h4>
+    <div id="cls-fam"></div><p>Score: <span class="score" id="cls-fam-s">0 of 0 right</span></p>
+  </div>
+  <h3 class="sub" id="chunkfail">Many Retrieval Failures Are Chunking Failures</h3>
+  <p>The retriever can only return chunks the chunker created. A fact split across two chunks, or a chunk stripped of the section header that gave it meaning, cannot be retrieved however good the embeddings and reranker are. So when the checklist below points at retrieval, inspect the chunks before you swap the embedding model. Common chunking failures:</p>
+  <ul>
+    <li><b>Chunk too small:</b> it loses context. "It costs $200": what costs $200?</li>
+    <li><b>Chunk too large:</b> it dilutes relevance. For example a 2,000-token chunk where only 1 sentence is relevant.</li>
+    <li><b>Boundary splits:</b> a table or list is split across two chunks.</li>
+    <li><b>Missing metadata:</b> chunks lack headers, document titles or section context.</li>
+  </ul>
+  <h3 class="sub" id="check">Debugging Checklist</h3>
+  <p>When RAG quality drops, investigate in this order. The walkthrough steps through it; tick items as you go in the checklist under it.</p>
+</div>
+<div id="w-debug"></div>
+<div class="text">
+  <div class="box" data-activity>
+    <h4>The checklist (your ticks are saved in this browser)</h4>
+    <div id="dbg-list"></div>
+    <div class="say" id="dbg-say"></div>
+  </div>
+  <h3 class="sub" id="agfail">Agentic RAG Failure Modes</h3>
+  <p>Agentic RAG adds three more failure patterns:</p>
+  <ol>
+    <li><b>Retrieval thrash:</b> the agent keeps retrieving without converging on an answer. Traces show near-duplicate queries and oscillating search terms. Fix: limit it to 3 to 5 retrieval iterations and track query uniqueness per session.</li>
+    <li><b>Tool storms:</b> the agent calls tools excessively in a single turn. Fix: set per-query tool-call limits and cost ceilings.</li>
+    <li><b>Context bloat:</b> the agent accumulates too many retrieved chunks and overflows the context window. Fix: a <dfn>sliding window</dfn> that drops the oldest chunks when the context passes a threshold.</li>
+  </ol>
+  <p>The runnable code below shows two of these fixes: a thrash detector that counts near-duplicate queries and stops after 5 iterations, and a sliding window. The queries, chunk sizes and the 0.8 similarity cut-off are <span class="ex">example values</span>.</p>
+  <div class="code" data-src="py-agent" data-name="agent_guards.py"></div>
+
+  <h2 id="mon">10. Monitoring and Alerting</h2>
+  <p>Production RAG needs its own monitoring beyond standard application metrics. Treat systematic evaluation as a day-one requirement, instead of the "ship first, eval later" habit of earlier RAG systems; the RAG Evaluation Patterns page covers the metrics and judge tiers.</p>
+  <h3 class="sub" id="stack">The RAG Monitoring Stack</h3>
+  <p>The guide's four observability layers. Pick one.</p>
+  <div class="tabs" data-activity>
+    <div class="tabbar"><button class="on">L1: Infrastructure</button><button>L2: Pipeline</button><button>L3: Quality</button><button>L4: Business</button></div>
+    <div class="tabpane on"><ul><li>Latency (p50/p95/p99)</li><li>Error rates</li><li>Throughput (QPS)</li><li>Cache hit rate</li><li>Index size and growth</li></ul></div>
+    <div class="tabpane"><ul><li>Retrieval precision@K</li><li>Retrieval recall@K</li><li>Reranker effectiveness</li><li>Chunk utilization rate</li><li>Context window fill rate</li></ul></div>
+    <div class="tabpane"><ul><li>Faithfulness score</li><li>Answer relevancy</li><li>Hallucination rate</li><li>Citation accuracy</li></ul></div>
+    <div class="tabpane"><ul><li>User satisfaction (thumbs)</li><li>Task completion rate</li><li>Escalation-to-human rate</li><li>Cost per successful query</li></ul></div>
+  </div>
+  <p><dfn>p95</dfn> is the latency 95% of requests stay under; <dfn>p99</dfn> is the same for 99%.</p>
+  <h3 class="sub" id="metrics">Key Metrics and Alerts</h3>
+  <p>Enter today's values. Each metric is compared with the guide's target and alert threshold.</p>
+  <div class="box" data-activity>
+    <h4>Try it: the alert board</h4>
+    <p class="sub">The starting values are <span class="ex">example values</span>. Between the target and the alert threshold a metric is shown as "watch".</p>
+    <div id="al-rows"></div>
+    <div class="say" id="al-say"></div>
+  </div>
+  <table class="plain"><tbody>
+    <tr><th>Metric</th><th>Target</th><th>Alert threshold</th><th>Action</th></tr>
+    <tr><td><b>p95 Latency</b></td><td>&lt;2 s</td><td>&gt;5 s</td><td>Scale retrieval infra</td></tr>
+    <tr><td><b>Cache Hit Rate</b></td><td>&gt;40%</td><td>&lt;20%</td><td>Tune similarity threshold</td></tr>
+    <tr><td><b>Retrieval Precision@5</b></td><td>&gt;0.7</td><td>&lt;0.5</td><td>Re-evaluate chunking</td></tr>
+    <tr><td><b>Faithfulness</b></td><td>&gt;0.9</td><td>&lt;0.8</td><td>Audit generation prompts</td></tr>
+    <tr><td><b>Hallucination Rate</b></td><td>&lt;5%</td><td>&gt;10%</td><td>Tighten grounding prompt</td></tr>
+    <tr><td><b>Empty Retrieval Rate</b></td><td>&lt;2%</td><td>&gt;5%</td><td>Check index coverage</td></tr>
+    <tr><td><b>Cost per Query</b></td><td>&lt;$0.005</td><td>&gt;$0.02</td><td>Review model tiering</td></tr>
+  </tbody></table>
+  <h3 class="sub" id="trace">End-to-End Trace Logging</h3>
+  <p>Every query should produce a <dfn>trace</dfn>: one record that links all pipeline stages under a single request ID. This is the guide's trace record, made runnable with <span class="ex">example values</span> for one query. The <code>faithfulness_score</code> is computed later, asynchronously, by the quality sampler below.</p>
+  <div class="code" data-src="py-trace" data-name="rag_trace.py"></div>
+  <ol class="lines">
+    <li><code>@dataclass</code> makes a plain record class from the list of fields.</li>
+    <li>The fields cover routing (<code>route</code>, <code>cache_hit</code>), retrieval (latency, chunks before and after reranking), generation (model, latency), tokens and cost, and quality (faithfulness, user feedback).</li>
+    <li><code>to_dict</code> uses <code>asdict</code> to turn the record into a dictionary for logging.</li>
+    <li>The example prints the trace and checks that the three stage latencies fit inside the total.</li>
+  </ol>
+  <h3 class="sub" id="sampling">Automated Quality Sampling</h3>
+  <p>Run offline evaluation on a sample of production queries to catch quality drift before users notice. The guide's nightly job samples 200 traces, scores faithfulness, relevancy and context precision, alerts with high severity if average faithfulness is under 0.85 and with medium severity if average relevancy is under 0.70, and publishes both averages as metrics.</p>
+  <pre class="show">async def nightly_quality_check(sample_size: int = 200):
+    """Sample production queries and evaluate RAG quality."""
+    traces = await get_recent_traces(limit=sample_size)
+
+    scores = []
+    for trace in traces:
+        # Re-run the query with evaluation
+        eval_result = await evaluate_rag_response(
+            query=trace.query,
+            response=trace.response,
+            retrieved_chunks=trace.chunks,
+            metrics=["faithfulness", "relevancy", "context_precision"],
+        )
+        scores.append(eval_result)
+
+    avg_faithfulness = mean([s.faithfulness for s in scores])
+    avg_relevancy = mean([s.relevancy for s in scores])
+
+    if avg_faithfulness &lt; 0.85:
+        alert("RAG faithfulness degraded", severity="high")
+    if avg_relevancy &lt; 0.70:
+        alert("RAG relevancy degraded", severity="medium")
+
+    publish_metrics("rag.nightly.faithfulness", avg_faithfulness)
+    publish_metrics("rag.nightly.relevancy", avg_relevancy)</pre>
+  <p>The runnable version replaces the evaluator with pretend scores (<span class="ex">example values</span>) so you can see the alert rule fire.</p>
+  <div class="code" data-src="py-nightly" data-name="nightly_check.py"></div>
+
+  <h2 id="scale">11. Scaling to Millions of Documents</h2>
+  <p>Moving from thousands to millions of documents brings challenges in indexing throughput, retrieval latency and index management.</p>
+  <h3 class="sub" id="dims">Scaling Dimensions</h3>
+  <p>The walkthrough climbs the guide's four sizes. In the guide's numbers each document gives about 10 chunks, and each chunk takes about 5 KB of index (50 MB ÷ 10K chunks).</p>
+</div>
+<div id="w-dims"></div>
+<div class="text">
+  <h3 class="sub" id="ingest">Ingestion Pipeline at Scale</h3>
+  <p>Documents arrive from S3, databases, APIs and file shares. An ingestion queue (<dfn>Kafka</dfn> or <dfn>SQS</dfn>, systems that hold messages until a worker takes them) deduplicates them and orders them by priority. Parallel workers parse, chunk and embed. The vector DB cluster is sharded by doc_type or tenant_id.</p>
+</div>
+<div id="w-ingest"></div>
+<div class="text">
+  <h3 class="sub" id="shard">Sharding Strategies</h3>
+  <p><dfn>Sharding</dfn> splits one index across several machines, each holding a <dfn>shard</dfn>. Try hash-based sharding below, then compare the four strategies.</p>
+  <div class="box" data-activity>
+    <h4>Try it: hash-based sharding</h4>
+    <p class="sub">shard = hash(doc_id) % N. The documents are <span class="ex">example values</span> (doc-1 to doc-N); the hash is a simple string hash written for this page.</p>
+    <div class="row"><label>Documents</label><input type="range" id="sh-d" min="10" max="5000" step="10" value="1000"><span class="val" id="sh-d-v"></span></div>
+    <div class="row"><label>Shards N</label><input type="range" id="sh-n" min="2" max="12" value="4"><span class="val" id="sh-n-v"></span></div>
+    <div class="bars" id="sh-bars"></div>
+    <div class="say" id="sh-say"></div>
+  </div>
+  <table class="plain"><tbody>
+    <tr><th>Strategy</th><th>How it works</th><th>Pros</th><th>Cons</th></tr>
+    <tr><td><b>Hash-based</b></td><td>shard = hash(doc_id) % N</td><td>Even distribution</td><td>Cross-shard queries needed</td></tr>
+    <tr><td><b>Range-based</b></td><td>shard by date range</td><td>Time-based queries fast</td><td>Uneven shard sizes</td></tr>
+    <tr><td><b>Domain-based</b></td><td>shard by document type</td><td>No cross-shard queries</td><td>Unbalanced domains</td></tr>
+    <tr><td><b>Tenant-based</b></td><td>shard by tenant_id</td><td>Perfect isolation</td><td>Many small shards</td></tr>
+  </tbody></table>
+  <h3 class="sub" id="maint">Index Maintenance</h3>
+  <p>At millions of documents, index maintenance becomes a major operational job. The guide's daily scheduler does four things:</p>
+  <pre class="show">class IndexMaintenanceScheduler:
+    """Scheduled tasks for index health at scale."""
+
+    async def run_daily(self):
+        # 1. Detect and re-embed stale documents
+        stale_docs = await find_docs_with_old_embeddings(
+            older_than_days=90,
+            embedding_model_version="v2"  # current is v3
+        )
+        if stale_docs:
+            await enqueue_reembedding(stale_docs)
+
+        # 2. Remove orphaned vectors (doc deleted but vector remains)
+        orphans = await find_orphaned_vectors()
+        if orphans:
+            await delete_vectors(orphans)
+
+        # 3. Compact and optimize indexes
+        for shard in await list_shards():
+            if shard.fragmentation_pct &gt; 20:
+                await compact_shard(shard.id)
+
+        # 4. Verify index health
+        for shard in await list_shards():
+            health = await check_shard_health(shard.id)
+            if not health.ok:
+                alert(f"Shard {shard.id} unhealthy: {health.reason}")</pre>
+  <ol class="lines">
+    <li>Find documents whose embeddings are older than 90 days and were made with model version v2 (the current one is v3), and queue them for re-embedding.</li>
+    <li>Delete <dfn>orphaned vectors</dfn>: vectors whose document was deleted.</li>
+    <li>Compact every shard whose <dfn>fragmentation</dfn> (wasted space left by deletes and updates) is above 20%.</li>
+    <li>Check each shard's health and alert on any unhealthy one.</li>
+  </ol>
+  <h3 class="sub" id="reembed">Re-Embedding Without Downtime</h3>
+  <p>"New embedding model means a full re-index" is no longer the only answer. Open each option.</p>
+  <div class="tabs" data-activity>
+    <div class="tabbar"><button class="on">Shared embedding spaces</button><button>Forced moves have dates</button><button>Online backfill</button><button>Embedding inside the database</button></div>
+    <div class="tabpane on"><p>The Voyage 4 family (voyage-4-large $0.12, voyage-4 $0.06, voyage-4-lite $0.02 per 1M tokens, plus open-weight voyage-4-nano) shares one space, as do Cohere's <code>embed-v5.0-pro</code> and <code>-fast</code> (September 30, 2026). Index once with the large model and query with the small one; you can change the query-side model without touching the index.</p><p>NVIDIA's Nemotron 3.5 Embed keeps the text vectors of the matching Nemotron 3 size, so image search can be added to an existing text index. Qdrant's Constella research preview (September 29, 2026) pushes the idea further: a fixed Stella (400M) document index with swappable query encoders, where the 34.5M-parameter Constella Nano keeps about 91% of Stella's BEIR nDCG@10 at 12× lower CPU latency (vendor-reported).</p></div>
+    <div class="tabpane"><p>Google Cloud retires four embedding models, including <code>text-embedding-005</code> and <code>multimodalembedding@001</code>, on April 1, 2027 (scheduled), with no replacement named on its lifecycle page. Plan the backfill (next tab) before the deadline, not after. The guide's Embedding Models chapter has the details.</p></div>
+    <div class="tabpane"><p>When the document side must change, add a second vector field, backfill it in the background, shadow-query both on the golden set, then cut over. Milvus 3.0 (July 2026) supports adding, backfilling and dropping columns online, which makes this a hot path over hundreds of millions of rows. The walkthrough below shows the steps.</p></div>
+    <div class="tabpane"><p>MongoDB Atlas Automated Embedding (GA August 13, 2026) and turbopuffer native embedding (GA September 29, 2026) remove the sync pipeline, but they tie the index to a vendor-chosen model version. Ask how model upgrades and re-embedding are scheduled and billed before adopting.</p></div>
+  </div>
+</div>
+<div id="w-backfill"></div>
+<div class="text">
+  <h3 class="sub" id="mem">Memory Tiers and Quantization</h3>
+  <p>At 1,536 float32 dimensions a vector is 6 KB (1,536 × 4 bytes = 6,144 bytes), so a billion chunks is about 6 TB before the HNSW graph. <dfn>Rotation-based low-bit quantization</dfn> (rotating the vectors so each number can be stored in very few bits) is the main lever, and it is <b>opt-in or preview, not a default</b>:</p>
+  <ul>
+    <li>Qdrant added Hadamard-rotated TurboQuant in 1.18; a 4-bit-only Turbo4 storage type in 1.19 (9× smaller than float32 plus a 4-bit copy, at the cost of peak recall, because the originals are gone); and <code>turbo8</code> and <code>turbo16</code> datatypes in 1.20.</li>
+    <li>Weaviate 1.39 previews 4-bit Rotational Quantization (6,144 bytes to 784 for a 1,536-dim vector), and 1.40 adds a centered RQ4 variant.</li>
+    <li>Qdrant 1.19 also replaced <code>on_disk</code> / <code>always_ram</code> with one <code>memory</code> setting (pinned, cached or cold) across vectors, HNSW, sparse and payload indexes.</li>
+  </ul>
+  <p><b>The production pattern:</b> quantized vectors pinned in RAM for candidate search, full-precision originals cold on disk for rescoring the top candidates, and ANN recall measured against exact kNN after every quantization change (see the RAG Evaluation Patterns page).</p>
+  <div class="box" data-activity>
+    <h4>Try it: RAM for the vectors</h4>
+    <p class="sub">The 784-byte RQ4 size is Weaviate's figure for 1,536 dimensions; other sizes are dimensions × bits ÷ 8. The HNSW graph is not included, as in the guide's "before the graph".</p>
+    <div class="row"><label>Chunks (vectors)</label><input type="range" id="mt-n" min="6" max="10" step="0.1" value="9"><span class="val" id="mt-n-v"></span></div>
+    <div class="row"><label>Dimensions</label><input type="number" id="mt-d" value="1536"></div>
+    <div class="bars" id="mt-bars"></div>
+    <div class="f" id="mt-work"></div>
+  </div>
+  <h3 class="sub" id="replica">Read Replicas for Retrieval</h3>
+  <p>Separate the read and write paths so ingestion never slows down queries. The ingestion pipeline writes to a <b>primary</b>, which replicates to several read-only <b>replicas</b>, and the query pipeline reads only from the replicas.</p>
+</div>
+<div id="w-replica"></div>
+
+<div class="text">
+  <h2 id="tenant">12. Multi-Tenant RAG Isolation</h2>
+  <p>Multi-tenant RAG is the most common production pattern for SaaS products. Getting isolation wrong means data leaks between tenants, which is a critical security failure.</p>
+  <h3 class="sub" id="models">Three Isolation Models</h3>
+  <div class="tabs" data-activity>
+    <div class="tabbar"><button class="on">Silo (strongest isolation)</button><button>Pool (cost-efficient)</button><button>Bridge (hybrid)</button></div>
+    <div class="tabpane on"><p>Each tenant (A, B, C) has its own index and its own cache.</p><p><b>Cost:</b> $$$$. <b>Best for:</b> enterprise, regulated industries.</p></div>
+    <div class="tabpane"><p>One shared index holds every tenant's documents mixed together ([A] [B] [A] [C] …). Every query includes <code>WHERE tenant_id = ?</code>, and that filter is <b>mandatory</b>.</p><p><b>Cost:</b> $. <b>Best for:</b> SMB SaaS.</p></div>
+    <div class="tabpane"><p>An enterprise tenant (A) gets a dedicated index; the rest (B to G) share a pool with <code>WHERE tenant_id = ?</code>.</p><p><b>Cost:</b> $$. <b>Best for:</b> a mixed customer base.</p></div>
+  </div>
+  <h3 class="sub" id="did">Security: Defense in Depth</h3>
+  <p><dfn>Defense in depth</dfn> means several independent checks, so one mistake is not enough to leak data. The walkthrough runs a request through the guide's five layers; the runnable version follows.</p>
+</div>
+<div id="w-tenant"></div>
+<div class="text">
+  <div class="code" data-src="py-tenant" data-name="tenant_retriever.py"></div>
+  <ol class="lines">
+    <li>Layer 1: no <code>tenant_id</code>, no retrieval.</li>
+    <li>Layer 2: the user must belong to that tenant.</li>
+    <li>Layer 3: the tenant filter is applied inside the database search itself, on every call.</li>
+    <li>Layer 4: every returned chunk is checked again; a chunk from another tenant raises "Cross-tenant leak detected". The guide uses <code>assert</code>; note that Python skips <code>assert</code> when run with the <code>-O</code> flag, so this version raises an error explicitly.</li>
+    <li>Layer 5: the retrieval is written to an audit log with the tenant, user and chunk IDs.</li>
+    <li>The demo's database is buggy on purpose (it ignores the filter for one chunk) to show layer 4 catching it. The data is <span class="ex">example values</span>.</li>
+  </ol>
+  <h3 class="sub" id="leaks">Leaks the Tenant Filter Does Not Stop</h3>
+  <p>A mandatory <code>tenant_id</code> filter stops cross-tenant <i>results</i>. It does not stop cross-tenant <i>signals</i>. <dfn>IDF</dfn> (inverse document frequency) is the part of BM25 that makes rare words count more; it is computed from the whole index. A <dfn>timing oracle</dfn> is a way to learn something from how long a request takes. Open each channel.</p>
+  <div class="cards two" data-activity>
+    <div class="flip"><div class="front"><div class="t">Shared BM25 statistics</div></div><div class="back"><b>Leak:</b> in a pooled index, IDF is computed over every tenant's documents, so one tenant's vocabulary shifts another's ranking and scores reflect corpus-wide term frequencies. <b>Mitigation:</b> per-tenant IDF (Qdrant 1.19 added it for sparse/BM25 search), or a siloed lexical index.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Inference prefix cache</div></div><div class="back"><b>Leak:</b> on self-hosted engines a shared prefix cache is a timing oracle for whether another tenant sent the same prefix. <b>Mitigation:</b> a per-tenant cache salt on every code path. vLLM GHSA-935w-9g4m-p28p (fixed in 0.30.0) was one path that dropped the salt; run vLLM 0.35.0 or later, the current security floor.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Shared batch memory</div></div><div class="back"><b>Leak:</b> a 32-bit offset overflow in vLLM's CUDA kernels can read or write another user's activations in the same batch, once tokens × hidden size reaches 2<sup>32</sup> (about 524,000 tokens at hidden size 8,192; 4,294,967,296 ÷ 8,192 = 524,288). <b>Mitigation:</b> vLLM 0.35.0 (GHSA-mcj5-2fwq-8jq4), plus a cap on request length.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Semantic response cache</div></div><div class="back"><b>Leak:</b> an answer built from Tenant A's documents is served to Tenant B's similar query. <b>Mitigation:</b> key the cache by tenant and ACL set, never globally.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Engine vulnerabilities</div></div><div class="back"><b>Leak:</b> bugs reachable by any role allowed to build indexes. <b>Mitigation:</b> pgvector 0.8.7 (October 1, 2026) fixes CVE-2026-103484, an IVFFlat build overflow that can lead to code execution (0.8.6 and below). Do not grant index creation to app roles, and confirm your managed Postgres has shipped the patch.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Vector store admin port</div></div><div class="back"><b>Leak:</b> Milvus's management API on port 9091 can switch authentication off, which removes the tenant boundary. Upgrading alone does not fix it. <b>Mitigation:</b> 3.0.7 plus <code>common.security.adminAuthEnabled</code>, and block 9091; see the Vector Databases chapter's patching section.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Filter injection</div></div><div class="back"><b>Leak:</b> caller-controlled filter values rewrite the tenant predicate (LangChain4j CVE-2026-145153, December 2026). <b>Mitigation:</b> take <code>tenant_id</code> from the session, validate filter value types, patch the client library.</div><span class="hint">click</span></div>
+  </div>
+  <p><dfn>ACL</dfn> means access control list: who may read a document. Silo can also mean the customer's own cloud account now: <b>Pinecone BYOC</b> (bring your own cloud; GA September 23, 2026, on AWS, Google Cloud and Azure) runs the data plane, including vectors, documents, metadata and request payloads, in the customer's cloud, while the vendor control plane manages it through outbound calls only.</p>
+  <div class="box" data-activity>
+    <h4>Try it: how shared IDF leaks</h4>
+    <p class="sub">IDF = log(N ÷ df), where N is the number of documents and df is how many contain the word. The counts are <span class="ex">example values</span>. Tenant B uploads documents that use the word "merger"; watch Tenant A's IDF for that word change although A's own documents did not.</p>
+    <div class="row"><label>Tenant A documents containing "merger"</label><input type="number" id="idf-a" value="5"></div>
+    <div class="row"><label>Tenant A documents in total</label><input type="number" id="idf-an" value="1000"></div>
+    <div class="row"><label>Tenant B documents containing "merger"</label><input type="range" id="idf-b" min="0" max="900" step="10" value="0"><span class="val" id="idf-b-v"></span></div>
+    <div class="row"><label>Tenant B documents in total</label><input type="number" id="idf-bn" value="1000"></div>
+    <div class="f" id="idf-work"></div>
+    <div class="say" id="idf-say"></div>
+  </div>
+  <h3 class="sub" id="tingest">Tenant-Aware Ingestion</h3>
+  <p>Tenant context must be carried through every stage, from ingestion to generation. For a document uploaded by Tenant A: validate that the document belongs to Tenant A; chunk and embed it, attaching <code>tenant_id</code> to every chunk; index it with metadata such as <code>{"tenant_id": "A", "doc_id": "..."}</code>; then invalidate Tenant A's cache entries for the affected documents.</p>
+  <h3 class="sub" id="noisy">Noisy Neighbor Prevention</h3>
+  <p>In the pool model, one tenant's heavy usage can slow down every other tenant. This is the <dfn>noisy neighbour</dfn> problem. The guide's rate limiter gives each tier a queries-per-second limit and a daily limit: free 5 QPS and 500 a day, pro 50 QPS and 10,000 a day, enterprise 200 QPS and 100,000 a day. It counts in Redis with a 1-second window for QPS and an 86,400-second (1-day) window for the daily count. The runnable version swaps Redis for a small in-memory stand-in with a controllable clock.</p>
+  <div class="code" data-src="py-rate" data-name="tenant_rate_limiter.py"></div>
+  <pre class="show">class TenantRateLimiter:
+    """Per-tenant rate limiting and resource quotas."""
+
+    def __init__(self):
+        self.tenant_limits = {
+            "free":       {"qps": 5,   "daily_queries": 500},
+            "pro":        {"qps": 50,  "daily_queries": 10_000},
+            "enterprise": {"qps": 200, "daily_queries": 100_000},
+        }
+
+    async def check(self, tenant_id: str, tier: str) -&gt; bool:
+        limits = self.tenant_limits[tier]
+
+        current_qps = await self.redis.get(f"qps:{tenant_id}")
+        if current_qps and int(current_qps) &gt;= limits["qps"]:
+            raise RateLimitError(f"QPS limit ({limits['qps']}) exceeded")
+
+        daily_count = await self.redis.get(f"daily:{tenant_id}")
+        if daily_count and int(daily_count) &gt;= limits["daily_queries"]:
+            raise RateLimitError("Daily query limit exceeded")
+
+        # Increment counters
+        pipe = self.redis.pipeline()
+        pipe.incr(f"qps:{tenant_id}")
+        pipe.expire(f"qps:{tenant_id}", 1)  # 1-second window
+        pipe.incr(f"daily:{tenant_id}")
+        pipe.expire(f"daily:{tenant_id}", 86400)
+        await pipe.execute()
+
+        return True</pre>
+  <p class="mini">As printed, every call resets the daily key's expiry to 86,400 seconds, so a tenant that sends at least one query a day never sees the daily counter reset. The runnable version keeps that behaviour and prints it, so you can see it; a fixed calendar-day key is one way to avoid it, which is a change of ours and not the guide's.</p>
+
+  <h2 id="ex">13. Real-World Architecture Examples</h2>
+  <h3 class="sub" id="ex1">Example 1: Customer Support RAG</h3>
+  <p>The walkthrough follows a customer query through the guide's support system.</p>
+</div>
+<div id="w-ex1"></div>
+<div class="text">
+  <div class="box" data-activity>
+    <h4>Try it: the support system's monthly load</h4>
+    <p class="sub">The defaults are the guide's: 2M interactions a month, about 45% cache hits and about 60% auto-resolution. Here auto-resolution is applied to all interactions and the cache rate to all queries, which is an assumption about how the two rates are measured.</p>
+    <div class="row"><label>Interactions per month</label><input type="number" id="cs-n" value="2000000"></div>
+    <div class="row"><label>Cache hit rate</label><input type="range" id="cs-c" min="0" max="80" value="45"><span class="val" id="cs-c-v"></span></div>
+    <div class="row"><label>Auto-resolution rate</label><input type="range" id="cs-a" min="0" max="100" value="60"><span class="val" id="cs-a-v"></span></div>
+    <div class="f" id="cs-work"></div>
+  </div>
+  <h3 class="sub" id="ex2">Example 2: Enterprise Knowledge Platform</h3>
+  <p>The flow: auth and tenant resolution → a query router → per-domain indexes for docs, wiki and tickets (all tenant-filtered) → a cross-encoder reranker → tiered LLM generation, which checks a <b>permission filter</b> with document-level ACLs → the response plus an audit trail.</p>
+  <ul>
+    <li><b>Scale:</b> 200 tenants, 10M documents in total, 500K queries a day.</li>
+    <li><b>Isolation:</b> the bridge model, with 5 enterprise silos plus a shared pool.</li>
+    <li><b>Ingestion:</b> asynchronous via Kafka, about 50K documents a day.</li>
+  </ul>
+  <div class="f">500,000 queries ÷ 86,400 s ≈ 5.8 queries per second on average<br>10,000,000 docs ÷ 200 tenants = 50,000 docs per tenant on average<br>50,000 new docs a day ÷ 10,000,000 = 0.5% of the corpus changes daily</div>
+  <h3 class="sub" id="ex3">Example 3: Legal Document Analysis</h3>
+  <p>The walkthrough runs the guide's agentic plan for "Summarize indemnification clauses across all vendor contracts".</p>
+</div>
+<div id="w-ex3"></div>
+
+<div class="text">
+  <h2 id="questions">14. System Design Interview Angle</h2>
+  <p>Open each question, think first, then read the answer. Your "understood" marks are saved in this browser. Understood so far: <b id="und-n">0</b> of 3.</p>
+<section class="qcard" id="q1" data-q="1">
+<div class="qhead"><span class="qn">Q1</span><h3>Q: Design a RAG system that serves 10,000 queries per second across 500 tenants with a p99 latency of 2 seconds.</h3></div>
+<div class="qbody">
+  <div class="think">Four layers: routing and caching, retrieval, generation, observability. Then work out the daily cost: how many queries a day, how many reach generation, and at what price.<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">Router plus three-tier cache absorbs 40 to 50%, leaving 5,000 to 6,000 QPS. Bridge isolation: 20 silos, 480 pooled with tenant_id filtering; hybrid search with RRF; sharded and replicated. Tiered models and per-tenant rate limits. Traces, nightly checks on 500 queries, alerts at p95 &gt; 3 s or faithfulness &lt; 0.85. Cost about $1.2M a day, so cache prefixes, raise hit rate, negotiate, and self-host the small tier.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>Layer 1: routing and caching.</b> A query router classifies each query (direct LLM, simple RAG, complex RAG). A three-tier cache (exact match, semantic, document) handles roughly 40 to 50% of traffic, so only 5,000 to 6,000 QPS actually reach the retrieval pipeline (10,000 × 0.5 = 5,000; 10,000 × 0.6 = 6,000).</li>
+    <li><b>Layer 2: retrieval.</b> Use the bridge isolation model: the top 20 enterprise tenants get dedicated indexes (silo), and the remaining 480 share a pooled index with mandatory tenant_id filtering. Retrieval runs hybrid search (vector + BM25) in parallel, merged with Reciprocal Rank Fusion. The vector DB cluster is sharded by tenant tier and replicated for read throughput.</li>
+    <li><b>Layer 3: generation.</b> A tiered model strategy sends simple queries to a small model and complex ones to a larger model, which keeps the average cost low while keeping quality on hard queries. Per-tenant rate limiting prevents noisy neighbours.</li>
+    <li><b>Layer 4: observability.</b> Every query produces a trace with latency breakdowns, retrieval scores and cost. Nightly quality checks sample 500 queries and score faithfulness and relevancy. Alerts fire if p95 latency passes 3 seconds or faithfulness drops below 0.85.</li>
+    <li><b>Cost estimate.</b> 10K QPS is 864M queries a day, so the per-request math dominates everything. With 50% cache hits, 432M generations a day remain. At 2.6K input and 300 output tokens per request and December 2026 list prices, a 70/30 split between GPT-6 Luna (about $0.0004 per request) and a $2 / $10 mid-tier model such as Claude Sonnet 5.5 or GPT-6.2 Sol (about $0.008) costs about $120K plus $1.06M: roughly <b>$1.2M a day</b>, before prompt caching of the shared system prompt.</li>
+    <li><b>What that number decides.</b> Cache the static prompt prefix (0.1× reads or less), push the cache-hit rate up, negotiate committed-use pricing, and self-host the small tier, since about 300M small-model requests a day is far past the point where a dedicated GPU fleet beats a per-token API.</li>
+  </ol>
+  <div class="box">
+    <h4>Try it: the cost estimate</h4>
+    <p class="sub">Per-request prices from part 1's tier table: Luna $0.00041 and Sonnet 5.5 $0.0082 at 2.6K in and 300 out. The defaults are the guide's.</p>
+    <div class="row"><label>Queries per second</label><input type="number" id="iq-q" value="10000"></div>
+    <div class="row"><label>Cache hit rate</label><input type="range" id="iq-c" min="0" max="90" value="50"><span class="val" id="iq-c-v"></span></div>
+    <div class="row"><label>Share sent to the small model</label><input type="range" id="iq-s" min="0" max="100" value="70"><span class="val" id="iq-s-v"></span></div>
+    <div class="f" id="iq-work"></div>
+  </div>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">Which single lever cuts the bill most?</div></div><div class="back">The cache-hit rate and the small/mid split: the mid-tier share costs about $1.06M of the $1.2M.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Why bridge instead of silo for all 500?</div></div><div class="back">500 silos means 500 indexes and caches to run; the guide gives silos only to the top 20 enterprise tenants.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="2"><div class="q">How many queries a day is 10,000 QPS?</div>
+    <button class="opt">8.64M</button><button class="opt">86.4M</button><button class="opt">864M</button><button class="opt">8.64B</button>
+    <div class="fb">10,000 × 86,400 seconds = 864,000,000.</div></div>
+</div></section>
+<section class="qcard" id="q2" data-q="2">
+<div class="qhead"><span class="qn">Q2</span><h3>Q: How do you handle the case where a RAG system retrieves irrelevant documents but the LLM generates a plausible-sounding answer anyway?</h3></div>
+<div class="qbody">
+  <div class="think">The guide fixes it at three points: before generation, during generation, and in monitoring.<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">A relevance grader on retrieved chunks, with escalation to web search (CRAG) or "I don't have enough information". Constrained prompting with an explicit "insufficient evidence" statement and a confidence score routed to human review. Monitoring that correlates retrieval scores with user feedback and logs full traces.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>Why it matters.</b> This is the most dangerous RAG failure, because it produces confident-sounding hallucinations grounded in real but irrelevant documents.</li>
+    <li><b>At the retrieval stage:</b> add a relevance grader, a classifier or LLM call that scores each retrieved chunk against the query. If all chunks score below a threshold, either escalate to web search (the Corrective RAG pattern) or respond "I don't have enough information" instead of generating from weak context.</li>
+    <li><b>At the generation stage:</b> use constrained prompting that tells the model to say explicitly when the evidence is insufficient. Include a confidence score in the output and send low-confidence answers to human review.</li>
+    <li><b>In monitoring:</b> track the correlation between retrieval scores and user feedback. If users give thumbs-down on queries where retrieval scores were high, the reranker or the chunking strategy is the likely root cause. Log the full trace (query, retrieved chunks, generated answer, user feedback) so you can debug specific failures.</li>
+  </ol>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">What if the grader is a decision model?</div></div><div class="back">Give it a "not enough information" option; without it, decision models stay confident when the evidence is missing (part 1, CRAG).</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">High retrieval scores but thumbs-down. Where do you look?</div></div><div class="back">The reranker or the chunking strategy, per the guide.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="1"><div class="q">Every retrieved chunk scores below the relevance threshold. What should the system do?</div>
+    <button class="opt">Generate anyway</button><button class="opt">Escalate to web search or say it lacks enough information</button><button class="opt">Return the top chunk verbatim</button><button class="opt">Retry the same query forever</button>
+    <div class="fb">Generating from weak context is how the plausible wrong answer happens.</div></div>
+</div></section>
+<section class="qcard" id="q3" data-q="3">
+<div class="qhead"><span class="qn">Q3</span><h3>Q: Your RAG system's costs have tripled over the last month with no increase in query volume. How do you diagnose and fix this?</h3></div>
+<div class="qbody">
+  <div class="think">Volume is flat, so cost per query rose. The guide checks four things in order.<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">Cache hit rate (threshold change, over-eager invalidation, shifted queries); model routing mix; retrieval thrash in CRAG/agentic loops (iterations per query in traces); unnecessary re-embedding (duplicates). Fixes: tune the cache threshold, a per-query cost ceiling, fix stale embeddings, deduplicate ingestion.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>First, the cache hit rate.</b> If it dropped, more queries hit the full pipeline. Common causes: a semantic cache threshold change, cache invalidation running too aggressively after a data update, or a shift in query distribution away from the cached queries.</li>
+    <li><b>Second, the model routing distribution.</b> If the classifier sends more queries to the expensive large model, that alone can triple costs. Check whether query complexity has shifted or the classifier's behaviour has drifted.</li>
+    <li><b>Third, retrieval thrash in agentic paths.</b> If the Corrective RAG loop retries more often (perhaps because of stale embeddings or degraded retrieval), each query makes several retrieval and generation calls. The trace logs show the average number of iterations per query.</li>
+    <li><b>Fourth, the embedding pipeline.</b> If documents are re-embedded unnecessarily (duplicate ingestion, no deduplication), embedding costs can spike.</li>
+    <li><b>Fixes</b> depend on the root cause. Common ones: tune the semantic cache threshold, add a per-query cost ceiling to force cheaper fallback paths, fix embedding staleness to reduce corrective loops, and deduplicate the ingestion pipeline.</li>
+  </ol>
+  <div class="box">
+    <h4>Try it: how each cause moves cost per query</h4>
+    <p class="sub">A simple model with <span class="ex">example values</span>: cost per query = (1 − cache hit rate) × average generation calls per query × blended model price. Last month's values are fixed; change this month's.</p>
+    <div class="row"><label>Cache hit rate this month</label><input type="range" id="tx-c" min="0" max="60" value="40"><span class="val" id="tx-c-v"></span></div>
+    <div class="row"><label>Share routed to Sonnet ($0.0082)</label><input type="range" id="tx-s" min="0" max="100" value="20"><span class="val" id="tx-s-v"></span></div>
+    <div class="row"><label>Average CRAG iterations per query</label><input type="range" id="tx-i" min="1" max="3" step="0.1" value="1.1"><span class="val" id="tx-i-v"></span></div>
+    <div class="f" id="tx-work"></div>
+  </div>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">Which record shows the CRAG iterations?</div></div><div class="back">The end-to-end trace: count retrieval and generation calls per request ID.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">How does a cost ceiling help?</div></div><div class="back">A query over the per-query limit is forced onto a cheaper path, like the cost guard in part 1.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="0"><div class="q">The cache hit rate fell from 60% to 20%. By how much did full-pipeline traffic grow?</div>
+    <button class="opt">2× (40% → 80%)</button><button class="opt">3×</button><button class="opt">It fell</button><button class="opt">No change</button>
+    <div class="fb">Misses went from 1 − 0.6 = 40% to 1 − 0.2 = 80%, which doubles the pipeline load.</div></div>
+</div></section>
+
+  <h2 id="quiz">15. Quiz (part 2) <span class="score" id="quiz-score"></span></h2>
+  <div id="quiz"></div>
+  <h2 id="summary">Summary of part 2</h2>
+  <div class="summary"><ul>
+    <li>Stage failures multiply (0.95³ = 0.86). Debug retrieval first, then chunking, reranking and generation, and suspect chunking before swapping the embedding model.</li>
+    <li>Monitor four layers with targets and alert thresholds, one trace per request, and a nightly sample that alerts below 0.85 faithfulness or 0.70 relevancy.</li>
+    <li>At 100M documents expect about 1B chunks and 5 TB: shard, replicate reads, maintain the index daily, re-embed online, and keep quantized vectors in RAM with originals on disk.</li>
+    <li>Silo, pool or bridge; enforce the tenant at five layers, and remember that BM25 statistics, caches, batch memory, admin ports and filter injection can leak past the filter.</li>
+    <li>At 10K QPS the bill is about $1.2M a day, so caching, model routing and self-hosting the small tier drive the design.</li></ul></div>
+  <h2 id="refs">References</h2>
+  <ul class="refs">
+    <li>Asai et al. "Self-RAG: Learning to Retrieve, Generate, and Critique" (2024)</li>
+    <li>Yan et al. "Corrective Retrieval Augmented Generation (CRAG)" (2024)</li>
+    <li>Shi et al. "RAGRouter: Learning to Route Queries to Multiple RAL Models" (2025)</li>
+    <li>Redis. "RAG at Scale: How to Build Production AI Systems in 2026"</li>
+    <li>Anthropic. "1M Token Context Window General Availability" (March 2026)</li>
+    <li>RAGAS Framework. "Context Precision, Recall, Faithfulness, and Relevancy Metrics"</li>
+    <li>AWS. "Multi-Tenant RAG with Amazon Bedrock Knowledge Bases" (2025)</li>
+    <li>Microsoft. "Design a Secure Multitenant RAG Inferencing Solution" (2025)</li>
+    <li>Microsoft. "What's new in Foundry IQ (Azure AI Search)" (2026-10-01 and 2026-11-01-preview)</li>
+    <li>Cloudflare. "AI Search is now generally available" and AI Search limits and pricing (October 2026)</li>
+    <li>Pinecone. "Pinecone Nexus is generally available" (August 2026)</li>
+    <li>Qdrant. "Qdrant 1.19" release notes (August 2026)</li>
+    <li>pgvector. CHANGELOG, 0.8.7 (October 2026) and 1.0.0 (December 2026)</li>
+    <li>Google. Gemini 4 caching price changes (effective January 12, 2027)</li>
+    <li>vLLM security advisories</li>
+  </ul>
+  <div class="partnav"><a href="14-production-rag-at-scale_part1.html">&#8249; Previous part</a><span></span></div>
+  <p>Previous chapter: <a href="13-rag-evaluation-patterns.html">RAG Evaluation Patterns</a> · Next chapter: <a href="15-data-engineering-for-ai.html">Data Engineering for AI</a></p>
+</div>
+<script id="py-agent" type="text/plain">
+# Guards for two agentic failure modes (example values)
+def similar(a, b):                       # word-overlap similarity, 0..1
+    A, B = set(a.lower().split()), set(b.lower().split())
+    return len(A & B) / len(A | B)
+
+queries = ["refund policy enterprise", "enterprise refund policy",
+           "refund policy for enterprise", "policy refund enterprise plans",
+           "enterprise refunds", "refund policy enterprise"]
+seen, MAX_ITERS = [], 5
+for i, q in enumerate(queries, 1):
+    if i > MAX_ITERS:
+        print(f"iteration {i}: stop, limit of {MAX_ITERS} reached"); break
+    dup = any(similar(q, s) >= 0.8 for s in seen)
+    print(f"iteration {i}: {q!r:36} near-duplicate={dup}")
+    seen.append(q)
+
+# Sliding window against context bloat: keep the newest chunks under a token cap
+chunks = [("c1", 900), ("c2", 1200), ("c3", 800), ("c4", 1500), ("c5", 700)]
+CAP, window = 3000, []
+for name, tokens in chunks:
+    window.append((name, tokens))
+    while sum(t for _, t in window) > CAP:
+        dropped = window.pop(0)
+        print("dropped oldest:", dropped)
+print("kept:", window, "total tokens:", sum(t for _, t in window))
+</script>
+<script id="py-trace" type="text/plain">
+from dataclasses import dataclass, asdict
+from datetime import datetime
+from typing import Optional
+
+@dataclass
+class RAGTrace:
+    request_id: str
+    timestamp: datetime
+    query: str
+    route: str                    # "simple_rag", "complex_rag", etc.
+    cache_hit: bool
+    retrieval_latency_ms: float
+    chunks_retrieved: int
+    chunks_after_rerank: int
+    rerank_latency_ms: float
+    generation_model: str
+    generation_latency_ms: float
+    total_latency_ms: float
+    input_tokens: int
+    output_tokens: int
+    estimated_cost: float
+    faithfulness_score: float     # 0-1, computed async
+    user_feedback: Optional[str]  # thumbs up/down
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+t = RAGTrace("req-001", datetime(2026, 12, 16, 9, 30), "What is our refund policy?",
+             "simple_rag", False, 350.0, 20, 5, 300.0, "gpt-6-luna", 800.0, 1460.0,
+             2600, 300, 2600 * 0.10 / 1e6 + 300 * 0.50 / 1e6, 0.0, None)
+for k, v in t.to_dict().items():
+    print(f"{k:22} {v}")
+stages = t.retrieval_latency_ms + t.rerank_latency_ms + t.generation_latency_ms
+print("stage sum", stages, "<= total", t.total_latency_ms, stages <= t.total_latency_ms)
+</script>
+<script id="py-nightly" type="text/plain">
+from statistics import mean
+import random
+
+random.seed(7)
+def evaluate(trace):                 # pretend evaluator (example scores)
+    return {"faithfulness": random.uniform(0.70, 0.95), "relevancy": random.uniform(0.6, 0.95)}
+
+def nightly_quality_check(traces):
+    scores = [evaluate(t) for t in traces]
+    f = mean(s["faithfulness"] for s in scores)
+    r = mean(s["relevancy"] for s in scores)
+    if f < 0.85: print(f"ALERT high: RAG faithfulness degraded ({f:.3f})")
+    if r < 0.70: print(f"ALERT medium: RAG relevancy degraded ({r:.3f})")
+    print(f"publish rag.nightly.faithfulness={f:.3f}  rag.nightly.relevancy={r:.3f}")
+
+nightly_quality_check(range(200))
+</script>
+<script id="py-tenant" type="text/plain">
+class SecurityError(Exception): pass
+class AuthorizationError(Exception): pass
+
+MEMBERS = {("alice", "A"), ("bob", "B")}
+CHUNKS = [{"id": "a1", "tenant_id": "A"}, {"id": "a2", "tenant_id": "A"}, {"id": "b1", "tenant_id": "B"}]
+AUDIT = []
+
+def buggy_search(tenant):            # pretends the filter worked, but leaks b1 for tenant A
+    hits = [c for c in CHUNKS if c["tenant_id"] == tenant]
+    return hits + ([CHUNKS[2]] if tenant == "A" else [])
+
+def retrieve(query, tenant_id, user_id):
+    if not tenant_id:                                   # Layer 1
+        raise SecurityError("tenant_id required for retrieval")
+    if (user_id, tenant_id) not in MEMBERS:             # Layer 2
+        raise AuthorizationError("User not in tenant")
+    chunks = buggy_search(tenant_id)                    # Layer 3 (filter in the DB call)
+    for c in chunks:                                    # Layer 4
+        if c["tenant_id"] != tenant_id:
+            raise SecurityError(f"Cross-tenant leak detected: {c['id']}")
+    AUDIT.append(("retrieve", tenant_id, user_id, [c["id"] for c in chunks]))  # Layer 5
+    return chunks
+
+for args in [("q", "", "alice"), ("q", "B", "alice"), ("q", "B", "bob"), ("q", "A", "alice")]:
+    try:
+        print(args, "->", [c["id"] for c in retrieve(*args)])
+    except Exception as e:
+        print(args, "->", type(e).__name__, e)
+print("audit log:", AUDIT)
+</script>
+<script id="py-rate" type="text/plain">
+class RateLimitError(Exception): pass
+
+class FakeRedis:                      # tiny stand-in with a controllable clock
+    def __init__(self): self.v, self.exp, self.now = {}, {}, 0.0
+    def get(self, k):
+        if k in self.exp and self.now >= self.exp[k]: self.v.pop(k, None); self.exp.pop(k)
+        return self.v.get(k)
+    def incr(self, k): self.get(k); self.v[k] = self.v.get(k, 0) + 1
+    def expire(self, k, s): self.exp[k] = self.now + s
+
+LIMITS = {"free": {"qps": 5, "daily_queries": 500}, "pro": {"qps": 50, "daily_queries": 10_000},
+          "enterprise": {"qps": 200, "daily_queries": 100_000}}
+r = FakeRedis()
+
+def check(tenant_id, tier):
+    lim = LIMITS[tier]
+    q = r.get(f"qps:{tenant_id}")
+    if q and int(q) >= lim["qps"]: raise RateLimitError(f"QPS limit ({lim['qps']}) exceeded")
+    d = r.get(f"daily:{tenant_id}")
+    if d and int(d) >= lim["daily_queries"]: raise RateLimitError("Daily query limit exceeded")
+    r.incr(f"qps:{tenant_id}"); r.expire(f"qps:{tenant_id}", 1)
+    r.incr(f"daily:{tenant_id}"); r.expire(f"daily:{tenant_id}", 86400)
+    return True
+
+ok = blocked = 0
+for i in range(8):                    # 8 requests in the same second from a free tenant
+    try: check("t-free", "free"); ok += 1
+    except RateLimitError as e: blocked += 1; last = e
+print(f"same second: {ok} allowed, {blocked} blocked ({last})")
+r.now += 1.0
+print("one second later:", check("t-free", "free"))
+print("daily count so far:", r.get("daily:t-free"))
+r.now += 86399.5
+print("just under a day after the last call, daily key still there:", r.get("daily:t-free"))
+</script>
+
+</div>
+<script>
+/* ================= shared helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const fmt=(n,d=0)=>Number(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+const SPEEDS=[['Slow',4200],['Normal',2600],['Fast',1300]];
+function makeWidget(id,title,W,H,slides){
+  const root=document.getElementById(id); root.className='wrap'; root.dataset.activity='';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next or Play, or press the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work"></div></div><div class="caption"></div>
+   <footer><span><button class="restart">&#8635; Start again</button> <button class="play">&#9654; Play</button> <select class="speed" aria-label="Play speed">${SPEEDS.map(([l,ms])=>`<option value="${ms}"${l==='Normal'?' selected':''}>${l}</option>`).join('')}</select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0,timer=null;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${s.svg.replace(/#AHH\)/g,'#ahh-'+id+')').replace(/#AH\)/g,'#ah-'+id+')')}</svg>`;
+    q('.work').innerHTML=s.panel||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  function stop(){if(timer)clearInterval(timer);timer=null;q('.play').innerHTML='&#9654; Play'}
+  function tick(){show(cur+1);if(cur>=slides.length-1)stop()}
+  function play(){if(cur>=slides.length-1)show(0);q('.play').innerHTML='&#10074;&#10074; Pause';timer=setInterval(tick,+q('.speed').value)}
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1),stop,get cur(){return cur},get n(){return slides.length},get playing(){return !!timer}};
+  q('.next').onclick=()=>{ACTIVE.w=api;stop();show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;stop();show(cur-1)};q('.restart').onclick=()=>{stop();show(0)};
+  q('.play').onclick=()=>{ACTIVE.w=api;timer?stop():play()};
+  q('.speed').onchange=()=>{if(timer){clearInterval(timer);timer=setInterval(tick,+q('.speed').value)}};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0); root._api=api; return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+/* ================= SVG drawing helpers ================= */
+function box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"${o.dash?' stroke-dasharray="5 4"':''}/>`;
+  const lh=o.lh||14,y0=o.top?y+16:y+h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${i===0?(o.fs||12):(o.fs2||11)}" font-weight="${i===0?600:400}" fill="${o.color||'#222'}">${esc(l)}</text>`});
+  return t+'</g>'}
+function region(x,y,w,h,title,hot,o={}){return `<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${o.fill||'none'}" stroke="${hot?'#e91e63':(o.stroke||'#bbb')}" stroke-dasharray="4 4" stroke-width="${hot?2:1}"/><text x="${x+8}" y="${y+15}" font-size="11" fill="${hot?'#e91e63':'#777'}" font-weight="600">${esc(title)}</text></g>`}
+function arrow(x1,y1,x2,y2,hot,dash){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+function pathArrow(d,hot,dash){return `<path d="${d}" fill="none" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+function label(x,y,t,o={}){return `<text x="${x}" y="${y}" font-size="${o.fs||12}" fill="${o.hot?'#e91e63':(o.fill||'#444')}" font-weight="${o.bold||o.hot?600:400}" text-anchor="${o.anchor||'start'}" class="${o.hot?'pop':''}">${o.raw?t:esc(t)}</text>`}
+// horizontal bar: grows from the left when hot
+function hbar(x,y,w,h,frac,hot,color){const ww=Math.max(0,Math.min(1,frac))*w;return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f1f1f5"/><rect x="${x}" y="${y}" width="${ww}" height="${h}" rx="3" fill="${hot?'#e91e63':(color||'#7e57c2')}" class="${hot?'grow':''}"/>`}
+// vertical bar: grows from the bottom when hot
+function vbar(x,base,w,hgt,hot,color){return `<rect x="${x}" y="${base-hgt}" width="${w}" height="${Math.max(0,hgt)}" rx="3" fill="${hot?'#e91e63':(color||'#7e57c2')}" class="${hot?'growv':''}"/>`}
+function cell(x,y,w,h,t,hot,o={}){return `<g class="${hot?(o.fly?'fly':'pop'):''}"${o.fly?` style="--dx:${o.fly[0]}px;--dy:${o.fly[1]}px"`:''}><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${hot?'#ffc9de':(o.fill||'#f5f3ff')}" stroke="${hot?'#e91e63':(o.stroke||'#9c8fe0')}" stroke-width="${hot?2:1}" rx="${o.rx||0}"/><text x="${x+w/2}" y="${y+h/2+4}" text-anchor="middle" font-family="${o.mono===false?'inherit':'Menlo,monospace'}" font-size="${o.fs||11.5}" fill="#222">${esc(t)}</text></g>`}
+/* flow walkthrough: nodes appear step by step. N: key->[x,y,w,h,lines,opts]; R: key->[x,y,w,h,title]; E: key->[x1,y1,x2,y2] | 'M..path' (prefix '~' for dashed) */
+function flowWalk(id,title,W,H,N,E,steps,R={}){const on=new Set();const slides=[];
+  steps.forEach(st=>{(st.add||[]).forEach(k=>on.add(k));(st.drop||[]).forEach(k=>on.delete(k));const hot=new Set(st.hot||st.add||[]);let g='';
+    on.forEach(k=>{if(R[k]){const [x,y,w,h,t,o]=R[k];g+=region(x,y,w,h,t,hot.has(k),o||{})}});
+    on.forEach(k=>{if(E[k]){let e=E[k],dash=false;if(typeof e==='string'&&e[0]==='~'){dash=true;e=e.slice(1)}if(Array.isArray(e)&&e[4]==='~')dash=true;g+=typeof e==='string'?pathArrow(e,hot.has(k),dash):arrow(e[0],e[1],e[2],e[3],hot.has(k),dash)}});
+    on.forEach(k=>{if(N[k]){const [x,y,w,h,l,o]=N[k];g+=box(x,y,w,h,l,hot.has(k),o||{})}});
+    if(st.extra)g+=st.extra;slides.push({svg:g,caption:st.c,panel:st.p})});
+  return makeWidget(id,title,W,H,slides)}
+// builder for custom walkthroughs: snap(caption,hot,panel) copies the state
+function builder(){const S={};const out=[];return {S,out,snap(caption,hot,panel){out.push({S:JSON.parse(JSON.stringify(S)),caption,hot:new Set(hot||[]),panel})}}}
+function buildWalk(id,title,W,H,b,render){return makeWidget(id,title,W,H,b.out.map(s=>({svg:render(s.S,s.hot),caption:s.caption,panel:s.panel})))}
+const T=(rows,hotRow)=>`<table>${rows.map((r,i)=>`<tr class="${i===hotRow?'hot':''}">${r.map((c,j)=>i===0&&rows.header!==false?`<th>${c}</th>`:`<td class="${j>0&&/^[\d$~≈.,×%\-\s]+/.test(String(c))?'num':''}">${c}</td>`).join('')}</tr>`).join('')}</table>`;
+const P=(h,body)=>`<h3>${h}</h3>${body}`;
+const F=(lines,hotIdx)=>lines.map((t,i)=>`<div class="f${hotIdx==='*'||(hotIdx||[]).includes(i)?' hot':''}">${t}</div>`).join('');
+/* ================= page-wide interactive basics ================= */
+function initBasics(PAGE_KEY){
+  const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+  window.markDone=function(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}};
+  document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,select'))markDone(e.target)});
+  document.addEventListener('input',e=>markDone(e.target));
+  $$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+  $$('.tabs').forEach(root=>{const bs=$$(':scope>.tabbar button',root),ps=$$(':scope>.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})});
+  $$('.think .reveal').forEach(b=>b.onclick=()=>b.closest('.think').classList.toggle('on'));
+  // inline one-question checks: <div class="mcq check" data-ans="i"> with .opt buttons and .fb
+  $$('.mcq.check').forEach(d=>{const ans=+d.dataset.ans,fb=d.querySelector('.fb'),why=fb.innerHTML;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');fb.innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why})});
+  // sortable + filterable tables
+  $$('table.sortable').forEach(t=>{const ths=$$('th',t.rows[0]);let dir={};
+    ths.forEach((th,c)=>th.onclick=()=>{const rows=[...t.rows].slice(1);dir[c]=!dir[c];const key=r=>{const v=r.cells[c].dataset.v??r.cells[c].textContent;const n=parseFloat(String(v).replace(/[^0-9.\-]/g,''));return isNaN(n)?String(v).toLowerCase():n};
+      rows.sort((a,b)=>{const x=key(a),y=key(b);return (x>y?1:x<y?-1:0)*(dir[c]?1:-1)});rows.forEach(r=>t.tBodies[0].appendChild(r))})});
+  $$('input.filter').forEach(inp=>inp.addEventListener('input',()=>{const t=document.getElementById(inp.dataset.for);const v=inp.value.trim().toLowerCase();let n=0;
+    [...t.rows].slice(1).forEach(r=>{const hit=!v||r.textContent.toLowerCase().includes(v);r.classList.toggle('hide',!hit);if(hit)n++});const c=document.getElementById(inp.dataset.for+'-n');if(c)c.textContent=v?`${n} of ${t.rows.length-1} rows match`:''}));
+  // question cards + "mark as understood" saved in localStorage
+  const KEY='sg-'+PAGE_KEY+'-understood';let und=[];try{und=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){und=[]}
+  const cards=$$('.qcard');
+  cards.forEach(c=>{const n=c.dataset.q;const h=c.querySelector('.qhead');h.insertAdjacentHTML('beforeend','<span class="tog">open ▾</span>');
+    h.onclick=()=>{c.classList.toggle('open');h.querySelector('.tog').textContent=c.classList.contains('open')?'close ▴':'open ▾'};
+    const btn=document.createElement('button');btn.className='understood-btn';c.querySelector('.qbody').appendChild(btn);
+    btn.onclick=()=>{const i=und.indexOf(n);if(i<0)und.push(n);else und.splice(i,1);try{localStorage.setItem(KEY,JSON.stringify(und))}catch(e){}paint()}});
+  function paint(){cards.forEach(c=>{const on=und.includes(c.dataset.q);c.classList.toggle('understood',on);c.querySelector('.understood-btn').textContent=on?'✓ Understood (click to undo)':'Mark as understood'});
+    const u=$('#und-n');if(u)u.textContent=cards.filter(c=>und.includes(c.dataset.q)).length}
+  paint();
+  if(location.hash){const c=document.getElementById(location.hash.slice(1));if(c&&c.classList.contains('qcard')){c.classList.add('open');setTimeout(()=>c.scrollIntoView(),0)}}
+}
+// multiple-choice quiz: Q = [[question, [options], answerIndex, why], ...]
+function quiz(rootSel,scoreSel,Q){let right=0,done=0;const root=$(rootSel);
+  Q.forEach(([q,opts,ans,why],qi)=>{const d=document.createElement('div');d.className='mcq';d.innerHTML=`<div class="q">${qi+1}. ${q}</div>`+opts.map(o=>`<button class="opt">${o}</button>`).join('')+`<div class="fb"></div>`;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');done++;if(i===ans)right++;b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');
+      d.querySelector('.fb').innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;$(scoreSel).textContent=`(${right} of ${done} right)`});root.appendChild(d)})}
+// sort / classify game: items = [[html, answerIndex, why], ...], choices = button labels
+function classify(rootSel,scoreSel,choices,items){let right=0,done=0;const root=$(rootSel);
+  items.forEach(([t,ans,why])=>{const d=document.createElement('div');d.className='item';d.innerHTML=`<div class="top"><span>${t}</span><span class="btns">${choices.map(c=>`<button>${c}</button>`).join('')}</span></div><div class="why"></div>`;
+    $$('button',d).forEach((b,i)=>b.onclick=()=>{if(d.dataset.a)return;d.dataset.a=1;done++;const ok=i===ans;if(ok)right++;d.classList.add(ok?'right':'wrong');b.style.fontWeight='700';
+      d.querySelector('.why').innerHTML=(ok?'✅ Right. ':`❌ The answer is "${choices[ans]}". `)+why;$(scoreSel).textContent=`${right} of ${done} right`});root.appendChild(d)})}
+// slider helper: wire inputs to a value label (id+'-v') and a recompute function
+function sliders(ids,fmtv,up){function run(){ids.forEach(id=>{const v=document.getElementById(id+'-v');if(v)v.textContent=fmtv[id]?fmtv[id](+document.getElementById(id).value):document.getElementById(id).value});up()}
+  ids.forEach(id=>document.getElementById(id).addEventListener('input',run));run();return run}
+/* ================= Python in the browser ================= */
+let PY=null,PYLOAD=null;
+function loadPy(out){if(PY)return Promise.resolve(PY);if(PYLOAD)return PYLOAD;out.textContent='Loading Python in your browser. The first time takes 10 to 20 seconds…';
+  PYLOAD=(async()=>{await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+    PY=await loadPyodide();return PY})();return PYLOAD}
+function initCode(){$$('.code').forEach(el=>{const src=document.getElementById(el.dataset.src).textContent.replace(/^\n/,'');
+  el.innerHTML=`<div class="bar"><span>${el.dataset.name||'main.py'} · Python 3</span><span><button class="reset">Reset</button> <button class="run primary">Run</button></span></div><textarea spellcheck="false" rows="${el.dataset.rows||src.split('\n').length+1}"></textarea><pre class="out">Press Run to see the output.</pre>`;
+  const ta=el.querySelector('textarea'),out=el.querySelector('.out'),run=el.querySelector('.run');ta.value=src;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  el.querySelector('.reset').onclick=()=>{ta.value=src;out.textContent='Press Run to see the output.'};
+  run.onclick=async()=>{run.disabled=true;try{const p=await loadPy(out);let buf='';p.setStdout({batched:t=>{buf+=t+'\n'}});p.setStderr({batched:t=>{buf+=t+'\n'}});out.textContent='Running…';
+    try{await p.runPythonAsync(ta.value)}catch(err){buf+=String(err.message||err)}out.textContent=buf||'(no output)'}catch(err){out.textContent=String(err.message||err)}run.disabled=false}})}
+
+</script>
+<script>
+/* ===== W1: compounding reliability ===== */
+(function(){const b=builder(),S=b.S;S.k=0;
+ function render(s,hot){let g='';const st=['Retrieval','Reranking','Generation'];let r=1;
+  st.forEach((n,i)=>{if(i<s.k){r*=0.95;const y=30+i*56;g+=box(20,y,140,40,[n,'95% reliable'],hot.has('s'+i),{fs2:10.5});g+=label(180,y+16,'running total',{fs:10,fill:'#777'});g+=hbar(180,y+22,360,16,r,hot.has('s'+i),'#7e57c2');g+=label(548,y+35,(r*100).toFixed(1)+'%',{fs:11,bold:true,hot:hot.has('s'+i)})}});
+  if(s.k>=4)g+=label(20,215,'0.95 × 0.95 × 0.95 = 0.857 ≈ 0.86: about 1 query in 7 fails somewhere',{bold:true,hot:hot.has('t'),fs:12});
+  if(s.k>=5)g+=label(20,240,'With 5 stages: 0.95⁵ = 0.774',{fs:11.5,hot:hot.has('f')});
+  return g}
+ b.snap('A RAG answer is only right if every stage works. Take three stages, each 95% reliable.',[]);
+ S.k=1;b.snap('After retrieval, 95% of queries are still on track.',['s0']);
+ S.k=2;b.snap('Reranking also succeeds 95% of the time, so 0.95 × 0.95 = 0.9025 survive.',['s1'],P('Two stages',F(['0.95 × 0.95 = 0.9025'],'*')));
+ S.k=3;b.snap('Generation multiplies by 0.95 again: 0.857.',['s2'],P('Three stages',F(['0.9025 × 0.95 = 0.857'],'*')));
+ S.k=4;b.snap('Overall reliability is about 0.86, so roughly 1 query in 7 fails somewhere (1 ÷ 0.143 ≈ 7).',['t']);
+ S.k=5;b.snap('Each extra stage costs more: five 95% stages give only 77%.',['f'],P('Five stages',F(['0.95⁵ = 0.774'],'*')));
+ b.snap('That is why the guide says understanding the failure modes of each stage is essential.',[]);
+ b.snap('The box under this walkthrough lets you change both numbers.',[]);
+ buildWalk('w-rel','Walkthrough: how stage failures compound',600,255,b,render)})();
+
+/* ===== W2: debugging order ===== */
+flowWalk('w-debug','Walkthrough: the debugging checklist, in order',620,420,{
+  d:[20,15,580,30,['RAG quality dropped. Investigate in this order:'],{fill:'#fff8e6',stroke:'#f3d58a'}],
+  r:[20,65,280,70,['1. Retrieval quality','check first: most common root cause','log queries + chunks; precision@K on 20'],{fs2:10,lh:14}],
+  rx:[320,65,280,70,['If BM25 beats vector search','the embeddings are stale'],{fs2:10.5,fill:'#ffebee',stroke:'#e57373'}],
+  c:[20,155,280,64,['2. Chunking quality','sample 50 chunks; boundaries;','metadata present?'],{fs2:10,lh:14}],
+  k:[20,240,280,56,['3. Reranking quality','pre- vs post-rerank order'],{fs2:10}],
+  g:[20,315,280,70,['4. Generation quality (last)','perfect context still fails?','overflow? prompt conflicts?'],{fs2:10,lh:14}],
+  gx:[320,315,280,70,['Manually curated perfect context','isolates the LLM from retrieval'],{fs2:10.5,fill:'#e8f5e9',stroke:'#66bb6a'}]
+},{a0:[160,45,160,65],a1:[160,135,160,155],a2:[160,219,160,240],a3:[160,296,160,315],b1:[300,100,320,100],b2:[300,350,320,350]},[
+  {add:['d'],c:'Quality dropped. The guide gives a fixed order of investigation.'},
+  {add:['r','a0'],c:'First, retrieval quality, the most common root cause. Log each query next to its retrieved chunks.'},
+  {hot:['r'],c:'Compute precision@K by hand for 20 failing queries, and check that the relevant documents exist in the index at all.'},
+  {add:['rx','b1'],c:'Compare BM25 and vector results. If BM25 wins, the embeddings are stale.'},
+  {add:['c','a1'],c:'Second, chunking. Sample 50 random chunks: does each make sense on its own?'},
+  {hot:['c'],c:'Check chunk boundaries around tables, lists and code blocks, and check that title, section and doc_id are present.'},
+  {add:['k','a2'],c:'Third, reranking. Compare the order before and after reranking. Is the reranker pushing relevant results down?'},
+  {add:['g','a3'],c:'Last, generation. Check for context overflow (truncated chunks) and a system prompt that conflicts with the context.'},
+  {add:['gx','b2'],c:'Test with perfect, hand-picked context. If the LLM still fails, the problem is in generation.'},
+  {hot:['r','c'],c:'The order runs from the most common cause to the least, and retrieval problems are often chunking problems.'}
+]);
+
+/* ===== W3: scaling dimensions ===== */
+(function(){const L=[['1K docs','10K chunks','50 MB','Single node'],['100K docs','1M chunks','5 GB','Single node + replicas'],['1M docs','10M chunks','50 GB','Sharded index'],['100M docs','1B chunks','5 TB','Distributed cluster + tiered']];
+ const b=builder(),S=b.S;S.k=0;
+ function render(s,hot){let g='';L.forEach((l,i)=>{if(i<s.k){const x=20+i*148;const h=[20,60,100,140][i];g+=vbar(x+40,210,60,h,hot.has('l'+i),'#7e57c2');g+=label(x+70,230,l[0],{anchor:'middle',bold:true,fs:11,hot:hot.has('l'+i)});g+=label(x+70,245,l[1]+' · '+l[2],{anchor:'middle',fs:10});g+=box(x,20,140,40,[l[3]],hot.has('l'+i),{fs:10.5})}});
+  g+=label(20,268,'Bar height uses a log scale: each step is 10× to 100× more data',{fs:10,fill:'#777'});return g}
+ b.snap('The guide shows four sizes. Each step changes the strategy.',[]);
+ for(let i=0;i<4;i++){S.k=i+1;b.snap([`1K documents give about 10K chunks and a 50 MB index. One node is enough.`,`100K documents: 1M chunks, 5 GB. Still one node, now with read replicas.`,`1M documents: 10M chunks, 50 GB. The index is sharded across machines.`,`100M documents: 1B chunks, 5 TB. A distributed cluster with storage tiers.`][i],['l'+i],i===0?P('Per chunk',F(['50 MB ÷ 10,000 chunks = 5 KB','1 doc → about 10 chunks'],'*')):'')}
+ b.snap('Every step is 10 to 100 times bigger: 50 MB → 5 GB is 100×, and 5 GB → 50 GB is 10×.',['l1','l2']);
+ b.snap('At the top size, the vectors alone no longer fit on one machine.',['l3'],P('Why','<p>5 TB is far more than one node\'s RAM, so the data must be split.</p>'));
+ b.snap('The sections below cover how: ingestion workers, sharding, maintenance, re-embedding, quantization and replicas.',[]);
+ buildWalk('w-dims','Walkthrough: from 1K to 100M documents',620,280,b,render)})();
+
+/* ===== W4: ingestion at scale ===== */
+flowWalk('w-ingest','Walkthrough: the ingestion pipeline at scale',620,380,{
+  src:[160,15,300,36,['Document sources','S3, DBs, APIs, file shares'],{fs2:10}],
+  q:[160,80,300,50,['Ingestion queue (Kafka / SQS)','deduplication · priority queue'],{fs2:10}],
+  w1:[40,170,90,40,['W1']],w2:[150,170,90,40,['W2']],w3:[260,170,90,40,['W3']],w4:[370,170,90,40,['W4']],w5:[480,170,90,40,['W5']],
+  job:[40,225,530,28,['Each worker: parse → chunk → embed'],{fs:11}],
+  db:[160,285,300,50,['Vector DB cluster','sharded by doc_type or tenant_id'],{fs2:10}]
+},{a0:[310,51,310,80],b1:'M310,130 L85,170',b2:'M310,130 L195,170',b3:[310,130,305,170],b4:'M310,130 L415,170',b5:'M310,130 L525,170',c1:'M85,253 L310,285',c2:'M525,253 L310,285',c3:[305,253,310,285]},[
+  {add:['src'],c:'Documents arrive from many sources: S3, databases, APIs and file shares.'},
+  {add:['q','a0'],c:'They enter a queue such as Kafka or SQS, which holds them until a worker is free.'},
+  {hot:['q'],c:'The queue removes duplicates, so the same document is not embedded twice.'},
+  {hot:['q'],c:'It is also a priority queue, so urgent documents go first.'},
+  {add:['w1','w2','w3','w4','w5','b1','b2','b3','b4','b5'],c:'Five workers (in the guide\'s drawing) take documents in parallel.'},
+  {add:['job'],c:'Each worker parses, chunks and embeds its document.'},
+  {add:['db','c1','c2','c3'],c:'The vectors go to a vector DB cluster, sharded by document type or tenant.'},
+  {hot:['w1','w2','w3','w4','w5'],c:'More workers means more throughput; the queue absorbs bursts in between.'}
+]);
+
+/* ===== W5: online backfill ===== */
+flowWalk('w-backfill','Walkthrough: re-embedding with an online backfill',620,330,{
+  old:[20,30,180,44,['Field 1: old vectors','serves all queries'],{fs2:10}],
+  add:[230,30,180,44,['Add field 2','empty, new model'],{fs2:10}],
+  bf:[440,30,160,44,['Backfill field 2','in the background'],{fs2:10}],
+  sh:[120,130,380,44,['Shadow-query both fields on the golden set','compare recall and quality'],{fs2:10}],
+  cut:[120,215,180,40,['Cut over to field 2'],{fill:'#e8f5e9',stroke:'#66bb6a'}],
+  drop:[320,215,180,40,['Drop field 1']],
+  note:[20,280,580,34,['Milvus 3.0 adds, backfills and drops columns online, over hundreds of millions of rows'],{fill:'#fff8e6',stroke:'#f3d58a',fs:10.5}]
+},{a1:[200,52,230,52],a2:[410,52,440,52],a3:[520,74,400,130],a4:[260,174,210,215],a5:[300,235,320,235]},[
+  {add:['old'],c:'The index has one vector field, made with the old model, and it serves every query.'},
+  {add:['add','a1'],c:'Add a second, empty vector field for the new embedding model.'},
+  {add:['bf','a2'],c:'Fill the new field in the background, document by document, while queries keep using field 1.'},
+  {add:['sh','a3'],c:'Shadow-query: run the golden set against both fields and compare the results.'},
+  {hot:['sh'],c:'Only switch if the new field is at least as good on your own golden set.'},
+  {add:['cut','a4'],c:'Cut queries over to field 2. Users see no downtime.'},
+  {add:['drop','a5'],c:'Drop field 1 to reclaim its storage.'},
+  {add:['note'],c:'Milvus 3.0 supports adding, backfilling and dropping columns online, which makes this practical at very large scale.'}
+]);
+
+/* ===== W6: read replicas ===== */
+flowWalk('w-replica','Walkthrough: separate write and read paths',600,300,{
+  ing:[20,30,200,36,['Ingestion pipeline']],qp:[380,30,200,36,['Query pipeline']],
+  pr:[20,120,200,50,['Primary','(write)']],r1:[380,100,200,36,['Replica (read)']],r2:[380,150,200,36,['Replica (read)']],r3:[380,200,200,36,['Replica (read)']]
+},{a1:[120,66,120,120],rep1:[220,140,380,118],rep2:[220,145,380,168],rep3:[220,150,380,218],q1:[480,66,480,100]},[
+  {add:['ing'],c:'The ingestion pipeline writes new and changed vectors.'},
+  {add:['pr','a1'],c:'All writes go to one primary.'},
+  {add:['r1','rep1'],c:'The primary replicates its data to a read replica.'},
+  {add:['r2','r3','rep2','rep3'],c:'More replicas add more read throughput.'},
+  {add:['qp','q1'],c:'The query pipeline reads only from the replicas.'},
+  {hot:['pr','r1','r2','r3'],c:'Heavy ingestion loads the primary, so query latency on the replicas is not affected.'},
+  {hot:['rep1','rep2','rep3'],c:'Replication takes a moment, so a new document appears on the replicas slightly after it is written.'},
+  {hot:['qp'],c:'The guide\'s goal: ingestion never degrades query latency.'}
+]);
+
+/* ===== W7: tenant defense in depth ===== */
+(function(){const L=[['Layer 1','tenant_id is mandatory','no tenant_id → SecurityError'],['Layer 2','user must belong to the tenant','else AuthorizationError'],['Layer 3','tenant filter inside the DB search','filter={"tenant_id": {"$eq": …}}'],['Layer 4','check every returned chunk','another tenant\'s chunk → leak alarm'],['Layer 5','audit log','tenant, user, chunk IDs recorded']];
+ const b=builder(),S=b.S;S.k=0;S.bad=false;
+ function render(s,hot){let g='';L.forEach((l,i)=>{if(i<s.k){const y=15+i*48;g+=box(20,y,300,40,[l[0]+': '+l[1],l[2]],hot.has('l'+i),{fs:11,fs2:10})}});
+  if(s.bad)g+=box(350,15+3*48,240,40,['chunk b1 has tenant B','→ "Cross-tenant leak detected"'],true,{fill:'#ffebee',stroke:'#e57373',fs:10.5,fs2:10});
+  return g}
+ b.snap('Alice from Tenant A asks a question. Five independent layers guard the retrieval.',[]);
+ const C=['Layer 1: a request without a tenant_id is rejected before anything runs.','Layer 2: the system checks that Alice really belongs to Tenant A.','Layer 3: the vector search itself runs with a tenant_id filter, on every call.','Layer 4: every returned chunk\'s tenant is checked again after the search.','Layer 5: the retrieval is written to an audit log.'];
+ for(let i=0;i<5;i++){S.k=i+1;b.snap(C[i],['l'+i])}
+ S.bad=true;b.snap('Suppose a database bug ignores the filter and returns chunk b1 from Tenant B.',['l3']);
+ b.snap('Layer 4 catches it: the chunk\'s tenant does not match, so the request fails with a leak alarm instead of answering.',['l3']);
+ b.snap('One layer failed, and the next layer still stopped the leak. That is defense in depth.',['l2','l3']);
+ buildWalk('w-tenant','Walkthrough: five layers of tenant isolation',600,265,b,render)})();
+
+/* ===== W8: customer support ===== */
+flowWalk('w-ex1','Walkthrough: the customer support RAG system',620,430,{
+  q:[20,20,130,32,['Customer query']],n:[170,20,130,32,['Query normalizer']],c:[320,20,110,32,['Semantic cache']],ic:[450,20,150,32,['Intent classifier']],
+  hit:[180,75,110,30,['hit → skip'],{fill:'#e8f5e9',stroke:'#66bb6a',fs:10.5}],
+  kb:[300,120,150,50,['Knowledge base RAG','articles, FAQs'],{fs2:10}],db:[470,120,130,50,['Order/account DB','SQL lookup'],{fs2:10}],
+  gen:[330,210,220,46,['Response generation','with citations + confidence'],{fs2:10}],
+  auto:[230,300,170,40,['confidence > 0.8','auto-respond'],{fill:'#e8f5e9',stroke:'#66bb6a',fs2:10}],hum:[430,300,170,40,['confidence < 0.8','route to human'],{fill:'#fff8e6',stroke:'#f3d58a',fs2:10}],
+  sc:[20,370,580,40,['Scale: 50K articles · 2M interactions/month · p95 < 3 s · cache hits ~45% · auto-resolution ~60%'],{fs:10.5}]
+},{a1:[150,36,170,36],a2:[300,36,320,36],a3:[430,36,450,36],a4:[360,52,290,80],b1:[500,52,375,120],b2:[530,52,535,120],c1:[375,170,420,210],c2:[535,170,470,210],d1:[410,256,315,300],d2:[470,256,515,300]},[
+  {add:['q'],c:'A customer sends a query.'},
+  {add:['n','a1'],c:'A query normalizer cleans it up, so similar wordings look alike.'},
+  {add:['c','a2'],c:'The semantic cache is checked next.'},
+  {add:['hit','a4'],c:'On a hit, everything after this point is skipped. About 45% of queries hit.'},
+  {add:['ic','a3'],c:'On a miss, an intent classifier decides what kind of question it is.'},
+  {add:['kb','b1'],c:'How-to questions go to knowledge-base RAG over articles and FAQs.'},
+  {add:['db','b2'],c:'Order and account questions go to a SQL lookup in the order database.'},
+  {add:['gen','c1','c2'],c:'The response is generated with citations and a confidence score.'},
+  {add:['auto','d1'],c:'Above 0.8 confidence, the system answers the customer automatically.'},
+  {add:['hum','d2'],c:'Below 0.8, the query is routed to a human agent.'},
+  {add:['sc'],c:'At the guide\'s scale: 50K articles, 2M interactions a month, p95 under 3 s, about 60% auto-resolved.'}
+]);
+
+/* ===== W9: legal agentic plan ===== */
+flowWalk('w-ex3','Walkthrough: legal document analysis with an agentic plan',620,420,{
+  u:[20,15,580,32,['"Summarize indemnification clauses across all vendor contracts"']],
+  pl:[20,70,240,40,['Agentic RAG planner']],
+  plan:[290,62,310,56,['Plan: 1. find all vendor contracts','2. extract indemnification clauses','3. synthesize a comparison'],{fs:10.5,fs2:10.5,lh:14,fill:'#fff8e6',stroke:'#f3d58a'}],
+  s1:[20,145,240,40,['Step 1: metadata search']],f1:[290,145,310,40,['filter: doc_type = "vendor_contract"'],{fs:10.5}],r1:[20,195,240,26,['47 contracts found'],{fill:'#e8f5e9',stroke:'#66bb6a',fs:10.5}],
+  s2:[20,240,240,40,['Step 2: section retrieval']],f2:[290,240,310,40,['filter: section = "indemnification"'],{fs:10.5}],r2:[20,290,240,26,['43 relevant sections'],{fill:'#e8f5e9',stroke:'#66bb6a',fs:10.5}],
+  s3:[20,335,240,44,['Step 3: long-context synthesis','load 43 sections into 1M context'],{fs2:10}],
+  out:[290,335,310,44,['Comparative summary with','per-contract citations'],{fs2:10.5}]
+},{a1:[140,47,140,70],a2:[260,90,290,90],b1:[140,110,140,145],b2:[260,165,290,165],b3:[140,221,140,240],b4:[260,260,290,260],b5:[140,316,140,335],b6:[260,357,290,357]},[
+  {add:['u'],c:'The user asks for a comparison across every vendor contract.'},
+  {add:['pl','a1'],c:'The question needs several steps, so an agentic planner handles it.'},
+  {add:['plan','a2'],c:'The planner writes three steps: find the contracts, extract the clauses, compare them.'},
+  {add:['s1','b1'],c:'Step 1 is a metadata search, not a semantic one.'},
+  {add:['f1','b2'],c:'It filters on doc_type = "vendor_contract".'},
+  {add:['r1'],c:'It finds 47 contracts.'},
+  {add:['s2','b3','f2','b4'],c:'Step 2 retrieves sections, filtered to section = "indemnification".'},
+  {add:['r2'],c:'43 relevant sections come back from the 47 contracts.'},
+  {add:['s3','b5'],c:'Step 3 loads all 43 sections into a 1M-token context and reasons across them.'},
+  {add:['out','b6'],c:'The result is a comparative summary with a citation for each contract. This is part 1\'s hybrid pattern: retrieve, then reason in long context.'}
+]);
+
+/* ===== Try it: reliability ===== */
+sliders(['rl-n','rl-p'],{'rl-p':v=>(+v).toFixed(1)+'%'},()=>{const n=+$('#rl-n').value,p=+$('#rl-p').value/100,r=p**n;
+ $('#rl-work').innerHTML=`${p.toFixed(3)}<sup>${n}</sup> = <b>${r.toFixed(3)}</b> → ${(r*100).toFixed(1)}% of queries pass every stage; about 1 in ${(1/(1-r)).toFixed(1)} fails somewhere<br>To reach 95% overall with ${n} stages, each stage needs 0.95<sup>1/${n}</sup> = ${(0.95**(1/n)*100).toFixed(2)}%`});
+
+/* ===== debugging checklist ===== */
+(function(){const K='sg-g06-14-p2-debug';const G=[['1. Retrieval quality (check first)',['Log the query and retrieved chunks side by side','Compute retrieval precision@K manually for 20 failing queries','Check if relevant documents exist in the index at all','Compare BM25 vs vector results: if BM25 wins, embeddings are stale']],['2. Chunking quality',['Sample 50 random chunks: do they make sense in isolation?','Check chunk boundaries for tables, lists, code blocks','Verify metadata (title, section, doc_id) is present']],['3. Reranking quality',['Compare pre-rerank vs post-rerank orderings','Check if reranker is pushing relevant results down']],['4. Generation quality (check last)',['Test with perfect context (manually curated): does the LLM still fail?','Check for context window overflow (truncated chunks)','Verify the system prompt is not conflicting with retrieved context']]];
+ let st={};try{st=JSON.parse(localStorage.getItem(K)||'{}')}catch(e){}
+ let n=0,h='';G.forEach(([t,items])=>{h+=`<p style="margin:8px 0 2px"><b>${t}</b></p>`;items.forEach(it=>{const id='dbg'+n++;h+=`<div class="row" style="margin:2px 0"><label style="flex:1"><input type="checkbox" id="${id}"${st[id]?' checked':''}> ${it}</label></div>`})});
+ $('#dbg-list').innerHTML=h;const tot=n;
+ function up(){let d=0;const o={};for(let i=0;i<tot;i++){if($('#dbg'+i).checked){d++;o['dbg'+i]=1}}try{localStorage.setItem(K,JSON.stringify(o))}catch(e){}$('#dbg-say').textContent=`${d} of ${tot} checks done.`+(d===tot?' Every stage has been checked.':'')}
+ for(let i=0;i<tot;i++)$('#dbg'+i).addEventListener('change',up);up()})();
+
+/* ===== alert board ===== */
+(function(){const M=[['p95 latency (s)',2.4,'lt',2,5,'Scale retrieval infra'],['Cache hit rate (%)',35,'gt',40,20,'Tune similarity threshold'],['Retrieval precision@5',0.72,'gt',0.7,0.5,'Re-evaluate chunking'],['Faithfulness',0.78,'gt',0.9,0.8,'Audit generation prompts'],['Hallucination rate (%)',6,'lt',5,10,'Tighten grounding prompt'],['Empty retrieval rate (%)',1.5,'lt',2,5,'Check index coverage'],['Cost per query ($)',0.004,'lt',0.005,0.02,'Review model tiering']];
+ $('#al-rows').innerHTML='<table class="plain"><tbody><tr><th>Metric</th><th>Value</th><th>Target</th><th>Alert</th><th>Status</th></tr>'+M.map((m,i)=>`<tr><td>${m[0]}</td><td><input type="number" step="any" id="al-${i}" value="${m[1]}" style="width:80px"></td><td>${m[2]==='lt'?'&lt;':'&gt;'} ${m[3]}</td><td>${m[2]==='lt'?'&gt;':'&lt;'} ${m[4]}</td><td id="al-s${i}"></td></tr>`).join('')+'</tbody></table>';
+ function up(){const al=[];M.forEach((m,i)=>{const v=+$('#al-'+i).value;let s;if(m[2]==='lt'){s=v<m[3]?'ok':v>m[4]?'alert':'watch'}else{s=v>m[3]?'ok':v<m[4]?'alert':'watch'}$('#al-s'+i).textContent=s==='ok'?'✅ on target':s==='alert'?'🚨 ALERT':'⚠️ watch';if(s==='alert')al.push(`${m[0]} → ${m[5]}`)});
+  const e=$('#al-say');e.className=al.length?'say bad':'say';e.innerHTML=al.length?'Alerts and their actions:<br>'+al.join('<br>'):'No metric is past its alert threshold.'}
+ $$('#al-rows input').forEach(i=>i.addEventListener('input',up));up()})();
+
+/* ===== sharding ===== */
+sliders(['sh-d','sh-n'],{'sh-d':v=>fmt(v)},()=>{const d=+$('#sh-d').value,n=+$('#sh-n').value;const c=new Array(n).fill(0);
+ for(let i=1;i<=d;i++){let h=0;for(const ch of 'doc-'+i)h=(h*31+ch.charCodeAt(0))>>>0;c[h%n]++}
+ const mx=Math.max(...c),mn=Math.min(...c);$('#sh-bars').innerHTML=c.map((x,i)=>`<div class="br"><span>shard ${i}</span><span class="track"><i style="width:${x/mx*100}%"></i></span><span>${fmt(x)}</span></div>`).join('');
+ $('#sh-say').textContent=`Ideal is ${fmt(d/n,1)} per shard; the largest shard holds ${fmt(mx)} and the smallest ${fmt(mn)}. The spread is even, but a query must now ask all ${n} shards, because any shard may hold a match.`});
+
+/* ===== memory tiers ===== */
+(function(){const human=b=>b>=1e12?(b/1e12).toFixed(2)+' TB':b>=1e9?(b/1e9).toFixed(1)+' GB':(b/1e6).toFixed(0)+' MB';
+ sliders(['mt-n'],{'mt-n':v=>fmt(Math.round(10**v))},()=>{const n=Math.round(10**+$('#mt-n').value),d=+$('#mt-d').value;const R=[['float32 (32 bits)',d*4],['float16 / turbo16 (16 bits)',d*2],['8-bit / turbo8',d],['4-bit (Weaviate RQ4: 784 B at 1,536 dims)',d===1536?784:d/2]];const mx=R[0][1]*n;
+  $('#mt-bars').innerHTML=R.map(([l,b],i)=>`<div class="br"><span>${l}</span><span class="track"><i class="${i?'alt':''}" style="width:${b*n/mx*100}%"></i></span><span>${human(b*n)}</span></div>`).join('');
+  $('#mt-work').innerHTML=`float32: ${fmt(n)} × ${fmt(d)} × 4 B = ${human(d*4*n)}<br>Production pattern: quantized copy in RAM (e.g. ${human(R[3][1]*n)} at 4 bits) + float32 originals on disk (${human(d*4*n)}) for rescoring`});
+ $('#mt-d').addEventListener('input',()=>$('#mt-n').dispatchEvent(new Event('input')))})();
+
+/* ===== shared IDF ===== */
+sliders(['idf-b'],{},()=>{const a=+$('#idf-a').value,an=+$('#idf-an').value,b=+$('#idf-b').value,bn=+$('#idf-bn').value;
+ const own=Math.log(an/Math.max(a,1)),pool=Math.log((an+bn)/Math.max(a+b,1));
+ $('#idf-work').innerHTML=`Per-tenant IDF for A: log(${fmt(an)} ÷ ${a}) = ${own.toFixed(3)}<br>Pooled IDF seen by A: log((${fmt(an)} + ${fmt(bn)}) ÷ (${a} + ${b})) = ${pool.toFixed(3)}`;
+ $('#idf-say').textContent=b?`Tenant B's uploads changed how much "merger" counts in Tenant A's ranking (${pool.toFixed(2)} instead of ${own.toFixed(2)}). A tenant watching its own scores could infer that other tenants write about mergers.`:'Even with no Tenant B documents using the word, the pooled IDF differs, because B\'s 1,000 documents raise the total N. Move the slider to see B\'s own word use shift it further.'});
+['idf-a','idf-an','idf-bn'].forEach(i=>$('#'+i).addEventListener('input',()=>$('#idf-b').dispatchEvent(new Event('input'))));
+
+/* ===== support load ===== */
+sliders(['cs-c','cs-a'],{'cs-c':v=>v+'%','cs-a':v=>v+'%'},()=>{const n=+$('#cs-n').value,c=+$('#cs-c').value/100,a=+$('#cs-a').value/100;
+ $('#cs-work').innerHTML=`Cache hits: ${fmt(n)} × ${(c*100).toFixed(0)}% = ${fmt(n*c)} answered without retrieval<br>Full pipeline runs: ${fmt(n*(1-c))}<br>Auto-resolved: ${fmt(n)} × ${(a*100).toFixed(0)}% = ${fmt(n*a)} · routed to humans: ${fmt(n*(1-a))} a month ≈ ${fmt(n*(1-a)/30)} a day`});
+$('#cs-n').addEventListener('input',()=>$('#cs-c').dispatchEvent(new Event('input')));
+
+/* ===== interview cost ===== */
+sliders(['iq-c','iq-s'],{'iq-c':v=>v+'%','iq-s':v=>v+'%'},()=>{const q=+$('#iq-q').value,c=+$('#iq-c').value/100,s=+$('#iq-s').value/100;const day=q*86400,gen=day*(1-c),sm=gen*s*0.0004,md=gen*(1-s)*0.0082;
+ $('#iq-work').innerHTML=`${fmt(q)} QPS × 86,400 s = ${fmt(day)} queries a day<br>After ${(c*100).toFixed(0)}% cache hits: ${fmt(gen)} generations<br>Small: ${fmt(gen*s)} × $0.0004 = $${fmt(sm)} · mid: ${fmt(gen*(1-s))} × $0.0082 = $${fmt(md)}<br><b>Total ≈ $${fmt(sm+md)} a day</b>`});
+$('#iq-q').addEventListener('input',()=>$('#iq-c').dispatchEvent(new Event('input')));
+
+/* ===== cost tripled ===== */
+sliders(['tx-c','tx-s','tx-i'],{'tx-c':v=>v+'%','tx-s':v=>v+'%','tx-i':v=>(+v).toFixed(1)},()=>{const f=(c,s,i)=>(1-c)*i*(s*0.0082+(1-s)*0.00041);const last=f(0.6,0.2,1.1),now=f(+$('#tx-c').value/100,+$('#tx-s').value/100,+$('#tx-i').value);
+ $('#tx-work').innerHTML=`Last month (60% cache, 20% to Sonnet, 1.1 iterations): (1 − 0.6) × 1.1 × (0.2 × $0.0082 + 0.8 × $0.00041) = $${last.toFixed(6)} per query<br>This month: $${now.toFixed(6)} per query → <b>${(now/last).toFixed(2)}×</b> last month`});
+
+classify('#cls-fam','#cls-fam-s',['Retrieval','Generation','System','Quality'],[
+ ['A policy PDF was never indexed, so no search can find it.',0,'Missing documents is a retrieval failure.'],
+ ['The context had the answer, but the model invented a different one.',1,'Hallucination despite good context is a generation failure.'],
+ ['The reranker ran out of GPU memory under load.',2,'Reranker OOM is a system failure.'],
+ ['The answer is so hedged it says nothing useful.',3,'Over-hedging is a quality failure.'],
+ ['The answer cites a document that was never retrieved.',1,'Citation fabrication is a generation failure.'],
+ ['Embeddings were made with an old model and drifted from new queries.',0,'Stale embeddings are a retrieval failure.'],
+ ['Retrieved chunks were cut off because the context window overflowed.',3,'Context window overflow is a quality failure.']]);
+
+quiz('#quiz','#quiz-score',[
+ ['Three stages each 95% reliable give overall:',['95%','90%','about 86%','about 50%'],2,'0.95 × 0.95 × 0.95 = 0.857.'],
+ ['Which stage does the debugging checklist check first?',['Generation','Reranking','Retrieval','Billing'],2,'Retrieval is the most common root cause.'],
+ ['BM25 results beat vector results on failing queries. The checklist says:',['The prompt is wrong','The embeddings are stale','BM25 is broken','Add more shards'],1,'If BM25 wins, the embeddings are stale.'],
+ ['Cache hit rate is 15%. The alert board says:',['On target','Watch','Alert: tune the similarity threshold','Ignore it'],2,'The alert threshold is below 20%.'],
+ ['About how big is the index at 100M documents, by the guide\'s table?',['50 GB','500 GB','5 TB','50 TB'],2,'1B chunks and about 5 TB.'],
+ ['What does a mandatory tenant_id filter NOT stop?',['Cross-tenant results','Shared BM25 statistics shifting rankings','Wrong-tenant chunks in results','Missing tenant_id'],1,'It stops results, not signals such as shared IDF.'],
+ ['A free-tier tenant sends 8 queries in one second. The rate limiter allows:',['8','5','1','0'],1,'The free tier allows 5 QPS.'],
+ ['In the legal example, which step uses a 1M-token context?',['Metadata search','Section retrieval','Long-context synthesis of the 43 sections','None'],2,'Retrieve the sections first, then reason across them in long context.']]);
+initBasics("g06-14-prod-p2");
+initCode();
+
+</script>
+</body>
+</html>

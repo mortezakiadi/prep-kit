@@ -25,9 +25,10 @@ Every lesson teaches the idea in plain English, one step at a time:
 | `roles/` | 10 | What each engineering role is asked about AI, with every question taught step by step. |
 | `behavioral/` | 4 | Behavioral questions with a live answer builder, and a timed mock interview. |
 | `reference/` | 5 | Glossary flashcards, the cheatsheet, the AI Engineer 75 tracker, the study plan and resources. |
+| `guide/` | 129 | Every chapter of the AI System Design Guide, taught step by step with animated walkthroughs, live playgrounds, question cards and quizzes. |
 
 Open `index.html` to see them all. On GitHub Pages the site is served from the repository root.
 
 ## Credit
 
-Lessons other than the machine learning concept page are adapted from AI Engineer Interview Questions by Om, MIT licence. See [NOTICE.md](NOTICE.md).
+The lessons in `guide/` are adapted from AI System Design Guide by Om Bharatiya, MIT licence. The other lessons, except the machine learning concept page, are adapted from AI Engineer Interview Questions by Om, MIT licence. See [NOTICE.md](NOTICE.md).

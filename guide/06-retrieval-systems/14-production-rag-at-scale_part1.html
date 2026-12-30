@@ -1,0 +1,1500 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Production RAG at Scale (part 1 of 2)</title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:0 24px 80px}
+  .text{max-width:830px}
+  h1.title{font-size:30px;margin:18px 0 6px;line-height:1.25}
+  .source{font-size:13px;color:#777;margin:0 0 16px}
+  .source a{color:#4f46e5}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  h2{font-size:22px;margin:44px 0 10px;scroll-margin-top:50px}
+  h3.sub{font-size:17.5px;margin:26px 0 8px;scroll-margin-top:50px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  dfn{font-style:normal;font-weight:700;color:#3730a3}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8;overflow-x:auto}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .callout b{color:#8a5a00}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  .ex{font-size:12px;font-weight:700;color:#8a5a00;background:#fff3cd;border-radius:3px;padding:0 5px;white-space:nowrap}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  table.sortable th{cursor:pointer;user-select:none}
+  table.sortable th:after{content:" ⇅";color:#999;font-size:12px}
+  table.sortable tr.hide{display:none}
+  input.filter{width:100%;box-sizing:border-box;font-size:14.5px;padding:7px 10px;border:1px solid #bbb;border-radius:6px;margin:6px 0}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  pre.show{font-family:Menlo,Consolas,monospace;font-size:13px;background:#1e1e2e;color:#e4e4ef;padding:10px 14px;border-radius:6px;white-space:pre-wrap;line-height:1.5}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin:10px 0;line-height:1.9}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:16px;white-space:nowrap}
+  .toc b{margin-right:8px}
+  /* top bar */
+  .progress{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eee;padding:8px 24px;margin:0 -24px 8px;font-size:13px;color:#555;display:flex;gap:14px;align-items:center}
+  .progress a{color:#4f46e5;text-decoration:none;font-weight:600;white-space:nowrap}
+  .progress .ptitle{flex:1;font-weight:600;color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .progress .pbar{flex:0 0 200px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .progress .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  .partnav{display:flex;justify-content:space-between;font-size:14px;margin:8px 0}
+  .partnav a{color:#4f46e5}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:18px;padding:14px 20px 4px;min-height:360px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work ul{padding-left:18px;margin:0 0 8px}.work li{font-size:13.5px;line-height:1.5;margin-bottom:3px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums;vertical-align:top}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work td.num{text-align:right;white-space:nowrap}
+  .work tr.hot td{background:#ffc9de}
+  .work pre{font-family:Menlo,Consolas,monospace;font-size:11.5px;background:#1e1e2e;color:#e4e4ef;padding:8px 10px;border-radius:6px;white-space:pre-wrap;margin:0 0 8px;line-height:1.45}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45}
+  .f.hot{background:#ffc9de;border-color:#f48fb1}
+  .hot{background:#ffc9de;transition:background .4s}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:50px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer;font-family:inherit}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  select.speed{font-size:13.5px;padding:5px 6px;border:1px solid #ccc;border-radius:6px;margin-left:4px}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  svg .grow{transform-box:fill-box;transform-origin:left center;animation:gw .8s ease}
+  @keyframes gw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  svg .growv{transform-box:fill-box;transform-origin:center bottom;animation:gv .8s ease}
+  @keyframes gv{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  svg .fly{animation:fl .8s ease}
+  @keyframes fl{from{transform:translate(var(--dx),var(--dy));opacity:.3}to{transform:none;opacity:1}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  ol.lines{font-size:15px;padding-left:22px}ol.lines li{font-size:15px;line-height:1.6}
+  /* interactive pieces */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.two{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:110px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:26px}
+  .flip .t{font-weight:700;font-size:15.5px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px;line-height:1.5}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px}
+  .row label{flex:0 0 300px}
+  .row input[type=range]{flex:1}
+  .row input[type=number]{width:110px;font-size:14px;padding:4px 6px;border:1px solid #bbb;border-radius:5px}
+  .row select{font-size:14px;padding:4px 6px}
+  .row .val{flex:0 0 120px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.6;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:9px 12px;margin:7px 0;font-size:15px}
+  .item .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .item .btns{flex:0 0 auto;text-align:right}
+  .item .btns button{margin:2px 0 2px 6px;font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{font-size:14px;color:#333;margin-top:6px;display:none;line-height:1.5}
+  .item.right .why,.item.wrong .why{display:block}
+  .score{font-weight:700;color:#3730a3}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button{font-size:14px}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane p,.tabpane li{font-size:15px}
+  .tabpane ul{margin:6px 0;padding-left:20px}
+  .meter{height:18px;background:#eee;border-radius:9px;overflow:hidden;margin:10px 0 4px;position:relative}
+  .meter i{display:block;height:100%;background:#7e57c2;transition:width .3s}
+  .meter.over i{background:#e53935}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 230px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .35s}
+  .bars .br .track i.alt{background:#26a69a}.bars .br .track i.bad{background:#e53935}.bars .br .track i.grey{background:#bdbdbd}
+  .bars .br span:last-child{flex:0 0 130px;font-variant-numeric:tabular-nums;font-weight:600}
+  .steps{display:flex;gap:0;margin:10px 0;flex-wrap:wrap}
+  .steps button{flex:1;border-radius:0;border-right:none;font-size:13.5px;padding:8px 4px}
+  .steps button:first-child{border-radius:6px 0 0 6px}.steps button:last-child{border-radius:0 6px 6px 0;border-right:1px solid #ccc}
+  .steps button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0;background:#fff}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px;line-height:1.5}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px;line-height:1.45}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none;line-height:1.55}
+  .mcq.done .fb{display:block}
+  .mcq.check:before{content:"✅ Check yourself";display:block;font-size:12.5px;color:#4f46e5;font-weight:700;margin-bottom:4px}
+  details.show-code{margin:10px 0}
+  details.show-code summary{cursor:pointer;color:#4f46e5;font-weight:600;font-size:15px}
+  /* think first */
+  .think{background:#fff8e6;border:1px solid #f3d58a;border-radius:8px;padding:10px 14px;margin:12px 0;font-size:15px;line-height:1.6}
+  .think:before{content:"🤔 Think first";display:block;font-weight:700;color:#8a5a00;font-size:13px;margin-bottom:2px}
+  .think .reveal{margin-top:6px;font-size:13.5px;padding:4px 12px}
+  .think .ans{display:none;margin-top:8px;padding:8px 12px;background:#fff;border-radius:6px;border:1px solid #f3d58a}
+  .think.on .ans{display:block;animation:fi .3s ease}
+  /* question cards */
+  .qcard{border:1px solid #d7d3ee;border-radius:10px;margin:14px 0;background:#fff;scroll-margin-top:60px}
+  .qcard.understood{border-color:#43a047}
+  .qhead{display:flex;gap:12px;align-items:center;padding:12px 16px;cursor:pointer;background:#faf9ff;border-radius:10px}
+  .qcard.open .qhead{border-bottom:1px solid #e6e4f5;border-radius:10px 10px 0 0}
+  .qhead .qn{flex:0 0 auto;font-weight:700;color:#fff;background:#4f46e5;border-radius:6px;padding:2px 8px;font-size:13px}
+  .qcard.understood .qhead .qn{background:#2e7d32}
+  .qhead h3{flex:1;margin:0;font-size:16.5px;line-height:1.4}
+  .qhead .tog{flex:0 0 auto;color:#7a7aa0;font-size:13px}
+  .qbody{display:none;padding:4px 18px 16px}
+  .qcard.open .qbody{display:block;animation:fi .3s ease}
+  .qbody ol.bs{padding-left:22px}
+  .qbody ol.bs>li{margin-bottom:10px}
+  .qbody h4{font-size:15.5px;margin:20px 0 6px;color:#333}
+  .understood-btn{margin-top:14px}
+  .qcard.understood .understood-btn{background:#e8f5e9;border-color:#43a047;color:#1b5e20}
+  .refs li{font-size:14.5px}
+  .summary{background:#f1f8f1;border:1px solid #c8e6c9;border-radius:8px;padding:10px 18px}
+  .summary li{font-size:15.5px}
+
+  .mini{font-size:13px;color:#666}
+  .hl{background:#ffc9de;border-radius:3px;padding:0 2px}
+  .chunk{font-family:Menlo,Consolas,monospace;font-size:13px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:8px 12px;margin:6px 0;white-space:pre-wrap;line-height:1.5}
+  .toc a{display:inline-block}
+
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="progress"><a href="../../index.html">&#8592; All lessons</a><span class="ptitle">Production RAG at Scale (part 1 of 2)</span><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+  <div class="text">
+  <h1 class="title">Production RAG at Scale (part 1 of 2)</h1>
+  <p class="source">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
+  </div>
+<div class="text">
+  <div class="partnav"><span>Part 1 of 2</span><a href="14-production-rag-at-scale_part2.html">Next part: failure modes, monitoring, scaling, multi-tenancy, examples, interview questions &#8250;</a></div>
+  <p class="lede">The guide says production RAG is no longer a weekend project. It is a distributed system with retrieval pipelines, caching layers, routing logic, self-correction loops, multi-tenant isolation and cost controls, all running under strict latency <dfn>SLAs</dfn> (service level agreements, the response times you promised). When RAG fails in production, the cause is usually upstream of the model: the right passage was never chunked cleanly, indexed or retrieved, so the generator never saw it. That is why the enterprise deployments that succeed treat the knowledge source, more than the model, as the main investment.</p>
+  <p>This first part covers when to use RAG at all, how to route queries, caching, splitting indexes, making the pipeline fast, self-checking retrieval, adaptive retrieval and cost. Part 2 covers failures, monitoring, scale, tenants, worked architectures and the interview questions. Click each card to see its main idea.</p>
+  <div class="cards" data-activity>
+    <div class="flip"><div class="front"><div class="icon">📚</div><div class="t">RAG or long context?</div>When does each win?</div><div class="back">A small, stable corpus can go straight into a long context. Large, changing or per-user data needs RAG. A warm prompt cache now makes 50K to 200K-token corpora cheap to send whole.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔀</div><div class="t">Route first</div>Does every query need retrieval?</div><div class="back">No. A classifier sends each query to direct LLM, simple RAG, complex RAG or agentic RAG.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">♻️</div><div class="t">Semantic cache</div>Can you reuse answers?</div><div class="back">Yes, for queries that mean the same thing (cosine above 0.95). Store source IDs so an edited document invalidates its answers.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">⚡</div><div class="t">Run in parallel</div>Where does latency go?</div><div class="back">Embed, search, rerank and generate add up to about 1.45 s in sequence. Parallel search and a cache hit (5 ms) cut it.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">✅</div><div class="t">Corrective RAG</div>What if retrieval was wrong?</div><div class="back">Grade the chunks: correct → generate, ambiguous → add web search, wrong → rewrite the query and retry.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">💲</div><div class="t">Generation is the bill</div>Where does the money go?</div><div class="back">LLM generation is about 80 to 95% of each query's cost, so model tiering and caching matter most.</div><span class="hint">click to flip</span></div>
+  </div>
+  <div class="toc"><b>On this page:</b>
+    <a href="#lc">RAG vs Long Context</a><a href="#route">Query Routing</a><a href="#cache">Semantic Caching</a><a href="#mi">Multi-Index Strategies</a><a href="#opt">Pipeline Optimization</a><a href="#crag">Corrective RAG</a><a href="#adapt">Adaptive Retrieval</a><a href="#costopt">Cost Optimization</a><a href="#quiz">Quiz</a></div>
+
+  <h2 id="lc">1. RAG vs Long Context</h2>
+  <p>A model's <dfn>context window</dfn> is how much text it can read in one request. Most frontier families now support about 1M tokens: Claude Opus 5.5 and Sonnet 5.5, GPT-6.2 Sol and GPT-6.3 Astra at 1.05M, the Gemini 4 line and the fast-tier Gemini 3.8 Flash, Muse Spark 1.3, and open models such as Qwen4-35B-A3B and Inkling 2 Small. So the question has become "when does each approach win?" more than "RAG or long context?".</p>
+  <h3 class="sub" id="matrix">The Decision Matrix</h3>
+  <p>The guide's matrix crosses corpus size with how the data behaves. Pick a cell.</p>
+  <div class="box" data-activity>
+    <h4>Try it: the decision matrix</h4>
+    <div class="row"><label>Corpus size</label><span><button class="dm" data-a="0" data-v="0">Small (&lt;100K tokens)</button> <button class="dm" data-a="0" data-v="1">Large (&gt;1M tokens)</button></span></div>
+    <div class="row"><label>Data</label><span><button class="dm" data-a="1" data-v="0">Static (rarely changes)</button> <button class="dm" data-a="1" data-v="1">Dynamic (updates often)</button> <button class="dm" data-a="1" data-v="2">Multi-user (per-user data)</button></span></div>
+    <div class="say" id="dm-say"></div>
+  </div>
+  <h3 class="sub" id="h2h">Head-to-Head Comparison</h3>
+  <table class="plain"><tbody>
+    <tr><th>Dimension</th><th>RAG</th><th>Long context (1M tokens)</th></tr>
+    <tr><td><b>Avg query cost</b></td><td>~$0.001-0.015 (5K context tokens, GPT-6 Luna or Claude Haiku 5.5 to Claude Sonnet 5.5)</td><td>~$0.10-0.20 input with a warm Claude cache (Sonnet 5.5 to Fable 5.2); $2-8 uncached</td></tr>
+    <tr><td><b>Avg latency (p50)</b></td><td>~1 s</td><td>~30-45 s</td></tr>
+    <tr><td><b>Precision on specific facts</b></td><td>High (targeted retrieval)</td><td>Degrades in the middle</td></tr>
+    <tr><td><b>Cross-document synthesis</b></td><td>Weak (limited context)</td><td>Strong (sees everything)</td></tr>
+    <tr><td><b>Corpus size limit</b></td><td>Unlimited</td><td>~1M tokens</td></tr>
+    <tr><td><b>Data freshness</b></td><td>Minutes (incremental index)</td><td>Requires full reload; any edit invalidates the cache after it</td></tr>
+    <tr><td><b>Cost per 1M queries</b></td><td>~$1K-15K</td><td>~$100K-200K input with a warm cache; $2M-8M uncached</td></tr>
+  </tbody></table>
+  <p><dfn>p50</dfn> is the median: half the queries are faster. The long-context costs follow from the prices: 1M tokens read from Sonnet 5.5's cache at $0.10 per 1M is $0.10, and from Fable 5.2's at $0.20 per 1M is $0.20. One million such queries cost a million times as much: $100K to $200K.</p>
+  <h3 class="sub" id="lim">The "Lost in the Middle" Problem</h3>
+  <p>LLMs do not pay equal attention across their context window. Information placed in the middle of a long context shows 30% or more accuracy loss compared with information at the beginning or end. RAG avoids this by placing only the most relevant chunks into a short, focused context.</p>
+  <h3 class="sub" id="be">The Cache-Read Break-Even</h3>
+  <p>A <dfn>prompt cache</dfn> lets the provider store the start of a prompt and charge less when later requests reuse it. The <dfn>cache-read multiplier</dfn> is the cached price as a fraction of the normal input price. Cheaper cache reads moved the line for <b>stable</b> corpora. On the same model, a corpus kept warm in the cache costs less input per query than RAG when:</p>
+  <pre class="show">corpus_tokens x cache_read_multiplier  &lt;  retrieved_context_tokens</pre>
+  <p>The walkthrough works out the table's break-even sizes for a 5K-token RAG context.</p>
+</div>
+<div id="w-be"></div>
+<div class="text">
+  <table class="plain sortable" id="t-be"><tbody>
+    <tr><th>Model (list prices, Dec 16, 2026)</th><th>Cache read</th><th>Corpus that costs the same as a 5K-token RAG context</th></tr>
+    <tr><td>Claude Fable 5.2</td><td data-v="0.025">0.025x ($0.20 per 1M)</td><td data-v="200">~200K tokens</td></tr>
+    <tr><td>Claude Opus 5.5</td><td data-v="0.05">0.05x ($0.20 per 1M)</td><td data-v="100">~100K tokens</td></tr>
+    <tr><td>Claude Sonnet 5.5</td><td data-v="0.05">0.05x ($0.10 per 1M)</td><td data-v="100">~100K tokens</td></tr>
+    <tr><td>GPT-6.2 Sol</td><td data-v="0.05">0.05x ($0.10 per 1M)</td><td data-v="100">~100K tokens</td></tr>
+    <tr><td>GPT-6.1 Terra</td><td data-v="0.05">0.05x ($0.05 per 1M)</td><td data-v="100">~100K tokens</td></tr>
+    <tr><td>Gemini 4 Hydrogen</td><td data-v="0.05">0.05x ($0.075 per 1M)</td><td data-v="100">~100K tokens</td></tr>
+    <tr><td>GPT-6 Luna, Claude Haiku 5.5, Gemini 3.8 Flash and most others</td><td data-v="0.1">0.1x</td><td data-v="50">~50K tokens</td></tr>
+  </tbody></table>
+  <div class="box" data-activity>
+    <h4>Try it: cached corpus or RAG?</h4>
+    <p class="sub">The formula compares input tokens only, as the guide's does. The corpus and context sizes are yours to set.</p>
+    <div class="row"><label>Corpus size (tokens)</label><input type="range" id="be-c" min="10000" max="1000000" step="10000" value="150000"><span class="val" id="be-c-v"></span></div>
+    <div class="row"><label>Cache-read multiplier</label><select id="be-m"><option value="0.025">0.025 (Fable 5.2)</option><option value="0.05" selected>0.05 (Opus/Sonnet 5.5, Sol, Terra, Hydrogen)</option><option value="0.1">0.1 (Luna, Haiku 5.5, 3.8 Flash, most others)</option></select></div>
+    <div class="row"><label>RAG context per query (tokens)</label><input type="number" id="be-r" value="5000"></div>
+    <div class="row"><label>Haiku 5.5 (whole request bills 5× above 100K)</label><input type="checkbox" id="be-h"></div>
+    <div class="f" id="be-work"></div>
+    <div class="say" id="be-say"></div>
+  </div>
+  <p><b>What the formula leaves out.</b> Open each one.</p>
+  <div class="tabs" data-activity>
+    <div class="tabbar"><button class="on">Cache writes and TTLs</button><button>Gemini 4 write charge</button><button>Long-context surcharges</button><button>Quality and latency</button></div>
+    <div class="tabpane on"><p>A <dfn>TTL</dfn> (time to live) is how long a cache entry lasts. Claude charges 1.25× for 5-minute writes and 2× for 1-hour writes (Opus 5.5: $5 and $8 per 1M). OpenAI charges 1.25× for its 30-minute cache and 2.5× for the 12-hour option, which is Responses API only. A corpus queried less often than the TTL pays the write again and again. The 12-hour write pays for itself only if the corpus is reread across the hours the shorter TTL would have expired.</p><p>Gemini 3.8 Flash keeps explicit caches that read at 0.1× but also bill storage by the hour ($0.50 per 1M tokens per hour through December 31, 2026, $1.00 from January 1, 2027). So a warm 200K-token corpus costs $0.10 to $0.20 an hour before a single read (0.2 × $0.50 = $0.10; 0.2 × $1.00 = $0.20).</p></div>
+    <div class="tabpane"><p>Scheduled for January 12, 2027. Gemini 4 caches implicitly only, and writes have been free. From that date they bill 1.25× the input rate, on by default, with a 4,096-token minimum prefix and Batch exempt for now.</p><p>One reuse pays it back: 1.25× + 0.05× = 1.30× for two requests, against 2.0× uncached. But a typical RAG call has a unique prompt and no reuse, so its cacheable input gets 25% more expensive with no code change. Send <code>cache_control: {"mode": "off"}</code> on every single-use request; the field is accepted already.</p></div>
+    <div class="tabpane"><p>OpenAI bills the whole request at long-context rates once input passes 272K tokens, and xAI doubles all tokens at 200K and above. Anthropic prices flat to 1M on Claude 4.6 and later except Claude Haiku 5.5, which bills the whole request at 5× once the prompt passes 100K tokens, counting cache reads and writes.</p><p>So a cached corpus above 100K on Haiku 5.5 pays the high tier on every query, which can flip the break-even back to retrieval. Tick the Haiku box in the calculator above to see it.</p></div>
+    <div class="tabpane"><p>A cheap cache read does not fix lost-in-the-middle, or the <dfn>prefill</dfn> time (the time the model takes to read a very long prompt before it writes anything). And it only helps if the corpus fits in the window.</p></div>
+  </div>
+  <p>Recompute this per model instead of quoting fixed thresholds. The practical change is at the small end: a 100K to 200K-token handbook or policy set that rarely changes is now often cheaper and simpler as a cached prefix than as an index.</p>
+  <h3 class="sub" id="hyb">Best Practice: The Hybrid Pattern</h3>
+  <p>The winning architecture combines both. RAG retrieves the top candidates from a large corpus (for example the top 20 from 10M documents), and those candidates are loaded into a long context window so the model can reason across them and give an answer with cross-document citations.</p>
+  <div class="key"><b>Rule of thumb:</b> if your corpus fits in context <b>and</b> you can afford the latency <b>and</b> you can afford the cost, use long context. Otherwise use RAG. For most production systems with cost and latency constraints, RAG remains the right default.</div>
+  <h3 class="sub" id="compile">A Third Option: Compile the Knowledge Once</h3>
+  <p>A newer product category precomputes structured knowledge at ingestion instead of retrieving chunks per query. The clearest example is <b>Pinecone Nexus</b> (GA August 6, 2026). A subject-matter expert describes the work as a <dfn>Manifest</dfn> (entities, relationships, answer shapes). Nexus compiles the source documents once into summaries, structured extracts and entity-relationship graphs, and agents query them in one call through the <b>KnowQL</b> language. The data plane runs in the customer's AWS, Google Cloud or Azure account. Pinecone reports (vendor-run) that on tau-Knowledge, GPT-5.5 with Nexus scored 47.4% against 46.4% without, at 77% lower cost per task and about 35% fewer model calls.</p>
+  <table class="plain"><tbody>
+    <tr><th></th><th>Retrieve at query time (RAG)</th><th>Compile once</th></tr>
+    <tr><td><b>Where cost lands</b></td><td>Every query</td><td>Ingestion and recompilation</td></tr>
+    <tr><td><b>Where errors land</b></td><td>Retrieval misses, visible per query</td><td>Compilation errors, baked into every answer until recompiled</td></tr>
+    <tr><td><b>Handles unanticipated questions</b></td><td>Yes</td><td>Only within the shapes the Manifest anticipated</td></tr>
+    <tr><td><b>Corpus drift</b></td><td>Incremental re-index</td><td>Recompile affected artifacts</td></tr>
+  </tbody></table>
+  <p>Compile-once fits stable, high-volume domains with recurring question shapes (policies, case law, product catalogues). Keep query-time retrieval for long-tail, exploratory questions, and keep it as the fallback even where you compile.</p>
+
+  <h2 id="route">2. Query Routing and Classification</h2>
+  <p>Not every query needs retrieval. A production system classifies each incoming query and routes it to the best handling path.</p>
+  <h3 class="sub" id="four">The Four-Path Router</h3>
+  <p>A <dfn>query classifier</dfn> (an LLM or a trained classifier) sends each query down one of four paths. The walkthrough routes the guide's four example queries.</p>
+</div>
+<div id="w-router"></div>
+<div class="text">
+  <h3 class="sub" id="signals">Classification Signals</h3>
+  <p>Five signals separate the four paths. Answer them for a query and the box picks the path.</p>
+  <div class="box" data-activity>
+    <h4>Try it: classify a query by its signals</h4>
+    <div class="row"><label>Requires private data</label><input type="checkbox" id="cs-0" checked></div>
+    <div class="row"><label>Needs multiple sources</label><input type="checkbox" id="cs-1"></div>
+    <div class="row"><label>Requires a reasoning chain</label><input type="checkbox" id="cs-2"></div>
+    <div class="row"><label>Time-sensitive data</label><input type="checkbox" id="cs-3"></div>
+    <div class="say" id="cs-say"></div>
+  </div>
+  <table class="plain"><tbody>
+    <tr><th>Signal</th><th>Direct LLM</th><th>Simple RAG</th><th>Complex RAG</th><th>Agentic RAG</th></tr>
+    <tr><td><b>Requires private data</b></td><td>No</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+    <tr><td><b>Single-hop answer</b></td><td>Yes</td><td>Yes</td><td>No</td><td>No</td></tr>
+    <tr><td><b>Needs multiple sources</b></td><td>No</td><td>No</td><td>Yes</td><td>Yes</td></tr>
+    <tr><td><b>Requires reasoning chain</b></td><td>No</td><td>No</td><td>Maybe</td><td>Yes</td></tr>
+    <tr><td><b>Time-sensitive data</b></td><td>No</td><td>Maybe</td><td>Maybe</td><td>Yes</td></tr>
+  </tbody></table>
+  <h3 class="sub" id="lwr">Implementation: Lightweight Router</h3>
+  <p>The guide's router. It uses helpers (<code>_needs_retrieval</code>, <code>llm_call</code>) that are not shown, so the full class cannot run here.</p>
+  <pre class="show">class QueryRouter:
+    """Routes queries to the optimal retrieval strategy."""
+
+    def __init__(self, classifier_model: str = "gpt-6-luna"):
+        self.classifier = classifier_model
+        self.route_counts = Counter()  # for monitoring
+
+    async def classify(self, query: str, user_context: dict) -&gt; str:
+        # Step 1: Rule-based fast path
+        if self._is_trivial(query):
+            return "direct_llm"
+
+        # Step 2: Check if query references private/org data
+        if not self._needs_retrieval(query, user_context):
+            return "direct_llm"
+
+        # Step 3: LLM-based complexity classification
+        complexity = await self._assess_complexity(query)
+
+        if complexity == "simple":
+            return "simple_rag"
+        elif complexity == "multi_hop":
+            return "complex_rag"
+        else:
+            return "agentic_rag"
+
+    def _is_trivial(self, query: str) -&gt; bool:
+        """Fast regex/keyword check for trivial queries."""
+        trivial_patterns = [
+            r"^(what is|define|explain)\s+\w+$",
+            r"^(hi|hello|thanks|bye)",
+        ]
+        return any(re.match(p, query.lower()) for p in trivial_patterns)
+
+    async def _assess_complexity(self, query: str) -&gt; str:
+        """Use a small, fast model to classify complexity."""
+        prompt = f"""Classify this query's retrieval complexity:
+        - "simple": needs one document lookup
+        - "multi_hop": needs 2-3 lookups, comparison, or synthesis
+        - "agentic": needs planning, tool use, or iterative search
+
+        Query: {query}
+        Classification:"""
+        result = await llm_call(self.classifier, prompt, max_tokens=10)
+        return result.strip().lower()</pre>
+  <ol class="lines">
+    <li>The router uses <code>gpt-6-luna</code>, a small model, and counts routes for monitoring.</li>
+    <li>Step 1 is a free fast path: two <dfn>regular expressions</dfn> (text patterns). The first matches "what is", "define" or "explain" followed by exactly one word; the second matches greetings.</li>
+    <li>Step 2 sends queries that need no private data straight to the LLM.</li>
+    <li>Step 3 asks the small model for one of three labels, capped at 10 output tokens, and maps them to simple, complex or agentic RAG. Any other answer falls through to agentic.</li>
+  </ol>
+  <p>The fast path is pure Python, so you can test it. Try your own queries in the list.</p>
+  <div class="code" data-src="py-router" data-name="router_rules.py"></div>
+  <p>A closed three-way label is exactly what a typed <dfn>decision model</dfn> returns: a label with a probability you can threshold, and no output tokens to parse. OpenAI's Decisions API and Gemini Decision 2 both charge $0.10 per 1M input. Fit the threshold on your own labeled queries, and write one-line descriptions for the options. The guide's "Decision Models and Decision APIs" chapter has the details.</p>
+  <h3 class="sub" id="dom">Domain-Specific Routing</h3>
+  <p>For systems with several knowledge domains, route each query to the right index before retrieval. The guide gives two ways: keyword rules, and for ambiguous queries, the nearest domain <dfn>centroid</dfn> (the average embedding of a domain's documents) by <dfn>cosine similarity</dfn> (how closely two vectors point the same way, from −1 to 1).</p>
+  <pre class="show"># Rule-based domain routing
+DOMAIN_RULES = {
+    "revenue|sales|quota|ARR":     "financial_index",
+    "policy|handbook|PTO|benefits": "hr_index",
+    "API|endpoint|SDK|integration": "engineering_index",
+    "compliance|GDPR|SOC2|audit":   "legal_index",
+}
+
+# Embedding-based domain routing (for ambiguous queries)
+class DomainRouter:
+    def __init__(self):
+        self.domain_centroids = {}  # pre-computed per domain
+
+    def route(self, query_embedding: list[float]) -&gt; str:
+        similarities = {
+            domain: cosine_sim(query_embedding, centroid)
+            for domain, centroid in self.domain_centroids.items()
+        }
+        return max(similarities, key=similarities.get)</pre>
+  <p>The runnable version applies the rules first and falls back to centroids, with 3-number vectors as <span class="ex">example values</span>.</p>
+  <div class="code" data-src="py-domain" data-name="domain_router.py"></div>
+
+  <h2 id="cache">3. Semantic Caching for RAG</h2>
+  <p><dfn>Semantic caching</dfn> recognizes when a new query means essentially the same as an earlier one and reuses the cached result. The guide says production systems report up to 68% cost reduction and 65× latency improvement with well-tuned semantic caches.</p>
+  <h3 class="sub" id="three">Three-Layer Caching Architecture</h3>
+  <p>A query passes through three cache layers before the full RAG pipeline. The walkthrough sends a query through each.</p>
+</div>
+<div id="w-cache"></div>
+<div class="text">
+  <div class="box" data-activity>
+    <h4>Try it: what the cache layers save</h4>
+    <p class="sub">The hit rates default to the middle of the guide's ranges (exact 15 to 25%, semantic 20 to 35%). Here the semantic rate is applied to the queries the exact layer missed, which is an assumption; the full-pipeline cost and latency are <span class="ex">example values</span>.</p>
+    <div class="row"><label>Exact cache hit rate</label><input type="range" id="sc-e" min="0" max="40" value="20"><span class="val" id="sc-e-v"></span></div>
+    <div class="row"><label>Semantic cache hit rate (of the rest)</label><input type="range" id="sc-s" min="0" max="50" value="28"><span class="val" id="sc-s-v"></span></div>
+    <div class="row"><label>Full pipeline cost per query ($) <span class="ex">example value</span></label><input type="number" id="sc-c" step="0.001" value="0.005"></div>
+    <div class="row"><label>Full pipeline latency (ms) <span class="ex">example value</span></label><input type="number" id="sc-l" value="1450"></div>
+    <div class="f" id="sc-work"></div>
+  </div>
+  <h3 class="sub" id="scimpl">Semantic Cache Implementation</h3>
+  <pre class="show">class SemanticCache:
+    """Cache RAG responses by query semantic similarity."""
+
+    def __init__(self, vector_store, similarity_threshold: float = 0.95):
+        self.vector_store = vector_store
+        self.threshold = similarity_threshold
+        self.response_store = {}  # query_id -&gt; cached response
+
+    async def get(self, query: str) -&gt; Optional[CachedResponse]:
+        # Step 1: Exact match (fast path)
+        exact_key = hashlib.sha256(query.encode()).hexdigest()
+        if exact_key in self.response_store:
+            return self.response_store[exact_key]
+
+        # Step 2: Semantic match
+        query_embedding = await embed(query)
+        results = self.vector_store.search(
+            query_embedding, top_k=1
+        )
+
+        if results and results[0].score &gt;= self.threshold:
+            cached_id = results[0].metadata["response_id"]
+            cached = self.response_store.get(cached_id)
+            if cached and not cached.is_expired():
+                return cached
+
+        return None
+
+    async def put(
+        self, query: str, response: str,
+        sources: list[str], ttl_seconds: int = 3600
+    ):
+        query_embedding = await embed(query)
+        response_id = str(uuid4())
+
+        # Store the embedding for future similarity lookups
+        self.vector_store.upsert(
+            id=response_id,
+            embedding=query_embedding,
+            metadata={"response_id": response_id}
+        )
+
+        # Store the actual response
+        self.response_store[response_id] = CachedResponse(
+            response=response,
+            sources=sources,
+            created_at=time.time(),
+            ttl=ttl_seconds,
+        )</pre>
+  <ol class="lines">
+    <li>The threshold defaults to 0.95: only a stored query at cosine 0.95 or higher counts as "the same meaning".</li>
+    <li><code>get</code> step 1 hashes the query text with SHA-256 and looks for an exact match.</li>
+    <li>Step 2 embeds the query and asks the vector store for its single nearest stored query. If the score passes the threshold and the cached answer has not expired, it is returned.</li>
+    <li><code>put</code> embeds the query, gives the answer a new random ID, stores the embedding in the vector store, and stores the answer with its <b>sources</b>, creation time and a TTL of 3,600 seconds (1 hour).</li>
+    <li>As printed, <code>put</code> never stores an entry under the SHA-256 key, so the exact fast path in <code>get</code> can only hit if some other code adds it. The runnable version below adds it.</li>
+  </ol>
+  <p>A runnable version with a tiny word-count "embedding" (an <span class="ex">example</span> stand-in for a real embedding model) so you can watch the threshold work:</p>
+  <div class="code" data-src="py-scache" data-name="semantic_cache.py"></div>
+  <h3 class="sub" id="inval">Cache Invalidation Strategies</h3>
+  <p><dfn>Invalidation</dfn> means removing cache entries that may now be wrong.</p>
+  <div class="cards two" data-activity>
+    <div class="flip"><div class="front"><div class="t">TTL-based</div></div><div class="back"><b>Trigger:</b> a fixed time expiry. <b>Use case:</b> general queries, news.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Event-driven</div></div><div class="back"><b>Trigger:</b> a document-update <dfn>webhook</dfn> (a call your system receives when something changes). <b>Use case:</b> knowledge bases.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Version-tagged</div></div><div class="back"><b>Trigger:</b> a document version mismatch. <b>Use case:</b> compliance-critical content.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Confidence-gated</div></div><div class="back"><b>Trigger:</b> a low retrieval score. <b>Use case:</b> volatile domains.</div><span class="hint">click</span></div>
+  </div>
+  <div class="key"><b>Critical rule:</b> always cache the source document IDs together with the response. When any source document is updated, invalidate every cache entry that references it.</div>
+  <pre class="show"># Webhook-based cache invalidation
+@app.post("/webhook/document-updated")
+async def on_document_updated(doc_id: str):
+    # Find all cache entries that used this document
+    affected = cache_index.find_by_source(doc_id)
+    for entry in affected:
+        semantic_cache.invalidate(entry.response_id)
+    logger.info(f"Invalidated {len(affected)} cache entries for doc {doc_id}")</pre>
+  <p>When the document store calls this endpoint with a changed <code>doc_id</code>, the code finds every cached answer whose sources include that document, removes each one, and logs how many it removed. The runnable cache above includes the same step.</p>
+
+  <h2 id="mi">4. Multi-Index Strategies</h2>
+  <p>A single monolithic index does not scale. Production systems split their vector indexes by domain, tenant or document type, for better retrieval precision and operational isolation. A <dfn>tenant</dfn> is one customer organisation in a shared product.</p>
+  <h3 class="sub" id="part">Index Partitioning Patterns</h3>
+  <div class="tabs" data-activity>
+    <div class="tabbar"><button class="on">Pattern 1: per-domain indexes</button><button>Pattern 2: per-tenant indexes (silo)</button><button>Pattern 3: shared index with filtering (pool)</button></div>
+    <div class="tabpane on"><p>Separate Legal, HR, Finance and Engineering indexes. The query router sends each user query to the right one.</p></div>
+    <div class="tabpane"><p>One index per tenant, for example Tenant A (Acme), Tenant B (Globex) and Tenant C (Wayne). No tenant's data shares an index with another's.</p></div>
+    <div class="tabpane"><p>One shared vector index. Every document carries a tenant tag (doc_1 t:A, doc_2 t:B, doc_3 t:A …), and every query adds the filter <code>WHERE tenant_id = "A"</code>.</p></div>
+  </div>
+  <h3 class="sub" id="whenp">When to Use Each Pattern</h3>
+  <table class="plain sortable" id="t-pat"><tbody>
+    <tr><th>Pattern</th><th>Isolation</th><th>Cost</th><th>Operational complexity</th><th>Best for</th></tr>
+    <tr><td><b>Per-Domain</b></td><td>Medium</td><td>Medium</td><td>Medium</td><td>Internal tools with distinct knowledge domains</td></tr>
+    <tr><td><b>Per-Tenant Silo</b></td><td>Strongest</td><td>High</td><td>High</td><td>Enterprise SaaS, regulated industries</td></tr>
+    <tr><td><b>Shared Pool</b></td><td>Weakest</td><td>Low</td><td>Low</td><td>SMB SaaS, cost-sensitive products</td></tr>
+    <tr><td><b>Hybrid Bridge</b></td><td>Configurable</td><td>Medium</td><td>High</td><td>Mixed customer base (enterprise + SMB)</td></tr>
+  </tbody></table>
+  <p><dfn>SMB</dfn> means small and medium businesses. The <dfn>hybrid bridge</dfn> mixes the two: silos for some tenants and a shared pool for the rest. Part 2 covers tenant isolation in depth.</p>
+  <h3 class="sub" id="hier">Hierarchical Index Strategy</h3>
+  <p>For very large corpora, use two tiers: a coarse <b>summary index</b> for routing and fine-grained <b>chunk indexes</b> for precision. The walkthrough runs the guide's query.</p>
+</div>
+<div id="w-hier"></div>
+
+<div class="text">
+  <h2 id="opt">5. RAG Pipeline Optimization</h2>
+  <p>A naive pipeline that runs each step after the last adds latency at every step. Production pipelines use parallelism, batching and async processing to meet sub-second SLAs.</p>
+  <h3 class="sub" id="seq">Sequential vs Optimized Pipeline</h3>
+  <p>The walkthrough lays the guide's stage times on a timeline.</p>
+</div>
+<div id="w-seq"></div>
+<div class="text">
+  <div class="box" data-activity>
+    <h4>Try it: pipeline latency</h4>
+    <p class="sub">Stage times default to the guide's. Running in parallel means the query waits for the slower of the two search branches. The cache check costs 5 ms.</p>
+    <div class="row"><label>Embed (ms)</label><input type="number" id="pl-e" value="200"></div>
+    <div class="row"><label>Vector search (ms)</label><input type="number" id="pl-v" value="150"></div>
+    <div class="row"><label>BM25 keyword search (ms)</label><input type="number" id="pl-b" value="100"></div>
+    <div class="row"><label>Rerank (ms)</label><input type="number" id="pl-r" value="300"></div>
+    <div class="row"><label>Generate (ms)</label><input type="number" id="pl-g" value="800"></div>
+    <div class="row"><label>Run BM25 in parallel</label><input type="checkbox" id="pl-p" checked></div>
+    <div class="row"><label>Cache hit rate</label><input type="range" id="pl-h" min="0" max="80" value="0"><span class="val" id="pl-h-v"></span></div>
+    <div class="f" id="pl-work"></div>
+  </div>
+  <h3 class="sub" id="par">Parallel Retrieval</h3>
+  <pre class="show">async def parallel_retrieve(
+    query: str,
+    query_embedding: list[float],
+    indexes: list[str],
+) -&gt; list[Chunk]:
+    """Run vector search, keyword search, and graph traversal in parallel."""
+    tasks = [
+        vector_search(query_embedding, index="main", top_k=20),
+        bm25_search(query, index="main", top_k=20),
+        # Optionally, graph-based retrieval for entity queries
+        graph_search(query, max_hops=2, top_k=10),
+    ]
+
+    # All retrieval strategies execute concurrently
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+
+    # Filter out failures (graceful degradation)
+    valid_results = [r for r in results if not isinstance(r, Exception)]
+
+    # Merge with Reciprocal Rank Fusion
+    merged = reciprocal_rank_fusion(valid_results, k=60)
+    return merged[:20]  # top 20 after fusion</pre>
+  <ol class="lines">
+    <li>Three searches are prepared: vector (top 20), BM25 (top 20), and a graph search over up to 2 hops for entity queries (top 10).</li>
+    <li><code>asyncio.gather</code> runs all three at the same time. <code>return_exceptions=True</code> means a failing search returns its error instead of crashing the rest.</li>
+    <li>Failed searches are dropped. This is <dfn>graceful degradation</dfn>: the answer uses whatever searches worked.</li>
+    <li>RRF (Reciprocal Rank Fusion, adding 1 ÷ (60 + rank) per list) merges the lists, and the top 20 are kept.</li>
+  </ol>
+  <p>This runnable version simulates the three searches with sleeps (<span class="ex">example</span> delays and results) and makes the graph search fail, so you can see the total time follow the slowest search and the failure dropped.</p>
+  <div class="code" data-src="py-par" data-name="parallel_retrieve.py"></div>
+  <h3 class="sub" id="batch">Batched Embedding</h3>
+  <p>When you embed many texts at once (during ingestion, or many queries arriving together), batch the calls to keep the GPU busy. The guide's batcher waits for up to 64 texts or 50 ms, whichever comes first.</p>
+  <pre class="show">class EmbeddingBatcher:
+    """Batch embedding requests to reduce per-call overhead."""
+
+    def __init__(self, model: str, batch_size: int = 64, max_wait_ms: int = 50):
+        self.model = model
+        self.batch_size = batch_size
+        self.max_wait = max_wait_ms / 1000
+        self.queue: asyncio.Queue = asyncio.Queue()
+        self._running = True
+
+    async def embed(self, text: str) -&gt; list[float]:
+        """Submit a single text and wait for its embedding."""
+        future = asyncio.Future()
+        await self.queue.put((text, future))
+        return await future
+
+    async def _batch_loop(self):
+        """Background loop that collects and processes batches."""
+        while self._running:
+            batch = []
+            try:
+                # Wait for at least one item
+                item = await asyncio.wait_for(
+                    self.queue.get(), timeout=1.0
+                )
+                batch.append(item)
+
+                # Collect more items up to batch_size or max_wait
+                deadline = time.time() + self.max_wait
+                while len(batch) &lt; self.batch_size and time.time() &lt; deadline:
+                    try:
+                        item = await asyncio.wait_for(
+                            self.queue.get(),
+                            timeout=max(0, deadline - time.time())
+                        )
+                        batch.append(item)
+                    except asyncio.TimeoutError:
+                        break
+
+                # Process the batch
+                texts = [t for t, _ in batch]
+                embeddings = await embed_batch(self.model, texts)
+                for (_, future), emb in zip(batch, embeddings):
+                    future.set_result(emb)
+
+            except asyncio.TimeoutError:
+                continue</pre>
+  <ol class="lines">
+    <li>Each caller of <code>embed</code> puts its text and a <dfn>future</dfn> (a placeholder for a result that arrives later) on a queue, then waits on the future.</li>
+    <li>The background loop waits up to 1 second for a first item. If none comes, it loops again.</li>
+    <li>Once it has one item, it keeps collecting until it has 64 or 50 ms have passed.</li>
+    <li>It sends all collected texts to the embedding model in one call, and hands each embedding back to its caller through that caller's future.</li>
+  </ol>
+  <div class="box" data-activity>
+    <h4>Try it: how many embedding calls?</h4>
+    <p class="sub">Texts arrive at a steady rate (an <span class="ex">example value</span>). A batch closes at 64 texts or 50 ms after its first text. Fewer calls means less per-call overhead.</p>
+    <div class="row"><label>Texts arriving per second</label><input type="range" id="eb-r" min="10" max="5000" step="10" value="1000"><span class="val" id="eb-r-v"></span></div>
+    <div class="row"><label>Batch size</label><input type="number" id="eb-b" value="64"></div>
+    <div class="row"><label>Max wait (ms)</label><input type="number" id="eb-w" value="50"></div>
+    <div class="f" id="eb-work"></div>
+  </div>
+  <h3 class="sub" id="stream">Streaming Generation with Early Retrieval</h3>
+  <p>Start retrieval before the user finishes typing (when a pause is detected), and stream the answer's tokens as they are produced. The walkthrough compares the guide's two timelines.</p>
+</div>
+<div id="w-early"></div>
+
+<div class="text">
+  <h2 id="crag">6. Corrective RAG: Self-Checking Retrieval</h2>
+  <p><dfn>Corrective RAG (CRAG)</dfn> adds a check between retrieval and generation. The system judges whether the retrieved documents actually answer the query before it writes a response.</p>
+  <h3 class="sub" id="loop">The CRAG Decision Loop</h3>
+</div>
+<div id="w-crag"></div>
+<div class="text">
+  <p>The AMBIGUOUS branch needs a web search backend, and gateways now sell one. Cloudflare's Web Search API (beta, October 2, 2026) runs inside AI Gateway and returns structured web snippets from Ceramic.ai, Exa and Linkup at the partners' list prices with no markup, billed and logged through the gateway. Whoever supplies it, treat web results as untrusted input. They can carry <dfn>prompt injection</dfn> (text written to hijack the model's instructions), so put them in a separate, labeled context block and never let them outrank a tenant's own documents in the prompt.</p>
+  <h3 class="sub" id="cimpl">Implementation</h3>
+  <pre class="show">class CorrectiveRAG:
+    """Self-correcting RAG pipeline with retrieval quality checks."""
+
+    def __init__(self, max_corrections: int = 2):
+        self.max_corrections = max_corrections
+
+    async def answer(self, query: str) -&gt; RAGResponse:
+        attempts = 0
+        current_query = query
+        all_sources = []
+
+        while attempts &lt;= self.max_corrections:
+            # Step 1: Retrieve
+            chunks = await retrieve(current_query, top_k=10)
+
+            # Step 2: Grade relevance
+            grade = await self._grade_relevance(query, chunks)
+
+            if grade.verdict == "correct":
+                # High-confidence retrieval, generate directly
+                return await self._generate(query, chunks, all_sources)
+
+            elif grade.verdict == "ambiguous":
+                # Supplement with additional search
+                web_results = await web_search(current_query)
+                chunks = self._merge_and_dedupe(chunks, web_results)
+                return await self._generate(query, chunks, all_sources)
+
+            else:  # "wrong"
+                # Reformulate query and retry
+                current_query = await self._reformulate(
+                    original_query=query,
+                    failed_query=current_query,
+                    reason=grade.reason,
+                )
+                all_sources.extend(chunks)
+                attempts += 1
+
+        # Exhausted retries: generate best-effort with disclaimer
+        return await self._generate_with_caveat(query, all_sources)
+
+    async def _grade_relevance(
+        self, query: str, chunks: list[Chunk]
+    ) -&gt; RelevanceGrade:
+        """Use LLM to grade whether chunks answer the query."""
+        prompt = f"""Given this query and retrieved documents, assess relevance.
+
+Query: {query}
+
+Documents:
+{self._format_chunks(chunks)}
+
+Respond with:
+- verdict: "correct" (docs clearly answer the query)
+- verdict: "ambiguous" (docs partially relevant, need supplementing)
+- verdict: "wrong" (docs are irrelevant to the query)
+- reason: brief explanation
+
+JSON response:"""
+
+        result = await llm_call(prompt, response_format="json")
+        return RelevanceGrade(**json.loads(result))</pre>
+  <ol class="lines">
+    <li><code>max_corrections=2</code>: the loop runs while attempts ≤ 2, so there are at most 3 retrievals (the first plus 2 retries).</li>
+    <li>Each round retrieves the top 10 chunks for the current query and asks the grader for a verdict. The grader always sees the <b>original</b> query.</li>
+    <li>"correct" → generate. "ambiguous" → add web results, remove duplicates, generate.</li>
+    <li>"wrong" → rewrite the query using the reason the grader gave, keep the failed chunks, and try again.</li>
+    <li>If all rounds fail, generate a best-effort answer with a disclaimer.</li>
+    <li>The grader prompt asks for one of three verdicts and a short reason, as JSON.</li>
+  </ol>
+  <p>The loop's control flow is pure Python, so this version runs with a scripted grader. The verdicts are <span class="ex">example values</span>; change them to see each path.</p>
+  <div class="code" data-src="py-crag" data-name="crag_loop.py"></div>
+  <p>The grader can also be a decision model, as long as "the documents do not contain enough information" is one of its options. Without that option, these models tend to stay confident when the evidence is missing. The guide's Agentic RAG chapter has the numbers.</p>
+  <h3 class="sub" id="selfrag">Self-RAG: Critic Tokens</h3>
+  <p><dfn>Self-RAG</dfn> extends this pattern with inline <dfn>critic tokens</dfn>: special tokens the model writes to judge its own output at each step.</p>
+  <ol>
+    <li><b>[Retrieve]:</b> should I retrieve? (Yes/No)</li>
+    <li><b>[Relevant]:</b> is the retrieved information relevant? (Yes/No)</li>
+    <li><b>[Supported]:</b> is my answer supported by the evidence? (Fully/Partially/No)</li>
+    <li><b>[Useful]:</b> is this answer actually useful? (Score 1-5)</li>
+  </ol>
+  <p>If any critic check fails, the model loops back to an earlier step.</p>
+
+  <h2 id="adapt">7. Adaptive Retrieval</h2>
+  <p>Not every query benefits from retrieval. <dfn>Adaptive retrieval</dfn> decides for each query whether to retrieve, how much, and from which sources.</p>
+  <h3 class="sub" id="tree">The Retrieval Decision Tree</h3>
+</div>
+<div id="w-adapt"></div>
+<div class="text">
+  <h3 class="sub" id="est">Query Complexity Estimator</h3>
+  <pre class="show">class AdaptiveRetriever:
+    """Decides retrieval strategy based on query characteristics."""
+
+    async def retrieve(self, query: str) -&gt; RetrievalPlan:
+        # Fast heuristics first
+        if self._is_general_knowledge(query):
+            return RetrievalPlan(strategy="none", reason="general knowledge")
+
+        if self._is_simple_lookup(query):
+            return RetrievalPlan(
+                strategy="single_hop",
+                indexes=["primary"],
+                top_k=5,
+            )
+
+        # LLM-based assessment for ambiguous cases
+        plan = await self._plan_retrieval(query)
+        return plan
+
+    def _is_general_knowledge(self, query: str) -&gt; bool:
+        """Check if query is about widely known facts."""
+        general_indicators = [
+            "what is", "who is", "define", "explain the concept",
+        ]
+        has_org_refs = bool(re.search(
+            r"(our|my|the company|internal|proprietary)", query.lower()
+        ))
+        is_general = any(
+            query.lower().startswith(g) for g in general_indicators
+        )
+        return is_general and not has_org_refs
+
+    def _is_simple_lookup(self, query: str) -&gt; bool:
+        """Check if query can be answered with a single document."""
+        single_hop_patterns = [
+            r"what is (the|our) .+ policy",
+            r"how (do I|to) .+",
+            r"where (can I|do I) find",
+        ]
+        return any(re.search(p, query.lower()) for p in single_hop_patterns)</pre>
+  <ol class="lines">
+    <li><code>_is_general_knowledge</code>: the query starts with "what is", "who is", "define" or "explain the concept" <b>and</b> mentions nothing organisational (our, my, the company, internal, proprietary). Then no retrieval is needed.</li>
+    <li><code>_is_simple_lookup</code>: patterns such as "what is the/our … policy" or "how to …" mean one document lookup: the primary index, top 5.</li>
+    <li>Anything else goes to an LLM planner, which is not shown.</li>
+  </ol>
+  <p>The two heuristics run below. One detail: <code>_is_simple_lookup</code> lowercases the query, so its pattern <code>how (do I|to)</code> with a capital I can never match "how do i …"; only "how to …" matches. The run output shows this.</p>
+  <div class="code" data-src="py-adapt" data-name="adaptive_heuristics.py"></div>
+  <h3 class="sub" id="budget">Token-Budget Aware Retrieval</h3>
+  <p>Scale the retrieval effort to the token budget and the expected answer. The guide's planner splits a 4,000-token budget by a complexity score from 1 to 5.</p>
+  <pre class="show">def plan_retrieval_budget(query: str, max_budget_tokens: int = 4000):
+    """Allocate token budget across retrieval and generation."""
+    complexity = estimate_complexity(query)  # 1-5 scale
+
+    if complexity &lt;= 2:
+        # Simple query: small context, save tokens for generation
+        return {"context_tokens": 1000, "generation_tokens": 3000, "top_k": 3}
+    elif complexity &lt;= 4:
+        # Medium: balanced
+        return {"context_tokens": 2500, "generation_tokens": 1500, "top_k": 8}
+    else:
+        # Complex: heavy retrieval, concise generation
+        return {"context_tokens": 3500, "generation_tokens": 500, "top_k": 15}</pre>
+  <div class="box" data-activity>
+    <h4>Try it: the budget split</h4>
+    <p class="sub">Move the complexity score. Every split adds up to the 4,000-token budget.</p>
+    <div class="row"><label>Complexity (1–5)</label><input type="range" id="tb-c" min="1" max="5" value="3"><span class="val" id="tb-c-v"></span></div>
+    <div class="meter" id="tb-m" style="display:flex"><i id="tb-ctx" style="background:#7e57c2"></i><i id="tb-gen" style="background:#26a69a"></i></div>
+    <div class="f" id="tb-work"></div>
+  </div>
+  <h3 class="sub" id="managed">Adaptive Effort as a Managed Feature</h3>
+  <p>Managed search services now ship this escalation pattern as configuration. <b>Foundry IQ</b> (formerly Azure AI Search) is one example.</p>
+  <ul>
+    <li>Extractive retrieval went GA in REST API 2026-04-01.</li>
+    <li>LLM query planning, answer synthesis and the <code>low</code> and <code>medium</code> efforts went GA in 2026-10-01.</li>
+    <li>The <code>auto</code> effort (<code>"retrievalReasoningEffort": {"kind": "auto"}</code>) is still preview and is not supported in 2026-10-01. In 2026-11-01-preview it needs two models on the knowledge base: Microsoft Retriever 1 plus one external planning model.</li>
+    <li><code>auto</code> runs a lightweight retrieval pass first and escalates to LLM query planning, up to medium effort, only when grounding is insufficient.</li>
+    <li>The stable 2026-10-01 API also streams retrieve responses. Bypassing reranking per knowledge source was introduced in preview, so check its status.</li>
+  </ul>
+  <div class="key">If you build the router yourself, copy the shape: the cheap path must be the default, and the escalation trigger must be a measured grounding signal, not a guess about query complexity.</div>
+
+  <h2 id="costopt">8. Cost Optimization Patterns</h2>
+  <p>At scale, RAG costs add up across embedding, retrieval, reranking and generation. The guide says unoptimized systems can spend 10 to 50 times more than necessary.</p>
+  <h3 class="sub" id="breakdown">Cost Breakdown of a Typical RAG Query</h3>
+  <div class="bars">
+    <div class="br"><span>Embedding $0.000005 (~1%)</span><span class="track"><i style="width:1%"></i></span><span>batch + cache</span></div>
+    <div class="br"><span>Vector search $0.00001 (~2%)</span><span class="track"><i style="width:2%"></i></span><span>index optimization</span></div>
+    <div class="br"><span>Reranking $0.0001 (~5-15%)</span><span class="track"><i class="alt" style="width:10%"></i></span><span>skip for simple queries</span></div>
+    <div class="br"><span>LLM generation $0.0004-0.008 (~80-95%)</span><span class="track"><i class="bad" style="width:87%"></i></span><span>model tiering, caching</span></div>
+  </div>
+  <p>Total: about $0.001 to $0.01 naive, and about $0.0002 to $0.002 optimized, which is a 5 to 10 times reduction. Generation dominates, so the next three patterns all target it.</p>
+  <h3 class="sub" id="tier">Tiered Model Strategy</h3>
+  <p>Match the generation model and the reranker to the query's complexity:</p>
+  <table class="plain"><tbody>
+    <tr><th></th><th>Low complexity</th><th>Medium</th><th>High</th></tr>
+    <tr><td><b>Generation model</b></td><td>Small (GPT-6 Luna), ~$0.0004</td><td>Mid (Sonnet 5.5), ~$0.008</td><td>Large (Opus 5.5), ~$0.016</td></tr>
+    <tr><td><b>Reranking</b></td><td>Skip</td><td>Lightweight reranker</td><td>Cross-encoder</td></tr>
+  </tbody></table>
+  <p>Costs are per request at 2.6K input and 300 output tokens, at December 16, 2026 list prices, before reasoning tokens.</p>
+  <div class="f">Luna: (2,600 × $0.10 + 300 × $0.50) ÷ 1,000,000 = 410 ÷ 1,000,000 = $0.00041<br>Sonnet 5.5: (2,600 × $2 + 300 × $10) ÷ 1,000,000 = 8,200 ÷ 1,000,000 = $0.0082<br>Opus 5.5: (2,600 × $4 + 300 × $20) ÷ 1,000,000 = 16,400 ÷ 1,000,000 = $0.0164</div>
+  <p>Note where the spread is. Claude Opus 5.5 ($4 / $20) is only 2 times Sonnet 5.5 ($2 / $10), while Sonnet 5.5 or GPT-6.2 Sol is 20 times GPT-6 Luna. Most of the routing value is now at the small/mid boundary, so spend classifier effort there; the mid/large boundary barely pays for its misroutes.</p>
+  <div class="box" data-activity>
+    <h4>Try it: what a routing mix costs</h4>
+    <p class="sub">Per-request prices from the tier table. The traffic mix and the misroute rate are <span class="ex">example values</span>. A misroute here sends a low query to the mid model.</p>
+    <div class="row"><label>Low-complexity share</label><input type="range" id="tm-l" min="0" max="100" value="60"><span class="val" id="tm-l-v"></span></div>
+    <div class="row"><label>High-complexity share</label><input type="range" id="tm-h" min="0" max="100" value="10"><span class="val" id="tm-h-v"></span></div>
+    <div class="row"><label>Low queries misrouted to mid</label><input type="range" id="tm-x" min="0" max="50" value="10"><span class="val" id="tm-x-v"></span></div>
+    <div class="row"><label>Requests per day</label><input type="number" id="tm-n" value="100000"></div>
+    <div class="f" id="tm-work"></div>
+  </div>
+  <h3 class="sub" id="prog">Progressive Detail Pattern</h3>
+  <p>Answer with minimal retrieval first. Escalate only if confidence is low or the user asks follow-up questions. The walkthrough climbs the guide's four levels.</p>
+</div>
+<div id="w-prog"></div>
+<div class="text">
+  <pre class="show">class ProgressiveRAG:
+    """Start cheap, escalate only when needed."""
+
+    async def answer(self, query: str, session: Session) -&gt; str:
+        # Level 1: Try semantic cache
+        cached = await self.cache.get(query)
+        if cached:
+            return cached.response  # Cost: ~$0
+
+        # Level 2: Fast retrieval + small model
+        chunks = await retrieve(query, top_k=3)
+        response = await generate(
+            query, chunks, model="gpt-6-luna"
+        )
+
+        # Check confidence
+        if response.confidence &gt; 0.85:
+            await self.cache.put(query, response)
+            return response.text  # Cost: ~$0.0003
+
+        # Level 3: Deep retrieval + reranking + larger model
+        chunks = await retrieve(query, top_k=15)
+        reranked = await rerank(query, chunks, top_k=5)
+        response = await generate(
+            query, reranked, model="claude-sonnet-5-5"
+        )
+
+        if response.confidence &gt; 0.7:
+            await self.cache.put(query, response)
+            return response.text  # Cost: ~$0.008
+
+        # Level 4: Full agentic pipeline (expensive but thorough)
+        return await self.agentic_pipeline.run(query)  # Cost: ~$0.05</pre>
+  <div class="box" data-activity>
+    <h4>Try it: expected cost of the ladder</h4>
+    <p class="sub">Level costs are the guide's. The share of queries that stop at each level is an <span class="ex">example value</span>. Expected cost per query = sum over levels of (share stopping there × its cost). This simple model charges each query only the cost of the level it stops at, as the guide's comments do.</p>
+    <div class="row"><label>Stop at level 1 (cache)</label><input type="range" id="pg-1" min="0" max="100" value="30"><span class="val" id="pg-1-v"></span></div>
+    <div class="row"><label>Stop at level 2 (Luna)</label><input type="range" id="pg-2" min="0" max="100" value="50"><span class="val" id="pg-2-v"></span></div>
+    <div class="row"><label>Stop at level 3 (Sonnet)</label><input type="range" id="pg-3" min="0" max="100" value="15"><span class="val" id="pg-3-v"></span></div>
+    <div class="f" id="pg-work"></div>
+  </div>
+  <h3 class="sub" id="guard">Cost Guardrails</h3>
+  <p>Guardrails stop runaway costs. The guide's guard has three limits: $500 a day in total, $0.10 per query, and $1 per user per hour. A query over the per-query limit is not refused; it is downgraded to a cheaper path. This runnable version drops the async database calls and keeps the same checks, so you can try the limits.</p>
+  <div class="code" data-src="py-guard" data-name="cost_guard.py"></div>
+  <pre class="show">class CostGuard:
+    """Prevent runaway costs in production RAG."""
+
+    def __init__(self):
+        self.daily_budget = 500.0  # $500/day
+        self.per_query_limit = 0.10  # $0.10 max per query
+        self.per_user_hourly = 1.0  # $1/user/hour
+
+    async def check(self, user_id: str, estimated_cost: float) -&gt; bool:
+        daily_spent = await self.get_daily_spend()
+        if daily_spent + estimated_cost &gt; self.daily_budget:
+            raise BudgetExceededError("Daily budget exhausted")
+
+        user_spent = await self.get_user_hourly_spend(user_id)
+        if user_spent + estimated_cost &gt; self.per_user_hourly:
+            raise RateLimitError("User hourly budget exceeded")
+
+        if estimated_cost &gt; self.per_query_limit:
+            # Downgrade to cheaper strategy
+            return False  # signals caller to use cheaper path
+
+        return True</pre>
+  <h3 class="sub" id="bvb">Build vs Buy: Managed RAG Unit Prices</h3>
+  <p>Managed retrieval now publishes per-query prices, which turns build-versus-buy into arithmetic. <b>Cloudflare AI Search</b> went GA on October 1, 2026. Underneath it uses Workers AI, Vectorize, R2 and Browser Run; it runs vector and keyword search in parallel with fusion and optional reranking, optional OCR for scanned PDFs, and image retrieval through Qwen3-VL-Embedding. Billing started December 1, 2026, after a one-month postponement, and the default sync interval is now 24 hours. Set the interval explicitly (anything from 15 minutes to 24 hours) if your freshness <dfn>SLO</dfn> (service level objective) is tighter than a day, or new documents can stay unsearchable until the next sync. File summaries (November 17) are off by default and bill separately as Workers AI usage.</p>
+  <table class="plain"><tbody>
+    <tr><th>Item</th><th>Price</th><th>Free per month (every Workers plan)</th></tr>
+    <tr><td>Ingestion</td><td>$0.75 per 1M tokens, plus $0.50 per 1M for image processing</td><td>5M tokens</td></tr>
+    <tr><td>Storage</td><td>$2.00 per GB-month</td><td>10 GB</td></tr>
+    <tr><td>Semantic queries (vector or hybrid)</td><td>$0.75 per 1K</td><td>1,000</td></tr>
+    <tr><td>Full-text queries</td><td>$0.10 per 1K</td><td>1,000</td></tr>
+  </tbody></table>
+  <div class="box" data-activity>
+    <h4>Try it: managed retrieval bill</h4>
+    <p class="sub">Prices and free amounts from the table. Your volumes are <span class="ex">example values</span>.</p>
+    <div class="row"><label>Hybrid queries per month</label><input type="range" id="cf-q" min="3" max="9.5" step="0.1" value="6"><span class="val" id="cf-q-v"></span></div>
+    <div class="row"><label>Full-text queries per month</label><input type="number" id="cf-f" value="0"></div>
+    <div class="row"><label>Ingestion tokens per month (millions)</label><input type="number" id="cf-i" value="50"></div>
+    <div class="row"><label>Storage (GB)</label><input type="number" id="cf-s" value="20"></div>
+    <div class="f" id="cf-work"></div>
+  </div>
+  <p>The guide's two reference points: at 1M hybrid queries a month, retrieval costs $750 (1,000 thousand-query units × $0.75), far less than the engineering time to run your own stack. At 1,000 QPS, about 2.6B queries a month (1,000 × 86,400 seconds × 30 days = 2.592B), it is about $1.9M a month for retrieval alone, which pays for a lot of self-hosted vector DB nodes and an on-call rotation. The crossover sits in the tens of millions of queries per month; compute it with your own infrastructure and staffing costs.</p>
+  <p>Other vendors package the same stack. <b>Cohere Compass Cloud</b> (private beta, September 25, 2026) bundles parsing, dense plus sparse embedding, permission-aware retrieval and reranking behind an <dfn>MCP</dfn> server (Model Context Protocol, a standard way for agents to call tools) that agents use to narrow the corpus step by step.</p>
+  <div class="callout"><b>Lifecycle risk is the other half of "buy".</b> OpenAI shut down the Assistants API on August 26, 2026. Vector stores survived: the Responses API <code>file_search</code> tool takes the same <code>vector_store_ids</code> with <code>max_num_results</code> and metadata filters, so indexes needed no re-ingestion, but thread and run orchestration code had to be rewritten. Storage can go too: Chroma Cloud gave customers about eight weeks between its October 23 notice and the end of reads on December 22, 2026 (scheduled). Keep retrieval storage and orchestration separable so either can move without the other, and test the export path before you need it.</div>
+
+  <h2 id="quiz">Quiz (part 1) <span class="score" id="quiz-score"></span></h2>
+  <div id="quiz"></div>
+  <h2 id="summary">Summary of part 1</h2>
+  <div class="summary"><ul>
+    <li>Long context wins for small, stable corpora; RAG is required for large, changing or per-user data, and the hybrid pattern retrieves the top 20 then reasons over them in a long context.</li>
+    <li>A warm prompt cache beats RAG input cost when corpus × cache-read multiplier is below the retrieved context: about 50K to 200K tokens for a 5K context, before writes, TTLs and surcharges.</li>
+    <li>Route queries to direct LLM, simple, complex or agentic RAG; cache exact and semantic matches and invalidate by source document ID.</li>
+    <li>Run searches in parallel, batch embeddings, start retrieval early, and grade retrieved chunks (CRAG) before generating.</li>
+    <li>Generation is 80 to 95% of query cost, so tier models (Sonnet is 20× Luna, Opus only 2× Sonnet), climb a progressive ladder, enforce budgets, and price managed retrieval against building your own.</li></ul></div>
+  <div class="partnav"><span></span><a href="14-production-rag-at-scale_part2.html">Next part: failure modes, monitoring, scaling, multi-tenancy, examples, interview questions &#8250;</a></div>
+  <p>Previous chapter: <a href="13-rag-evaluation-patterns.html">RAG Evaluation Patterns</a></p>
+</div>
+<script id="py-router" type="text/plain">
+import re
+
+def is_trivial(query: str) -> bool:
+    trivial_patterns = [
+        r"^(what is|define|explain)\s+\w+$",
+        r"^(hi|hello|thanks|bye)",
+    ]
+    return any(re.match(p, query.lower()) for p in trivial_patterns)
+
+for q in ["What is RAG", "define chunking", "Hello!", "thanks a lot",
+          "What is our refund policy?", "explain embeddings please"]:
+    print(f"{q!r:32} -> {'direct_llm (fast path)' if is_trivial(q) else 'go on to step 2'}")
+</script>
+<script id="py-domain" type="text/plain">
+import re, math
+
+DOMAIN_RULES = {
+    "revenue|sales|quota|ARR":     "financial_index",
+    "policy|handbook|PTO|benefits": "hr_index",
+    "API|endpoint|SDK|integration": "engineering_index",
+    "compliance|GDPR|SOC2|audit":   "legal_index",
+}
+# example centroids and query embeddings (3 numbers each)
+centroids = {"financial_index": [1, 0, 0], "hr_index": [0, 1, 0], "engineering_index": [0, 0, 1]}
+fake_embed = {"How are we doing this quarter?": [0.8, 0.3, 0.1]}
+
+def cosine_sim(a, b):
+    dot = sum(x * y for x, y in zip(a, b))
+    return dot / (math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b)))
+
+def route(query):
+    for pattern, index in DOMAIN_RULES.items():
+        if re.search(pattern, query):
+            return index, "rule"
+    sims = {d: cosine_sim(fake_embed[query], c) for d, c in centroids.items()}
+    best = max(sims, key=sims.get)
+    return best, f"centroid (cosine {sims[best]:.3f})"
+
+for q in ["What was Q3 revenue?", "How many PTO days do I get?",
+          "Is the SDK rate limited?", "Are we GDPR compliant?",
+          "How are we doing this quarter?"]:
+    print(f"{q:34} -> {route(q)}")
+</script>
+<script id="py-scache" type="text/plain">
+import hashlib, math, time, uuid
+
+def embed(text):                       # toy embedding: word counts (example only)
+    words = text.lower().replace("?", "").split()
+    return {w: words.count(w) for w in set(words)}
+
+def cosine(a, b):
+    dot = sum(a[w] * b.get(w, 0) for w in a)
+    return dot / (math.sqrt(sum(v * v for v in a.values())) * math.sqrt(sum(v * v for v in b.values())))
+
+class SemanticCache:
+    def __init__(self, threshold=0.95):
+        self.threshold, self.vectors, self.store = threshold, {}, {}
+    def get(self, query):
+        key = hashlib.sha256(query.encode()).hexdigest()
+        if key in self.store:
+            return "exact", self.store[key]["response"]
+        q = embed(query)
+        best = max(self.vectors.items(), key=lambda kv: cosine(q, kv[1]), default=None)
+        if best and cosine(q, best[1]) >= self.threshold:
+            e = self.store[best[0]]
+            if time.time() - e["created"] < e["ttl"]:
+                return f"semantic {cosine(q, best[1]):.3f}", e["response"]
+        return "miss", None
+    def put(self, query, response, sources, ttl=3600):
+        rid = str(uuid.uuid4())
+        self.vectors[rid] = embed(query)
+        entry = {"response": response, "sources": sources, "created": time.time(), "ttl": ttl}
+        self.store[rid] = entry
+        self.store[hashlib.sha256(query.encode()).hexdigest()] = entry
+    def invalidate_source(self, doc_id):
+        gone = [k for k, e in self.store.items() if doc_id in e["sources"]]
+        for k in gone:
+            self.store.pop(k); self.vectors.pop(k, None)
+        return len(gone)
+
+cache = SemanticCache(threshold=0.95)
+cache.put("what is the refund policy", "30 days, full refund.", sources=["doc-17"])
+for q in ["what is the refund policy", "What is the refund policy?",
+          "what is the refund policy for enterprise"]:
+    print(f"{q!r:45} {cache.get(q)}")
+print("invalidated entries for doc-17:", cache.invalidate_source("doc-17"))
+print("after update:", cache.get("what is the refund policy"))
+</script>
+<script id="py-par" type="text/plain">
+import asyncio, time
+
+async def vector_search(q):  await asyncio.sleep(0.15); return ["d1", "d2", "d3"]
+async def bm25_search(q):    await asyncio.sleep(0.10); return ["d3", "d4", "d1"]
+async def graph_search(q):   await asyncio.sleep(0.05); raise RuntimeError("graph DB down")
+
+def rrf(lists, k=60):
+    s = {}
+    for lst in lists:
+        for r, d in enumerate(lst, 1):
+            s[d] = s.get(d, 0) + 1 / (k + r)
+    return sorted(s, key=lambda d: -s[d])
+
+async def parallel_retrieve(q):
+    t = time.time()
+    results = await asyncio.gather(vector_search(q), bm25_search(q), graph_search(q),
+                                   return_exceptions=True)
+    valid = [r for r in results if not isinstance(r, Exception)]
+    print(f"searches ok: {len(valid)} of 3, took {(time.time() - t) * 1000:.0f} ms (slowest is 150)")
+    return rrf(valid)[:20]
+
+print("merged:", await parallel_retrieve("refund policy"))
+</script>
+<script id="py-crag" type="text/plain">
+# CRAG control flow with a scripted grader (verdicts are example values)
+verdicts = iter(["wrong", "wrong", "ambiguous"])   # try ["correct"] or ["wrong"] * 3
+
+def answer(query, max_corrections=2):
+    attempts, current, all_sources = 0, query, []
+    while attempts <= max_corrections:
+        chunks = [f"chunk for '{current}'"]
+        verdict = next(verdicts)
+        print(f"attempt {attempts + 1}: retrieve '{current}' -> grader says {verdict}")
+        if verdict == "correct":
+            return "generated from retrieved chunks"
+        if verdict == "ambiguous":
+            return "generated from chunks + web results (in a separate, labeled block)"
+        current = f"{query} (rewrite {attempts + 1})"
+        all_sources.extend(chunks)
+        attempts += 1
+    return f"best-effort answer with a caveat, from {len(all_sources)} failed chunk sets"
+
+print("->", answer("enterprise refund rules"))
+</script>
+<script id="py-adapt" type="text/plain">
+import re
+
+def is_general_knowledge(query):
+    general_indicators = ["what is", "who is", "define", "explain the concept"]
+    has_org_refs = bool(re.search(r"(our|my|the company|internal|proprietary)", query.lower()))
+    is_general = any(query.lower().startswith(g) for g in general_indicators)
+    return is_general and not has_org_refs
+
+def is_simple_lookup(query):
+    single_hop_patterns = [r"what is (the|our) .+ policy", r"how (do I|to) .+", r"where (can I|do I) find"]
+    return any(re.search(p, query.lower()) for p in single_hop_patterns)
+
+def plan(q):
+    if is_general_knowledge(q): return "none (general knowledge)"
+    if is_simple_lookup(q):     return "single_hop, primary index, top_k=5"
+    return "ask the LLM planner"
+
+for q in ["What is a vector database?", "What is our travel policy?",
+          "How to reset my password", "How do I reset my password",
+          "Compare our Q3 and Q4 churn by region"]:
+    print(f"{q:40} -> {plan(q)}")
+</script>
+<script id="py-guard" type="text/plain">
+class BudgetExceededError(Exception): pass
+class RateLimitError(Exception): pass
+
+class CostGuard:
+    def __init__(self, daily_spent=0.0, user_spent=None):
+        self.daily_budget = 500.0     # $500/day
+        self.per_query_limit = 0.10   # $0.10 max per query
+        self.per_user_hourly = 1.0    # $1/user/hour
+        self.daily_spent, self.user_spent = daily_spent, user_spent or {}
+
+    def check(self, user_id, estimated_cost):
+        if self.daily_spent + estimated_cost > self.daily_budget:
+            raise BudgetExceededError("Daily budget exhausted")
+        if self.user_spent.get(user_id, 0) + estimated_cost > self.per_user_hourly:
+            raise RateLimitError("User hourly budget exceeded")
+        if estimated_cost > self.per_query_limit:
+            return False              # use the cheaper path
+        return True
+
+guard = CostGuard(daily_spent=499.80, user_spent={"ana": 0.995})   # example values
+for user, cost in [("bob", 0.008), ("ana", 0.008), ("bob", 0.15), ("bob", 0.30)]:
+    try:
+        print(user, cost, "->", "ok" if guard.check(user, cost) else "downgrade to cheaper path")
+    except Exception as e:
+        print(user, cost, "->", type(e).__name__, e)
+</script>
+
+</div>
+<script>
+/* ================= shared helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const fmt=(n,d=0)=>Number(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+const SPEEDS=[['Slow',4200],['Normal',2600],['Fast',1300]];
+function makeWidget(id,title,W,H,slides){
+  const root=document.getElementById(id); root.className='wrap'; root.dataset.activity='';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next or Play, or press the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work"></div></div><div class="caption"></div>
+   <footer><span><button class="restart">&#8635; Start again</button> <button class="play">&#9654; Play</button> <select class="speed" aria-label="Play speed">${SPEEDS.map(([l,ms])=>`<option value="${ms}"${l==='Normal'?' selected':''}>${l}</option>`).join('')}</select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0,timer=null;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${s.svg.replace(/#AHH\)/g,'#ahh-'+id+')').replace(/#AH\)/g,'#ah-'+id+')')}</svg>`;
+    q('.work').innerHTML=s.panel||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  function stop(){if(timer)clearInterval(timer);timer=null;q('.play').innerHTML='&#9654; Play'}
+  function tick(){show(cur+1);if(cur>=slides.length-1)stop()}
+  function play(){if(cur>=slides.length-1)show(0);q('.play').innerHTML='&#10074;&#10074; Pause';timer=setInterval(tick,+q('.speed').value)}
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1),stop,get cur(){return cur},get n(){return slides.length},get playing(){return !!timer}};
+  q('.next').onclick=()=>{ACTIVE.w=api;stop();show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;stop();show(cur-1)};q('.restart').onclick=()=>{stop();show(0)};
+  q('.play').onclick=()=>{ACTIVE.w=api;timer?stop():play()};
+  q('.speed').onchange=()=>{if(timer){clearInterval(timer);timer=setInterval(tick,+q('.speed').value)}};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0); root._api=api; return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+/* ================= SVG drawing helpers ================= */
+function box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"${o.dash?' stroke-dasharray="5 4"':''}/>`;
+  const lh=o.lh||14,y0=o.top?y+16:y+h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${i===0?(o.fs||12):(o.fs2||11)}" font-weight="${i===0?600:400}" fill="${o.color||'#222'}">${esc(l)}</text>`});
+  return t+'</g>'}
+function region(x,y,w,h,title,hot,o={}){return `<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${o.fill||'none'}" stroke="${hot?'#e91e63':(o.stroke||'#bbb')}" stroke-dasharray="4 4" stroke-width="${hot?2:1}"/><text x="${x+8}" y="${y+15}" font-size="11" fill="${hot?'#e91e63':'#777'}" font-weight="600">${esc(title)}</text></g>`}
+function arrow(x1,y1,x2,y2,hot,dash){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+function pathArrow(d,hot,dash){return `<path d="${d}" fill="none" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+function label(x,y,t,o={}){return `<text x="${x}" y="${y}" font-size="${o.fs||12}" fill="${o.hot?'#e91e63':(o.fill||'#444')}" font-weight="${o.bold||o.hot?600:400}" text-anchor="${o.anchor||'start'}" class="${o.hot?'pop':''}">${o.raw?t:esc(t)}</text>`}
+// horizontal bar: grows from the left when hot
+function hbar(x,y,w,h,frac,hot,color){const ww=Math.max(0,Math.min(1,frac))*w;return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f1f1f5"/><rect x="${x}" y="${y}" width="${ww}" height="${h}" rx="3" fill="${hot?'#e91e63':(color||'#7e57c2')}" class="${hot?'grow':''}"/>`}
+// vertical bar: grows from the bottom when hot
+function vbar(x,base,w,hgt,hot,color){return `<rect x="${x}" y="${base-hgt}" width="${w}" height="${Math.max(0,hgt)}" rx="3" fill="${hot?'#e91e63':(color||'#7e57c2')}" class="${hot?'growv':''}"/>`}
+function cell(x,y,w,h,t,hot,o={}){return `<g class="${hot?(o.fly?'fly':'pop'):''}"${o.fly?` style="--dx:${o.fly[0]}px;--dy:${o.fly[1]}px"`:''}><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${hot?'#ffc9de':(o.fill||'#f5f3ff')}" stroke="${hot?'#e91e63':(o.stroke||'#9c8fe0')}" stroke-width="${hot?2:1}" rx="${o.rx||0}"/><text x="${x+w/2}" y="${y+h/2+4}" text-anchor="middle" font-family="${o.mono===false?'inherit':'Menlo,monospace'}" font-size="${o.fs||11.5}" fill="#222">${esc(t)}</text></g>`}
+/* flow walkthrough: nodes appear step by step. N: key->[x,y,w,h,lines,opts]; R: key->[x,y,w,h,title]; E: key->[x1,y1,x2,y2] | 'M..path' (prefix '~' for dashed) */
+function flowWalk(id,title,W,H,N,E,steps,R={}){const on=new Set();const slides=[];
+  steps.forEach(st=>{(st.add||[]).forEach(k=>on.add(k));(st.drop||[]).forEach(k=>on.delete(k));const hot=new Set(st.hot||st.add||[]);let g='';
+    on.forEach(k=>{if(R[k]){const [x,y,w,h,t,o]=R[k];g+=region(x,y,w,h,t,hot.has(k),o||{})}});
+    on.forEach(k=>{if(E[k]){let e=E[k],dash=false;if(typeof e==='string'&&e[0]==='~'){dash=true;e=e.slice(1)}if(Array.isArray(e)&&e[4]==='~')dash=true;g+=typeof e==='string'?pathArrow(e,hot.has(k),dash):arrow(e[0],e[1],e[2],e[3],hot.has(k),dash)}});
+    on.forEach(k=>{if(N[k]){const [x,y,w,h,l,o]=N[k];g+=box(x,y,w,h,l,hot.has(k),o||{})}});
+    if(st.extra)g+=st.extra;slides.push({svg:g,caption:st.c,panel:st.p})});
+  return makeWidget(id,title,W,H,slides)}
+// builder for custom walkthroughs: snap(caption,hot,panel) copies the state
+function builder(){const S={};const out=[];return {S,out,snap(caption,hot,panel){out.push({S:JSON.parse(JSON.stringify(S)),caption,hot:new Set(hot||[]),panel})}}}
+function buildWalk(id,title,W,H,b,render){return makeWidget(id,title,W,H,b.out.map(s=>({svg:render(s.S,s.hot),caption:s.caption,panel:s.panel})))}
+const T=(rows,hotRow)=>`<table>${rows.map((r,i)=>`<tr class="${i===hotRow?'hot':''}">${r.map((c,j)=>i===0&&rows.header!==false?`<th>${c}</th>`:`<td class="${j>0&&/^[\d$~≈.,×%\-\s]+/.test(String(c))?'num':''}">${c}</td>`).join('')}</tr>`).join('')}</table>`;
+const P=(h,body)=>`<h3>${h}</h3>${body}`;
+const F=(lines,hotIdx)=>lines.map((t,i)=>`<div class="f${hotIdx==='*'||(hotIdx||[]).includes(i)?' hot':''}">${t}</div>`).join('');
+/* ================= page-wide interactive basics ================= */
+function initBasics(PAGE_KEY){
+  const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+  window.markDone=function(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}};
+  document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,select'))markDone(e.target)});
+  document.addEventListener('input',e=>markDone(e.target));
+  $$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+  $$('.tabs').forEach(root=>{const bs=$$(':scope>.tabbar button',root),ps=$$(':scope>.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})});
+  $$('.think .reveal').forEach(b=>b.onclick=()=>b.closest('.think').classList.toggle('on'));
+  // inline one-question checks: <div class="mcq check" data-ans="i"> with .opt buttons and .fb
+  $$('.mcq.check').forEach(d=>{const ans=+d.dataset.ans,fb=d.querySelector('.fb'),why=fb.innerHTML;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');fb.innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why})});
+  // sortable + filterable tables
+  $$('table.sortable').forEach(t=>{const ths=$$('th',t.rows[0]);let dir={};
+    ths.forEach((th,c)=>th.onclick=()=>{const rows=[...t.rows].slice(1);dir[c]=!dir[c];const key=r=>{const v=r.cells[c].dataset.v??r.cells[c].textContent;const n=parseFloat(String(v).replace(/[^0-9.\-]/g,''));return isNaN(n)?String(v).toLowerCase():n};
+      rows.sort((a,b)=>{const x=key(a),y=key(b);return (x>y?1:x<y?-1:0)*(dir[c]?1:-1)});rows.forEach(r=>t.tBodies[0].appendChild(r))})});
+  $$('input.filter').forEach(inp=>inp.addEventListener('input',()=>{const t=document.getElementById(inp.dataset.for);const v=inp.value.trim().toLowerCase();let n=0;
+    [...t.rows].slice(1).forEach(r=>{const hit=!v||r.textContent.toLowerCase().includes(v);r.classList.toggle('hide',!hit);if(hit)n++});const c=document.getElementById(inp.dataset.for+'-n');if(c)c.textContent=v?`${n} of ${t.rows.length-1} rows match`:''}));
+  // question cards + "mark as understood" saved in localStorage
+  const KEY='sg-'+PAGE_KEY+'-understood';let und=[];try{und=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){und=[]}
+  const cards=$$('.qcard');
+  cards.forEach(c=>{const n=c.dataset.q;const h=c.querySelector('.qhead');h.insertAdjacentHTML('beforeend','<span class="tog">open ▾</span>');
+    h.onclick=()=>{c.classList.toggle('open');h.querySelector('.tog').textContent=c.classList.contains('open')?'close ▴':'open ▾'};
+    const btn=document.createElement('button');btn.className='understood-btn';c.querySelector('.qbody').appendChild(btn);
+    btn.onclick=()=>{const i=und.indexOf(n);if(i<0)und.push(n);else und.splice(i,1);try{localStorage.setItem(KEY,JSON.stringify(und))}catch(e){}paint()}});
+  function paint(){cards.forEach(c=>{const on=und.includes(c.dataset.q);c.classList.toggle('understood',on);c.querySelector('.understood-btn').textContent=on?'✓ Understood (click to undo)':'Mark as understood'});
+    const u=$('#und-n');if(u)u.textContent=cards.filter(c=>und.includes(c.dataset.q)).length}
+  paint();
+  if(location.hash){const c=document.getElementById(location.hash.slice(1));if(c&&c.classList.contains('qcard')){c.classList.add('open');setTimeout(()=>c.scrollIntoView(),0)}}
+}
+// multiple-choice quiz: Q = [[question, [options], answerIndex, why], ...]
+function quiz(rootSel,scoreSel,Q){let right=0,done=0;const root=$(rootSel);
+  Q.forEach(([q,opts,ans,why],qi)=>{const d=document.createElement('div');d.className='mcq';d.innerHTML=`<div class="q">${qi+1}. ${q}</div>`+opts.map(o=>`<button class="opt">${o}</button>`).join('')+`<div class="fb"></div>`;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');done++;if(i===ans)right++;b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');
+      d.querySelector('.fb').innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;$(scoreSel).textContent=`(${right} of ${done} right)`});root.appendChild(d)})}
+// sort / classify game: items = [[html, answerIndex, why], ...], choices = button labels
+function classify(rootSel,scoreSel,choices,items){let right=0,done=0;const root=$(rootSel);
+  items.forEach(([t,ans,why])=>{const d=document.createElement('div');d.className='item';d.innerHTML=`<div class="top"><span>${t}</span><span class="btns">${choices.map(c=>`<button>${c}</button>`).join('')}</span></div><div class="why"></div>`;
+    $$('button',d).forEach((b,i)=>b.onclick=()=>{if(d.dataset.a)return;d.dataset.a=1;done++;const ok=i===ans;if(ok)right++;d.classList.add(ok?'right':'wrong');b.style.fontWeight='700';
+      d.querySelector('.why').innerHTML=(ok?'✅ Right. ':`❌ The answer is "${choices[ans]}". `)+why;$(scoreSel).textContent=`${right} of ${done} right`});root.appendChild(d)})}
+// slider helper: wire inputs to a value label (id+'-v') and a recompute function
+function sliders(ids,fmtv,up){function run(){ids.forEach(id=>{const v=document.getElementById(id+'-v');if(v)v.textContent=fmtv[id]?fmtv[id](+document.getElementById(id).value):document.getElementById(id).value});up()}
+  ids.forEach(id=>document.getElementById(id).addEventListener('input',run));run();return run}
+/* ================= Python in the browser ================= */
+let PY=null,PYLOAD=null;
+function loadPy(out){if(PY)return Promise.resolve(PY);if(PYLOAD)return PYLOAD;out.textContent='Loading Python in your browser. The first time takes 10 to 20 seconds…';
+  PYLOAD=(async()=>{await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+    PY=await loadPyodide();return PY})();return PYLOAD}
+function initCode(){$$('.code').forEach(el=>{const src=document.getElementById(el.dataset.src).textContent.replace(/^\n/,'');
+  el.innerHTML=`<div class="bar"><span>${el.dataset.name||'main.py'} · Python 3</span><span><button class="reset">Reset</button> <button class="run primary">Run</button></span></div><textarea spellcheck="false" rows="${el.dataset.rows||src.split('\n').length+1}"></textarea><pre class="out">Press Run to see the output.</pre>`;
+  const ta=el.querySelector('textarea'),out=el.querySelector('.out'),run=el.querySelector('.run');ta.value=src;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  el.querySelector('.reset').onclick=()=>{ta.value=src;out.textContent='Press Run to see the output.'};
+  run.onclick=async()=>{run.disabled=true;try{const p=await loadPy(out);let buf='';p.setStdout({batched:t=>{buf+=t+'\n'}});p.setStderr({batched:t=>{buf+=t+'\n'}});out.textContent='Running…';
+    try{await p.runPythonAsync(ta.value)}catch(err){buf+=String(err.message||err)}out.textContent=buf||'(no output)'}catch(err){out.textContent=String(err.message||err)}run.disabled=false}})}
+
+</script>
+<script>
+/* ===== W1: break-even ===== */
+(function(){const b=builder(),S=b.S;S.m=null;S.rows=[];
+ function render(s,hot){let g='';const W=520,x0=40,max=250000;
+  g+=label(x0,20,'Input tokens billed per query (full-price equivalent)',{bold:true,fs:11.5});
+  g+=label(x0,44,'RAG context: 5,000 tokens',{fs:11});g+=hbar(x0+180,32,W-180,16,5000/12000,hot.has('rag'),'#26a69a');
+  s.rows.forEach((r,i)=>{const y=70+i*44;g+=label(x0,y+12,r[0],{fs:11,hot:hot.has('r'+i)});g+=hbar(x0+180,y,W-180,16,Math.min(1,r[1]/12000),hot.has('r'+i),r[1]<5000?'#7e57c2':r[1]===5000?'#ff9800':'#e57373');g+=label(x0+180,y+30,r[2],{fs:10.5,hot:hot.has('r'+i)})});
+  return g}
+ b.snap('RAG sends about 5,000 retrieved tokens per query at the full input price.',['rag']);
+ b.snap('A cached corpus is sent whole, but each cached token costs only the cache-read multiplier.',[],P('Rule','<p>Cached corpus wins when corpus × multiplier &lt; 5,000.</p>'));
+ S.rows.push(['50K corpus at 0.1×',5000,'50,000 × 0.1 = 5,000 → break-even']);b.snap('At 0.1× (Luna, Haiku 5.5, 3.8 Flash), a 50K-token corpus costs the same as RAG.',['r0'],P('0.1×',F(['50,000 × 0.1 = 5,000','= the 5,000-token RAG context'],'*')));
+ S.rows.push(['100K corpus at 0.05×',5000,'100,000 × 0.05 = 5,000 → break-even']);b.snap('At 0.05× (Opus and Sonnet 5.5, Sol, Terra, Hydrogen) the break-even doubles to 100K.',['r1'],P('0.05×',F(['100,000 × 0.05 = 5,000'],'*')));
+ S.rows.push(['200K corpus at 0.025×',5000,'200,000 × 0.025 = 5,000 → break-even']);b.snap('At 0.025× (Fable 5.2) it doubles again to 200K.',['r2'],P('0.025×',F(['200,000 × 0.025 = 5,000'],'*')));
+ S.rows.push(['80K corpus at 0.05×',4000,'80,000 × 0.05 = 4,000 → cache is cheaper']);b.snap('Below the line the cached corpus is cheaper than RAG. An 80K handbook at 0.05× is an example.',['r3']);
+ S.rows.push(['300K corpus at 0.05×',15000,'300,000 × 0.05 = 15,000 → RAG is cheaper']);b.snap('Above the line RAG wins: 300K at 0.05× costs three times the RAG context.',['r4']);
+ b.snap('This compares input only. Cache writes, TTLs and long-context surcharges can move the line, so recompute per model.',[]);
+ buildWalk('w-be','Walkthrough: the cache-read break-even for a 5K-token RAG context',600,300,b,render)})();
+
+/* ===== W2: four-path router ===== */
+flowWalk('w-router','Walkthrough: the four-path router',620,360,{
+  q:[230,20,160,32,['User query']],cl:[200,80,220,44,['Query classifier','LLM or trained classifier'],{fs2:10}],
+  d:[20,170,130,36,['Direct LLM']],s:[170,170,130,36,['Simple RAG']],c:[320,170,130,36,['Complex RAG']],a:[470,170,130,36,['Agentic RAG']],
+  e1:[20,225,130,50,['"What is 2+2?"'],{fill:'#fff8e6',stroke:'#f3d58a',fs:10.5}],e2:[170,225,130,50,['"What is our','refund policy?"'],{fill:'#fff8e6',stroke:'#f3d58a',fs:10.5,fs2:10.5}],
+  e3:[320,225,130,50,['"Compare Q3 vs Q4','revenue trends"'],{fill:'#fff8e6',stroke:'#f3d58a',fs:10.5,fs2:10.5}],e4:[470,225,130,64,['"Analyze all legal','risks in these 50','contracts"'],{fill:'#fff8e6',stroke:'#f3d58a',fs:10.5,fs2:10.5,lh:13}]
+},{a0:[310,52,310,80],a1:[240,124,85,170],a2:[290,124,235,170],a3:[330,124,385,170],a4:[380,124,535,170]},[
+  {add:['q'],c:'Every query arrives at the router first.'},
+  {add:['cl','a0'],c:'A query classifier, either an LLM or a trained classifier, decides the path.'},
+  {add:['d','a1'],c:'Path 1, direct LLM: no retrieval at all.'},
+  {add:['e1'],c:'"What is 2+2?" needs no private data, so it goes straight to the model.'},
+  {add:['s','a2'],c:'Path 2, simple RAG: one lookup in private data.'},
+  {add:['e2'],c:'"What is our refund policy?" needs one company document.'},
+  {add:['c','a3'],c:'Path 3, complex RAG: several sources and some synthesis.'},
+  {add:['e3'],c:'"Compare Q3 vs Q4 revenue trends" needs two or more documents and a comparison.'},
+  {add:['a','a4'],c:'Path 4, agentic RAG: planning, tools and iterative search.'},
+  {add:['e4'],c:'"Analyze all legal risks in these 50 contracts" needs a plan and many steps.'},
+  {hot:['d','s'],c:'Every query sent to a cheaper path saves retrieval and generation cost.'}
+]);
+
+/* ===== W3: three-layer cache ===== */
+flowWalk('w-cache','Walkthrough: a query through the three cache layers',620,440,{
+  q:[20,20,140,32,['User query']],
+  l1:[20,80,240,56,['Layer 1: exact cache','Redis/Memcached · hash(query) → response','TTL 1 hour · hit ~15–25% · <5 ms'],{fs2:9.5,lh:13}],
+  l2:[20,175,240,56,['Layer 2: semantic cache','vector DB · nearest neighbour, cosine > 0.95','hit ~20–35% · <50 ms'],{fs2:9.5,lh:13}],
+  l3:[20,270,240,56,['Layer 3: document cache','cache retrieved chunks, skip re-embedding','TTL: until the document changes'],{fs2:9.5,lh:13}],
+  full:[20,365,240,36,['Full RAG pipeline']],
+  h1:[330,90,270,36,['HIT → return cached answer'],{fill:'#e8f5e9',stroke:'#66bb6a'}],h2:[330,185,270,36,['HIT → return the similar query\'s answer'],{fill:'#e8f5e9',stroke:'#66bb6a',fs:11}],h3:[330,280,270,36,['HIT → reuse chunks, save embedding cost'],{fill:'#e8f5e9',stroke:'#66bb6a',fs:11}],
+  ex:[330,355,270,56,['Example: "refund policy?" vs','"What is the refund policy" →','cosine 0.97 ≥ 0.95 → layer 2 hit'],{fill:'#fff8e6',stroke:'#f3d58a',fs:10.5,fs2:10.5,lh:13}]
+},{a0:[90,52,90,80],m1:[140,136,140,175],m2:[140,231,140,270],m3:[140,326,140,365],y1:[260,108,330,108],y2:[260,203,330,203],y3:[260,298,330,298]},[
+  {add:['q'],c:'A query arrives.'},
+  {add:['l1','a0'],c:'Layer 1 hashes the exact query text and looks it up in Redis or Memcached.'},
+  {add:['h1','y1'],c:'An exact hit returns in under 5 ms. The guide expects about 15 to 25% of queries to hit here.'},
+  {add:['l2','m1'],c:'On a miss, layer 2 embeds the query and finds the nearest stored query in a vector DB.'},
+  {add:['h2','y2'],c:'If the cosine similarity is above 0.95, the stored answer is reused, in under 50 ms.'},
+  {add:['ex'],c:'For example, two wordings of the same question can land at cosine 0.97 (an example value).'},
+  {add:['l3','m2'],c:'On a miss, layer 3 checks whether the retrieved chunks are already cached.'},
+  {add:['h3','y3'],c:'Cached chunks skip re-embedding. They stay valid until their document changes.'},
+  {add:['full','m3'],c:'Only a miss on all three layers runs the full RAG pipeline.'},
+  {hot:['h1','h2'],c:'The guide reports up to 68% cost reduction and 65× latency improvement with a well-tuned semantic cache.'}
+]);
+
+/* ===== W4: hierarchical index ===== */
+flowWalk('w-hier','Walkthrough: a two-tier hierarchical index',600,360,{
+  q:[20,20,560,32,['Query: "What is the refund policy for enterprise plans?"']],
+  si:[20,90,260,50,['Summary index','10K document-level summaries'],{fs2:10.5}],
+  t3:[320,95,260,40,['Top 3 matching documents'],{fill:'#fff8e6',stroke:'#f3d58a'}],
+  ci:[20,180,260,60,['Chunk index','2M chunks of 500 tokens','filtered to the 3 documents'],{fs2:10.5,lh:14}],
+  t5:[320,190,260,40,['Top 5 chunks → LLM'],{fill:'#e8f5e9',stroke:'#66bb6a'}],
+  why:[20,280,560,40,['2M chunks → only the 3 documents\' chunks are searched'],{fill:'#f5f3ff'}]
+},{a1:[150,52,150,90],a2:[280,115,320,115],a3:[450,135,150,180],a4:[280,210,320,210],a5:[300,240,300,280]},[
+  {add:['q'],c:'The query asks about one policy inside a very large corpus.'},
+  {add:['si','a1'],c:'Tier 1 searches a summary index of 10K document-level summaries. It is fast and broad.'},
+  {add:['t3','a2'],c:'The summary search picks the top 3 matching documents.'},
+  {add:['ci','a3'],c:'Tier 2 searches the chunk index of 2M chunks of 500 tokens, filtered to those 3 documents.'},
+  {add:['t5','a4'],c:'The precise search returns the top 5 chunks, which go to the LLM.'},
+  {add:['why','a5'],c:'The coarse tier routes the query, so the fine search only looks inside 3 documents instead of all 2M chunks.'},
+  {hot:['si','ci'],c:'One tier gives speed and breadth; the other gives precision.'},
+  {hot:['t3'],c:'If the summary tier picks the wrong documents, the chunk tier cannot recover, so evaluate the routing step too.'}
+]);
+
+/* ===== W5: sequential vs optimized ===== */
+(function(){const b=builder(),S=b.S;S.mode='seq';S.k=0;
+ const sc=0.31,x0=110;
+ function seg(g,y,start,dur,lab,col,hot){return g+`<rect x="${x0+start*sc}" y="${y}" width="${dur*sc}" height="22" rx="3" fill="${hot?'#e91e63':col}" class="${hot?'grow':''}"/>`+label(x0+start*sc+3,y+15,lab,{fs:10,fill:'#fff'})}
+ function render(s,hot){let g='';for(let t=0;t<=1500;t+=250)g+=`<line x1="${x0+t*sc}" y1="20" x2="${x0+t*sc}" y2="${s.mode==='seq'?110:230}" stroke="#eee"/>`+label(x0+t*sc,16,t+' ms',{fs:9.5,anchor:'middle'});
+  if(s.mode==='seq'){g+=label(10,46,'Sequential',{bold:true,fs:11});const st=[['Embed 200',200,'#7e57c2'],['Search 150',150,'#5c6bc0'],['Rerank 300',300,'#26a69a'],['Generate 800',800,'#ff9800']];let t=0;st.forEach((x,i)=>{if(i<s.k)g=seg(g,32,t,x[1],x[0],x[2],hot.has('s'+i));t+=x[1]});if(s.k>=5)g+=label(x0,80,'Total = 200 + 150 + 300 + 800 = 1,450 ms',{bold:true,hot:hot.has('tot')})}
+  else{g+=label(10,46,'Embed → vector',{bold:true,fs:10.5});g+=label(10,76,'BM25',{bold:true,fs:10.5});g+=label(10,106,'Then',{bold:true,fs:10.5});g+=label(10,136,'Cache check',{bold:true,fs:10.5});
+   if(s.k>=1){g=seg(g,32,0,200,'Embed 200','#7e57c2',hot.has('e'));g=seg(g,32,200,150,'Vector 150','#5c6bc0',hot.has('e'))}
+   if(s.k>=2)g=seg(g,62,0,100,'BM25 100','#5c6bc0',hot.has('b'));
+   if(s.k>=3){g=seg(g,92,350,300,'Rerank 300','#26a69a',hot.has('r'));g=seg(g,92,650,800,'Generate 800','#ff9800',hot.has('r'))}
+   if(s.k>=4)g=seg(g,122,0,15,'','#43a047',hot.has('c'))+label(x0+20,138,'5 ms HIT → return cached answer',{fs:10.5,hot:hot.has('c')});
+   if(s.k>=5)g+=label(x0,175,'Miss, adding the drawn stages: max(200 + 150, 100) + 300 + 800 = 1,450 ms',{fs:11,hot:hot.has('m')});
+   if(s.k>=6)g+=label(x0,197,'The guide quotes "~1,050 ms" for a miss; its arithmetic is not shown',{fs:11,hot:hot.has('g')});
+   if(s.k>=7)g+=label(x0,219,'Hit: ~5 ms total',{bold:true,fs:12,hot:hot.has('h')})}
+  return g}
+ b.snap('The naive pipeline runs four stages one after another.',[]);
+ for(let i=0;i<4;i++){S.k=i+1;b.snap(['First the query is embedded: 200 ms.','Then the vector search: 150 ms.','Then the reranker: 300 ms.','Then generation: 800 ms.'][i],['s'+i])}
+ S.k=5;b.snap('Added up, the sequential pipeline takes about 1,450 ms.',['tot'],P('Sequential',F(['200 + 150 + 300 + 800 = 1,450 ms'],'*')));
+ S.mode='opt';S.k=1;b.snap('The optimized pipeline starts the embedding and vector search as before.',['e']);
+ S.k=2;b.snap('The BM25 keyword search (100 ms) runs at the same time, so it adds no wall-clock time.',['b']);
+ S.k=3;b.snap('RRF merges the two lists, then rerank and generate run as before.',['r']);
+ S.k=4;b.snap('A cache check (5 ms) also starts at time zero. On a hit, the answer comes back in about 5 ms.',['c']);
+ S.k=5;b.snap('On a miss, the drawn stage times still add up to 1,450 ms, because the vector branch (350 ms) is the slower one.',['m'],P('Our arithmetic',F(['vector branch: 200 + 150 = 350','BM25 branch: 100','max(350, 100) = 350','350 + 300 + 800 = 1,450 ms'],[3])));
+ S.k=6;b.snap('The guide states about 1,050 ms for a miss. That figure does not follow from the drawn times, so treat it as the guide\'s estimate.',['g']);
+ S.k=7;b.snap('The large win is the cache: a hit is about 5 ms against more than a second.',['h']);
+ buildWalk('w-seq','Walkthrough: sequential versus parallel and cached',620,240,b,render)})();
+
+/* ===== W6: early retrieval ===== */
+(function(){const b=builder(),S=b.S;S.k=0;const sc=0.205,x0=115;
+ function ev(g,y,t,lab,hot){return g+`<circle cx="${x0+t*sc}" cy="${y}" r="5" fill="${hot?'#e91e63':'#7e57c2'}" class="${hot?'pop':''}"/>`+label(x0+t*sc,y-9,lab,{fs:9.5,anchor:'middle',hot})}
+ function render(s,hot){let g='';[0,500,1000,1500,2000,2300].forEach(t=>g+=`<line x1="${x0+t*sc}" y1="20" x2="${x0+t*sc}" y2="210" stroke="#eee"/>`+label(x0+t*sc,222,t+' ms',{fs:9.5,anchor:'middle'}));
+  g+=label(10,70,'With speculation',{bold:true,fs:10.5});g+=`<line x1="${x0}" y1="70" x2="${x0+2300*sc}" y2="70" stroke="#ddd"/>`;
+  g+=label(10,160,'Without',{bold:true,fs:10.5});g+=`<line x1="${x0}" y1="160" x2="${x0+2300*sc}" y2="160" stroke="#ddd"/>`;
+  const A=[[0,'typing'],[300,'pause → retrieve'],[500,'submit'],[650,'rerank'],[950,'1st token'],[1800,'done']],B=[[0,'submit'],[200,'embed'],[350,'retrieve'],[650,'rerank'],[1500,'1st token'],[2300,'done']];
+  A.forEach((e,i)=>{if(i<s.a)g=ev(g,i%2?95:70,e[0],e[1],hot.has('a'+i))});B.forEach((e,i)=>{if(i<s.b)g=ev(g,i%2?185:160,e[0],e[1],hot.has('b'+i))});
+  return g}
+ S.a=0;S.b=0;
+ b.snap('Two timelines for the same question. The top one starts retrieval early; the bottom one waits for submit.',[]);
+ const ca=['0 ms: the user starts typing.','300 ms: a pause is detected, so retrieval starts speculatively.','500 ms: the user submits. Retrieval is already 200 ms in and finishes at 650 ms.','650 ms: reranking begins.','950 ms: the first generated token streams to the user.','1,800 ms: the full response is complete.'];
+ for(let i=0;i<6;i++){S.a=i+1;b.snap(ca[i],['a'+i])}
+ const cb=['Without speculation, 0 ms is the submit.','200 ms: embedding done.','350 ms: retrieval done.','650 ms: reranking begins.','1,500 ms: the first token.','2,300 ms: the full response.'];
+ for(let i=0;i<6;i++){S.b=i+1;b.snap(cb[i],['b'+i])}
+ b.snap('Speculation shows the first token 550 ms sooner (1,500 − 950) and finishes 500 ms sooner (2,300 − 1,800).',['a4','b4','a5','b5'],P('Saving',F(['first token: 1,500 − 950 = 550 ms','done: 2,300 − 1,800 = 500 ms'],'*')));
+ buildWalk('w-early','Walkthrough: streaming with early retrieval',620,235,b,render)})();
+
+/* ===== W7: CRAG ===== */
+flowWalk('w-crag','Walkthrough: the CRAG decision loop',620,420,{
+  q:[230,15,160,30,['User query']],r:[230,65,160,30,['Retrieve top-K']],gr:[200,115,220,48,['Relevance grader','LLM or trained classifier'],{fs2:10}],
+  c:[20,210,150,32,['CORRECT'],{fill:'#e8f5e9',stroke:'#66bb6a'}],am:[235,210,150,32,['AMBIGUOUS'],{fill:'#fff8e6',stroke:'#f3d58a'}],w:[450,210,150,32,['WRONG'],{fill:'#ffebee',stroke:'#e57373'}],
+  gc:[20,280,150,40,['Generate directly']],ga:[235,280,150,40,['Supplement with','web search'],{fs2:11}],gw:[450,280,150,50,['Discard and re-retrieve','with a reformulated','query'],{fs2:10,lh:13}],
+  cap:[200,360,220,40,['After 2 retries: answer','with a caveat'],{fs2:10.5}]
+},{a1:[310,45,310,65],a2:[310,95,310,115],b1:[250,163,95,210],b2:[310,163,310,210],b3:[370,163,525,210],c1:[95,242,95,280],c2:[310,242,310,280],c3:[525,242,525,280],loop:'M600,305 C640,300 640,80 390,80',cp:[480,330,400,360]},[
+  {add:['q'],c:'A query arrives.'},
+  {add:['r','a1'],c:'The system retrieves the top-K chunks (top 10 in the guide\'s code).'},
+  {add:['gr','a2'],c:'A relevance grader asks: are these documents relevant to the query?'},
+  {add:['c','b1'],c:'Verdict CORRECT: the documents clearly answer the query.'},
+  {add:['gc','c1'],c:'Then the system generates directly from them.'},
+  {add:['am','b2'],c:'Verdict AMBIGUOUS: the documents are only partly relevant.'},
+  {add:['ga','c2'],c:'Then web search supplements them. Web results are untrusted, so they go in a separate, labeled block.'},
+  {add:['w','b3'],c:'Verdict WRONG: the documents are irrelevant.'},
+  {add:['gw','c3'],c:'Then the chunks are discarded and the query is rewritten, using the grader\'s reason.'},
+  {add:['loop'],c:'The rewritten query goes back to retrieval and the loop repeats.'},
+  {add:['cap','cp'],c:'With max_corrections = 2, after the third failed retrieval the system answers best-effort with a caveat.'}
+]);
+
+/* ===== W8: adaptive decision tree ===== */
+flowWalk('w-adapt','Walkthrough: the retrieval decision tree',620,380,{
+  q:[230,15,160,30,['User query']],n:[170,65,280,36,['Does it need external knowledge?']],
+  no:[20,130,150,44,['No → direct LLM','answer'],{fill:'#e8f5e9',stroke:'#66bb6a',fs2:11}],
+  cx:[230,130,280,36,['How complex is the retrieval need?']],
+  s:[150,210,130,44,['Single hop','1 index, top-5'],{fs2:10.5}],m:[300,210,130,44,['Multi hop','2–3 indexes, top-10'],{fs2:10.5}],a:[450,210,150,44,['Agentic','planning required'],{fs2:10.5}],
+  fa:[450,285,150,36,['Full agent loop'],{fill:'#fff8e6',stroke:'#f3d58a'}]
+},{a1:[310,45,310,65],e1:[220,101,95,130],e2:[380,101,370,130],b1:[300,166,215,210],b2:[370,166,365,210],b3:[440,166,525,210],b4:[525,254,525,285]},[
+  {add:['q'],c:'A query arrives.'},
+  {add:['n','a1'],c:'First: does the query need external knowledge at all?'},
+  {add:['no','e1'],c:'If not, the LLM answers directly. No retrieval cost.'},
+  {add:['cx','e2'],c:'If it does, ask how complex the retrieval need is.'},
+  {add:['s','b1'],c:'Single hop: search 1 index and take the top 5.'},
+  {add:['m','b2'],c:'Multi hop: search 2 to 3 indexes and take the top 10.'},
+  {add:['a','b3'],c:'Agentic: the query needs planning.'},
+  {add:['fa','b4'],c:'Then a full agent loop runs, with as many searches as the plan needs.'},
+  {hot:['no','s'],c:'The cheap paths come first, so most queries never reach the expensive ones.'}
+]);
+
+/* ===== W9: progressive ladder ===== */
+(function(){const L=[['Level 1: semantic cache','~$0',0],['Level 2: top-3 + GPT-6 Luna','~$0.0003',0.0003],['Level 3: top-15 → rerank 5 + Sonnet 5.5','~$0.008',0.008],['Level 4: full agentic pipeline','~$0.05',0.05]];
+ const b=builder(),S=b.S;S.k=0;S.stop=null;
+ function render(s,hot){let g='';L.forEach((l,i)=>{if(i<s.k){const y=210-i*55;g+=box(20+i*40,y,330,40,[l[0],'cost '+l[1]],hot.has('l'+i),{fs2:10.5,fill:s.stop===i?'#e8f5e9':'#f5f3ff',stroke:s.stop===i?'#66bb6a':'#9c8fe0'});
+   if(i<3&&i<s.k-1)g+=label(360+i*40,y+10,i===0?'miss':i===1?'confidence ≤ 0.85':'confidence ≤ 0.7',{fs:10.5,hot:hot.has('g'+i)})}});return g}
+ b.snap('The progressive pattern starts cheap and climbs only when it must.',[]);
+ S.k=1;b.snap('Level 1 tries the semantic cache. A hit costs about $0.',['l0']);
+ S.k=2;b.snap('On a miss, level 2 retrieves the top 3 chunks and asks GPT-6 Luna.',['l1','g0']);
+ b.snap('If Luna\'s confidence is above 0.85, the answer is cached and returned, for about $0.0003.',['l1']);
+ S.k=3;b.snap('Otherwise level 3 retrieves 15, reranks to 5, and asks Claude Sonnet 5.5.',['l2','g1']);
+ b.snap('If its confidence is above 0.7, the answer is cached and returned, for about $0.008.',['l2']);
+ S.k=4;b.snap('Otherwise level 4 runs the full agentic pipeline, about $0.05.',['l3','g2']);
+ b.snap('Level 4 costs about 167 times level 2 ($0.05 ÷ $0.0003), so most queries should stop early.',['l1','l3'],P('Ratio',F(['$0.05 ÷ $0.0003 ≈ 167'],'*')));
+ S.stop=1;b.snap('In practice most queries stop at level 1 or 2. Good answers are cached, so a repeat costs about $0.',['l1']);
+ buildWalk('w-prog','Walkthrough: the progressive detail ladder',620,260,b,render)})();
+
+/* ===== decision matrix ===== */
+(function(){const st=[0,0];const M=[[['Long context wins','Stuff it all in: a simpler architecture with no index needed.'],['Hybrid approach','Cache the context and invalidate it on change.'],['RAG preferred','Personalized retrieval per user.']],[['RAG required','It cannot fit in the context window: index and retrieve.'],['RAG required','Incremental indexing and real-time updates.'],['RAG required','Tenant isolation and access control.']]];
+ function up(){$$('.dm').forEach(b=>b.classList.toggle('primary',st[+b.dataset.a]===+b.dataset.v));const r=M[st[0]][st[1]];$('#dm-say').innerHTML=`<b>${r[0]}.</b> ${r[1]}`}
+ $$('.dm').forEach(b=>b.onclick=()=>{st[+b.dataset.a]=+b.dataset.v;up()});up()})();
+
+/* ===== break-even calc ===== */
+(function(){sliders(['be-c'],{'be-c':v=>fmt(v)},()=>{const c=+$('#be-c').value,m=+$('#be-m').value,r=+$('#be-r').value,h=$('#be-h').checked;let eff=c*m;let note='';
+  if(h){if(c+r>100000){eff=c*0.1*5;note=` Haiku 5.5: the prompt is over 100K, so the whole request bills at 5×: ${fmt(c)} × 0.1 × 5 = ${fmt(eff)}.`}else{eff=c*0.1;note=' Haiku 5.5 reads cache at 0.1× while the prompt stays at or under 100K.'}}
+  $('#be-work').innerHTML=`Cached corpus: ${fmt(c)} × ${h?'0.1':m} = ${fmt(h?c*0.1:c*m)} full-price tokens${note}<br>RAG: ${fmt(r)} full-price tokens<br>Break-even corpus: ${fmt(r)} ÷ ${h?'0.1':m} = ${fmt(r/(h?0.1:m))} tokens`;
+  const s=$('#be-say');const win=eff<r;s.className=win?'say':'say bad';s.textContent=win?`The cached corpus is cheaper on input (${fmt(eff)} < ${fmt(r)}). Still check write costs, TTLs and lost-in-the-middle.`:`RAG is cheaper on input (${fmt(r)} < ${fmt(eff)}).`});
+ ['be-m','be-r','be-h'].forEach(i=>{$('#'+i).addEventListener('input',()=>$('#be-c').dispatchEvent(new Event('input')));$('#'+i).addEventListener('change',()=>$('#be-c').dispatchEvent(new Event('input')))})})();
+
+/* ===== classification signals ===== */
+(function(){function up(){const p=$('#cs-0').checked,m=$('#cs-1').checked,r=$('#cs-2').checked,t=$('#cs-3').checked;let path,why;
+  if(!p){path='Direct LLM';why='No private data is needed, so the model answers alone.'}
+  else if(r&&(t||m)){path='Agentic RAG';why='Multiple sources plus a reasoning chain (or time-sensitive data) is the agentic column: every signal says yes.'}
+  else if(m){path='Complex RAG';why='Private data from multiple sources, not single-hop. A reasoning chain is "maybe" here.'}
+  else if(r){path='Complex RAG (closest column)';why='No column has a reasoning chain with a single source. Simple RAG needs no reasoning chain, so the closest is complex RAG, where a reasoning chain is "maybe".'}
+  else{path='Simple RAG';why='Private data, single-hop, one source.'}
+  $('#cs-say').innerHTML=`<b>${path}.</b> ${why}`}
+ ['cs-0','cs-1','cs-2','cs-3'].forEach(i=>$('#'+i).addEventListener('change',up));up()})();
+
+/* ===== semantic cache savings ===== */
+sliders(['sc-e','sc-s'],{'sc-e':v=>v+'%','sc-s':v=>v+'%'},()=>{const e=+$('#sc-e').value/100,s=+$('#sc-s').value/100,c=+$('#sc-c').value,l=+$('#sc-l').value;
+ const sh=(1-e)*s,miss=1-e-sh;const cost=miss*c,lat=e*5+sh*50+miss*l;
+ $('#sc-work').innerHTML=`Exact hits: ${(e*100).toFixed(0)}% · semantic hits: (1 − ${e.toFixed(2)}) × ${s.toFixed(2)} = ${(sh*100).toFixed(1)}% · full pipeline: ${(miss*100).toFixed(1)}%<br>Cost per query: ${(miss*100).toFixed(1)}% × $${c} = $${cost.toFixed(5)} → ${((1-miss)*100).toFixed(1)}% saved (cache lookups taken as free)<br>Average latency: ${(e*100).toFixed(0)}% × 5 + ${(sh*100).toFixed(1)}% × 50 + ${(miss*100).toFixed(1)}% × ${l} = ${fmt(lat)} ms`});
+['sc-c','sc-l'].forEach(i=>$('#'+i).addEventListener('input',()=>$('#sc-e').dispatchEvent(new Event('input'))));
+
+/* ===== pipeline latency ===== */
+sliders(['pl-h'],{'pl-h':v=>v+'%'},()=>{const e=+$('#pl-e').value,v=+$('#pl-v').value,b=+$('#pl-b').value,r=+$('#pl-r').value,g=+$('#pl-g').value,p=$('#pl-p').checked,h=+$('#pl-h').value/100;
+ const search=p?Math.max(e+v,b):e+v+b,miss=search+r+g,avg=h*5+(1-h)*miss;
+ $('#pl-work').innerHTML=`Search stage: ${p?`max(${e} + ${v}, ${b})`:`${e} + ${v} + ${b}`} = ${search} ms<br>Cache miss: ${search} + ${r} + ${g} = <b>${fmt(miss)} ms</b> · cache hit: 5 ms<br>Average at ${(h*100).toFixed(0)}% hits: ${(h*100).toFixed(0)}% × 5 + ${((1-h)*100).toFixed(0)}% × ${fmt(miss)} = ${fmt(avg)} ms`});
+['pl-e','pl-v','pl-b','pl-r','pl-g','pl-p'].forEach(i=>{$('#'+i).addEventListener('input',()=>$('#pl-h').dispatchEvent(new Event('input')));$('#'+i).addEventListener('change',()=>$('#pl-h').dispatchEvent(new Event('input')))});
+
+/* ===== embedding batches ===== */
+sliders(['eb-r'],{'eb-r':v=>fmt(v)},()=>{const r=+$('#eb-r').value,b=+$('#eb-b').value,w=+$('#eb-w').value;const perWin=r*w/1000;const size=Math.max(1,Math.min(b,Math.floor(perWin)+1));const calls=r/size;
+ $('#eb-work').innerHTML=`In ${w} ms about ${r} × ${w} ÷ 1000 = ${perWin.toFixed(1)} more texts arrive, so a batch holds min(${b}, ${Math.floor(perWin)+1}) = ${size} texts (it closes ${size>=b?'when full':'at the deadline'})<br>Embedding calls per second: ${fmt(r)} ÷ ${size} = ${fmt(calls,1)} instead of ${fmt(r)} one-text calls`});
+['eb-b','eb-w'].forEach(i=>$('#'+i).addEventListener('input',()=>$('#eb-r').dispatchEvent(new Event('input'))));
+
+/* ===== token budget ===== */
+sliders(['tb-c'],{},()=>{const c=+$('#tb-c').value;const p=c<=2?[1000,3000,3,'simple: small context, save tokens for generation']:c<=4?[2500,1500,8,'medium: balanced']:[3500,500,15,'complex: heavy retrieval, concise generation'];
+ $('#tb-ctx').style.width=p[0]/40+'%';$('#tb-gen').style.width=p[1]/40+'%';$('#tb-work').innerHTML=`Complexity ${c} → ${p[3]}<br>context ${fmt(p[0])} + generation ${fmt(p[1])} = ${fmt(p[0]+p[1])} tokens · top_k = ${p[2]}<br><span style="color:#7e57c2">■</span> context <span style="color:#26a69a">■</span> generation`});
+
+/* ===== tier mix ===== */
+sliders(['tm-l','tm-h','tm-x'],{'tm-l':v=>v+'%','tm-h':v=>v+'%','tm-x':v=>v+'%'},()=>{let l=+$('#tm-l').value/100,h=+$('#tm-h').value/100;if(l+h>1)h=1-l;const m=1-l-h,x=+$('#tm-x').value/100,n=+$('#tm-n').value;
+ const C=[0.00041,0.0082,0.0164];const per=l*(1-x)*C[0]+(l*x+m)*C[1]+h*C[2];const all=C[1];
+ $('#tm-work').innerHTML=`Mix: low ${(l*100).toFixed(0)}% · medium ${(m*100).toFixed(0)}% · high ${(h*100).toFixed(0)}%<br>Per request: ${(l*(1-x)*100).toFixed(1)}% × $0.00041 + ${((l*x+m)*100).toFixed(1)}% × $0.0082 + ${(h*100).toFixed(0)}% × $0.0164 = $${per.toFixed(5)}<br>Per day: ${fmt(n)} × $${per.toFixed(5)} = $${fmt(n*per,2)} · everything on Sonnet: $${fmt(n*all,2)}<br>Each misrouted low query costs $0.0082 − $0.00041 = $0.00779 extra`});
+$('#tm-n').addEventListener('input',()=>$('#tm-l').dispatchEvent(new Event('input')));
+
+/* ===== progressive ladder cost ===== */
+sliders(['pg-1','pg-2','pg-3'],{'pg-1':v=>v+'%','pg-2':v=>v+'%','pg-3':v=>v+'%'},()=>{let a=+$('#pg-1').value,b=+$('#pg-2').value,c=+$('#pg-3').value;const tot=a+b+c;let warn='';if(tot>100){warn=' (shares were scaled to add up to 100%)';a=a*100/tot;b=b*100/tot;c=c*100/tot}const d=100-a-b-c;
+ const e=(a*0+b*0.0003+c*0.008+d*0.05)/100;
+ $('#pg-work').innerHTML=`Level 4 share = 100 − ${a.toFixed(0)} − ${b.toFixed(0)} − ${c.toFixed(0)} = ${d.toFixed(0)}%${warn}<br>Expected cost = ${a.toFixed(0)}% × $0 + ${b.toFixed(0)}% × $0.0003 + ${c.toFixed(0)}% × $0.008 + ${d.toFixed(0)}% × $0.05 = <b>$${e.toFixed(5)}</b> per query<br>Sending every query to level 3 instead: $0.008 (${(0.008/e).toFixed(1)}× this ladder)`});
+
+/* ===== cloudflare bill ===== */
+sliders(['cf-q'],{'cf-q':v=>fmt(Math.round(10**v))},()=>{const q=Math.round(10**+$('#cf-q').value),f=+$('#cf-f').value,i=+$('#cf-i').value,s=+$('#cf-s').value;
+ const qc=Math.max(0,q-1000)/1000*0.75,fc=Math.max(0,f-1000)/1000*0.10,ic=Math.max(0,i-5)*0.75,stc=Math.max(0,s-10)*2;const t=qc+fc+ic+stc;
+ $('#cf-work').innerHTML=`Hybrid queries: (${fmt(q)} − 1,000 free) ÷ 1,000 × $0.75 = $${fmt(qc,2)}<br>Full-text: (${fmt(f)} − 1,000 free, not below 0) ÷ 1,000 × $0.10 = $${fmt(fc,2)}<br>Ingestion: (${i}M − 5M free) × $0.75 = $${fmt(ic,2)} · storage: (${s} − 10 GB free) × $2 = $${fmt(stc,2)}<br><b>Monthly total ≈ $${fmt(t,2)}</b> (image processing and file summaries not included)`});
+['cf-f','cf-i','cf-s'].forEach(i=>$('#'+i).addEventListener('input',()=>$('#cf-q').dispatchEvent(new Event('input'))));
+
+quiz('#quiz','#quiz-score',[
+ ['A small, static corpus under 100K tokens. The decision matrix says:',['RAG required','Long context wins','Agentic RAG','Hybrid approach'],1,'Stuff it all in: simpler architecture, no index.'],
+ ['With a 0.05× cache-read multiplier, which corpus costs the same input as a 5K-token RAG context?',['5K','50K','100K','1M'],2,'100,000 × 0.05 = 5,000.'],
+ ['What does the semantic cache need stored with each answer so it can be invalidated?',['The user name','The source document IDs','The embedding model name','The latency'],1,'When a source document changes, every answer that used it is invalidated.'],
+ ['Sequential stages of 200 + 150 + 300 + 800 ms take:',['800 ms','1,050 ms','1,450 ms','2,300 ms'],2,'Adding them gives 1,450 ms.'],
+ ['In CRAG, what happens on an AMBIGUOUS verdict?',['Generate directly','Supplement with web search','Discard and rewrite the query','Stop'],1,'Web results go in a separate, labeled block because they are untrusted.'],
+ ['Why does most routing value sit at the small/mid boundary?',['Opus is free','Sonnet is 20× Luna, but Opus is only 2× Sonnet','Luna cannot do RAG','Rerankers are expensive'],1,'Misroutes between Luna and Sonnet cost the most.'],
+ ['What does the cost guard do with a query estimated at $0.15?',['Raises an error','Returns False so the caller uses a cheaper path','Doubles the budget','Ignores it'],1,'The per-query limit is $0.10; over it, the query is downgraded.'],
+ ['1M hybrid queries a month on Cloudflare AI Search cost about:',['$75','$750','$7,500','$1.9M'],1,'1,000 thousand-query units × $0.75 = $750.']]);
+initBasics("g06-14-prod-p1");
+initCode();
+
+</script>
+</body>
+</html>

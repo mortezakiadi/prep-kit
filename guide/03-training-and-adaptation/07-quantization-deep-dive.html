@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quantization Deep Dive</title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:0 24px 80px}
+  .text{max-width:830px}
+  h1.title{font-size:30px;margin:18px 0 6px;line-height:1.25}
+  .source{font-size:13px;color:#777;margin:0 0 16px}
+  .source a{color:#4f46e5}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  h2{font-size:22px;margin:44px 0 10px;scroll-margin-top:50px}
+  h3.sub{font-size:17.5px;margin:26px 0 8px;scroll-margin-top:50px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  dfn{font-style:normal;font-weight:700;color:#3730a3}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8;overflow-x:auto}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .callout b{color:#8a5a00}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  .ex{font-size:12px;font-weight:700;color:#8a5a00;background:#fff3cd;border-radius:3px;padding:0 5px;white-space:nowrap}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  table.sortable th{cursor:pointer;user-select:none}
+  table.sortable th:after{content:" ⇅";color:#999;font-size:12px}
+  table.sortable tr.hide{display:none}
+  input.filter{width:100%;box-sizing:border-box;font-size:14.5px;padding:7px 10px;border:1px solid #bbb;border-radius:6px;margin:6px 0}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  pre.show{font-family:Menlo,Consolas,monospace;font-size:13px;background:#1e1e2e;color:#e4e4ef;padding:10px 14px;border-radius:6px;white-space:pre-wrap;line-height:1.5}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin:10px 0;line-height:1.9}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:16px;white-space:nowrap}
+  .toc b{margin-right:8px}
+  /* top bar */
+  .progress{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eee;padding:8px 24px;margin:0 -24px 8px;font-size:13px;color:#555;display:flex;gap:14px;align-items:center}
+  .progress a{color:#4f46e5;text-decoration:none;font-weight:600;white-space:nowrap}
+  .progress .ptitle{flex:1;font-weight:600;color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .progress .pbar{flex:0 0 200px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .progress .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  .partnav{display:flex;justify-content:space-between;font-size:14px;margin:8px 0}
+  .partnav a{color:#4f46e5}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:18px;padding:14px 20px 4px;min-height:360px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work ul{padding-left:18px;margin:0 0 8px}.work li{font-size:13.5px;line-height:1.5;margin-bottom:3px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums;vertical-align:top}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work td.num{text-align:right;white-space:nowrap}
+  .work tr.hot td{background:#ffc9de}
+  .work pre{font-family:Menlo,Consolas,monospace;font-size:11.5px;background:#1e1e2e;color:#e4e4ef;padding:8px 10px;border-radius:6px;white-space:pre-wrap;margin:0 0 8px;line-height:1.45}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45}
+  .f.hot{background:#ffc9de;border-color:#f48fb1}
+  .hot{background:#ffc9de;transition:background .4s}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:50px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer;font-family:inherit}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  select.speed{font-size:13.5px;padding:5px 6px;border:1px solid #ccc;border-radius:6px;margin-left:4px}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  svg .grow{transform-box:fill-box;transform-origin:left center;animation:gw .8s ease}
+  @keyframes gw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  svg .growv{transform-box:fill-box;transform-origin:center bottom;animation:gv .8s ease}
+  @keyframes gv{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  svg .fly{animation:fl .8s ease}
+  @keyframes fl{from{transform:translate(var(--dx),var(--dy));opacity:.3}to{transform:none;opacity:1}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  ol.lines{font-size:15px;padding-left:22px}ol.lines li{font-size:15px;line-height:1.6}
+  /* interactive pieces */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.two{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:110px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:26px}
+  .flip .t{font-weight:700;font-size:15.5px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px;line-height:1.5}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px}
+  .row label{flex:0 0 300px}
+  .row input[type=range]{flex:1}
+  .row input[type=number]{width:110px;font-size:14px;padding:4px 6px;border:1px solid #bbb;border-radius:5px}
+  .row select{font-size:14px;padding:4px 6px}
+  .row .val{flex:0 0 120px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.6;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:9px 12px;margin:7px 0;font-size:15px}
+  .item .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .item .btns{flex:0 0 auto;text-align:right}
+  .item .btns button{margin:2px 0 2px 6px;font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{font-size:14px;color:#333;margin-top:6px;display:none;line-height:1.5}
+  .item.right .why,.item.wrong .why{display:block}
+  .score{font-weight:700;color:#3730a3}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button{font-size:14px}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane p,.tabpane li{font-size:15px}
+  .tabpane ul{margin:6px 0;padding-left:20px}
+  .meter{height:18px;background:#eee;border-radius:9px;overflow:hidden;margin:10px 0 4px;position:relative}
+  .meter i{display:block;height:100%;background:#7e57c2;transition:width .3s}
+  .meter.over i{background:#e53935}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 230px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .35s}
+  .bars .br .track i.alt{background:#26a69a}.bars .br .track i.bad{background:#e53935}.bars .br .track i.grey{background:#bdbdbd}
+  .bars .br span:last-child{flex:0 0 130px;font-variant-numeric:tabular-nums;font-weight:600}
+  .steps{display:flex;gap:0;margin:10px 0;flex-wrap:wrap}
+  .steps button{flex:1;border-radius:0;border-right:none;font-size:13.5px;padding:8px 4px}
+  .steps button:first-child{border-radius:6px 0 0 6px}.steps button:last-child{border-radius:0 6px 6px 0;border-right:1px solid #ccc}
+  .steps button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0;background:#fff}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px;line-height:1.5}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px;line-height:1.45}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none;line-height:1.55}
+  .mcq.done .fb{display:block}
+  .mcq.check:before{content:"✅ Check yourself";display:block;font-size:12.5px;color:#4f46e5;font-weight:700;margin-bottom:4px}
+  details.show-code{margin:10px 0}
+  details.show-code summary{cursor:pointer;color:#4f46e5;font-weight:600;font-size:15px}
+  /* think first */
+  .think{background:#fff8e6;border:1px solid #f3d58a;border-radius:8px;padding:10px 14px;margin:12px 0;font-size:15px;line-height:1.6}
+  .think:before{content:"🤔 Think first";display:block;font-weight:700;color:#8a5a00;font-size:13px;margin-bottom:2px}
+  .think .reveal{margin-top:6px;font-size:13.5px;padding:4px 12px}
+  .think .ans{display:none;margin-top:8px;padding:8px 12px;background:#fff;border-radius:6px;border:1px solid #f3d58a}
+  .think.on .ans{display:block;animation:fi .3s ease}
+  /* question cards */
+  .qcard{border:1px solid #d7d3ee;border-radius:10px;margin:14px 0;background:#fff;scroll-margin-top:60px}
+  .qcard.understood{border-color:#43a047}
+  .qhead{display:flex;gap:12px;align-items:center;padding:12px 16px;cursor:pointer;background:#faf9ff;border-radius:10px}
+  .qcard.open .qhead{border-bottom:1px solid #e6e4f5;border-radius:10px 10px 0 0}
+  .qhead .qn{flex:0 0 auto;font-weight:700;color:#fff;background:#4f46e5;border-radius:6px;padding:2px 8px;font-size:13px}
+  .qcard.understood .qhead .qn{background:#2e7d32}
+  .qhead h3{flex:1;margin:0;font-size:16.5px;line-height:1.4}
+  .qhead .tog{flex:0 0 auto;color:#7a7aa0;font-size:13px}
+  .qbody{display:none;padding:4px 18px 16px}
+  .qcard.open .qbody{display:block;animation:fi .3s ease}
+  .qbody ol.bs{padding-left:22px}
+  .qbody ol.bs>li{margin-bottom:10px}
+  .qbody h4{font-size:15.5px;margin:20px 0 6px;color:#333}
+  .understood-btn{margin-top:14px}
+  .qcard.understood .understood-btn{background:#e8f5e9;border-color:#43a047;color:#1b5e20}
+  .refs li{font-size:14.5px}
+  .summary{background:#f1f8f1;border:1px solid #c8e6c9;border-radius:8px;padding:10px 18px}
+  .summary li{font-size:15.5px}
+  .chk{display:flex;align-items:center;gap:8px;font-size:14.5px;margin:6px 0;line-height:1.45}
+  .chk input{flex:0 0 auto}
+
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="progress"><a href="../../index.html">&#8592; All lessons</a><span class="ptitle">Quantization Deep Dive</span><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+  <div class="text">
+  <h1 class="title">Quantization Deep Dive</h1>
+  <p class="source">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
+  </div>
+<div class="text">
+  <p class="lede"><dfn>Quantization</dfn> stores a model's numbers with fewer bits, for example 4 bits instead of 16, to save memory and run faster. The guide calls it the main tool for running large models on consumer and single-GPU hardware. In 2026 it is also the default for datacenter serving, where FP4 weights with an FP8 KV cache are the headline setup. This page shows how quantization works on real numbers, the main methods and formats, the KV cache, and the checks to run before switching precision.</p>
+  <p>Click each card to see its main idea.</p>
+  <div class="cards" data-activity>
+    <div class="flip"><div class="front"><div class="icon">⚖️</div><div class="t">Bits versus quality</div>How small can a model get?</div><div class="back">An 8B model is 16 GB in BF16, 8 GB in FP8 and about 4.5–5 GB in 4 bits. Naive 2-bit loses 10–15% quality; a model adapted for ternary weights can hold up.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🎯</div><div class="t">NF4 and AWQ</div>How do 4-bit methods keep accuracy?</div><div class="back">NF4 places its 16 values to fit normally distributed weights. AWQ scales up the ~1% of salient channels before rounding.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔢</div><div class="t">FP8 and FP4</div>Which floats run on GPUs?</div><div class="back">FP8 on Hopper and later; NVFP4 (blocks of 16) and MXFP4 (blocks of 32) on Blackwell, Rubin and AMD MI350-class chips.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🗄️</div><div class="t">The KV cache</div>What else fills GPU memory?</div><div class="back">At long context the <b>KV cache</b> can be larger than the weights: 128 KiB per token for Llama 3.1 8B in BF16. FP8 halves it.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔬</div><div class="t">Measure, then switch</div>Is lower precision always faster?</div><div class="back">No. BF16 was 80% faster than NVFP4 on one kernel path. And flat accuracy can hide flipped decisions. Benchmark and diff.</div><span class="hint">click to flip</span></div>
+  </div>
+  <div class="toc"><b>On this page:</b>
+    <a href="#tradeoff">The Precision-Performance Tradeoff</a><a href="#methods">Quantization Methods</a><a href="#formats">File and Serving Formats</a><a href="#kv">KV Cache Quantization</a><a href="#qat">Quantization-Aware Training</a><a href="#questions">Interview Questions</a><a href="#quiz">Quiz</a><a href="#refs">References</a></div>
+
+  <h2 id="tradeoff">1. The Precision-Performance Tradeoff</h2>
+  <p>A <dfn>bit</dfn> is one binary digit. Traditional models store each weight in <dfn>BF16</dfn>, a 16-bit floating-point format. Quantization reduces this to 8 bits (<dfn>FP8</dfn>), 4 bits (Int4, NF4, NVFP4, MXFP4), or even about 1.6 bits with <dfn>ternary</dfn> weights, where each weight is one of three values (BitNet b1.58 and its descendants). The walkthrough shows how a block of weights is turned into 4-bit numbers.</p>
+</div>
+<div id="w-q4"></div>
+<div class="text">
+  <p>Click a column heading to sort the guide's table.</p>
+  <table class="plain sortable" id="prec-t"><tbody><tr><th>Precision</th><th>Bits</th><th>Weight size (8B model)</th><th>Quality loss</th><th>Hardware</th></tr>
+    <tr><td><b>BF16</b></td><td>16</td><td data-v="16">16 GB</td><td data-v="0">0% (baseline)</td><td>All modern</td></tr>
+    <tr><td><b>FP8</b></td><td>8</td><td data-v="8">8 GB</td><td data-v="0.5">&lt; 1%</td><td>H100 / H200 / B200 / RTX 4090 and later; AMD MI300 and later</td></tr>
+    <tr><td><b>4-bit integer (NF4, AWQ, GPTQ)</b></td><td>4</td><td data-v="4.75">4.5–5 GB</td><td data-v="1.5">1–2%</td><td>All modern</td></tr>
+    <tr><td><b>4-bit float (NVFP4 / MXFP4)</b></td><td>4</td><td data-v="4.5">~4.5 GB</td><td data-v="1">Small with good calibration and kernels</td><td>NVFP4: Blackwell, Rubin. MXFP4: AMD MI350/MI455X and Blackwell</td></tr>
+    <tr><td><b>2-bit (naive PTQ)</b></td><td>2</td><td data-v="2.5">2.5 GB</td><td data-v="12.5">10–15%</td><td>Research / specialised</td></tr>
+    <tr><td><b>Ternary (trained or adapted for it)</b></td><td data-v="1.65">~1.6–1.7</td><td data-v="1.7">~1.7 GB</td><td data-v="0.9">Vendor claims near-FP16 on some 27B-class models</td><td>Custom kernels only</td></tr></tbody></table>
+  <p>Where the sizes come from: 8B weights × 16 bits ÷ 8 bits per byte = 16 GB. At 4 bits the raw weights would be 4 GB; the table's 4.5–5 GB includes the scale numbers stored with each block and layers often kept at higher precision.</p>
+  <div class="box" data-activity>
+    <h4>Try it: weight size at each precision</h4>
+    <p class="sub">Raw size = parameters × bits ÷ 8. Block formats add scale bits: NVFP4 adds 8 bits per 16 values (4.5 bits in total) and MXFP4 adds 8 bits per 32 values (4.25 bits), both from the format table in section 2.</p>
+    <div class="row"><label>Model parameters (billions)</label><input type="range" id="ws-n" min="1" max="1100" value="8"><span class="val" id="ws-n-v"></span></div>
+    <div class="bars" id="ws-bars"></div>
+    <div class="say" id="ws-say"></div>
+  </div>
+  <p>The 2-bit and ternary rows show why the bit count alone does not predict quality. <dfn>Post-training quantization (PTQ)</dfn> converts a model after training. Naive PTQ to 2 bits wrecks reasoning, while a model adapted for ternary weights can hold up. PrismML's Ternary Bonsai 2 27B (September 2026, Apache 2.0, derived from Qwen3.8-27B) averages 1.72 bits per weight in a 5.95 GB file and reports 98.2% of FP16 quality across 14 thinking-mode benchmarks (vendor-reported). It needs PrismML's forks of llama.cpp and MLX; stock llama.cpp cannot load it, which is the usual price of exotic formats.</p>
+
+  <h2 id="methods">2. Quantization Methods</h2>
+  <h3 class="sub" id="nf4">1. NF4 (NormalFloat4)</h3>
+  <p>NF4 is the gold standard for fine-tuning with QLoRA. It assumes the weights follow a <dfn>normal distribution</dfn> (the bell curve: most values near zero, few far out) and maps them to a set of 16 values. Interview Q1 explains why that placement matters.</p>
+  <h3 class="sub" id="awq">2. AWQ (Activation-aware Weight Quantization)</h3>
+  <p>An <dfn>activation</dfn> is a value flowing into a layer; each weight multiplies one. AWQ observes that about <b>1% of weights are "salient"</b>: they multiply large activations, so their rounding errors dominate. Keeping them in higher precision would fix that, but mixed precision is unfriendly to hardware. So AWQ <b>scales the salient input channels up before quantization</b> and folds the inverse scale into the operation before it. That protects them while every weight still ends up in 4 bits.</p>
+  <ul><li><b>Pro:</b> better accuracy than GPTQ at the same bit width in many settings, with no backpropagation and a small <dfn>calibration set</dfn> (a few sample inputs used to measure activations).</li></ul>
+</div>
+<div id="w-awq"></div>
+<div class="text">
+  <h3 class="sub" id="fp8">3. FP8</h3>
+  <p>FP8 is hardware-native on NVIDIA Hopper and later through NVIDIA's Transformer Engine, and on AMD MI300-class parts.</p>
+  <ul><li><b>Why it wins:</b> it gives the speed of Int8 with far more <dfn>dynamic range</dfn> (the span from the smallest to the largest number it can hold), so it is stable for both training and inference.</li>
+  <li>A float has a sign bit, <dfn>exponent</dfn> bits (which set the range) and <dfn>mantissa</dfn> bits (which set the precision). <b>E4M3</b> has 4 exponent and 3 mantissa bits and is used for weights and activations. <b>E5M2</b> has 5 and 2 and is used where range matters more, for gradients.</li></ul>
+  <h3 class="sub" id="fp4">4. FP4: NVFP4 and MXFP4</h3>
+  <p>FP4 is the 2026 headline serving precision. Both formats are 4-bit floats (<b>E2M1</b>: 1 sign, 2 exponent and 1 mantissa bit) with <dfn>block scaling</dfn>: a small block of values shares one scale number. They differ in block size and scale format.</p>
+  <table class="plain"><tr><th>Format</th><th>Block size</th><th>Scale</th><th>Where</th></tr>
+    <tr><td><b>NVFP4</b></td><td>16 values</td><td>FP8 (E4M3) per block, plus an FP32 per-tensor scale</td><td>NVIDIA Blackwell, Rubin</td></tr>
+    <tr><td><b>MXFP4</b> (OCP Microscaling)</td><td>32 values</td><td>Power-of-two (E8M0) per block</td><td>AMD MI350 and MI455X, NVIDIA Blackwell</td></tr></table>
+</div>
+<div id="w-fp4"></div>
+<div class="text">
+  <p><b>Evidence that FP4 is mainstream.</b> Pick an item:</p>
+  <div class="tabs">
+    <div class="tabbar"><button class="on">Hardware</button><button>MLPerf</button><button>Shipped models</button><button>Portability</button></div>
+    <div class="tabpane on"><p>NVIDIA rates a Vera Rubin NVL72 rack at 3,600 PFLOPS NVFP4 for inference. That is a <dfn>sparse</dfn> figure, counting a speed-up from skipping zero values; the dense training rating is 2,520 PFLOPS.</p></div>
+    <div class="tabpane"><p>MLPerf Inference v6.1 (September 2026) had submissions moving from FP8 to FP4, including NVFP4 weights with an FP8 KV cache.</p></div>
+    <div class="tabpane"><ul><li>DeepSeek-V4 ships FP4 MoE expert weights with FP8 for most other parameters.</li><li>Amazon Ergo (December 2026, 1.1T total) publishes an MXFP4 build at 626 GB beside MXFP8 at 1.17 TB and BF16 at 2.22 TB. The MXFP4 build is 626 ÷ 2,220 ≈ 28% of the BF16 size.</li><li>Inkling 2 Small (November 2026) used NVFP4 forward passes in its expert layers from pretraining through RL, so its checkpoint needs no post-training calibration (vendor-reported).</li></ul></div>
+    <div class="tabpane"><p>Checkpoints are more and more portable across vendors. SGLang v0.5.18 requantizes NVFP4 checkpoints to MXFP4 at load time on AMD, reporting 97.5% to 100.2% GSM8K recovery across five large MoE models. <dfn>Recovery</dfn> is the quantized model's score as a share of the original's.</p></div>
+  </div>
+  <h3 class="sub">The kernel caveat</h3>
+  <p>A <dfn>kernel</dfn> is the GPU program that does one operation, such as a matrix multiply. Lower precision only wins when the kernel path is good. NVIDIA's own Dynamo recipe for Nemotron 3.5 Lightning on B200/GB200 measured BF16 <b>80% faster</b> than NVFP4 with Marlin kernels, and still 12% faster than NVFP4 with CuTeDSL kernels. vLLM v0.30.0 made FlashInfer CuTeDSL the default NVFP4 W4A16 path on SM100/103 instead of Marlin, so the same checkpoint can change speed across an engine upgrade. Benchmark the exact model, engine version and kernel backend before you migrate.</p>
+  <div class="box" data-activity>
+    <h4>Relative speed in NVIDIA's Dynamo recipe</h4>
+    <p class="sub">Taking NVFP4 with Marlin kernels as 1.00: BF16 is 80% faster, so 1.80. BF16 is 12% faster than CuTeDSL, so CuTeDSL is 1.80 ÷ 1.12 ≈ 1.61. Pick a kernel path.</p>
+    <div class="steps" id="kn-steps"></div>
+    <div class="bars" id="kn-bars"></div>
+    <div class="say" id="kn-say"></div>
+  </div>
+  <h3 class="sub">The threshold caveat</h3>
+  <p>Flat accuracy can hide moved decisions. A <dfn>decision flip</dfn> is a question whose answer changes after the precision change, right to wrong or wrong to right.</p>
+</div>
+<div id="w-flip"></div>
+<div class="text">
+  <p>If anything downstream compares a score to a cutoff, re-fit the cutoff after a precision change. See <a href="../02-model-landscape/05-decision-models-and-decision-apis.html">Decision Models and Decision APIs</a>.</p>
+
+  <h2 id="formats">3. File and Serving Formats</h2>
+  <p>Pick a format to see its notes, then try the chooser.</p>
+  <div class="tabs">
+    <div class="tabbar"><button class="on">GGUF (llama.cpp)</button><button>EXL2 / EXL3 (ExLlama)</button><button>Datacenter serving formats</button></div>
+    <div class="tabpane on"><h3 class="sub" id="gguf" style="margin-top:4px">GGUF (llama.cpp)</h3><ul><li><b>Deployment:</b> CPU plus GPU offloading; the local format for llama.cpp, Ollama and LM Studio.</li><li><b>Pros:</b> cross-platform (Mac, Linux, Windows), a single file, very portable.</li><li><b>Cons:</b> slower than GPU-native serving formats when many requests run at once.</li></ul></div>
+    <div class="tabpane"><h3 class="sub" id="exl" style="margin-top:4px">EXL2 / EXL3 (ExLlama)</h3><ul><li><b>Deployment:</b> GPU-only (NVIDIA), single-user local inference.</li><li><b>Pros:</b> very fast on consumer NVIDIA GPUs, with flexible bits per weight. ExLlamaV3's EXL3 format is a streamlined variant of QTIP.</li><li><b>Cons:</b> NVIDIA-only, and not a format for serving many tenants.</li></ul></div>
+    <div class="tabpane"><h3 class="sub" id="dc" style="margin-top:4px">Datacenter serving formats</h3><ul><li><b>AWQ / GPTQ</b> int4 checkpoints, served with Marlin-family kernels in vLLM, SGLang and TensorRT-LLM.</li><li><b>FP8, NVFP4, MXFP4</b> checkpoints, produced with tools such as NVIDIA Model Optimizer or llm-compressor, and often published officially by the model vendor. For example, IBM's Granite 4.2 ships FP8, MXFP4, NVFP4, GGUF and MLX builds.</li><li><b>bitsandbytes (NF4)</b> is a training-time format first. vLLM moved bitsandbytes to an out-of-tree plugin in v0.28.0 (August 2026). Merge QLoRA adapters and requantize to a serving format before production.</li><li><b>TorchAO</b> is next: vLLM 0.35.0 (December 8, 2026) deprecates it for removal in 0.37.0.</li></ul></div>
+  </div>
+  <div class="box" data-activity>
+    <h4>Try it: pick the format <span class="score" id="fm-score"></span></h4>
+    <div id="fm"></div>
+  </div>
+
+  <h2 id="kv">4. KV Cache Quantization (The VRAM Saver)</h2>
+  <p>The <dfn>KV cache</dfn> stores the attention keys and values of every token a request has seen, so they need not be recomputed for each new token. In long-context serving the KV cache often takes more GPU memory (VRAM) than the model weights. The guide's example is Llama 3.1 8B, with 32 layers, 8 KV heads and a head dimension of 128.</p>
+</div>
+<div id="w-kv"></div>
+<div class="text">
+  <div class="box" data-activity>
+    <h4>Try it: KV cache calculator</h4>
+    <p class="sub">Bytes per token = 2 (keys and values) × layers × KV heads × head dimension × bytes per value. Starting values are Llama 3.1 8B. The GPU size and weight format are <span class="ex">example values</span>.</p>
+    <div class="row"><label>Layers</label><input type="number" id="kv-l" value="32" min="1"></div>
+    <div class="row"><label>KV heads</label><input type="number" id="kv-h" value="8" min="1"></div>
+    <div class="row"><label>Head dimension</label><input type="number" id="kv-d" value="128" min="1"></div>
+    <div class="row"><label>KV cache precision</label><select id="kv-b"><option value="2">BF16 (2 bytes)</option><option value="1">FP8 (1 byte)</option><option value="0.5">4-bit (0.5 bytes)</option></select></div>
+    <div class="row"><label>Context per request (K tokens, 1K = 1,024)</label><input type="range" id="kv-c" min="1" max="1024" value="128"><span class="val" id="kv-c-v"></span></div>
+    <div class="row"><label>GPU memory left after weights (GiB)</label><input type="range" id="kv-g" min="10" max="180" value="64"><span class="val" id="kv-g-v"></span></div>
+    <div class="stats"><div class="stat"><div class="v" id="kv-pt"></div><div class="l">per token</div></div><div class="stat"><div class="v" id="kv-pr"></div><div class="l">per request</div></div><div class="stat"><div class="v" id="kv-n"></div><div class="l">requests that fit</div></div><div class="stat"><div class="v" id="kv-x"></div><div class="l">vs BF16 KV</div></div></div>
+    <div class="say" id="kv-say"></div>
+  </div>
+  <ul>
+    <li><b>Detail:</b> serving engines (vLLM, SGLang, TensorRT-LLM) quantize the KV cache as it is written. FP8 KV roughly doubles the number of concurrent long-context requests per GPU at a small quality cost. That is why FP4 weights plus FP8 KV is the default pairing.</li>
+    <li><b>The bigger lever in 2026 is architecture</b>, more than the number format. DeepSeek V4.1-Flash stores FP4 main KV with compressed sparse attention, for about 890 bytes per token of global KV. A BF16 Llama-3.1-70B needs 320 KiB per token, which is 327,680 ÷ 890 ≈ 368 times as much. See <a href="../04-inference-optimization/02-kv-cache-and-context-caching.html">KV Cache and Context Caching</a>.</li>
+    <li>NVFP4 KV is also arriving in engines: TensorRT-LLM 1.3.0 (November 20, 2026) added it.</li>
+  </ul>
+  <div class="callout"><b>Test authority as well as answers.</b> If you go beyond lower precision to KV <em>compression</em>, the damage may not show in quality scores. A December 2026 preprint (arXiv:2612.14376, single author, three models) found three common compressors reversed 2,055 of 7,200 decisions that the uncompressed models got right, which is 28.5%. The compressed models followed lower-authority text instead of the governing instruction. Protecting spans of text by chat role and provenance removed 91% of those reversals, about 0.91 × 2,055 ≈ 1,870. Put instruction-hierarchy tests in the acceptance suite.</div>
+
+  <h2 id="qat">5. Quantization-Aware Training (QAT)</h2>
+  <p>Post-training quantization converts a model <em>after</em> it is trained. <dfn>Quantization-aware training (QAT)</dfn> simulates quantization <em>during</em> training instead.</p>
+  <ul><li><b>Result:</b> the model learns to make up for the lost precision.</li>
+  <li><b>Status:</b> the default for small and on-device models where 4 bits is the target. Google ships QAT int4 builds of Gemma, including Gemma 4 12B, and Apple says its third-generation foundation models used quantization-aware training.</li>
+  <li>Quantization-aware distillation, where the full-precision model is the teacher, is the same idea with a stronger signal (see <a href="05-knowledge-distillation.html#qad">Knowledge Distillation</a>).</li></ul>
+  <p>The quantization round trip from the first walkthrough, as Python you can edit. Try changing <code>bits</code> to 2 or 8.</p>
+  <div class="code" data-src="py-q" data-name="quantize.py"></div>
+
+  <h2 id="questions">6. Interview Questions</h2>
+  <p>Open each question, think first, then read the answer. Your "understood" marks are saved in this browser. Understood so far: <b id="und-n">0</b> of 3.</p>
+<section class="qcard" id="q1" data-q="1">
+<div class="qhead"><span class="qn">Q1</span><h3>Why do we use NF4 instead of standard Float4 for QLoRA?</h3></div>
+<div class="qbody">
+  <div class="think">Most LLM weights sit near zero in a bell curve. Where should 16 levels go to waste the fewest of them?<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">NF4 places its levels so each bin holds an equal share of a normal distribution. That avoids clustering and keeps the most information.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>The problem with standard Float4.</b> Its grid is fixed and does not match the real distribution of LLM weights, which usually follow a zero-centred normal distribution.</li>
+    <li><b>What NF4 does.</b> NF4 is a data type optimised so that each quantization <dfn>bin</dfn> (the range of values that round to one level) contains an equal number of values from the normal distribution.</li>
+    <li><b>Why that helps.</b> It prevents "clustering", where many weights crowd into a few levels, and keeps as much information (<dfn>entropy</dfn>) as possible.</li>
+    <li><b>The result.</b> Much higher accuracy than standard 4-bit integers.</li>
+  </ol>
+  <div id="w-nf4"></div>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">Why are NF4 levels closer together near zero?</div></div><div class="back">Most weights are near zero. Equal-share bins must be narrow where values are dense and wide where they are rare.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Would you serve a model in NF4?</div></div><div class="back">The guide calls bitsandbytes NF4 a training-time format: merge QLoRA adapters and requantize to a serving format before production.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="1"><div class="q">What does NF4 make equal across its bins?</div>
+    <button class="opt">The width of each bin</button><button class="opt">The share of normally distributed values in each bin</button><button class="opt">The number of bits per bin</button><button class="opt">The gradient in each bin</button>
+    <div class="fb">Equal-share bins fit the bell-shaped weights, so no level is wasted.</div></div>
+</div></section>
+<section class="qcard" id="q2" data-q="2">
+<div class="qhead"><span class="qn">Q2</span><h3>How does AWQ differ from GPTQ?</h3></div>
+<div class="qbody">
+  <div class="think">One method updates other weights to cancel errors; the other protects the important ones before rounding. Which is which?<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">GPTQ updates remaining weights layer by layer using second-order information. AWQ scales salient channels up before rounding and keeps everything in 4 bits.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>GPTQ.</b> It quantizes layer by layer. It uses approximate <dfn>second-order (Hessian)</dfn> information, which describes how the output error changes as several weights change together, from a calibration set. It updates the remaining weights so each layer's output error stays small.</li>
+    <li><b>AWQ.</b> It is activation-aware. It uses calibration activations to find the roughly 1% of salient input channels.</li>
+    <li><b>AWQ's trick.</b> It scales those channels up before quantization, so their relative rounding error shrinks, and folds the inverse scale into the previous operation. The AWQ walkthrough in section 2 shows the numbers.</li>
+    <li><b>Everything stays 4-bit.</b> That keeps kernels simple. The common misconception is that AWQ stores salient weights in higher precision; it does not.</li>
+    <li><b>Why AWQ often wins.</b> It needs no backpropagation or weight reconstruction. It generalises well across fields because it overfits the calibration set less, and it often beats GPTQ at 4 bits and below.</li>
+  </ol>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">Where does the inverse scale go?</div></div><div class="back">Into the operation before the layer, so the activation shrinks by the same factor the weight grew. The product stays the same.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Which kernels serve AWQ and GPTQ checkpoints?</div></div><div class="back">Marlin-family kernels in vLLM, SGLang and TensorRT-LLM.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="2"><div class="q">Which statement about AWQ is a misconception?</div>
+    <button class="opt">It uses calibration activations</button><button class="opt">It needs no backpropagation</button><button class="opt">It stores salient weights in higher precision</button><button class="opt">It scales salient channels before quantizing</button>
+    <div class="fb">Everything still ends up in 4 bits.</div></div>
+</div></section>
+<section class="qcard" id="q3" data-q="3">
+<div class="qhead"><span class="qn">Q3</span><h3>The team wants to move serving from FP8 to NVFP4 to cut cost. What do you check?</h3></div>
+<div class="qbody">
+  <div class="think">Name four areas to check before you would sign off.<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">Hardware, kernels, quality (including decision diffs), and the KV cache. The decision is the measured cost per million tokens at our SLO.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>Hardware.</b> NVFP4 needs Blackwell or Rubin tensor cores. On AMD the equivalent is MXFP4. Some engines requantize NVFP4 checkpoints to MXFP4 at load, so check quality recovery on that path.</li>
+    <li><b>Kernels.</b> Lower precision is not automatically faster. NVIDIA's own Dynamo recipe measured BF16 80% faster than NVFP4 on Marlin kernels and 12% faster on CuTeDSL. Benchmark the exact model, engine version and kernel backend at our real batch sizes and context lengths, on a throughput-versus-interactivity curve instead of one number.</li>
+    <li><b>Quality.</b> Run our task evals, beyond perplexity, with special attention to long-context and reasoning tasks. Prefer a vendor-published or QAT checkpoint over our own PTQ.</li>
+    <li><b>Decision diffs.</b> Diff individual decisions against the FP8 build, because classifiers and thresholds can flip while average accuracy stays flat.</li>
+    <li><b>The KV cache.</b> Weights shrink 2×, but at long context the KV cache may dominate memory. Pair FP4 weights with an FP8 KV cache and recompute how many concurrent sequences fit.</li>
+    <li><b>The decision.</b> Decide on the measured cost per million tokens at our <dfn>SLO</dfn> (service-level objective, the latency target we promise). The bit width alone does not decide it.</li>
+  </ol>
+  <div class="box" data-activity>
+    <h4>Try it: sign off the migration <span class="score" id="mg-score"></span></h4>
+    <p class="sub">Each line is a finding from a test (<span class="ex">example values</span>). Would it block the move to NVFP4?</p>
+    <div id="mg"></div>
+  </div>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">Why a curve instead of one throughput number?</div></div><div class="back">Speed depends on batch size and context length. A curve of throughput against interactivity shows where NVFP4 wins and where it loses at our real settings.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Weights shrink 2×; why might memory barely improve?</div></div><div class="back">At long context the KV cache may dominate. Unless the KV cache also shrinks, for example to FP8, the number of concurrent requests barely changes.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="3"><div class="q">What does the guide say finally decides the move?</div>
+    <button class="opt">The bit width</button><button class="opt">The vendor's benchmark</button><button class="opt">Perplexity alone</button><button class="opt">Measured cost per million tokens at our SLO</button>
+    <div class="fb">Measure on our model, engine, kernels and traffic.</div></div>
+</div></section>
+
+  <h2 id="quiz">7. Quiz <span class="score" id="quiz-score"></span></h2>
+  <div id="quiz"></div>
+  <h2 id="summary">Summary</h2>
+  <div class="summary"><ul>
+    <li>Quantization maps weights onto a few levels with a scale; fewer bits save memory but add rounding error.</li>
+    <li>NF4 fits normal weights; AWQ scales the ~1% salient channels before rounding; FP8 adds range; NVFP4 and MXFP4 use blocks of 16 and 32 with shared scales.</li>
+    <li>Lower precision is only faster on good kernels, and flat accuracy can hide flipped decisions.</li>
+    <li>GGUF for local use, EXL2/EXL3 for single-user NVIDIA, AWQ/GPTQ/FP8/FP4 checkpoints for datacenters; requantize NF4 before serving.</li>
+    <li>The KV cache can outgrow the weights: 128 KiB per token for Llama 3.1 8B in BF16. FP8 KV halves it; architecture changes cut far more.</li>
+    <li>QAT trains with simulated quantization and is the default for small on-device models.</li></ul></div>
+  <h2 id="refs">References</h2>
+  <ul class="refs">
+    <li>Dettmers et al. "QLoRA: Efficient Finetuning of Quantized LLMs" (2023)</li>
+    <li>Frantar et al. "GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers" (2022)</li>
+    <li>Lin et al. "AWQ: Activation-aware Weight Quantization for LLM Compression and Acceleration" (2023)</li>
+    <li>Ma et al. "The Era of 1-bit LLMs: All Large Language Models are in 1.58 Bits" (BitNet b1.58, 2024)</li>
+    <li>Open Compute Project. "OCP Microscaling Formats (MX) Specification" (2023)</li>
+    <li>NVIDIA. Vera Rubin NVL72</li>
+  </ul>
+  <p>Next: <a href="08-rlvr-and-reasoning-models.html">Training Reasoning Models: RLVR and GRPO</a> · Previous: <a href="06-synthetic-data-generation.html">Synthetic Data Generation</a></p>
+</div>
+<script id="py-q" type="text/plain">
+# Absmax quantization of one block of weights (example values)
+weights = [0.12, -0.45, 0.08, 0.91, -0.30, 0.02, -0.66, 0.25]
+bits = 4
+levels = 2 ** (bits - 1) - 1            # 4 bits -> integers -7 .. 7
+
+scale = max(abs(w) for w in weights) / levels
+q = [round(w / scale) for w in weights]  # stored as small integers
+back = [v * scale for v in q]            # what the model computes with
+err = [abs(w - b) for w, b in zip(weights, back)]
+
+print(f"bits = {bits}, integer range = -{levels} .. {levels}")
+print(f"scale = {max(abs(w) for w in weights)} / {levels} = {scale:.4f}")
+print("stored integers:", q)
+print("dequantized:    ", [round(b, 3) for b in back])
+print("rounding error: ", [round(e, 3) for e in err])
+print(f"mean error = {sum(err) / len(err):.4f}")
+</script>
+
+</div>
+<script>
+/* ================= shared helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const fmt=(n,d=0)=>Number(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+const SPEEDS=[['Slow',4200],['Normal',2600],['Fast',1300]];
+function makeWidget(id,title,W,H,slides){
+  const root=document.getElementById(id); root.className='wrap'; root.dataset.activity='';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next or Play, or press the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work"></div></div><div class="caption"></div>
+   <footer><span><button class="restart">&#8635; Start again</button> <button class="play">&#9654; Play</button> <select class="speed" aria-label="Play speed">${SPEEDS.map(([l,ms])=>`<option value="${ms}"${l==='Normal'?' selected':''}>${l}</option>`).join('')}</select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0,timer=null;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${s.svg.replace(/#AHH\)/g,'#ahh-'+id+')').replace(/#AH\)/g,'#ah-'+id+')')}</svg>`;
+    q('.work').innerHTML=s.panel||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  function stop(){if(timer)clearInterval(timer);timer=null;q('.play').innerHTML='&#9654; Play'}
+  function tick(){show(cur+1);if(cur>=slides.length-1)stop()}
+  function play(){if(cur>=slides.length-1)show(0);q('.play').innerHTML='&#10074;&#10074; Pause';timer=setInterval(tick,+q('.speed').value)}
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1),stop,get cur(){return cur},get n(){return slides.length},get playing(){return !!timer}};
+  q('.next').onclick=()=>{ACTIVE.w=api;stop();show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;stop();show(cur-1)};q('.restart').onclick=()=>{stop();show(0)};
+  q('.play').onclick=()=>{ACTIVE.w=api;timer?stop():play()};
+  q('.speed').onchange=()=>{if(timer){clearInterval(timer);timer=setInterval(tick,+q('.speed').value)}};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0); root._api=api; return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+/* ================= SVG drawing helpers ================= */
+function box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"${o.dash?' stroke-dasharray="5 4"':''}/>`;
+  const lh=o.lh||14,y0=o.top?y+16:y+h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${i===0?(o.fs||12):(o.fs2||11)}" font-weight="${i===0?600:400}" fill="${o.color||'#222'}">${esc(l)}</text>`});
+  return t+'</g>'}
+function region(x,y,w,h,title,hot,o={}){return `<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${o.fill||'none'}" stroke="${hot?'#e91e63':(o.stroke||'#bbb')}" stroke-dasharray="4 4" stroke-width="${hot?2:1}"/><text x="${x+8}" y="${y+15}" font-size="11" fill="${hot?'#e91e63':'#777'}" font-weight="600">${esc(title)}</text></g>`}
+function arrow(x1,y1,x2,y2,hot,dash){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+function pathArrow(d,hot,dash){return `<path d="${d}" fill="none" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+function label(x,y,t,o={}){return `<text x="${x}" y="${y}" font-size="${o.fs||12}" fill="${o.hot?'#e91e63':(o.fill||'#444')}" font-weight="${o.bold||o.hot?600:400}" text-anchor="${o.anchor||'start'}" class="${o.hot?'pop':''}">${o.raw?t:esc(t)}</text>`}
+// horizontal bar: grows from the left when hot
+function hbar(x,y,w,h,frac,hot,color){const ww=Math.max(0,Math.min(1,frac))*w;return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f1f1f5"/><rect x="${x}" y="${y}" width="${ww}" height="${h}" rx="3" fill="${hot?'#e91e63':(color||'#7e57c2')}" class="${hot?'grow':''}"/>`}
+// vertical bar: grows from the bottom when hot
+function vbar(x,base,w,hgt,hot,color){return `<rect x="${x}" y="${base-hgt}" width="${w}" height="${Math.max(0,hgt)}" rx="3" fill="${hot?'#e91e63':(color||'#7e57c2')}" class="${hot?'growv':''}"/>`}
+function cell(x,y,w,h,t,hot,o={}){return `<g class="${hot?(o.fly?'fly':'pop'):''}"${o.fly?` style="--dx:${o.fly[0]}px;--dy:${o.fly[1]}px"`:''}><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${hot?'#ffc9de':(o.fill||'#f5f3ff')}" stroke="${hot?'#e91e63':(o.stroke||'#9c8fe0')}" stroke-width="${hot?2:1}" rx="${o.rx||0}"/><text x="${x+w/2}" y="${y+h/2+4}" text-anchor="middle" font-family="${o.mono===false?'inherit':'Menlo,monospace'}" font-size="${o.fs||11.5}" fill="#222">${esc(t)}</text></g>`}
+/* flow walkthrough: nodes appear step by step. N: key->[x,y,w,h,lines,opts]; R: key->[x,y,w,h,title]; E: key->[x1,y1,x2,y2] | 'M..path' (prefix '~' for dashed) */
+function flowWalk(id,title,W,H,N,E,steps,R={}){const on=new Set();const slides=[];
+  steps.forEach(st=>{(st.add||[]).forEach(k=>on.add(k));(st.drop||[]).forEach(k=>on.delete(k));const hot=new Set(st.hot||st.add||[]);let g='';
+    on.forEach(k=>{if(R[k]){const [x,y,w,h,t,o]=R[k];g+=region(x,y,w,h,t,hot.has(k),o||{})}});
+    on.forEach(k=>{if(E[k]){let e=E[k],dash=false;if(typeof e==='string'&&e[0]==='~'){dash=true;e=e.slice(1)}if(Array.isArray(e)&&e[4]==='~')dash=true;g+=typeof e==='string'?pathArrow(e,hot.has(k),dash):arrow(e[0],e[1],e[2],e[3],hot.has(k),dash)}});
+    on.forEach(k=>{if(N[k]){const [x,y,w,h,l,o]=N[k];g+=box(x,y,w,h,l,hot.has(k),o||{})}});
+    if(st.extra)g+=st.extra;slides.push({svg:g,caption:st.c,panel:st.p})});
+  return makeWidget(id,title,W,H,slides)}
+// builder for custom walkthroughs: snap(caption,hot,panel) copies the state
+function builder(){const S={};const out=[];return {S,out,snap(caption,hot,panel){out.push({S:JSON.parse(JSON.stringify(S)),caption,hot:new Set(hot||[]),panel})}}}
+function buildWalk(id,title,W,H,b,render){return makeWidget(id,title,W,H,b.out.map(s=>({svg:render(s.S,s.hot),caption:s.caption,panel:s.panel})))}
+const T=(rows,hotRow)=>`<table>${rows.map((r,i)=>`<tr class="${i===hotRow?'hot':''}">${r.map((c,j)=>i===0&&rows.header!==false?`<th>${c}</th>`:`<td class="${j>0&&/^[\d$~≈.,×%\-\s]+/.test(String(c))?'num':''}">${c}</td>`).join('')}</tr>`).join('')}</table>`;
+const P=(h,body)=>`<h3>${h}</h3>${body}`;
+const F=(lines,hotIdx)=>lines.map((t,i)=>`<div class="f${hotIdx==='*'||(hotIdx||[]).includes(i)?' hot':''}">${t}</div>`).join('');
+/* ================= page-wide interactive basics ================= */
+function initBasics(PAGE_KEY){
+  const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+  window.markDone=function(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}};
+  document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,select'))markDone(e.target)});
+  document.addEventListener('input',e=>markDone(e.target));
+  $$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+  $$('.tabs').forEach(root=>{const bs=$$(':scope>.tabbar button',root),ps=$$(':scope>.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})});
+  $$('.think .reveal').forEach(b=>b.onclick=()=>b.closest('.think').classList.toggle('on'));
+  // inline one-question checks: <div class="mcq check" data-ans="i"> with .opt buttons and .fb
+  $$('.mcq.check').forEach(d=>{const ans=+d.dataset.ans,fb=d.querySelector('.fb'),why=fb.innerHTML;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');fb.innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why})});
+  // sortable + filterable tables
+  $$('table.sortable').forEach(t=>{const ths=$$('th',t.rows[0]);let dir={};
+    ths.forEach((th,c)=>th.onclick=()=>{const rows=[...t.rows].slice(1);dir[c]=!dir[c];const key=r=>{const v=r.cells[c].dataset.v??r.cells[c].textContent;const n=parseFloat(String(v).replace(/[^0-9.\-]/g,''));return isNaN(n)?String(v).toLowerCase():n};
+      rows.sort((a,b)=>{const x=key(a),y=key(b);return (x>y?1:x<y?-1:0)*(dir[c]?1:-1)});rows.forEach(r=>t.tBodies[0].appendChild(r))})});
+  $$('input.filter').forEach(inp=>inp.addEventListener('input',()=>{const t=document.getElementById(inp.dataset.for);const v=inp.value.trim().toLowerCase();let n=0;
+    [...t.rows].slice(1).forEach(r=>{const hit=!v||r.textContent.toLowerCase().includes(v);r.classList.toggle('hide',!hit);if(hit)n++});const c=document.getElementById(inp.dataset.for+'-n');if(c)c.textContent=v?`${n} of ${t.rows.length-1} rows match`:''}));
+  // question cards + "mark as understood" saved in localStorage
+  const KEY='sg-'+PAGE_KEY+'-understood';let und=[];try{und=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){und=[]}
+  const cards=$$('.qcard');
+  cards.forEach(c=>{const n=c.dataset.q;const h=c.querySelector('.qhead');h.insertAdjacentHTML('beforeend','<span class="tog">open ▾</span>');
+    h.onclick=()=>{c.classList.toggle('open');h.querySelector('.tog').textContent=c.classList.contains('open')?'close ▴':'open ▾'};
+    const btn=document.createElement('button');btn.className='understood-btn';c.querySelector('.qbody').appendChild(btn);
+    btn.onclick=()=>{const i=und.indexOf(n);if(i<0)und.push(n);else und.splice(i,1);try{localStorage.setItem(KEY,JSON.stringify(und))}catch(e){}paint()}});
+  function paint(){cards.forEach(c=>{const on=und.includes(c.dataset.q);c.classList.toggle('understood',on);c.querySelector('.understood-btn').textContent=on?'✓ Understood (click to undo)':'Mark as understood'});
+    const u=$('#und-n');if(u)u.textContent=cards.filter(c=>und.includes(c.dataset.q)).length}
+  paint();
+  if(location.hash){const c=document.getElementById(location.hash.slice(1));if(c&&c.classList.contains('qcard')){c.classList.add('open');setTimeout(()=>c.scrollIntoView(),0)}}
+}
+// multiple-choice quiz: Q = [[question, [options], answerIndex, why], ...]
+function quiz(rootSel,scoreSel,Q){let right=0,done=0;const root=$(rootSel);
+  Q.forEach(([q,opts,ans,why],qi)=>{const d=document.createElement('div');d.className='mcq';d.innerHTML=`<div class="q">${qi+1}. ${q}</div>`+opts.map(o=>`<button class="opt">${o}</button>`).join('')+`<div class="fb"></div>`;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');done++;if(i===ans)right++;b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');
+      d.querySelector('.fb').innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;$(scoreSel).textContent=`(${right} of ${done} right)`});root.appendChild(d)})}
+// sort / classify game: items = [[html, answerIndex, why], ...], choices = button labels
+function classify(rootSel,scoreSel,choices,items){let right=0,done=0;const root=$(rootSel);
+  items.forEach(([t,ans,why])=>{const d=document.createElement('div');d.className='item';d.innerHTML=`<div class="top"><span>${t}</span><span class="btns">${choices.map(c=>`<button>${c}</button>`).join('')}</span></div><div class="why"></div>`;
+    $$('button',d).forEach((b,i)=>b.onclick=()=>{if(d.dataset.a)return;d.dataset.a=1;done++;const ok=i===ans;if(ok)right++;d.classList.add(ok?'right':'wrong');b.style.fontWeight='700';
+      d.querySelector('.why').innerHTML=(ok?'✅ Right. ':`❌ The answer is "${choices[ans]}". `)+why;$(scoreSel).textContent=`${right} of ${done} right`});root.appendChild(d)})}
+// slider helper: wire inputs to a value label (id+'-v') and a recompute function
+function sliders(ids,fmtv,up){function run(){ids.forEach(id=>{const v=document.getElementById(id+'-v');if(v)v.textContent=fmtv[id]?fmtv[id](+document.getElementById(id).value):document.getElementById(id).value});up()}
+  ids.forEach(id=>document.getElementById(id).addEventListener('input',run));run();return run}
+/* ================= Python in the browser ================= */
+let PY=null,PYLOAD=null;
+function loadPy(out){if(PY)return Promise.resolve(PY);if(PYLOAD)return PYLOAD;out.textContent='Loading Python in your browser. The first time takes 10 to 20 seconds…';
+  PYLOAD=(async()=>{await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+    PY=await loadPyodide();return PY})();return PYLOAD}
+function initCode(){$$('.code').forEach(el=>{const src=document.getElementById(el.dataset.src).textContent.replace(/^\n/,'');
+  el.innerHTML=`<div class="bar"><span>${el.dataset.name||'main.py'} · Python 3</span><span><button class="reset">Reset</button> <button class="run primary">Run</button></span></div><textarea spellcheck="false" rows="${el.dataset.rows||src.split('\n').length+1}"></textarea><pre class="out">Press Run to see the output.</pre>`;
+  const ta=el.querySelector('textarea'),out=el.querySelector('.out'),run=el.querySelector('.run');ta.value=src;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  el.querySelector('.reset').onclick=()=>{ta.value=src;out.textContent='Press Run to see the output.'};
+  run.onclick=async()=>{run.disabled=true;try{const p=await loadPy(out);let buf='';p.setStdout({batched:t=>{buf+=t+'\n'}});p.setStderr({batched:t=>{buf+=t+'\n'}});out.textContent='Running…';
+    try{await p.runPythonAsync(ta.value)}catch(err){buf+=String(err.message||err)}out.textContent=buf||'(no output)'}catch(err){out.textContent=String(err.message||err)}run.disabled=false}})}
+
+</script>
+<script>
+const WTS=[0.12,-0.45,0.08,0.91,-0.30,0.02,-0.66,0.25];
+function absq(w,bits){const L=2**(bits-1)-1,s=Math.max(...w.map(Math.abs))/L,q=w.map(v=>Math.round(v/s)),d=q.map(v=>v*s);return {L,s,q,d,e:w.map((v,i)=>Math.abs(v-d[i]))}}
+/* ===== W1: absmax 4-bit ===== */
+(function(){const r=absq(WTS,4),r2=absq(WTS,2);const b=builder(),S=b.S;S.rows=['w'];S.ax=false;
+ function render(s,hot){let g='';const X=i=>124+i*54;const row=(y,lab,vals,k,f)=>{g+=label(94,y+19,lab,{anchor:'end',fs:11.5,bold:true,hot:hot.has(k)});vals.forEach((v,i)=>g+=cell(X(i)-24,y,52,28,f(v),hot.has(k)||(hot.has('max')&&k==='w'&&i===3),{fill:k==='q'||k==='q2'?'#fff3e0':'#f5f3ff',stroke:k==='q'||k==='q2'?'#ffb74d':'#9c8fe0'}))};
+  const R={w:['weights',WTS,v=>v.toFixed(2)],div:['÷ scale',WTS.map(v=>v/r.s),v=>v.toFixed(2)],q:['4-bit ints',r.q,v=>String(v)],d:['back',r.d,v=>v.toFixed(2)],e:['error',r.e,v=>v.toFixed(2)],q2:['2-bit ints',r2.q,v=>String(v)],e2:['2-bit error',r2.e,v=>v.toFixed(2)]};
+  s.rows.forEach((k,j)=>{const [l,v,f]=R[k];row(20+j*40,l,v,k,f)});
+  if(s.ax){const y=20+s.rows.length*40+20,lv=s.ax;g+=`<line x1="40" y1="${y}" x2="520" y2="${y}" stroke="#999"/>`;for(let i=-lv;i<=lv;i++){const x=280+i*(220/lv);g+=`<line x1="${x}" y1="${y-6}" x2="${x}" y2="${y+6}" stroke="#7e57c2" stroke-width="2"/>`+label(x,y+20,String(i),{anchor:'middle',fs:10.5})}g+=label(40,y-10,`the ${2*lv+1} integer levels used`,{fs:11,fill:'#555'})}
+  return g}
+ b.snap('Take one block of 8 weights. They are 16-bit decimals, here example values.',['w'],P('Goal','<p>Store each weight in 4 bits instead of 16, and lose as little accuracy as possible.</p>'));
+ S.ax=7;b.snap('4 bits can hold 2⁴ = 16 values. This simple method, called <b>absmax</b>, uses the whole numbers −7 to 7 so that zero is exact.',[],P('Levels',F(['2 × 2 × 2 × 2 = 16 values','used here: −7 … 7 (15 levels)'],'*')));
+ b.snap('Find the largest weight by size: |0.91| is the biggest.',['max'],'');
+ b.snap(`The <b>scale</b> maps the largest weight onto the top level: 0.91 ÷ 7 = ${r.s.toFixed(2)}.`,[],P('Scale',F(['scale = max |w| ÷ 7 = 0.91 ÷ 7 = 0.13'],[0])));
+ S.rows=['w','div'];b.snap('Divide every weight by the scale. For example −0.45 ÷ 0.13 = −3.46.',['div'],'');
+ S.rows=['w','div','q'];b.snap('Round to the nearest whole number. These small integers are what is stored, 4 bits each.',['q'],P('Rounding',F(['−3.46 → −3','0.92 → 1','−5.08 → −5'],'*')));
+ b.snap('Storage: 8 weights × 4 bits = 32 bits, plus one shared scale. In 16 bits the block would take 8 × 16 = 128 bits.',[],P('Memory','<p>That is why a block format carries a little extra: the scale. Section 2 counts it for NVFP4 and MXFP4.</p>'));
+ S.rows=['w','q','d'];b.snap('To compute, the model turns the integers back: integer × scale. For example −3 × 0.13 = −0.39.',['d'],'');
+ S.rows=['w','d','e'];b.snap('The rounding error is the gap between the original and the result. The biggest here is 0.06, for −0.45.',['e'],'');
+ b.snap(`The mean error over the block is ${(r.e.reduce((a,b)=>a+b,0)/8).toFixed(3)}. This error is the source of the guide’s 1–2% quality loss for 4-bit integers.`,['e'],P('Mean error',F([`(${r.e.map(v=>v.toFixed(2)).join(' + ')}) ÷ 8 = ${(r.e.reduce((a,b)=>a+b,0)/8).toFixed(3)}`],[0])));
+ S.rows=['w','q2','e2'];S.ax=1;b.snap(`At 2 bits only −1, 0 and 1 are used. Most weights collapse to 0 and the mean error rises to ${(r2.e.reduce((a,b)=>a+b,0)/8).toFixed(3)}. That is why naive 2-bit loses 10–15% quality.`,['q2','e2'],P('2 bits',F(['scale = 0.91 ÷ 1 = 0.91',`mean error = ${(r2.e.reduce((a,b)=>a+b,0)/8).toFixed(3)}`],'*')));
+ buildWalk('w-q4','Quantizing 8 weights to 4 bits, step by step',540,330,b,render)})();
+/* ===== weight size widget ===== */
+(function(){sliders(['ws-n'],{'ws-n':v=>v+'B'},()=>{const n=+$('#ws-n').value;const R=[['BF16',16],['FP8',8],['NVFP4 (4 + 8/16)',4.5],['MXFP4 (4 + 8/32)',4.25],['Ternary (Bonsai average)',1.72]];const mx=n*16/8;
+ $('#ws-bars').innerHTML=R.map(([l,b])=>`<div class="br"><span>${l}: ${b} bits</span><span class="track"><i style="width:${100*b/16}%"></i></span><span>${fmt(n*b/8,1)} GB</span></div>`).join('');
+ $('#ws-say').innerHTML=`${n}B × 16 bits ÷ 8 = <b>${fmt(mx,1)} GB</b> in BF16. NVFP4 needs ${n}B × 4.5 ÷ 8 = <b>${fmt(n*4.5/8,1)} GB</b>, which is ${(100*4.5/16).toFixed(0)}% of BF16. These count weights only; real files also keep some layers in higher precision.`+(n>=1000?' For comparison, Amazon Ergo (1.1T) publishes 2.22 TB in BF16 and 626 GB in MXFP4.':'')})})();
+/* ===== W2: AWQ ===== */
+(function(){const x=[1,1,20,1],w=[0.31,-0.42,0.27,0.18];const b=builder(),S=b.S;S.k=0;
+ function render(s,hot){let g=label(20,20,'One output = Σ weight × activation over 4 input channels (example values)',{fs:11.5,fill:'#555'});
+  const col=['Channel','Activation x','Weight w','4-bit w','w × x'];col.forEach((c,j)=>g+=label(20,50+j*36,c,{fs:11.5,bold:true}));
+  for(let i=0;i<4;i++){const X=150+i*90,sal=i===2&&s.k>=6;
+   g+=cell(X,34,80,26,'ch '+(i+1),sal&&hot.has('sal'),{mono:false});
+   if(s.k>=1)g+=cell(X,70,80,26,String(s.xs?s.xs[i]:x[i]),hot.has('x')||(i===2&&hot.has('x3')),{fill:'#e3f2fd',stroke:'#64b5f6'});
+   if(s.k>=2)g+=cell(X,106,80,26,(s.ws?s.ws[i]:w[i]).toFixed(2),hot.has('w')||(i===2&&hot.has('w3')));
+   if(s.qs)g+=cell(X,142,80,26,s.qs[i].toFixed(4).replace(/0+$/,'').replace(/\.$/,''),hot.has('q')||(i===2&&hot.has('q3')),{fill:'#fff3e0',stroke:'#ffb74d'});
+   if(s.pr)g+=cell(X,178,80,26,s.pr[i].toFixed(3),hot.has('p')||(i===2&&hot.has('p3')))}
+  if(s.out)g+=label(20,240,s.out,{fs:13,bold:true,hot:hot.has('o')});if(s.out2)g+=label(20,266,s.out2,{fs:13,bold:true,hot:hot.has('o2')});return g}
+ S.k=1;b.snap('A layer’s output adds up weight × activation over its input channels. Here channel 3’s activation is 20, much larger than the others (example values).',['x'],'');
+ S.k=2;b.snap('These are the 16-bit weights for the four channels.',['w'],'');
+ S.pr=w.map((v,i)=>v*x[i]);S.out='True output = 0.31 − 0.42 + 0.27 × 20 + 0.18 = 5.47';b.snap('The true output is 0.31 × 1 − 0.42 × 1 + 0.27 × 20 + 0.18 × 1 = <b>5.47</b>.',['p','o'],'');
+ S.qs=absq(w,4).d;S.pr=S.qs.map((v,i)=>v*x[i]);b.snap('Plain 4-bit absmax: scale = 0.42 ÷ 7 = 0.06. Channel 3’s 0.27 becomes 4.5 steps, rounded to 5, so 0.30.',['q3'],P('Rounding channel 3',F(['0.27 ÷ 0.06 = 4.5 → 5','5 × 0.06 = 0.30','error = 0.03'],'*')));
+ S.out2='Plain 4-bit output = 0.30 − 0.42 + 0.30 × 20 + 0.18 = 6.06 (error 0.59)';b.snap('That 0.03 error is multiplied by the activation 20, giving 0.6. The output becomes 6.06 instead of 5.47.',['p3','o2'],P('Why it matters','<p>A small weight error on a channel with a big activation becomes a big output error.</p>'));
+ S.k=6;b.snap('Channel 3 is <b>salient</b>: it multiplies a large activation. AWQ finds such channels, about 1% of weights in real models, from a calibration set.',['sal'],'');
+ S.qs=null;S.pr=null;S.out2='';S.ws=[0.31,-0.42,0.54,0.18];S.xs=[1,1,10,1];b.snap('AWQ scales channel 3’s weight up by 2, to 0.54, and folds the inverse into the previous operation, so channel 3’s activation becomes 20 ÷ 2 = 10.',['w3','x3'],P('Same maths',F(['0.27 × 20 = 5.4','0.54 × 10 = 5.4'],'*')+'<p>The product is unchanged, so the true output is still 5.47.</p>'));
+ const r=absq(S.ws,4);S.qs=r.d;S.pr=r.d.map((v,i)=>v*S.xs[i]);b.snap(`Now quantize: scale = 0.54 ÷ 7 = ${r.s.toFixed(4)}. Channel 3’s 0.54 lands exactly on level 7, with no error.`,['q','q3'],P('New rounding',F(r.d.map((v,i)=>`${S.ws[i]} → ${r.q[i]} × ${r.s.toFixed(4)} = ${v.toFixed(4)}`),[2])));
+ const o=S.pr.reduce((a,b)=>a+b,0);S.out2=`AWQ 4-bit output = ${o.toFixed(3)} (error ${Math.abs(o-5.47).toFixed(3)})`;b.snap(`The output is ${o.toFixed(3)}, an error of only ${Math.abs(o-5.47).toFixed(3)}, against 0.59 before. The other channels lost a little precision, but they multiply small activations.`,['p','o2'],'');
+ b.snap('Every weight is still stored in 4 bits, so no mixed precision is needed and the kernels stay simple. AWQ needs no backpropagation, only a small calibration set.',['q'],P('The misconception','<p>AWQ does not keep salient weights in higher precision. It protects them by scaling before rounding.</p>'));
+ buildWalk('w-awq','AWQ on four channels: protect the salient one by scaling',540,290,b,render)})();
+/* ===== W3: float layouts and block scaling ===== */
+(function(){const b=builder(),S=b.S;S.view='';
+ const lay=(y,name,e,m,hot)=>{let g=label(20,y+18,name,{fs:12,bold:true,hot});let x=110;const cellf=(t,c)=>{g+=`<rect x="${x}" y="${y}" width="30" height="26" fill="${c}" stroke="#fff" class="${hot?'pop':''}"/><text x="${x+15}" y="${y+17}" text-anchor="middle" font-size="11" fill="#fff" font-weight="600">${t}</text>`;x+=30};cellf('S','#78909c');for(let i=0;i<e;i++)cellf('E','#7e57c2');for(let i=0;i<m;i++)cellf('M','#26a69a');g+=label(x+10,y+18,`${1+e+m} bits = 1 + ${e} + ${m}`,{fs:11});return g};
+ function render(s,hot){let g='';
+  if(s.view==='lay'){g+=lay(30,'E4M3',4,3,hot.has('e4'))+lay(80,'E5M2',5,2,hot.has('e5'))+lay(130,'E2M1',2,1,hot.has('e2'));g+=label(20,200,'S = sign, E = exponent (range), M = mantissa (precision)',{fs:11,fill:'#777'})}
+  if(s.view==='nv'||s.view==='mx'){const n=s.view==='nv'?16:32,cw=s.view==='nv'?28:14;g+=label(20,24,s.view==='nv'?'NVFP4 block: 16 values share one FP8 (E4M3) scale':'MXFP4 block: 32 values share one E8M0 (power-of-two) scale',{fs:12,bold:true});
+   for(let i=0;i<n;i++)g+=`<rect x="${20+i*cw}" y="40" width="${cw-2}" height="34" fill="${hot.has('vals')?'#ffc9de':'#ede7f6'}" stroke="${hot.has('vals')?'#e91e63':'#b39ddb'}" class="${hot.has('vals')?'pop':''}"/>`;
+   g+=label(20,92,`${n} values × 4 bits = ${n*4} bits`,{fs:11.5});g+=`<rect x="20" y="104" width="60" height="34" fill="${hot.has('sc')?'#e91e63':'#ffb74d'}" class="${hot.has('sc')?'pop':''}"/>`+label(50,126,'scale',{anchor:'middle',fs:11,fill:'#fff',bold:true})+label(90,126,'8 bits',{fs:11.5});
+   if(s.tot)g+=label(20,170,`(${n*4} + 8) ÷ ${n} = ${((n*4+8)/n).toFixed(2)} bits per value`,{fs:14,bold:true,hot:hot.has('tot')});
+   if(s.view==='nv'&&s.pt)g+=label(20,200,'plus one FP32 scale for the whole tensor: tiny when a tensor has millions of values',{fs:11.5,hot:hot.has('pt')})}
+  if(s.view==='cmp'){g+=label(20,24,'Bits per weight, including block scales',{fs:12,bold:true});[['BF16',16],['FP8',8],['NVFP4',4.5],['MXFP4',4.25]].forEach(([l,v],i)=>{const y=44+i*44;g+=label(20,y+16,l,{fs:12,bold:true})+hbar(90,y,360,24,v/16,hot.has('c'+i))+label(460,y+17,v+' bits',{fs:12,bold:true})})}
+  return g}
+ S.view='lay';b.snap('A floating-point number has a <b>sign</b> bit, <b>exponent</b> bits that set its range, and <b>mantissa</b> bits that set its precision. The format names count them.',[],P('Reading a name','<p>E4M3 means 4 exponent bits and 3 mantissa bits. With the sign bit that is 1 + 4 + 3 = 8 bits.</p>'));
+ b.snap('<b>E4M3</b> is the FP8 variant used for weights and activations: more mantissa bits, so more precision.',['e4'],'');
+ b.snap('<b>E5M2</b> is the FP8 variant used where range matters more, for gradients: one more exponent bit and one less mantissa bit.',['e5'],'');
+ b.snap('<b>E2M1</b> is FP4: 1 + 2 + 1 = 4 bits. With so few bits, each value needs help from a shared scale.',['e2'],'');
+ S.view='nv';b.snap('<b>NVFP4</b> groups values in blocks of 16. Each value is a 4-bit E2M1 float.',['vals'],P('Block scaling','<p>All values in a block are multiplied by the same scale, so the 4-bit numbers only need to describe their size relative to the block.</p>'));
+ b.snap('Each NVFP4 block has one FP8 (E4M3) scale: 8 extra bits per block.',['sc'],'');
+ S.tot=true;b.snap('So NVFP4 costs (16 × 4 + 8) ÷ 16 = 72 ÷ 16 = <b>4.5 bits</b> per value.',['tot'],'');
+ S.pt=true;b.snap('NVFP4 also keeps one FP32 scale for the whole tensor. Spread over millions of values, that adds almost nothing.',['pt'],'');
+ S.view='mx';S.tot=false;b.snap('<b>MXFP4</b> (OCP Microscaling) uses bigger blocks of 32 values.',['vals'],'');
+ b.snap('Its scale is <b>E8M0</b>: 8 exponent bits and no mantissa, so the scale can only be a power of two, such as 2, 4 or ½.',['sc'],'');
+ S.tot=true;b.snap('MXFP4 costs (32 × 4 + 8) ÷ 32 = 136 ÷ 32 = <b>4.25 bits</b> per value. Its blocks are bigger and its scale is coarser than NVFP4’s.',['tot'],'');
+ S.view='cmp';b.snap('Side by side: NVFP4 at 4.5 bits is 4.5 ÷ 16 ≈ 28% of BF16’s memory per weight, and MXFP4 at 4.25 bits is about 27%.',['c2','c3'],T([['Format','Block','Scale'],['NVFP4','16','FP8 E4M3 + FP32 per tensor'],['MXFP4','32','E8M0 power of two']]));
+ buildWalk('w-fp4','Float layouts, and how FP4 block scaling adds up',540,260,b,render)})();
+/* ===== kernel speed ===== */
+(function(){const K=[['BF16',1.8],['NVFP4 + CuTeDSL',1.8/1.12],['NVFP4 + Marlin',1.0]];const st=$('#kn-steps');K.forEach((k,i)=>{const bt=document.createElement('button');bt.textContent=k[0];bt.onclick=()=>show(i);st.appendChild(bt)});
+ function show(i){$$('button',st).forEach((x,j)=>x.classList.toggle('on',j===i));$('#kn-bars').innerHTML=K.map(([l,v],j)=>`<div class="br"><span>${l}</span><span class="track"><i class="${j===i?'bad':''}" style="width:${100*v/1.8}%"></i></span><span>${v.toFixed(2)}</span></div>`).join('');
+  $('#kn-say').innerHTML=i===0?'BF16 is the fastest path in this recipe: 1.80 on this scale.':i===1?`NVFP4 with CuTeDSL kernels: 1.80 ÷ 1.12 = 1.61. Better than Marlin, still 12% slower than BF16. vLLM v0.30.0 made this the default NVFP4 W4A16 path on SM100/103.`:'NVFP4 with Marlin kernels: 1.00. BF16 runs 80% faster than this, even though BF16 uses about 4 times the bits.'}
+ show(2)})();
+/* ===== W4: decision flips ===== */
+(function(){const b=builder(),S=b.S;S.bars=[];
+ const B={noise:['Noise: restarts, engine, batch size, kernels (at most)',22,'#9e9e9e'],q4:['Q4_K_M: answers flipped',84,'#ef6c00'],nv:['NVFP4: answers flipped',136,'#e53935'],net:['NVFP4: net accuracy lost (0.65 points)',15.6,'#7e57c2']};
+ function render(s,hot){let g=label(20,20,'Cloudflare’s Clef decision model (27B), 2,400 questions',{fs:12,bold:true});
+  s.bars.forEach((k,i)=>{const [l,v,c]=B[k],y=44+i*52;g+=label(20,y,l,{fs:11.5,hot:hot.has(k)});g+=hbar(20,y+6,400,22,v/140,hot.has(k),c);g+=label(430,y+22,'≈ '+fmt(v,v%1?1:0),{fs:12.5,bold:true})});
+  if(s.exp){g=label(20,20,'Separate exploratory run at Q4_K_M: 31,275 test items',{fs:12,bold:true})+label(20,60,'Net accuracy change',{fs:11.5})+hbar(20,66,400,22,6/440,false,'#7e57c2')+label(430,82,'6 items',{fs:12.5,bold:true})+label(20,116,'Decisions that got worse',{fs:11.5})+hbar(20,122,400,22,436/440,hot.has('w'),'#e53935')+label(430,138,'436',{fs:12.5,bold:true})+label(20,180,'For the net change to be only 6, the decisions that got better must be within 6 of 436.',{fs:12,hot:hot.has('w')})}
+  return g}
+ b.snap('A study (arXiv:2611.15671, November 2026) ran 2,400 questions through Cloudflare’s Clef decision model, a 27B model, at different precisions.',[],'');
+ S.bars=['noise'];b.snap('First the noise floor: restarts and engine, batch-size and kernel changes moved at most 0.92% of answers. 0.0092 × 2,400 ≈ 22.',['noise'],P('Noise',F(['0.0092 × 2,400 = 22.08'],[0])));
+ S.bars=['noise','q4'];b.snap('<b>Q4_K_M</b>, a 4-bit GGUF format, flipped 3.50% of answers: 0.035 × 2,400 = 84 answers.',['q4'],P('Flips',F(['0.035 × 2,400 = 84'],[0])));
+ b.snap('Yet the net accuracy of Q4_K_M barely changed. So about as many answers went wrong-to-right as right-to-wrong.',['q4'],P('Hidden movement','<p>An accuracy score alone would say "no change".</p>'));
+ S.bars=['noise','q4','nv'];b.snap('<b>NVFP4</b> flipped 5.67%: 0.0567 × 2,400 ≈ 136 answers.',['nv'],P('Flips',F(['0.0567 × 2,400 = 136.08'],[0])));
+ S.bars=['noise','q4','nv','net'];b.snap('NVFP4 also cost 0.65 accuracy points: 0.0065 × 2,400 ≈ 16 questions net. Far fewer than the 136 that moved.',['net'],'');
+ b.snap('Both precisions moved far more answers than the noise floor: 84 and 136 against at most 22. The flips come from the precision change.',['noise','q4','nv'],'');
+ S.exp=true;b.snap('In a separate exploratory run at Q4_K_M, net accuracy moved by just 6 of 31,275 test items, while 436 decisions got worse.',['w'],P('Lesson','<p>A cutoff tuned on the old precision may now sit in the wrong place.</p>'));
+ b.snap('So if anything downstream compares a score to a cutoff, re-fit the cutoff after a precision change, and diff individual decisions.',[],'');
+ buildWalk('w-flip','Flat accuracy, moved decisions',540,260,b,render)})();
+/* ===== format chooser ===== */
+classify('#fm','#fm-score',['GGUF','EXL2 / EXL3','Datacenter format'],[
+ ['Run a model on a MacBook with Ollama.',0,'GGUF is the local format for llama.cpp, Ollama and LM Studio, and works on Mac.'],
+ ['The fastest single-user chat on a home NVIDIA RTX GPU.',1,'EXL2/EXL3 are very fast on consumer NVIDIA GPUs for single-user inference.'],
+ ['Serve 500 tenants with vLLM on H100s.',2,'AWQ/GPTQ int4 or FP8 checkpoints with Marlin-family kernels suit multi-tenant serving.'],
+ ['Put a QLoRA fine-tune into production on vLLM.',2,'Merge the adapters and requantize from NF4 to a serving format first.'],
+ ['One portable file that runs on Windows and Linux laptops, partly on CPU.',0,'GGUF is a single, cross-platform file with CPU plus GPU offloading.']]);
+/* ===== W5: KV cache arithmetic ===== */
+(function(){const b=builder(),S=b.S;S.f=[];S.bars=[];
+ const BR={w:['BF16 weights (8B)',16,'#9e9e9e'],k128:['BF16 KV, 128K tokens',16,'#7e57c2'],k1m:['BF16 KV, 1M tokens',128,'#e53935'],f8:['FP8 KV, 128K tokens',8,'#26a69a'],f4:['4-bit KV, 128K tokens',4,'#43a047']};
+ function render(s,hot){let g='';if(s.f.length){g+=label(20,24,'Bytes per token =',{fs:13,bold:true});let x=140;s.f.forEach(([t,sub],i)=>{const h=hot.has('f'+i);g+=cell(x,8,58,28,t,h,{fs:13})+label(x+29,52,sub,{anchor:'middle',fs:10,fill:'#666'});x+=64;if(i<s.f.length-1)g+=label(x-4,28,'×',{anchor:'middle',fs:13})})}
+  if(s.res)g+=label(20,86,s.res,{fs:13.5,bold:true,hot:hot.has('res')});
+  s.bars.forEach((k,i)=>{const [l,v,c]=BR[k],y=110+i*38;g+=label(20,y+15,l,{fs:11.5,hot:hot.has(k)})+hbar(180,y,280,22,v/128,hot.has(k),c)+label(470,y+16,v+' GB',{fs:12,bold:true})});return g}
+ S.f=[['2','K and V']];b.snap('Each token stores a <b>key</b> and a <b>value</b> vector in every layer, so the count starts with 2.',['f0'],P('Llama 3.1 8B','<ul><li>32 layers</li><li>8 KV heads</li><li>head dimension 128</li></ul>'));
+ S.f.push(['32','layers']);b.snap('Every one of the 32 layers keeps its own keys and values.',['f1'],'');
+ S.f.push(['8','KV heads']);b.snap('Each layer has 8 KV heads.',['f2'],'');
+ S.f.push(['128','head dim']);b.snap('Each head’s vector has 128 numbers.',['f3'],'');
+ S.f.push(['2','bytes']);b.snap('In BF16 each number takes 2 bytes.',['f4'],'');
+ S.res='= 131,072 bytes = 128 KiB per token';b.snap('Multiply: 2 × 32 × 8 × 128 × 2 = 131,072 bytes. 1 KiB is 1,024 bytes, so that is <b>128 KiB per token</b>.',['res'],P('Arithmetic',F(['2 × 32 = 64','64 × 8 = 512','512 × 128 = 65,536','65,536 × 2 = 131,072 bytes','131,072 ÷ 1,024 = 128 KiB'],'*')));
+ S.bars=['w','k128'];b.snap('A 128K-token context (131,072 tokens) needs 131,072 × 128 KiB = 16 GiB: as much as the 16 GB of BF16 weights.',['k128'],P('128K tokens',F(['131,072 × 131,072 bytes = 16 GiB'],[0])));
+ S.bars=['w','k128','k1m'];b.snap('At 1M tokens (2²⁰) the KV cache is 128 GB, eight times the weights.',['k1m'],'');
+ S.bars=['w','k128','f8'];b.snap('An <b>FP8</b> KV cache uses 1 byte per number: half, 64 KiB per token, so 8 GB at 128K.',['f8'],'');
+ S.bars=['w','k128','f8','f4'];b.snap('A <b>4-bit</b> KV cache is a quarter: 32 KiB per token, 4 GB at 128K.',['f4'],'');
+ b.snap('With 64 GB free for KV (an example value), BF16 fits 64 ÷ 16 = 4 requests of 128K tokens, and FP8 fits 64 ÷ 8 = 8. That is the guide’s "roughly doubles".',['f8'],P('Concurrency',F(['BF16: 64 ÷ 16 = 4 requests','FP8: 64 ÷ 8 = 8 requests'],'*')));
+ S.bars=[];S.f=[];S.res='DeepSeek V4.1-Flash ≈ 890 bytes per token vs BF16 Llama-3.1-70B = 320 KiB';b.snap('Architecture is the bigger lever: DeepSeek V4.1-Flash needs about 890 bytes of global KV per token, against 320 KiB = 327,680 bytes for BF16 Llama-3.1-70B, about 368 times less.',['res'],P('Ratio',F(['320 × 1,024 = 327,680 bytes','327,680 ÷ 890 ≈ 368'],'*')));
+ buildWalk('w-kv','KV cache size for Llama 3.1 8B, computed term by term',540,300,b,render)})();
+/* ===== KV calculator ===== */
+(function(){const ids=['kv-l','kv-h','kv-d','kv-b','kv-c','kv-g'];function up(){const L=+$('#kv-l').value,H=+$('#kv-h').value,D=+$('#kv-d').value,B=+$('#kv-b').value,C=+$('#kv-c').value*1024,G=+$('#kv-g').value;
+ $('#kv-c-v').textContent=$('#kv-c').value+'K';$('#kv-g-v').textContent=G+' GiB';const pt=2*L*H*D*B,pr=pt*C,n=Math.floor(G*2**30/pr),n16=Math.floor(G*2**30/(2*L*H*D*2*C));
+ $('#kv-pt').textContent=fmt(pt/1024,1)+' KiB';$('#kv-pr').textContent=fmt(pr/2**30,2)+' GiB';$('#kv-n').textContent=fmt(n);$('#kv-x').textContent=n16?fmt(n/n16,1)+'×':'–';
+ const s=$('#kv-say');s.classList.toggle('bad',n<1);s.innerHTML=`2 × ${L} × ${H} × ${D} × ${B} = <b>${fmt(pt)} bytes</b> (${fmt(pt/1024,1)} KiB) per token. A ${fmt(C)}-token request needs ${fmt(pr/2**30,2)} GiB, so ${G} GiB fits <b>${fmt(n)}</b> such request${n===1?'':'s'}`+(B<2?`, against ${fmt(n16)} with a BF16 KV cache.`:'.')+(n<1?' Not even one request fits: shorten the context, shrink the KV cache, or add memory.':'')}
+ ids.forEach(i=>{$('#'+i).addEventListener('input',up);$('#'+i).addEventListener('change',up)});up()})();
+/* ===== W6: NF4 bins (in Q1) ===== */
+(function(){const erf=x=>{const t=1/(1+0.3275911*Math.abs(x)),y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);return x>=0?y:-y},cdf=z=>0.5*(1+erf(z/Math.SQRT2));
+ const inv=p=>{let lo=-6,hi=6;for(let i=0;i<60;i++){const m=(lo+hi)/2;cdf(m)<p?lo=m:hi=m}return (lo+hi)/2};
+ const SD=1/3;const uni=[...Array(16)].map((_,i)=>-1+i*2/15),nfq=[...Array(16)].map((_,i)=>inv((i+0.5)/16)),mx=Math.max(...nfq.map(Math.abs)),nf=nfq.map(v=>v/mx);
+ const share=lv=>lv.map((v,i)=>{const a=i?(lv[i-1]+v)/2:-Infinity,c=i<15?(v+lv[i+1])/2:Infinity;return cdf(c/SD)-cdf(a/SD)});
+ const su=share(uni),nfw=nfq.map(v=>v*SD),snf=share(nfw);const b=builder(),S=b.S;S.lv=null;S.sh=null;S.bell=true;
+ function render(s,hot){const X=v=>280+v*240;let g=`<line x1="30" y1="200" x2="530" y2="200" stroke="#bbb"/>`;
+  if(s.bell){let d='';for(let i=0;i<=100;i++){const v=-1+i/50,y=Math.exp(-v*v/(2*SD*SD));d+=(d?'L':'M')+X(v).toFixed(1)+','+(200-y*150).toFixed(1)}g+=`<path d="${d}" fill="#ede7f6" stroke="#7e57c2" stroke-width="1.6"/>`+label(X(0),40,'weights: most near 0 (example spread)',{anchor:'middle',fs:11,fill:'#555'})}
+  if(s.lv)s.lv.forEach((v,i)=>g+=`<line x1="${X(v)}" y1="190" x2="${X(v)}" y2="210" stroke="${hot.has('lv')?'#e91e63':'#333'}" stroke-width="2" class="${hot.has('lv')?'pop':''}"/>`);
+  if(s.sh)s.sh.forEach((p,i)=>{const x=40+i*31;g+=vbar(x,300,24,Math.min(70,p*350),hot.has('sh'),p>0.1?'#e53935':'#7e57c2')+label(x+12,312,(100*p).toFixed(0)+'%',{anchor:'middle',fs:9.5})});
+  if(s.sh)g+=label(30,222,'share of all weights rounding to each of the 16 levels:',{fs:11,fill:'#555'});return g}
+ b.snap('LLM weights usually follow a zero-centred normal distribution: a bell curve with most values near 0. The spread here is an example value.',[],P('The question','<p>You have 16 levels. Where should they go?</p>'));
+ S.lv=uni;b.snap('A standard 4-bit grid spaces its 16 levels evenly from −1 to 1.',['lv'],'');
+ S.sh=su;b.snap(`Count how many weights round to each level. The middle levels catch ${(100*su[7]).toFixed(0)}% and ${(100*su[8]).toFixed(0)}% each, while the outer levels catch almost nothing.`,['sh'],P('Clustering',`<p>Weights crowd into a few middle levels. Levels at the edges are nearly unused, so their bits are wasted.</p>`));
+ S.lv=nfw;S.sh=null;b.snap('NF4 instead places each level so that every bin holds an equal share of the normal distribution. Levels sit close together near 0 and far apart at the edges.',['lv'],P('How the levels were made here','<p>Each level is the middle of one of 16 equal-share slices of the same normal distribution as the weights.</p>'));
+ S.sh=snf;b.snap('Now each level catches about 1 ÷ 16 = 6.25% of the weights. No level is wasted and no level is crowded.',['sh'],P('Equal shares',F(['1 ÷ 16 = 0.0625 = 6.25% per level'],[0])));
+ b.snap('That keeps as much information (entropy) as possible in 4 bits, which is why NF4 is far more accurate than a standard 4-bit grid for these weights.',[],P('Entropy','<p>Entropy is highest when all 16 levels are used equally often.</p>'));
+ S.lv=uni;S.sh=su;b.snap('Compare again: the even grid wastes levels at the edges and crowds the middle.',['sh'],'');
+ S.lv=nfw;S.sh=snf;b.snap('NF4 fits the bell curve. This is the answer to Q1.',['lv','sh'],'');
+ buildWalk('w-nf4','Why NF4 places its 16 levels unevenly',540,320,b,render)})();
+/* ===== migration sign-off ===== */
+classify('#mg','#mg-score',['Blocks the move','OK to proceed'],[
+ ['Our serving fleet is H100 (Hopper) GPUs.',0,'NVFP4 needs Blackwell or Rubin tensor cores.'],
+ ['On our GB200s, NVFP4 with Marlin kernels serves fewer tokens per second than our FP8 build.',0,'Lower precision is not automatically faster. Fix the kernel path, or stay on FP8.'],
+ ['Average accuracy is unchanged, but 4% of classifier decisions flipped against the FP8 build.',0,'Flips can move thresholds. Investigate and re-fit cutoffs first.'],
+ ['Only perplexity was measured.',0,'Run task evals, especially long-context and reasoning.'],
+ ['Task evals, including long-context, are within noise, and the decision diff is clean.',1,'Quality is covered.'],
+ ['We pair FP4 weights with an FP8 KV cache and recomputed that more concurrent sequences fit.',1,'That is the recommended pairing, checked against memory.']]);
+/* ===== quiz ===== */
+quiz('#quiz','#quiz-score',[
+ ['How big are the weights of an 8B model in FP8?',['16 GB','8 GB','4 GB','2 GB'],1,'8B × 8 bits ÷ 8 = 8 GB.'],
+ ['Why does naive 2-bit quantization lose 10–15% quality?',['It uses floats','Only a few levels remain, so rounding errors are large','It removes the KV cache','It needs special hardware'],1,'With 2 bits most weights collapse onto a few levels; the walkthrough showed the error rising sharply.'],
+ ['How does AWQ protect salient weights?',['Stores them in 16 bits','Scales their channels up before quantizing, folding the inverse into the previous op','Deletes them','Uses backpropagation'],1,'Everything still ends up in 4 bits.'],
+ ['Which FP8 variant is used for gradients?',['E4M3','E5M2','E2M1','E8M0'],1,'E5M2 has more exponent bits, so more range.'],
+ ['How many bits per value does NVFP4 cost including its block scale?',['4','4.25','4.5','8'],2,'(16 × 4 + 8) ÷ 16 = 4.5.'],
+ ['In NVIDIA’s Dynamo recipe, how did BF16 compare with NVFP4 on Marlin kernels?',['20% slower','The same','80% faster','10 times slower'],2,'Lower precision only wins with a good kernel path.'],
+ ['What is the BF16 KV cache per token for Llama 3.1 8B?',['16 KiB','64 KiB','128 KiB','1 MiB'],2,'2 × 32 × 8 × 128 × 2 = 131,072 bytes = 128 KiB.'],
+ ['What should you do with a QLoRA (NF4) model before production serving on vLLM?',['Serve it as is','Merge the adapters and requantize to a serving format','Convert it to EXL3','Delete the adapters'],1,'bitsandbytes is a training-time format first.'],
+ ['Accuracy stays flat after a precision change. What else should you check?',['Nothing','Individual decision flips and any score cutoffs','Only perplexity','The file name'],1,'Q4_K_M flipped 3.50% of answers with almost no net accuracy change.']]);
+
+initBasics("g03-07-quant");
+initCode();
+</script>
+</body>
+</html>

@@ -1,0 +1,1235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tokenization Deep Dive</title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:0 24px 80px}
+  .text{max-width:860px}
+  .crumb{font-size:13px;color:#777;margin:18px 0 6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px;line-height:1.6}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:44px 0 10px;scroll-margin-top:56px}
+  h3.sub{font-size:17px;margin:24px 0 8px;scroll-margin-top:56px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  a{color:#4f46e5}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8;white-space:pre-wrap;overflow-x:auto}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  table.sortable th{cursor:pointer;user-select:none;white-space:nowrap}
+  table.sortable th:after{content:" ⇅";color:#9c8fe0;font-size:12px}
+  table.sortable th.asc:after{content:" ▲";color:#4f46e5}
+  table.sortable th.desc:after{content:" ▼";color:#4f46e5}
+  table.sortable tr.hide{display:none}
+  input.filter{width:100%;box-sizing:border-box;font-size:14.5px;padding:7px 10px;border:1px solid #bbb;border-radius:6px;margin:6px 0 2px}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  dfn{font-style:normal;font-weight:700;color:#3730a3}
+  /* top bar */
+  .topbar{position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid #eee;margin:0 -24px;padding:8px 24px;display:flex;gap:16px;align-items:center;font-size:13.5px;color:#555;flex-wrap:wrap}
+  .topbar a{color:#4f46e5;text-decoration:none;font-weight:600}
+  .topbar .ttl{font-weight:600;color:#222;flex:1;min-width:200px}
+  .topbar .pbar{flex:0 0 180px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .topbar .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  .outline{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:8px;padding:10px 16px;margin:10px 0 18px;line-height:1.9;columns:2}
+  .outline a{color:#4f46e5;text-decoration:none;display:block;break-inside:avoid}
+  .outline a:hover{text-decoration:underline}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:16px;padding:14px 18px 4px;min-height:220px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work ul{margin:0 0 8px;padding-left:18px}.work li{font-size:13.5px;line-height:1.5;margin-bottom:3px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work tr.hot td{background:#ffc9de}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45;white-space:pre-wrap}
+  .f.hot{background:#ffc9de;border-color:#f48fb1;animation:fi .45s ease}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:66px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee;gap:10px}
+  .wrap footer select{font-size:14px;padding:5px 6px;border-radius:6px;border:1px solid #ccc}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer;font-family:inherit}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  svg .growx{transform-box:fill-box;transform-origin:0 50%;animation:gx .8s ease}
+  @keyframes gx{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  svg .growy{transform-box:fill-box;transform-origin:50% 100%;animation:gy .8s ease}
+  @keyframes gy{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  svg .fly{animation:fly .9s cubic-bezier(.3,.7,.3,1)}
+  @keyframes fly{from{transform:translate(var(--dx),var(--dy));opacity:.35}to{transform:translate(0,0);opacity:1}}
+  /* code */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555;gap:8px;flex-wrap:wrap}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  pre.show{margin:12px 0;background:#1e1e2e;color:#e4e4ef;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:12px 14px;border-radius:8px;overflow-x:auto;white-space:pre}
+  table.expl{border-collapse:collapse;width:100%;margin:10px 0}
+  table.expl td{border:1px solid #e3e3ea;padding:6px 10px;vertical-align:top;font-size:14.5px;line-height:1.5}
+  table.expl td:first-child{font-family:Menlo,Consolas,monospace;font-size:12.5px;white-space:pre;background:#1e1e2e;color:#e4e4ef;width:48%}
+  /* flip cards */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.two{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:110px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:24px}
+  .flip .t{font-weight:700;font-size:15.5px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  /* boxes and widgets */
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px;line-height:1.5}
+  .tryit h4:before{content:"🧪 Try it: ";color:#4f46e5}
+  .game h4:before{content:"🎮 Game: ";color:#4f46e5}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px;flex-wrap:wrap}
+  .row label{flex:0 0 280px}
+  .row input[type=range]{flex:1;min-width:160px}
+  .row .val{flex:0 0 110px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .row input[type=number],.row input[type=text],.row select{font-size:14px;padding:4px 6px;border:1px solid #bbb;border-radius:5px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .score{font-weight:700;color:#3730a3}
+  .lines{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#f7f7fb;border-radius:6px;padding:8px 10px;line-height:1.7;white-space:pre-wrap;margin-top:8px;overflow-x:auto}
+  .radios{display:flex;gap:14px;flex-wrap:wrap;font-size:14.5px;margin:6px 0}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 190px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .35s}
+  .bars .br .track i.good{background:#43a047}.bars .br .track i.bad{background:#e53935}
+  .bars .br span:last-child{flex:0 0 140px;font-variant-numeric:tabular-nums;font-weight:600}
+  table.mx{border-collapse:collapse;display:inline-table;vertical-align:top;margin:2px 8px 6px 0}
+  table.mx td{border:1px solid #d7d3ee;min-width:54px;height:26px;text-align:center;font-family:Menlo,Consolas,monospace;font-size:12.5px;padding:1px 4px;font-variant-numeric:tabular-nums;transition:background .3s}
+  table.mx th{font-size:11.5px;color:#666;font-weight:600;padding:0 6px}
+  table.mx caption{font-size:12.5px;font-weight:600;color:#444;text-align:left;padding-bottom:3px;white-space:nowrap}
+  table.mx input{width:52px;font-family:Menlo,Consolas,monospace;font-size:12.5px;text-align:center;border:1px solid #c9cdf6;border-radius:4px;padding:2px}
+  .mxrow{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:flex-start;margin:6px 0}
+  /* game items */
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:8px 12px;margin:7px 0;font-size:15px;line-height:1.5}
+  .item .btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  .item .btns button{font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{display:none;font-size:14px;color:#444;margin-top:6px}
+  .item.right .why,.item.wrong .why{display:block}
+  /* tabs */
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane p,.tabpane li{font-size:15px}
+  /* mcq */
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0;background:#fff}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px;line-height:1.5}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px;line-height:1.45}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none;line-height:1.55}
+  .mcq.done .fb{display:block}
+  .mcq.check:before{content:"✅ Check yourself";display:block;font-size:12.5px;color:#4f46e5;font-weight:700;margin-bottom:4px}
+  /* think first */
+  .think{background:#fff8e6;border:1px solid #f3d58a;border-radius:8px;padding:10px 14px;margin:12px 0;font-size:15px;line-height:1.6}
+  .think:before{content:"🤔 Think first";display:block;font-weight:700;color:#8a5a00;font-size:13px;margin-bottom:2px}
+  .think .reveal{margin-top:6px;font-size:13.5px;padding:4px 12px}
+  .think .ans{display:none;margin-top:8px;padding:8px 12px;background:#fff;border-radius:6px;border:1px solid #f3d58a}
+  .think.on .ans{display:block;animation:fi .3s ease}
+  /* question cards */
+  .qcard{border:1px solid #d7d3ee;border-radius:10px;margin:16px 0;background:#fff;scroll-margin-top:60px}
+  .qhead{display:flex;gap:12px;align-items:center;padding:12px 16px;background:#faf9ff;border-radius:10px 10px 0 0;border-bottom:1px solid #e6e4f5}
+  .qhead .qn{flex:0 0 auto;font-weight:700;color:#fff;background:#4f46e5;border-radius:6px;padding:2px 8px;font-size:13px}
+  .qhead h3{flex:1;margin:0;font-size:16.5px;line-height:1.4}
+  .qbody{padding:4px 18px 16px}
+  .qbody ol.bs{padding-left:22px}
+  .qbody ol.bs>li{margin-bottom:10px}
+  .qbody h4{font-size:15.5px;margin:20px 0 6px;color:#333}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .ccards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin:12px 0}
+  .ccard{border:1px solid #d7d3ee;border-radius:10px;padding:12px 14px;background:#faf9ff;font-size:14.5px;line-height:1.55}
+  .ccard .h{font-weight:700;font-size:15.5px;color:#3730a3;margin-bottom:4px}
+  .ccard .k{font-size:12.5px;color:#666;text-transform:uppercase;letter-spacing:.03em;margin-top:6px}
+  .summary{background:#f5f3ff;border:1px solid #d7d3ee;border-radius:10px;padding:12px 18px;margin:16px 0}
+  .flow{border:1px dashed #c9cdf6;border-radius:10px;padding:12px 14px;margin:14px 0;background:#fcfcff}
+  .flow .ft{font-size:13px;font-weight:700;color:#4f46e5;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+  .flow .ft button{font-size:12.5px;padding:3px 10px}
+  .chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0}
+  .chain .nd{border:1px solid #9c8fe0;background:#f5f3ff;border-radius:7px;padding:5px 9px;font-size:13px;line-height:1.35;max-width:220px;transition:background .3s,border-color .3s}
+  .chain .nd.hot{background:#ffc9de;border-color:#e91e63}
+  .chain .ar{color:#999;font-size:14px}
+  @media (max-width:900px){.stage{flex-direction:column}.cards{grid-template-columns:1fr 1fr}.outline{columns:1}}
+  .row .radios label{flex:0 0 auto}
+
+</style>
+</head>
+<body>
+<div class="page">
+<div class="topbar"><a href="../../index.html">← All lessons</a><span class="ttl">Tokenization Deep Dive</span><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI System Design Guide · Chapter 1: Foundations · Lesson 2</div>
+  <h1 class="title">Tokenization Deep Dive</h1>
+  <p class="source">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
+  <p class="lede">Before a language model reads anything, a program called a tokenizer cuts the text into small pieces called tokens. This lesson shows how tokenizers are built, why they make some easy tasks hard, and how they decide your bill. You will train a tiny tokenizer by hand, count tokens and price real requests.</p>
+
+  <h2 id="about">What this chapter is about</h2>
+  <p><dfn>Tokenization</dfn> is turning text into separate units, called <dfn>tokens</dfn>, that a model can process. A token can be a whole word, part of a word, a single character or a single byte. Each token has a number, its <dfn>token ID</dfn>, and the model only ever sees those numbers.</p>
+  <p>The source says tokenization directly affects what a model can do, what it costs and how well it performs. This page follows the source's sections: why it matters, the three main algorithms, vocabulary size, special tokens, other languages, images and audio, counting and cost, common problems, and code patterns for real systems.</p>
+  <p>Five ideas come back again and again. Click each card.</p>
+  <div class="cards">
+    <div class="flip"><div class="front"><div class="icon">✂️</div><div class="t">Subwords</div>What is a token usually?</div><div class="back">Most tokens are <b>subwords</b>: common words stay whole, rare words split into pieces. "strawberry" might become "str", "aw", "berry".</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔁</div><div class="t">Merging pairs</div>How is a tokenizer built?</div><div class="back"><b>BPE</b> starts from single bytes and keeps merging the most frequent neighbouring pair into a new token, until the vocabulary reaches its target size.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">💵</div><div class="t">You pay per token</div>Why do engineers count tokens?</div><div class="back">APIs charge per token, and the context window is measured in tokens. The same text can be a different number of tokens on each model.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🌏</div><div class="t">Language gap</div>Does every language cost the same?</div><div class="back">No. On English-centred tokenizers, the same meaning in Chinese or Hindi takes more tokens. On GPT-2, Hindi takes about 6 times as many.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🏷️</div><div class="t">Special tokens</div>How does a chat model know who is speaking?</div><div class="back"><b>Special tokens</b> such as &lt;|im_start|&gt; mark structure: the start and end of text, and each turn of a chat. Using the wrong ones gives poor results.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">📏</div><div class="t">Cut at token boundaries</div>Where do you split text?</div><div class="back">When you truncate or chunk text, cut between tokens. Cutting by characters can split a token in half.</div><span class="hint">click to flip</span></div>
+  </div>
+  <h3 class="sub" id="s-toc">Table of Contents</h3>
+  <div class="outline">
+    <a href="#s-why">1. Why Tokenization Matters</a><a href="#s-alg">2. Tokenization Algorithms</a><a href="#s-voc">3. Vocabulary Design Tradeoffs</a><a href="#s-spec">4. Special Tokens</a><a href="#s-ml">5. Multilingual Tokenization</a><a href="#s-mm">6. Multimodal Tokenization (pixels-to-tokens)</a><a href="#s-count">7. Token Counting for Cost Estimation</a><a href="#s-iss">8. Common Tokenization Issues</a><a href="#s-pat">9. Practical Tokenization Patterns</a><a href="#s-iq">10. Interview Questions</a><a href="#s-ref">11. References</a><a href="#quiz">12. Quiz and summary</a>
+  </div>
+
+  <!-- 1 -->
+  <h2 id="s-why">1. Why Tokenization Matters</h2>
+  <h3 class="sub" id="s-sd">1.1 For System Design</h3>
+  <p>The source gives four reasons a system designer cares. Click each card.</p>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">1. Cost</div></div><div class="back">LLM APIs charge per token. A tokenizer that uses fewer tokens for the same text costs less.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">2. Context limits</div></div><div class="back">The token count decides what fits in the <b>context window</b> (the amount of text a model can read at once). The word count does not.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">3. Capability</div></div><div class="back">Some tasks, such as counting characters or making anagrams, are hard because of tokenization.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">4. Consistency</div></div><div class="back">The same text becomes different tokens on different models.</div><span class="hint">click</span></div>
+  </div>
+  <h3 class="sub" id="s-beh">1.2 For Understanding LLM Behavior</h3>
+  <p>A classic interview question: why does GPT struggle to count the letters in "strawberry"? Because "strawberry" becomes several subword tokens. The model never sees single characters. To count letters, it has to reason about what is inside each token, which it cannot see.</p>
+  <div class="box tryit" data-activity id="t-straw">
+    <h4>What the model sees</h4>
+    <p class="sub">The split ["str", "aw", "berry"] is the source's example. Switch between what the model receives and what a spelled-out answer gives it.</p>
+    <div class="radios"><label><input type="radio" name="sw" value="tok" checked> Tokens the model receives</label><label><input type="radio" name="sw" value="spell"> After asking it to spell the word first</label></div>
+    <div id="sw-svg"></div>
+    <div class="say" id="sw-say"></div>
+  </div>
+
+  <!-- 2 -->
+  <h2 id="s-alg">2. Tokenization Algorithms</h2>
+  <p>A tokenizer has a <dfn>vocabulary</dfn>: the fixed list of tokens it knows. Building that list from a large body of training text, called a <dfn>corpus</dfn>, is called training the tokenizer. The source covers three ways to do it.</p>
+  <h3 class="sub" id="s-bpe">2.1 Byte Pair Encoding (BPE)</h3>
+  <p><dfn>BPE</dfn> is the most common algorithm. GPT-series models, Llama, Qwen and DeepSeek use it. Training goes like this:</p>
+  <ol>
+    <li>Start with a vocabulary of single bytes, 256 tokens. (A <dfn>byte</dfn> is 8 bits, so there are 2⁸ = 256 possible values.)</li>
+    <li>Count every pair of neighbouring tokens in the training corpus.</li>
+    <li>Merge the most frequent pair into a new token.</li>
+    <li>Repeat until the vocabulary reaches the target size.</li>
+  </ol>
+  <p>The walkthrough runs the source's example corpus, "low lower lowest". For readability it starts from letters instead of bytes, which is the same thing for plain English letters. As in the source's steps, a pair that includes the space is never merged, so merges stay inside words.</p>
+</div>
+<div id="w-bpe"></div>
+<div class="text">
+  <p>The same algorithm in Python. It prints the source's three steps and then two more.</p>
+  <div class="code" data-src="py-p2_bpe" data-name="bpe.py"></div>
+  <p>Steps 1 to 3 match the source: "lo", then "low", then "lowe". Steps 4 and 5 merge "lower" and "lowes", each seen once.</p>
+  <ul>
+    <li>Once the vocabulary is trained, tokenization is <dfn>deterministic</dfn>: the same text always gives the same tokens.</li>
+    <li>Common words tend to become single tokens.</li>
+    <li>Rare words split into subwords.</li>
+  </ul>
+  <div class="box tryit" data-activity id="t-bpe">
+    <h4>Train BPE on your own text</h4>
+    <p class="sub">Type any text and move the slider to apply more merges. The page runs the same algorithm as the code above.</p>
+    <div class="row"><input type="text" id="bp-txt" value="low lower lowest newer newest" style="flex:1;font-size:15px;padding:6px 8px"></div>
+    <div class="row"><label>Number of merges</label><input type="range" id="bp-n" min="0" max="15" value="3"><span class="val" id="bp-n-v"></span></div>
+    <div id="bp-out"></div>
+    <div class="lines" id="bp-lines"></div>
+  </div>
+
+  <h3 class="sub" id="s-wp">2.2 WordPiece</h3>
+  <p><dfn>WordPiece</dfn> is used by the BERT family. The difference from BPE is the merge rule. BPE merges the most frequent pair. WordPiece merges the pair that most improves the <dfn>likelihood</dfn>, a measure of how well the vocabulary explains the corpus. Its score for merging token A with token B is:</p>
+  <div class="eq">Score = freq(AB) / (freq(A) * freq(B))</div>
+  <p>freq means how often something appears. Dividing by how common A and B are on their own favours pairs that belong together, over pairs that are frequent only because both parts are frequent everywhere. WordPiece marks a token that continues a word with a "##" prefix:</p>
+  <div class="eq">"embedding" becomes ["em", "##bed", "##ding"]</div>
+</div>
+<div id="w-wp"></div>
+<div class="text">
+  <div class="code" data-src="py-p2_wordpiece" data-name="wordpiece.py"></div>
+
+  <h3 class="sub" id="s-uni">2.3 Unigram (SentencePiece)</h3>
+  <p><dfn>Unigram</dfn>, from the SentencePiece library, is used by T5, ALBERT and some multilingual models. It works the other way round from BPE:</p>
+  <ol>
+    <li>Start with a large list of candidate tokens.</li>
+    <li>For each token, compute how much the <dfn>loss</dfn> (a number that measures how badly the vocabulary explains the corpus) would rise if that token were removed.</li>
+    <li>Remove the tokens whose removal raises the loss least.</li>
+    <li>Repeat until the vocabulary reaches the target size.</li>
+  </ol>
+  <p>The key difference is that Unigram works with probabilities instead of counts, and it can recover from poor early choices, because a token is never locked in by an early merge. The candidate tokens and loss numbers in the walkthrough are example values.</p>
+</div>
+<div id="w-uni"></div>
+<div class="text">
+  <h3 class="sub" id="s-cmp">2.4 Comparison</h3>
+  <table class="plain">
+    <tr><th>Algorithm</th><th>Merge criterion</th><th>Tokenization</th><th>Used by</th></tr>
+    <tr><td>BPE</td><td>Frequency</td><td>Deterministic</td><td>GPT, Llama, Qwen</td></tr>
+    <tr><td>WordPiece</td><td>Likelihood</td><td>Deterministic</td><td>BERT, DistilBERT</td></tr>
+    <tr><td>Unigram</td><td>Probability</td><td>Probabilistic (the same text can be split in more than one way)</td><td>T5, mT5, XLNet</td></tr>
+  </table>
+
+  <!-- 3 -->
+  <h2 id="s-voc">3. Vocabulary Design Tradeoffs</h2>
+  <h3 class="sub" id="s-vs">3.1 Vocabulary Size</h3>
+  <p>The vocabulary size is how many different tokens the tokenizer has. Each token needs a row in the model's <dfn>embedding table</dfn> (the table that turns a token ID into a vector) and a column in the <dfn>LM head</dfn> (the last matrix, which scores every token as the next one). A bigger vocabulary gives better <dfn>compression</dfn>, meaning fewer tokens for the same text. Click each size.</p>
+  <div class="box tabs">
+    <div class="tabbar"><button class="on">Small (10K)</button><button>Medium (32K)</button><button>Large (100K–152K)</button><button>Huge (200K+)</button></div>
+    <div class="tabpane on"><div class="ccards"><div class="ccard"><div class="h">Small, about 10,000 tokens</div><div class="k">Example</div>Some early models<div class="k">Pros</div>Smaller embedding table<div class="k">Cons</div>Long token sequences</div></div></div>
+    <div class="tabpane"><div class="ccards"><div class="ccard"><div class="h">Medium, about 32,000 tokens</div><div class="k">Examples</div>Llama 2, Mistral 7B<div class="k">Pros</div>A good balance<div class="k">Cons</div>Poor efficiency for languages other than English</div></div></div>
+    <div class="tabpane"><div class="ccards"><div class="ccard"><div class="h">Large, 100,000 to 152,000 tokens</div><div class="k">Examples</div>GPT-4 (cl100k), Llama 3 (128K), DeepSeek V3 and V4.1 (about 129K), Mistral Tekken (about 131K), Qwen3 (about 152K)<div class="k">Pros</div>The common default for open models. High compression ratio.<div class="k">Cons</div>Larger embedding table</div></div></div>
+    <div class="tabpane"><div class="ccards"><div class="ccard"><div class="h">Huge, 200,000 tokens or more</div><div class="k">Examples</div>GPT-4o through GPT-5.x (o200k, about 200K), Llama 4 (about 202K), Gemma 3 (about 262K)<div class="k">Pros</div>Efficient for images, audio and many languages<div class="k">Cons</div>Memory pressure at the LM head</div></div></div>
+  </div>
+  <p>Anthropic and Google do not publish vocabulary sizes for Claude and Gemini. <dfn>tiktoken</dfn>, OpenAI's tokenizer library, covers only OpenAI's published encodings (o200k_base for GPT-4o through GPT-5.x). For any model whose tokenizer you cannot load and check, count with the provider's token-counting API or the <code>usage</code> field of the response. Do not count with a different tokenizer as a stand-in.</p>
+  <p><b>The vocabulary-expansion deep dive.</b> Click each card.</p>
+  <div class="cards">
+    <div class="flip"><div class="front"><div class="t">Llama 3 (128K)</div></div><div class="back">Meta combined 100K tokens from tiktoken with 28K extra tokens aimed at non-English languages (100K + 28K = 128K). Meta reported up to 15% fewer tokens than Llama 2 for the same text. Llama 4 went to about 202K.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">GPT-4o through GPT-5.x (o200k_base)</div></div><div class="back">Doubling cl100k's vocabulary improved compression for code and non-English text. That lowers the cost per unit of meaning even at the same price per token.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Same price, different bill</div></div><div class="back">Anthropic's docs say Claude 4.7 and later models (through Fable 5.2) use a newer tokenizer that produces roughly 30% more tokens than earlier Claude models for the same text, depending on the content. Re-measure token counts whenever you switch model families.</div><span class="hint">click</span></div>
+  </div>
+  <p>Claude Haiku 5.5 brought the new tokenizer to the small tier: about 30% more tokens than Haiku 4.5. Its list price is a tenth of Haiku 4.5's, so the real cut per unit of text is smaller than the rate card says. Work it out below.</p>
+  <div class="box tryit" data-activity id="t-bill">
+    <h4>Price change versus token change</h4>
+    <div class="row"><label>New price as % of the old price</label><input type="range" id="bl-p" min="5" max="150" value="10"><span class="val" id="bl-p-v"></span></div>
+    <div class="row"><label>Tokens for the same text, % change</label><input type="range" id="bl-t" min="-30" max="50" value="30"><span class="val" id="bl-t-v"></span></div>
+    <div class="lines" id="bl-lines"></div>
+  </div>
+
+  <h3 class="sub" id="s-gran">3.2 Character vs Subword vs Word</h3>
+  <table class="plain">
+    <tr><th>Granularity</th><th>Example</th><th>Tokens for "running"</th><th>Trade-offs</th></tr>
+    <tr><td>Character</td><td>ByT5</td><td>['r','u','n','n','i','n','g']</td><td>Handles any text, but sequences are very long</td></tr>
+    <tr><td>Subword</td><td>GPT</td><td>['running'] or ['run','ning']</td><td>A good balance</td></tr>
+    <tr><td>Word</td><td>Early NLP</td><td>['running']</td><td>Short sequences, but cannot handle <dfn>OOV</dfn> (out-of-vocabulary) words it never saw</td></tr>
+  </table>
+  <p>Modern LLMs all use subword tokenization, because it balances vocabulary size against sequence length.</p>
+
+  <h3 class="sub" id="s-bbpe">3.3 Byte-Level BPE</h3>
+  <p>GPT-2 introduced <dfn>byte-level BPE</dfn>:</p>
+  <ul>
+    <li>The base vocabulary is the 256 byte values instead of characters.</li>
+    <li>It can write down any text without <dfn>UNK</dfn> tokens (a placeholder meaning "unknown").</li>
+    <li>Unicode, the standard that numbers every character in every script, is handled naturally, because each character is stored as a few bytes in the UTF-8 format.</li>
+  </ul>
+  <table class="expl">
+    <tr><td># Character-level: Needs explicit handling of characters
+text = "cafe"  # Unknown character might become [UNK]</td><td>With a character vocabulary, a character that is not in the list, such as an accented letter, has no token, so it becomes [UNK] and its meaning is lost.</td></tr>
+    <tr><td># Byte-level: Works with any text (no UNK needed)
+text = "cafe"  # Becomes bytes, then BPE operates on bytes</td><td>With bytes, every character is a few of the 256 byte values, so nothing is ever unknown. BPE then merges common byte pairs.</td></tr>
+  </table>
+  <p>Run this to see the bytes. "café", the Chinese character 猫 and an emoji are example values.</p>
+  <div class="code" data-src="py-p2_bytes" data-name="bytes.py"></div>
+  <div class="box tryit" data-activity id="t-bytes">
+    <h4>Turn any text into bytes</h4>
+    <div class="row"><input type="text" id="by-txt" value="café 猫" style="flex:1;font-size:15px;padding:6px 8px"></div>
+    <div id="by-out"></div>
+    <div class="say" id="by-say"></div>
+  </div>
+
+  <!-- 4 -->
+  <h2 id="s-spec">4. Special Tokens</h2>
+  <p><dfn>Special tokens</dfn> carry structure that is outside the normal text.</p>
+  <table class="plain">
+    <tr><th>Token</th><th>Purpose</th><th>Example</th></tr>
+    <tr><td>BOS</td><td>Beginning of sequence</td><td>Signals the start of generation</td></tr>
+    <tr><td>EOS</td><td>End of sequence</td><td>Signals completion</td></tr>
+    <tr><td>PAD</td><td>Padding</td><td>Fills a batch so every sequence has equal length</td></tr>
+    <tr><td>UNK</td><td>Unknown token</td><td>Fallback for OOV words (rare with byte BPE)</td></tr>
+    <tr><td>SEP</td><td>Separator</td><td>Divides segments (BERT-style)</td></tr>
+  </table>
+  <div class="box game" data-activity id="g-spec">
+    <h4>Which special token?</h4>
+    <p class="sub">Each line is a situation. Pick the special token from the table that handles it.</p>
+    <div class="items"></div>
+    <p class="score"></p>
+  </div>
+  <h3 class="sub" id="s-chat">4.1 Chat Templates</h3>
+  <p>Chat models use special tokens to mark the parts of a conversation. A <dfn>chat template</dfn> is the exact layout of those tokens. Two layouts from the source:</p>
+  <div class="two">
+    <div><b>Llama 2 format</b><pre class="show">[INST] &lt;&lt;SYS&gt;&gt;
+You are a helpful assistant.
+&lt;&lt;/SYS&gt;&gt;
+
+User message here [/INST] Assistant response here</pre></div>
+    <div><b>ChatML (OpenAI style)</b><pre class="show">&lt;|im_start|&gt;system
+You are a helpful assistant.&lt;|im_end|&gt;
+&lt;|im_start|&gt;user
+Hello!&lt;|im_end|&gt;
+&lt;|im_start|&gt;assistant
+Hi there!&lt;|im_end|&gt;</pre></div>
+  </div>
+  <p>The walkthrough builds the ChatML conversation one piece at a time.</p>
+</div>
+<div id="w-chat"></div>
+<div class="text">
+  <p><b>Why this matters.</b></p>
+  <ul>
+    <li>Wrong formatting leads to poor results.</li>
+    <li>Special tokens are not in the pre-training data.</li>
+    <li>Libraries such as Hugging Face transformers use a <code>chat_template</code> to format chats automatically.</li>
+    <li>The template path can change token IDs even when the text is identical. Qwen4-35B-A3B's model card (December 2026) recommends its reference tokenizer, which needs <code>trust_remote_code=True</code>, because the Jinja template path can produce different IDs. That matters for <dfn>prefix-cache</dfn> hits (reusing work for a prompt start seen before) and for matching training to serving. Pin and review the remote code like any other dependency.</li>
+  </ul>
+
+  <!-- 5 -->
+  <h2 id="s-ml">5. Multilingual Tokenization</h2>
+  <h3 class="sub" id="s-chal">5.1 The Challenge</h3>
+  <p>Tokenizers trained mostly on English text are less efficient for other languages.</p>
+  <table class="plain">
+    <tr><th>Language</th><th>Tokens for "Hello"</th><th>Tokens for the equivalent greeting</th></tr>
+    <tr><td>English</td><td>1 ("Hello")</td><td>–</td></tr>
+    <tr><td>Chinese</td><td>–</td><td>2 to 3 or more</td></tr>
+    <tr><td>Japanese</td><td>–</td><td>3 to 5 or more</td></tr>
+    <tr><td>Korean</td><td>–</td><td>2 to 4 or more</td></tr>
+  </table>
+  <p><b>Cost implication.</b> On English-centred tokenizers, non-English users pay 2 to 3 times more for the same meaning. Larger modern vocabularies narrow the gap for major languages but do not close it.</p>
+  <h3 class="sub" id="s-sol">5.2 Solutions</h3>
+  <ol>
+    <li><b>Multilingual training corpus:</b> train the tokenizer on balanced text from many languages.</li>
+    <li><b>Larger vocabulary:</b> more room for non-English tokens.</li>
+    <li><b>Language-specific tokenizers:</b> separate tokenizers for each family of languages.</li>
+  </ol>
+  <p><b>Models with good multilingual support:</b> mT5 and XLM-R (trained on 100+ languages); current GPT, Claude and Qwen models (large vocabularies with broad coverage); Gemini (designed for many languages from the start).</p>
+  <p>Approximate token multiplier against the same text in English. The source marks these as illustrative: measure on your own text, since the ratios vary by subject and script. Click a heading to sort.</p>
+  <table class="plain sortable">
+    <tr><th>Tokenizer</th><th>Chinese</th><th>Japanese</th><th>Korean</th><th>Hindi</th></tr>
+    <tr><td>GPT-2</td><td>2.5x</td><td>3.0x</td><td>2.8x</td><td>6.0x</td></tr>
+    <tr><td>GPT-4 (cl100k)</td><td>1.4x</td><td>1.6x</td><td>1.5x</td><td>3.2x</td></tr>
+    <tr><td>o200k (GPT-4o through GPT-5.x)</td><td>1.1x</td><td>1.2x</td><td>1.1x</td><td>1.4x</td></tr>
+    <tr><td>Llama 3 (128K)</td><td>1.2x</td><td>1.3x</td><td>1.2x</td><td>1.5x</td></tr>
+  </table>
+  <div class="box tryit" data-activity id="t-lang">
+    <h4>What does the same text cost in another language?</h4>
+    <p class="sub">The English token count and price are example values. The multiplier comes from the table.</p>
+    <div class="row"><label>Tokenizer</label><select id="lg-t"><option value="0">GPT-2</option><option value="1">GPT-4 (cl100k)</option><option value="2" selected>o200k</option><option value="3">Llama 3 (128K)</option></select></div>
+    <div class="row"><label>English tokens per month (millions)</label><input type="number" id="lg-n" value="500" style="width:100px"></div>
+    <div class="row"><label>Price per 1M input tokens ($)</label><input type="number" id="lg-p" value="2" step="0.1" style="width:100px"></div>
+    <div class="bars" id="lg-bars"></div>
+  </div>
+
+  <!-- 6 -->
+  <h2 id="s-mm">6. Multimodal Tokenization (pixels-to-tokens)</h2>
+  <p>Modern natively multimodal models turn images into tokens too.</p>
+  <h3 class="sub" id="s-img">6.1 Image Tokenization (Vision Transformers)</h3>
+  <p>An image is cut into square <dfn>patches</dfn>, for example 14 × 14 pixels. Each patch goes through a <dfn>vision encoder</dfn> (such as SigLIP, a network that turns pictures into vectors) and becomes one visual token.</p>
+  <ul>
+    <li><b>Fixed token cost:</b> most models use a fixed number of tokens per image at a set resolution, for example 256 or 729 tokens per image.</li>
+    <li><b>Dynamic resolution:</b> some models (Gemini 3) use a variable number of tokens depending on the image's shape and detail.</li>
+    <li><b>Encoder-free:</b> Gemma 4 12B "Unified" (June 2026) skips the vision encoder and projects raw image patches and audio waveforms into the LLM's embedding space with light linear layers. Token cost then follows the patch count directly.</li>
+  </ul>
+  <p>The walkthrough shows where 256 and 729 can come from with 14-pixel patches. The image sizes 224 and 378 pixels are our example values.</p>
+</div>
+<div id="w-patch"></div>
+<div class="text">
+  <div class="box tryit" data-activity id="t-patch">
+    <h4>Patch counter</h4>
+    <div class="row"><label>Image width (pixels)</label><input type="range" id="pt-w" min="14" max="1344" step="14" value="224"><span class="val" id="pt-w-v"></span></div>
+    <div class="row"><label>Image height (pixels)</label><input type="range" id="pt-h" min="14" max="1344" step="14" value="224"><span class="val" id="pt-h-v"></span></div>
+    <div class="row"><label>Patch size (pixels)</label><select id="pt-p"><option>14</option><option>16</option><option>28</option></select></div>
+    <div class="say" id="pt-say"></div>
+  </div>
+  <h3 class="sub" id="s-av">6.2 Audio/Video Tokenization</h3>
+  <ul>
+    <li><b>Audio:</b> compressed into discrete units with a <dfn>codec</dfn> (a compressor) such as EnCodec, then represented as a sequence of audio tokens.</li>
+    <li><b>Video:</b> treated as a sequence of image frames, which is called temporal tokenization. One second of video at 1 frame per second (FPS) might cost as much as one high-resolution image.</li>
+    <li><b>Agentic video processing.</b> Since September 1, 2026 the Gemini API offers an opt-in <code>"processing": "agentic"</code> mode. It covers Gemini 4 Carbon, Neon, Hydrogen and Argon plus Gemini 3.8 Flash, 3.6 Flash and 3.5 Flash-Lite. Requests to <code>gemini-3.7-flash</code>, also supported at launch, have gone to 3.8 Flash since October 8. The model decides which parts to look at, at what speed and through which modality (frames, audio or transcript), instead of sampling at a fixed rate. Google reports up to 88% fewer tokens and up to 66% lower cost on standard video benchmarks, billed at normal token prices. Static 1 FPS sampling stays the default. So a cost model built on fixed-rate sampling can overestimate agentic-mode tokens by up to about 8 times: 1 ÷ (1 − 0.88) = 8.3.</li>
+    <li><b>OpenAI's version.</b> GPT-6.3 Astra (December 11, 2026, Responses API) takes native audio and video, and the two bill differently. Audio takes about 600 context tokens per minute but bills as 1,200 input tokens per minute, which is 1,200 × $8 ÷ 1,000,000 = about $0.0096 per minute at $8 per 1M tokens. Video goes through a <code>video_read</code> tool where the model picks the segment, frame rate and resolution. There is no fee per call, but repeated reads bill again. Recordings are capped at 20 minutes. Context tokens and billed tokens are not always the same number, so budget from <code>usage</code>.</li>
+  </ul>
+  <div class="box tryit" data-activity id="t-av">
+    <h4>Audio and video token budget</h4>
+    <div class="row"><label>Audio minutes (GPT-6.3 Astra, at most 20)</label><input type="range" id="av-m" min="1" max="20" value="10"><span class="val" id="av-m-v"></span></div>
+    <div class="row"><label>Video tokens at fixed 1 FPS sampling (example value)</label><input type="number" id="av-v" value="100000" step="1000" style="width:110px"></div>
+    <div class="row"><label>Agentic mode token saving (up to 88%)</label><input type="range" id="av-s" min="0" max="88" value="88"><span class="val" id="av-s-v"></span></div>
+    <div class="lines" id="av-lines"></div>
+  </div>
+
+  <!-- 7 -->
+  <h2 id="s-count">7. Token Counting for Cost Estimation</h2>
+  <h3 class="sub" id="s-quick">7.1 Quick Estimation Rules</h3>
+  <p>For English text the source gives three rules of thumb:</p>
+  <ul><li><b>Words to tokens:</b> about 1.3 tokens per word.</li><li><b>Characters to tokens:</b> about 4 characters per token.</li><li><b>Pages to tokens:</b> about 500 to 800 tokens per page.</li></ul>
+  <table class="expl">
+    <tr><td>def estimate_tokens(text: str) -> int:</td><td>Takes text, returns a whole number.</td></tr>
+    <tr><td>    # Rough estimation for English</td><td>Only for English.</td></tr>
+    <tr><td>    word_count = len(text.split())</td><td>Split on spaces and count the pieces.</td></tr>
+    <tr><td>    return int(word_count * 1.3)</td><td>Multiply by 1.3 and drop the fraction.</td></tr>
+  </table>
+  <div class="box tryit" data-activity id="t-est">
+    <h4>Estimate tokens three ways</h4>
+    <p class="sub">Paste any English text. Real counts need the model's own tokenizer (section 7.2).</p>
+    <textarea class="ed" id="es-txt">Tokenization is the process of converting text into discrete units (tokens) that models can process. It directly impacts model capabilities, costs, and performance.</textarea>
+    <div class="stats"><div class="stat"><div class="v" id="es-w"></div><div class="l">words × 1.3</div></div><div class="stat"><div class="v" id="es-c"></div><div class="l">characters ÷ 4</div></div><div class="stat"><div class="v" id="es-pg"></div><div class="l">pages, at 500 to 800 tokens each</div></div><div class="stat"><div class="v" id="es-diff"></div><div class="l">gap between the two estimates</div></div></div>
+    <div class="lines" id="es-lines"></div>
+  </div>
+  <h3 class="sub" id="s-acc">7.2 Accurate Counting</h3>
+  <p>Use the model's own tokenizer, or the provider's counting endpoint when the tokenizer is not public. These libraries need a network connection and accounts, so the code is explained here instead of run.</p>
+  <table class="expl">
+    <tr><td>import tiktoken
+encoding = tiktoken.get_encoding("o200k_base")
+tokens = encoding.encode("Your text here")
+token_count = len(tokens)</td><td><b>OpenAI models.</b> tiktoken ships OpenAI encodings only, and o200k_base covers GPT-4o through GPT-5.x. encode turns the text into a list of token IDs, and len counts them.</td></tr>
+    <tr><td>from transformers import AutoTokenizer
+tokenizer = AutoTokenizer.from_pretrained(
+    "meta-llama/Llama-3.1-8B-Instruct")
+tokens = tokenizer.encode("Your text here")
+token_count = len(tokens)</td><td><b>Open-weight models.</b> Load the model's own tokenizer from Hugging Face by name and count in the same way.</td></tr>
+    <tr><td>import anthropic
+client = anthropic.Anthropic()
+count = client.messages.count_tokens(
+    model="claude-sonnet-5-5",
+    messages=[{"role": "user",
+               "content": "Your text here"}],
+)
+token_count = count.input_tokens</td><td><b>Claude.</b> The tokenizer is not public, so call the count_tokens endpoint with the same messages you would send, and read input_tokens from the reply.</td></tr>
+  </table>
+  <p>Gemini has an equivalent <code>countTokens</code> call, and OpenAI's Responses API has an input-token counting endpoint for models tiktoken does not map. Never estimate Claude or Gemini tokens with tiktoken: different vocabularies give different counts for the same text.</p>
+  <h3 class="sub" id="s-reason">7.3 Reasoning Tokens</h3>
+  <p>With <dfn>reasoning models</dfn>, which think in hidden text before answering, the visible answer is only part of the output bill. Thinking or reasoning tokens are billed as output on OpenAI, Anthropic and Google models even when the raw reasoning is not returned. How many there are depends on the effort or thinking level you set. Budget from the API's <code>usage</code> field on real traffic. The length of the visible response will understate it.</p>
+  <h3 class="sub" id="s-cost">7.4 Cost Calculation</h3>
+  <p>The source's price table is in US dollars per 1 million tokens, standard-tier list prices as of December 2026. It leaves out cache reads and writes, batch discounts and long-context surcharges: OpenAI bills the whole request at higher rates above 272K input tokens, and Claude Haiku 5.5 bills at 5 times once the prompt passes 100K tokens. The function's comment says the token counts come from the response's <code>usage</code> field, where output includes reasoning tokens. The code below is the source's, plus a few example lines at the end.</p>
+  <div class="code" data-src="py-p2_cost" data-name="cost.py"></div>
+  <p>The run prints 900 words → 1,170 estimated tokens, and $0.0140 per request for the two $2/$10 models: 3,000 ÷ 1,000,000 × $2 + 800 ÷ 1,000,000 × $10 = $0.006 + $0.008 = $0.014.</p>
+</div>
+<div id="w-cost"></div>
+<div class="text">
+  <div class="box tryit" data-activity id="t-cost">
+    <h4>Monthly bill calculator</h4>
+    <div class="row"><label>Model</label><select id="cs-m"><option value="2,10">gpt-6.2-sol ($2 / $10)</option><option value="0.1,0.5">gpt-6-luna ($0.10 / $0.50)</option><option value="2,10">claude-sonnet-5-5 ($2 / $10)</option><option value="0.1,0.5">claude-haiku-5-5 ($0.10 / $0.50)</option></select></div>
+    <div class="row"><label>Input tokens per request</label><input type="range" id="cs-i" min="100" max="20000" step="100" value="3000"><span class="val" id="cs-i-v"></span></div>
+    <div class="row"><label>Visible output tokens per request</label><input type="range" id="cs-o" min="50" max="4000" step="50" value="800"><span class="val" id="cs-o-v"></span></div>
+    <div class="row"><label>Reasoning tokens per request (billed as output)</label><input type="range" id="cs-r" min="0" max="8000" step="100" value="0"><span class="val" id="cs-r-v"></span></div>
+    <div class="row"><label>Requests per day (example value)</label><input type="number" id="cs-n" value="10000" style="width:110px"></div>
+    <div class="stats"><div class="stat"><div class="v" id="cs-req"></div><div class="l">per request</div></div><div class="stat"><div class="v" id="cs-day"></div><div class="l">per day</div></div><div class="stat"><div class="v" id="cs-mon"></div><div class="l">per 30 days</div></div><div class="stat"><div class="v" id="cs-share"></div><div class="l">share from output</div></div></div>
+    <div class="lines" id="cs-lines"></div>
+  </div>
+
+  <!-- 8 -->
+  <h2 id="s-iss">8. Common Tokenization Issues</h2>
+  <p>The source lists four issues. One tab each.</p>
+  <div class="box tabs">
+    <div class="tabbar"><button class="on">Issue 1: boundaries</button><button>Issue 2: inconsistent</button><button>Issue 3: code and data</button><button>Issue 4: whitespace</button></div>
+    <div class="tabpane on"><h3 class="sub" id="s-i1" style="margin-top:4px">8.1 Issue 1: Token Boundary Misalignment</h3>
+      <p><b>Problem:</b> text operations may not line up with token boundaries.</p>
+      <pre class="show">text = "Hello world"
+# Tokens: ["Hello", " world"]  # Note: space is part of second token
+
+# Truncating at character 6 ("Hello ") splits a token</pre>
+      <p>The space belongs to the second token, " world". Keeping the first 6 characters, "Hello ", takes the space away from " world" and leaves half of that token. <b>Solution:</b> always truncate at token boundaries when managing context.</p>
+      <div class="box tryit" id="t-cut"><h4>Cut by characters or by tokens</h4><div class="row"><label>Keep this many characters</label><input type="range" id="ct-c" min="0" max="11" value="6"><span class="val" id="ct-c-v"></span></div><div id="ct-out"></div><div class="say" id="ct-say"></div></div>
+    </div>
+    <div class="tabpane"><h3 class="sub" id="s-i2" style="margin-top:4px">8.2 Issue 2: Inconsistent Tokenization</h3>
+      <p><b>Problem:</b> the same text can tokenize differently depending on what surrounds it. The source's GPT tokenizer example:</p>
+      <pre class="show">"New York"     # Might be ["New", " York"]
+"NewYork"      # Might be ["New", "York"]
+" New York"    # Might be [" New", " York"]</pre>
+      <p><b>Implication:</b> token counts can change with the surrounding text, so always tokenize the full context instead of adding up the counts of separate pieces.</p></div>
+    <div class="tabpane"><h3 class="sub" id="s-i3" style="margin-top:4px">8.3 Issue 3: Code and Structured Data</h3>
+      <p><b>Problem:</b> code and JSON often use many tokens.</p>
+      <pre class="show"># Python code often tokenizes poorly
+"def calculate_average(numbers):"
+# Becomes many tokens: ["def", " calculate", "_", "average", "(", "numbers", "):", ...]
+
+# JSON keys tokenize individually
+'{"firstName": "John"}'
+# Many tokens for structure</pre>
+      <p><b>Mitigation:</b> some models have tokenizers tuned for code; consider compressing JSON before sending it; use structured output modes when available.</p></div>
+    <div class="tabpane"><h3 class="sub" id="s-i4" style="margin-top:4px">8.4 Issue 4: Whitespace Handling</h3>
+      <p><b>Problem:</b> tokenizers handle spaces differently.</p>
+      <pre class="show"># Leading spaces often become separate tokens
+" Hello"  # [" ", "Hello"] or [" Hello"]
+
+# Multiple spaces may merge or stay separate
+"Hello  world"  # Behavior varies by tokenizer</pre>
+      <p><b>Best practice:</b> normalize whitespace (for example, turn runs of spaces into one space) before tokenizing.</p></div>
+  </div>
+
+  <!-- 9 -->
+  <h2 id="s-pat">9. Practical Tokenization Patterns</h2>
+  <h3 class="sub" id="s-p1">9.1 Pattern 1: Context Window Management</h3>
+  <p>The source's function fits a conversation into a token limit. It keeps the system prompt and the new user message, reserves room for the answer, then adds past messages from newest to oldest until the next one does not fit.</p>
+  <table class="expl">
+    <tr><td>def fit_to_context(system_prompt, user_message,
+        history, max_tokens=8000,
+        reserve_for_output=2000) -> str:</td><td>Inputs: the system prompt, the new message, the list of past messages, the model's limit and the room kept for the answer.</td></tr>
+    <tr><td>    encoding = tiktoken.get_encoding("o200k_base")</td><td>Use the target model's tokenizer; o200k_base fits OpenAI models only.</td></tr>
+    <tr><td>    available = max_tokens - reserve_for_output</td><td>8,000 − 2,000 = 6,000 tokens for the prompt.</td></tr>
+    <tr><td>    tokens_used = len(encoding.encode(system_prompt))
+    available -= tokens_used</td><td>The system prompt is always included, so subtract its tokens.</td></tr>
+    <tr><td>    tokens_used = len(encoding.encode(user_message))
+    available -= tokens_used</td><td>The user message is always included too.</td></tr>
+    <tr><td>    included_history = []
+    for msg in reversed(history):</td><td>Walk the history from the most recent message backwards.</td></tr>
+    <tr><td>        msg_tokens = len(encoding.encode(msg))
+        if msg_tokens &lt;= available:
+            included_history.insert(0, msg)
+            available -= msg_tokens</td><td>If the message fits, put it at the front of the kept list (so the order stays oldest first) and subtract its tokens.</td></tr>
+    <tr><td>        else:
+            break</td><td>The first message that does not fit stops the loop, so everything older is dropped.</td></tr>
+    <tr><td>    return format_prompt(system_prompt,
+        included_history, user_message)</td><td>Assemble the final prompt (format_prompt is a helper the source does not show).</td></tr>
+  </table>
+  <p>The walkthrough runs it with example token counts.</p>
+</div>
+<div id="w-ctx"></div>
+<div class="text">
+  <h3 class="sub" id="s-p2">9.2 Pattern 2: Chunking at Token Boundaries</h3>
+  <p>To split a long document into pieces for search, the source encodes it once, cuts the list of token IDs into chunks of 500 with an <dfn>overlap</dfn> of 50 (the last 50 tokens of one chunk are repeated at the start of the next), and decodes each chunk back into text.</p>
+  <table class="expl">
+    <tr><td>def chunk_at_token_boundaries(text, chunk_size=500,
+        overlap=50) -> list[str]:</td><td>Inputs: the text, the chunk length and the overlap, both in tokens.</td></tr>
+    <tr><td>    encoding = tiktoken.get_encoding("o200k_base")
+    tokens = encoding.encode(text)</td><td>Turn the whole text into token IDs once.</td></tr>
+    <tr><td>    chunks = []
+    start = 0</td><td>Begin at token 0.</td></tr>
+    <tr><td>    while start &lt; len(tokens):
+        end = min(start + chunk_size, len(tokens))</td><td>Each chunk ends 500 tokens later, or at the end of the text.</td></tr>
+    <tr><td>        chunk_tokens = tokens[start:end]
+        chunk_text = encoding.decode(chunk_tokens)
+        chunks.append(chunk_text)</td><td>Take those tokens and decode them back to text. Because the cut is between tokens, no token is split.</td></tr>
+    <tr><td>        start = end - overlap</td><td>The next chunk starts 50 tokens before this one ended.</td></tr>
+    <tr><td>    return chunks</td><td>The list of chunk texts.</td></tr>
+  </table>
+  <p><b>Our note from running it.</b> When a chunk reaches the end of the text, <code>end</code> equals the length, and <code>start = end - overlap</code> is still less than the length. So the loop never stops and keeps adding the same last chunk. The runnable demo below uses a stand-in tokenizer (one token per word) and a safety stop, so you can see the repeat. The second demo adds one line that stops once a chunk reaches the end.</p>
+  <div class="code" data-src="py-p2_chunk" data-name="chunk_demo.py"></div>
+  <div class="code" data-src="py-p2_chunkfix" data-name="chunk_fixed.py"></div>
+</div>
+<div id="w-chunk"></div>
+<div class="text">
+  <h3 class="sub" id="s-p3">9.3 Pattern 3: Token Budget Allocation</h3>
+  <p>A <dfn>token budget</dfn> splits the context window between the parts of a prompt. The source's class refuses any allocation that would go over the total.</p>
+  <div class="code" data-src="py-p2_budget" data-name="budget.py"></div>
+  <p>The run prints True four times, then "Remaining: 3300": 8,000 − 500 − 2,000 − 200 − 2,000 = 3,300. The last line, our addition, shows a 4,000-token request being refused.</p>
+  <div class="box tryit" data-activity id="t-bud">
+    <h4>Allocate an 8,000-token budget</h4>
+    <div class="row"><label>System prompt</label><input type="range" id="bd-s" min="0" max="3000" step="50" value="500"><span class="val" id="bd-s-v"></span></div>
+    <div class="row"><label>Retrieved context</label><input type="range" id="bd-r" min="0" max="6000" step="100" value="2000"><span class="val" id="bd-r-v"></span></div>
+    <div class="row"><label>User message</label><input type="range" id="bd-u" min="0" max="2000" step="50" value="200"><span class="val" id="bd-u-v"></span></div>
+    <div class="row"><label>Output reserve</label><input type="range" id="bd-o" min="0" max="4000" step="100" value="2000"><span class="val" id="bd-o-v"></span></div>
+    <div id="bd-svg"></div>
+    <div class="say" id="bd-say"></div>
+  </div>
+
+  <!-- 10 -->
+  <h2 id="s-iq">10. Interview Questions</h2>
+  <section class="qcard" id="q1"><div class="qhead"><span class="qn">Q1</span><h3>Why do LLMs struggle with simple character counting?</h3></div><div class="qbody">
+    <div class="think">The model receives ["str", "aw", "berry"]. Which of those three pieces contain an "r", and how would the model know?<br><button class="reveal">Show the answer outline</button><div class="ans">"str" has one and "berry" has two, but the model only sees three token IDs. It must have memorized what letters each token holds. Asking it to spell the word first fixes this.</div></div>
+    <h4>The answer, step by step</h4>
+    <ol class="bs">
+      <li>Tokenization turns text into subword units instead of characters.</li>
+      <li>Asked "How many r's in strawberry?", the model sees tokens like ["str", "aw", "berry"] instead of single letters.</li>
+      <li>It has to reason about the inside of tokens it does not directly see.</li>
+      <li>That needs it to have memorized or worked out which characters make up each token. This is an <dfn>emergent</dfn> skill (one that appears with scale without being trained directly), and it is not always reliable.</li>
+      <li>The fix: prompt the model to spell the word out character by character first, then count. Spelling creates character-level tokens it can see.</li>
+    </ol>
+    <h4>Follow-ups interviewers ask</h4>
+    <div class="cards two">
+      <div class="flip"><div class="front"><div class="t">Why does spelling it out help?</div></div><div class="back">Step 5: the spelled-out letters become separate tokens in the model's own output, so it can now see each "r".</div><span class="hint">click</span></div>
+      <div class="flip"><div class="front"><div class="t">Name another task tokenization makes hard.</div></div><div class="back">Section 1.1 names anagrams, which also need the letters inside tokens.</div><span class="hint">click</span></div>
+    </div>
+    <div class="mcq check" data-ans="1"><div class="q">What does the model actually receive for "strawberry"?</div><button class="opt">Ten letters</button><button class="opt">A few subword token IDs, such as those for "str", "aw" and "berry"</button><button class="opt">One byte per letter</button><button class="opt">The word's dictionary definition</button><div class="fb">The model sees token IDs for subwords, so the letters inside are hidden.</div></div>
+  </div></section>
+
+  <section class="qcard" id="q2"><div class="qhead"><span class="qn">Q2</span><h3>How would you estimate token count for cost planning?</h3></div><div class="qbody">
+    <div class="think">Name a quick rule for English, then name what you would actually trust before signing off a budget.<br><button class="reveal">Show the answer outline</button><div class="ans">Quick rule: words × 1.3. For a real budget: the model's own tokenizer or counting endpoint, then measured <code>usage</code> from real requests with a safety margin, re-measured on every model migration.</div></div>
+    <h4>The answer, step by step</h4>
+    <ol class="bs">
+      <li><b>Rough:</b> multiply the word count by 1.3 for English text.</li>
+      <li><b>Accurate:</b> use the model's own tokenizer. For OpenAI, tiktoken for the encodings it ships (o200k_base for GPT-4o through GPT-5.x); for a model tiktoken does not map, the Responses API input-token counting endpoint or the <code>usage</code> field. For open-weight models, the model's own Hugging Face tokenizer. For Claude and Gemini, the provider's token-counting endpoint, since their tokenizers are not public.</li>
+      <li><b>Non-English text uses more tokens:</b> roughly 1.1 to 1.5 times for major languages on modern 128K to 200K vocabularies, and 3 times or more on older tokenizers and less-covered scripts.</li>
+      <li><b>Code and structured data</b> use many tokens.</li>
+      <li><b>Budget extra for output tokens.</b> They are priced 3 to 6 times higher than input, and 5 times on most current frontier models. Output includes reasoning tokens, which grow with the effort level.</li>
+      <li><b>Include</b> system prompts, tool definitions and formatting tokens.</li>
+      <li><b>Compare cost per completed task</b> instead of price per token, because the same text is a different number of tokens on each vendor.</li>
+      <li><b>In production,</b> sample real requests, measure actual usage from the API's <code>usage</code> field, and apply safety margins.</li>
+      <li><b>Re-measure on every model migration.</b> A tokenizer change (Claude 4.7 and later count roughly 30% more tokens for the same text than earlier Claude models, per Anthropic) or a new default effort level moves the bill without any price change.</li>
+    </ol>
+    <h4>Follow-ups interviewers ask</h4>
+    <div class="cards two">
+      <div class="flip"><div class="front"><div class="t">Why not use tiktoken to estimate Claude tokens?</div></div><div class="back">Step 2 and section 7.2: Claude's vocabulary differs, so counts differ. Use Anthropic's count_tokens endpoint.</div><span class="hint">click</span></div>
+      <div class="flip"><div class="front"><div class="t">Why can the bill grow when the price did not change?</div></div><div class="back">Step 9: more tokens for the same text after a tokenizer change, or more reasoning tokens after an effort-level change.</div><span class="hint">click</span></div>
+    </div>
+    <div class="mcq check" data-ans="2"><div class="q">A 2,000-word English document. What is the quick estimate?</div><button class="opt">500 tokens</button><button class="opt">2,000 tokens</button><button class="opt">2,600 tokens</button><button class="opt">8,000 tokens</button><div class="fb">2,000 × 1.3 = 2,600 tokens.</div></div>
+  </div></section>
+
+  <section class="qcard" id="q3"><div class="qhead"><span class="qn">Q3</span><h3>What happens when switching tokenizers between models?</h3></div><div class="qbody">
+    <div class="think">Token ID 1234 on model A. Does it mean the same string on model B?<br><button class="reveal">Show the answer outline</button><div class="ans">No. Each family has its own vocabulary, merge rules and special tokens, so IDs, splits and chat formats all change.</div></div>
+    <h4>The answer, step by step</h4>
+    <ol class="bs">
+      <li>Every model family has its own tokenizer, so tokens cannot be reused across models.</li>
+      <li><b>The vocabulary differs:</b> the same token ID means a different string.</li>
+      <li><b>The merge rules differ:</b> the same text splits differently.</li>
+      <li><b>The special tokens differ:</b> chat formatting varies.</li>
+      <li>In practice: always use the correct tokenizer for counting; cached embeddings belong to one model; prompt templates need per-model changes; fine-tuned models inherit their base model's tokenizer.</li>
+    </ol>
+    <div class="cards two">
+      <div class="flip"><div class="front"><div class="t">Can you keep your cached embeddings after switching models?</div></div><div class="back">Step 5: no, cached embeddings are specific to the model that made them.</div><span class="hint">click</span></div>
+      <div class="flip"><div class="front"><div class="t">Which tokenizer does a fine-tuned model use?</div></div><div class="back">Its base model's tokenizer (step 5).</div><span class="hint">click</span></div>
+    </div>
+    <div class="mcq check" data-ans="0"><div class="q">Which of these carries over unchanged when you move from Llama to Qwen?</div><button class="opt">None of them: token IDs, splits and chat templates all change</button><button class="opt">Token IDs</button><button class="opt">The chat template</button><button class="opt">Cached embeddings</button><div class="fb">Vocabulary, merge rules and special tokens all differ between families.</div></div>
+  </div></section>
+
+  <section class="qcard" id="q4"><div class="qhead"><span class="qn">Q4</span><h3>How do you handle tokenization for RAG chunking?</h3></div><div class="qbody">
+    <p><dfn>RAG (retrieval-augmented generation)</dfn> means fetching relevant passages from your documents and putting them in the prompt before the model answers.</p>
+    <div class="think">The context window is 8,000 tokens. What must you subtract before you know how many retrieved chunks fit?<br><button class="reveal">Show the answer outline</button><div class="ans">The system prompt, the question and the output reserve. What is left is the chunk budget, and you fill it with the best-ranked chunks until the next one does not fit.</div></div>
+    <h4>The answer, step by step</h4>
+    <ol class="bs">
+      <li><b>Chunk at token boundaries:</b> splitting in the middle of a token corrupts the text when it is decoded.</li>
+      <li><b>Account for template tokens:</b> the system prompt and formatting use tokens.</li>
+      <li><b>Leave headroom:</b> the retrieved chunks plus the question must fit in the context.</li>
+      <li><b>The source's code:</b> available = max_context − system_prompt_tokens − question_tokens − output_reserve; chunk with overlap at token boundaries; then walk the ranked chunks and keep each one whose tokens still fit.</li>
+    </ol>
+    <table class="expl">
+      <tr><td>available = max_context - system_prompt_tokens
+    - question_tokens - output_reserve</td><td>The token budget left for chunks.</td></tr>
+      <tr><td>chunks = chunk_at_token_boundaries(document,
+    chunk_size=500, overlap=50)</td><td>Section 9.2's function.</td></tr>
+      <tr><td>selected = []
+tokens_used = 0
+for chunk in ranked_chunks:
+    chunk_tokens = count_tokens(chunk)
+    if tokens_used + chunk_tokens &lt;= available:
+        selected.append(chunk)
+        tokens_used += chunk_tokens</td><td>Go through the chunks from best to worst match (ranked_chunks) and keep each one that still fits. Unlike section 9.1, a chunk that does not fit is skipped instead of stopping the loop, so a smaller chunk later can still fit.</td></tr>
+    </table>
+    <div class="box tryit" data-activity id="t-rag">
+      <h4>Fill the chunk budget</h4>
+      <p class="sub">The context size is 8,000 tokens. The chunk sizes are example values, listed from best match to worst.</p>
+      <div class="row"><label>System prompt tokens</label><input type="range" id="rg-s" min="100" max="3000" step="100" value="800"><span class="val" id="rg-s-v"></span></div>
+      <div class="row"><label>Question tokens</label><input type="range" id="rg-q" min="50" max="1000" step="50" value="150"><span class="val" id="rg-q-v"></span></div>
+      <div class="row"><label>Output reserve</label><input type="range" id="rg-o" min="500" max="4000" step="250" value="2000"><span class="val" id="rg-o-v"></span></div>
+      <div class="lines" id="rg-lines"></div>
+    </div>
+    <div class="mcq check" data-ans="3"><div class="q">max_context 8,000, system prompt 500, question 100, output reserve 2,000. How many tokens are left for chunks?</div><button class="opt">8,000</button><button class="opt">6,000</button><button class="opt">5,500</button><button class="opt">5,400</button><div class="fb">8,000 − 500 − 100 − 2,000 = 5,400.</div></div>
+  </div></section>
+
+  <!-- 11 -->
+  <h2 id="s-ref">11. References</h2>
+  <ul>
+    <li>Sennrich et al. "Neural Machine Translation of Rare Words with Subword Units" (BPE, 2016)</li>
+    <li>Wu et al. "Google's Neural Machine Translation System" (WordPiece, 2016)</li>
+    <li>Kudo and Richardson "SentencePiece: A simple and language independent subword tokenizer" (2018)</li>
+    <li>OpenAI tiktoken library: <a href="https://github.com/openai/tiktoken">github.com/openai/tiktoken</a></li>
+    <li>Anthropic token counting: <a href="https://platform.claude.com/docs/en/build-with-claude/token-counting">platform.claude.com/docs/en/build-with-claude/token-counting</a></li>
+    <li>HuggingFace tokenizers: <a href="https://github.com/huggingface/tokenizers">github.com/huggingface/tokenizers</a></li>
+  </ul>
+  <p>Previous: <a href="01-llm-internals.html">LLM Internals</a> · Next: <a href="03-attention-mechanisms.html">Attention Mechanisms</a></p>
+
+  <h2 id="quiz">12. Quiz</h2>
+  <p>Eight questions on the whole page. Score: <span class="score" id="quiz-score">0 answered</span></p>
+  <div id="quiz">
+    <div class="mcq" data-ans="2"><div class="q">1. What does BPE merge at each training step?</div><button class="opt">The rarest pair</button><button class="opt">The pair with the best likelihood score</button><button class="opt">The most frequent pair of neighbouring tokens</button><button class="opt">A random pair</button><div class="fb">BPE merges by frequency. WordPiece uses the likelihood score.</div></div>
+    <div class="mcq" data-ans="0"><div class="q">2. WordPiece scores a pair as freq(AB) ÷ (freq(A) × freq(B)). With freq(AB) = 5, freq(A) = 5 and freq(B) = 60, what is the score?</div><button class="opt">5 ÷ 300 ≈ 0.0167</button><button class="opt">5</button><button class="opt">60</button><button class="opt">0.5</button><div class="fb">5 ÷ (5 × 60) = 5 ÷ 300 = 0.0167.</div></div>
+    <div class="mcq" data-ans="3"><div class="q">3. Why can byte-level BPE write any text without UNK tokens?</div><button class="opt">It has a million tokens</button><button class="opt">It drops unknown characters</button><button class="opt">It uses only English</button><button class="opt">Every character is made of the 256 byte values, which are all in the base vocabulary</button><div class="fb">Any UTF-8 character is a few bytes, and all 256 bytes are tokens.</div></div>
+    <div class="mcq" data-ans="1"><div class="q">4. Your 500M English tokens per month would be Hindi text instead, on GPT-4 (cl100k). About how many tokens?</div><button class="opt">500M</button><button class="opt">500M × 3.2 = 1,600M</button><button class="opt">500M × 1.4 = 700M</button><button class="opt">500M ÷ 3.2</button><div class="fb">The table's Hindi multiplier for cl100k is 3.2x.</div></div>
+    <div class="mcq" data-ans="2"><div class="q">5. An image of 224 × 224 pixels is cut into 14 × 14 patches. How many visual tokens?</div><button class="opt">14</button><button class="opt">224</button><button class="opt">16 × 16 = 256</button><button class="opt">729</button><div class="fb">224 ÷ 14 = 16 patches per side, and 16 × 16 = 256.</div></div>
+    <div class="mcq" data-ans="0"><div class="q">6. Why should you budget from the <code>usage</code> field for reasoning models?</div><button class="opt">Hidden reasoning tokens are billed as output, so the visible answer understates the cost</button><button class="opt">Reasoning tokens are free</button><button class="opt">The visible answer is always longer</button><button class="opt">usage shows only input</button><div class="fb">Reasoning tokens are billed as output even when they are not returned.</div></div>
+    <div class="mcq" data-ans="3"><div class="q">7. What goes wrong when you truncate "Hello world" at character 6?</div><button class="opt">Nothing</button><button class="opt">The word "Hello" is lost</button><button class="opt">The model crashes</button><button class="opt">The space belongs to the token " world", so the cut splits that token</button><div class="fb">Truncate at token boundaries instead.</div></div>
+    <div class="mcq" data-ans="1"><div class="q">8. With an 8,000-token budget and 500 + 2,000 + 200 + 2,000 allocated, what remains for history?</div><button class="opt">4,700</button><button class="opt">3,300</button><button class="opt">5,300</button><button class="opt">0</button><div class="fb">8,000 − 4,700 = 3,300.</div></div>
+  </div>
+  <div class="summary">
+    <h3 class="sub" style="margin-top:4px">Summary</h3>
+    <ul>
+      <li>Models read token IDs. Subword tokens hide letters, which is why counting letters is hard.</li>
+      <li>BPE merges frequent pairs, WordPiece merges by a likelihood score, and Unigram prunes a large list using probabilities.</li>
+      <li>Bigger vocabularies compress text better, especially code and other languages, but make the embedding table and LM head larger.</li>
+      <li>Special tokens and chat templates must match the model exactly.</li>
+      <li>Count with the model's own tokenizer or endpoint, price input and output separately, include reasoning tokens, and re-measure on every model change.</li>
+      <li>Truncate and chunk at token boundaries, and give each part of the prompt its own token budget.</li>
+    </ul>
+  </div>
+</div>
+</div>
+<script id="py-p2_bpe" type="text/plain">
+from collections import Counter
+
+def bpe_train(corpus, n_merges):
+    tokens = list(corpus)                       # start from single characters
+    for step in range(1, n_merges + 1):
+        # count adjacent pairs; in this example a pair never includes the space
+        pairs = Counter((a, b) for a, b in zip(tokens, tokens[1:]) if " " not in (a, b))
+        if not pairs:
+            break
+        best = max(pairs, key=pairs.get)        # ties go to the pair seen first
+        merged, i = [], 0
+        while i < len(tokens):
+            if i + 1 < len(tokens) and (tokens[i], tokens[i + 1]) == best:
+                merged.append(tokens[i] + tokens[i + 1]); i += 2
+            else:
+                merged.append(tokens[i]); i += 1
+        tokens = merged
+        print(f"Step {step}: merge {best} (count {pairs[best]})")
+        print("  ", tokens)
+    return tokens
+
+bpe_train("low lower lowest", 5)
+</script>
+<script id="py-p2_wordpiece" type="text/plain">
+# WordPiece picks the merge with the best likelihood score:
+#   Score = freq(AB) / (freq(A) * freq(B))
+# The counts below are example values.
+freq = {"t": 400, "h": 150, "e": 500, "q": 5, "u": 60}
+pair_freq = {("t", "h"): 120, ("h", "e"): 90, ("q", "u"): 5}
+
+for (a, b), f_ab in pair_freq.items():
+    score = f_ab / (freq[a] * freq[b])
+    print(f"{a}+{b}: freq(AB)={f_ab:4d}  score = {f_ab} / ({freq[a]} * {freq[b]}) = {score:.5f}")
+
+print("BPE would merge:      ", max(pair_freq, key=pair_freq.get))
+print("WordPiece would merge:", max(pair_freq, key=lambda p: pair_freq[p] / (freq[p[0]] * freq[p[1]])))
+</script>
+<script id="py-p2_bytes" type="text/plain">
+# Byte-level BPE starts from the 256 possible byte values,
+# so any text can be written down. "café" is an example value.
+for text in ["cafe", "café", "猫", "🙂"]:
+    b = text.encode("utf-8")
+    print(f"{text!r:8} -> {len(text)} character(s), {len(b)} byte(s): {list(b)}")
+</script>
+<script id="py-p2_cost" type="text/plain">
+def estimate_tokens(text: str) -> int:
+    # Rough estimation for English
+    word_count = len(text.split())
+    return int(word_count * 1.3)
+
+# USD per 1M tokens, standard tier list prices as of December 2026.
+PRICING = {
+    "gpt-6.2-sol": {"input": 2.00, "output": 10.00},
+    "gpt-6-luna": {"input": 0.10, "output": 0.50},
+    "claude-sonnet-5-5": {"input": 2.00, "output": 10.00},
+    "claude-haiku-5-5": {"input": 0.10, "output": 0.50},
+}
+
+def calculate_cost(input_tokens: int, output_tokens: int, model: str) -> float:
+    rates = PRICING[model]
+    return (
+        (input_tokens / 1_000_000) * rates["input"] +
+        (output_tokens / 1_000_000) * rates["output"]
+    )
+
+text = "The quick brown fox jumps over the lazy dog " * 100   # example text
+print("words:", len(text.split()), "-> estimated tokens:", estimate_tokens(text))
+# Example request: 3,000 input tokens and 800 output tokens (example values)
+for model in PRICING:
+    print(f"{model:18} ${calculate_cost(3000, 800, model):.4f} per request")
+</script>
+<script id="py-p2_chunk" type="text/plain">
+class StandIn:
+    """A stand-in for tiktoken so this runs in the browser: one token per
+    word. Real tokenizers give different counts; only the logic is the same."""
+    def encode(self, text): return text.split()
+    def decode(self, toks): return " ".join(toks)
+
+def chunk_at_token_boundaries(text, chunk_size=500, overlap=50, max_chunks=6):
+    encoding = StandIn()
+    tokens = encoding.encode(text)
+    chunks = []
+    start = 0
+    while start < len(tokens):
+        end = min(start + chunk_size, len(tokens))
+        chunks.append((start, end))
+        start = end - overlap
+        if len(chunks) == max_chunks:     # safety stop added for this demo
+            print("stopped after", max_chunks, "chunks")
+            break
+    return chunks
+
+doc = " ".join(f"w{i}" for i in range(1200))   # an example 1,200-token document
+print(chunk_at_token_boundaries(doc))
+</script>
+<script id="py-p2_chunkfix" type="text/plain">
+def chunk_spans(n_tokens, chunk_size=500, overlap=50):
+    spans = []
+    start = 0
+    while start < n_tokens:
+        end = min(start + chunk_size, n_tokens)
+        spans.append((start, end))
+        if end == n_tokens:          # the last chunk reached the end: stop
+            break
+        start = end - overlap
+    return spans
+
+print(chunk_spans(1200))
+print(chunk_spans(1000))
+</script>
+<script id="py-p2_budget" type="text/plain">
+class TokenBudget:
+    def __init__(self, total: int):
+        self.total = total
+        self.allocated = {}
+
+    def allocate(self, component: str, tokens: int) -> bool:
+        used = sum(self.allocated.values())
+        if used + tokens > self.total:
+            return False
+        self.allocated[component] = tokens
+        return True
+
+    def remaining(self) -> int:
+        return self.total - sum(self.allocated.values())
+
+# Usage
+budget = TokenBudget(total=8000)
+print(budget.allocate("system_prompt", 500))
+print(budget.allocate("retrieved_context", 2000))
+print(budget.allocate("user_message", 200))
+print(budget.allocate("output_reserve", 2000))
+print("Remaining:", budget.remaining(), "tokens for conversation history")
+print(budget.allocate("history", 4000), "<- 4,000 more does not fit")
+</script>
+<script>
+/* ================= shared helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const fmt=(x,d=0)=>Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const r4=x=>(Math.round(x*1e4)/1e4).toFixed(4);
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+const SPEEDS=[['Slow',4200],['Normal',2600],['Fast',1300]];
+function makeWalk(id,title,W,H,slides){
+  const root=document.getElementById(id); root.className='wrap'; root.dataset.activity='';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next or Play, or press the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work"></div></div><div class="caption"></div>
+   <footer><span><button class="restart">&#8635; Start again</button> <button class="play">&#9654; Play</button> <select class="speed" aria-label="Play speed">${SPEEDS.map(([l,ms])=>`<option value="${ms}"${l==='Normal'?' selected':''}>${l}</option>`).join('')}</select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0,timer=null;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  if(!W)q('.chart').style.display='none';
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    if(W)q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${(s.svg||'').replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`;
+    q('.work').innerHTML=s.panel||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  function stop(){if(timer)clearInterval(timer);timer=null;q('.play').innerHTML='&#9654; Play'}
+  function tick(){show(cur+1);if(cur>=slides.length-1)stop()}
+  function play(){if(cur>=slides.length-1)show(0);q('.play').innerHTML='&#10074;&#10074; Pause';timer=setInterval(tick,+q('.speed').value)}
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1),stop,get cur(){return cur},get n(){return slides.length},get playing(){return !!timer}};
+  q('.next').onclick=()=>{ACTIVE.w=api;stop();show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;stop();show(cur-1)};q('.restart').onclick=()=>{stop();show(0)};
+  q('.play').onclick=()=>{ACTIVE.w=api;timer?stop():play()};
+  q('.speed').onchange=()=>{if(timer){clearInterval(timer);timer=setInterval(tick,+q('.speed').value)}};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0); root._api=api; return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+/* scene walk: named drawable items appear step by step; newly added (or listed hot) items are pink and animate in */
+function sceneWalk(id,title,W,H,items,steps){let vis=[];const slides=steps.map(st=>{
+    if(st.reset)vis=[];(st.rm||[]).forEach(k=>vis=vis.filter(x=>x!==k));(st.add||[]).forEach(k=>{if(!vis.includes(k))vis.push(k)});
+    const hot=new Set(st.hot||st.add||[]);
+    return {svg:vis.map(k=>{const f=items[k];if(!f)throw new Error('no item '+k);return f(hot.has(k))}).join(''),caption:st.cap,panel:st.panel||''}});
+  return makeWalk(id,title,W,H,slides)}
+/* SVG helpers */
+function box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  if(!Array.isArray(lines))lines=[lines];
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${o.rx??7}" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"${o.dash?' stroke-dasharray="5 4"':''}/>`;
+  const lh=o.lh||14,y0=y+h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${o.fs||(i===0?12:11)}" font-weight="${i===0&&!o.flat?600:400}" fill="#222"${o.mono?' font-family="Menlo,monospace"':''}>${esc(l)}</text>`});
+  return t+'</g>'}
+function arrow(x1,y1,x2,y2,hot,dash,both){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})"${both?` marker-start="url(#${hot?'AHH':'AH'})"`:''} class="${hot&&!dash?'draw':''}"/>`}
+function path(d,hot,o={}){return `<path d="${d}" fill="none" stroke="${hot?'#e91e63':(o.c||'#999')}" stroke-width="${hot?2.6:(o.sw||1.4)}" ${o.dash?'stroke-dasharray="5 4"':''} ${o.noarrow?'':`marker-end="url(#${hot?'AHH':'AH'})"`} class="${hot&&!o.dash?'draw':''}"/>`}
+function txt(x,y,s,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.a||'start'}" font-size="${o.fs||12}" font-weight="${o.w||400}" fill="${o.c||'#222'}"${o.mono?' font-family="Menlo,monospace"':''}${o.cls?` class="${o.cls}"`:''}>${esc(s)}</text>`}
+function hbar(x,y,w,h,frac,hot,col,lab){return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f1f1f5"/><rect x="${x}" y="${y}" width="${Math.max(0,w*Math.min(1,frac))}" height="${h}" rx="3" fill="${hot?'#e91e63':(col||'#7e57c2')}" class="${hot?'growx':''}"/>${lab?txt(x+Math.min(w,w*frac)+6,y+h/2+4,lab,{fs:11.5,w:600}):''}`}
+function vbar(x,yb,w,hmax,frac,hot,col,lab,top){const h=Math.max(0,hmax*Math.min(1,frac));return `<rect x="${x}" y="${yb-h}" width="${w}" height="${h}" rx="3" fill="${hot?'#e91e63':(col||'#7e57c2')}" class="${hot?'growy':''}"/>${lab?txt(x+w/2,yb+15,lab,{a:'middle',fs:11}):''}${top?txt(x+w/2,yb-h-5,top,{a:'middle',fs:11,w:600}):''}`}
+function cell(x,y,w,h,v,hot,o={}){return `<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${hot?'#ffc9de':(o.fill||'#f5f3ff')}" stroke="${hot?'#e91e63':(o.stroke||'#9c8fe0')}" stroke-width="${hot?2:1}"/><text x="${x+w/2}" y="${y+h/2+4}" text-anchor="middle" font-family="Menlo,monospace" font-size="${o.fs||12}" fill="${o.c||'#222'}">${esc(v)}</text></g>`}
+function grid(x,y,M,o={}){const cw=o.cw||48,ch=o.ch||26;let g='';const hot=o.hot||(()=>false);
+  if(o.label)g+=txt(x,y-(o.cl?20:7),o.label,{w:600,fs:12});
+  if(o.cl)o.cl.forEach((l,c)=>g+=txt(x+c*cw+cw/2,y-5,l,{a:'middle',c:'#777',fs:10.5}));
+  if(o.rl)o.rl.forEach((l,r)=>g+=txt(x-5,y+r*ch+ch/2+4,l,{a:'end',c:'#777',fs:10.5}));
+  M.forEach((row,r)=>row.forEach((v,c)=>{g+=cell(x+c*cw,y+r*ch,cw,ch,v,hot(r,c),(o.fill&&o.fill(r,c,v))||{})}));return g}
+const F=(lines,hotIdx)=>lines.map((t,i)=>`<div class="f${i===hotIdx||(Array.isArray(hotIdx)&&hotIdx.includes(i))||hotIdx==='*'?' hot':''}">${t}</div>`).join('');
+/* ================= code runners (Pyodide) ================= */
+let PY=null,PYLOAD=null;
+function loadPy(out){if(PY)return Promise.resolve(PY);if(PYLOAD)return PYLOAD;out.textContent='Loading Python in your browser. The first time takes 10 to 20 seconds…';
+  PYLOAD=(async()=>{await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+  PY=await loadPyodide();return PY})();return PYLOAD}
+function initCode(){$$('.code').forEach(el=>{
+  const src=document.getElementById(el.dataset.src).textContent.replace(/^\n/,'');
+  el.dataset.activity='';
+  el.innerHTML=`<div class="bar"><span>${el.dataset.name||'main.py'} · Python 3 · runs in your browser</span><span><button class="reset">Reset</button> <button class="run primary">Run</button></span></div><textarea spellcheck="false" rows="${el.dataset.rows||src.split('\n').length}"></textarea><pre class="out">Press Run to see the output.</pre>`;
+  const ta=el.querySelector('textarea'),out=el.querySelector('.out'),run=el.querySelector('.run');ta.value=src;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  el.querySelector('.reset').onclick=()=>{ta.value=src;out.textContent='Press Run to see the output.'};
+  run.onclick=async()=>{run.disabled=true;try{const p=await loadPy(out);let buf='';p.setStdout({batched:t=>{buf+=t+'\n'}});p.setStderr({batched:t=>{buf+=t+'\n'}});out.textContent='Running…';
+    try{await p.loadPackagesFromImports(ta.value);await p.runPythonAsync(ta.value)}catch(err){buf+=String(err.message||err)}out.textContent=buf||'(no output)'}catch(err){out.textContent=String(err.message||err)}run.disabled=false};
+})}
+/* ================= sortable, filterable tables ================= */
+function initTables(){$$('table.sortable').forEach(t=>{const ths=$$('tr:first-child th',t);let col=-1,dir=1;
+  ths.forEach((th,i)=>th.onclick=()=>{dir=col===i?-dir:1;col=i;ths.forEach(h=>h.classList.remove('asc','desc'));th.classList.add(dir>0?'asc':'desc');
+    const rows=$$('tr',t).slice(1);const key=r=>{const c=r.children[i];const s=(c.dataset.v??c.textContent).trim();const n=parseFloat(s.replace(/[,~]/g,''));return isNaN(n)?s.toLowerCase():n};
+    rows.sort((a,b)=>{const x=key(a),y=key(b);return (x>y?1:x<y?-1:0)*dir}).forEach(r=>r.parentNode.appendChild(r));markDone(t)});
+  const f=t.previousElementSibling;if(f&&f.classList.contains('filter'))f.addEventListener('input',()=>{const v=f.value.trim().toLowerCase();$$('tr',t).slice(1).forEach(r=>r.classList.toggle('hide',!!v&&!r.textContent.toLowerCase().includes(v)))})})}
+/* ================= sort-into-groups game ================= */
+function classifyGame(id,cats,items){const root=document.getElementById(id);const list=root.querySelector('.items');let right=0,done=0;
+  list.innerHTML=items.map(([t],i)=>`<div class="item" data-i="${i}"><div>${t}</div><div class="btns">${cats.map((c,j)=>`<button data-j="${j}">${c}</button>`).join('')}</div><div class="why"></div></div>`).join('');
+  const sc=root.querySelector('.score');sc.textContent=`0 of ${items.length} sorted`;
+  $$('.item',list).forEach(it=>{const [_,ans,why]=items[+it.dataset.i];$$('button',it).forEach(b=>b.onclick=()=>{if(it.dataset.done)return;it.dataset.done=1;done++;
+    const ok=+b.dataset.j===ans;if(ok)right++;it.classList.add(ok?'right':'wrong');b.style.fontWeight='700';
+    it.querySelector('.why').innerHTML=(ok?'✅ Right. ':'❌ It belongs in "'+cats[ans]+'". ')+why;sc.textContent=`${right} right out of ${done} sorted (${items.length} in total)`})})}
+/* ================= page pieces ================= */
+function initPage(){
+  initCode();initTables();
+  $$('.cards,.think,.mcq,.flow,.tabs').forEach(x=>x.dataset.activity='');
+  const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+  window.markDone=function(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}};
+  document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,select,th'))markDone(e.target)});
+  document.addEventListener('input',e=>markDone(e.target));
+  $$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+  $$('.think').forEach(t=>{const b=t.querySelector('.reveal');b.onclick=()=>{t.classList.toggle('on');b.textContent=t.classList.contains('on')?'Hide the answer outline':'Show the answer outline'}});
+  $$('.tabs').forEach(root=>{const bs=$$(':scope>.tabbar button',root),ps=$$(':scope>.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})});
+  $$('.mcq').forEach(d=>{const ans=+d.dataset.ans;const fb=d.querySelector('.fb');const why=fb.innerHTML;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');d.dataset.right=i===ans?1:0;
+      b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');fb.innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;
+      const quiz=d.closest('#quiz');if(quiz){const ds=$$('.mcq.done',quiz);$('#quiz-score').textContent=`${ds.filter(x=>x.dataset.right==='1').length} right out of ${ds.length} answered`}})});
+  $$('.flow').forEach(fl=>{$$('.chain',fl).forEach(c=>{c.innerHTML=c.dataset.c.split(';').map(p=>`<span class="nd">${p}</span>`).join('<span class="ar">→</span>')});
+    const b=fl.querySelector('.ft button');if(!b)return;let t=null;
+    b.onclick=()=>{const nds=$$('.nd',fl);if(t){clearInterval(t);t=null}nds.forEach(n=>n.classList.remove('hot'));let i=0;b.textContent='Playing…';
+      t=setInterval(()=>{nds.forEach(n=>n.classList.remove('hot'));if(i>=nds.length){clearInterval(t);t=null;b.textContent='▶ Play the sketch';return}nds[i].classList.add('hot');i++},700)}});
+}
+/* slider helper: wire inputs to value labels and a recompute function */
+function wire(ids,up,fm={}){const run=()=>{ids.forEach(id=>{const v=document.getElementById(id+'-v');if(v){const x=document.getElementById(id).value;v.textContent=fm[id]?fm[id](+x):x}});up()};
+  ids.forEach(id=>{const el=document.getElementById(id);el.addEventListener('input',run);el.addEventListener('change',run)});run();return run}
+
+/* ===== shared for this page ===== */
+function bpeSteps(text,n){let t=[...text];const out=[{tokens:t.slice(),pair:null,count:0}];
+  for(let s=0;s<n;s++){const c=new Map();for(let i=0;i<t.length-1;i++){if(t[i]===' '||t[i+1]===' ')continue;const k=t[i]+'\u0000'+t[i+1];c.set(k,(c.get(k)||0)+1)}
+    if(!c.size)break;let best=null,bc=0;for(const [k,v] of c)if(v>bc){best=k;bc=v}
+    const [a,b]=best.split('\u0000');const m=[];for(let i=0;i<t.length;i++){if(i<t.length-1&&t[i]===a&&t[i+1]===b){m.push(a+b);i++}else m.push(t[i])}
+    t=m;out.push({tokens:t.slice(),pair:[a,b],count:bc,counts:c})}return out}
+function tokRow(tokens,y,hotFn,o={}){let x=o.x0||10,g='';const lineW=o.W||620;let yy=y;
+  tokens.forEach((tk,i)=>{const w=Math.max(22,12+8*tk.length);if(x+w>lineW){x=o.x0||10;yy+=34}const lab=tk===' '?'␣':tk;g+=box(x,yy,w,26,[lab],hotFn(i,tk),{fs:12,mono:true,rx:4,fill:tk===' '?'#f1f1f5':undefined,stroke:tk===' '?'#ccc':undefined});x+=w+4});return g}
+const money=v=>v>=100?'$'+fmt(v,0):v>=1?'$'+v.toFixed(2):'$'+v.toFixed(4);
+
+/* ===== strawberry ===== */
+(function(){const up=()=>{const sp=$('input[name=sw]:checked').value==='spell';
+  const toks=sp?[...'strawberry']:['str','aw','berry'];let x=10,g='';toks.forEach(t=>{const w=12+9*t.length;const hasR=t.includes('r');g+=box(x,10,w,32,[t],sp&&t==='r',{mono:true,fs:13,rx:4});if(!sp)g+=txt(x+w/2,62,'ID ?',{a:'middle',fs:11,c:'#777'});x+=w+6});
+  $('#sw-svg').innerHTML=`<svg width="${x+10}" height="72">${g}</svg>`;
+  $('#sw-say').innerHTML=sp?'Now each letter is its own token in the model\'s own output, so the three "r" tokens (pink) are visible and easy to count: 3.':'The model receives 3 token IDs. The letters inside "str" and "berry" are hidden, so to count the r\'s (1 in "str", 2 in "berry") it must recall what each token is made of.'};
+  $$('input[name=sw]').forEach(r=>r.onchange=up);up()})();
+
+/* ===== W1: BPE ===== */
+(function(){const st=bpeSteps('low lower lowest',3);const slides=[];const W=560,H=150;
+  const mk=(tokens,hot,cap,panel,y2)=>slides.push({svg:txt(10,20,'Corpus: "low lower lowest"',{w:600,fs:12.5})+tokRow(tokens,36,hot,{W})+(y2||''),caption:cap,panel});
+  mk(st[0].tokens,()=>false,'Training starts with every character as its own token: 16 tokens, counting the two spaces.',F(['vocabulary so far: l, o, w, e, r, s, t, (space)','tokens in the corpus: 16'],1));
+  for(let s=1;s<st.length;s++){const prev=st[s-1].tokens,[a,b]=st[s].pair;const idx=new Set();for(let i=0;i<prev.length-1;i++)if(prev[i]===a&&prev[i+1]===b){idx.add(i);idx.add(i+1)}
+    const top=[...st[s].counts].sort((p,q)=>q[1]-p[1]).slice(0,4).map(([k,v])=>`(${k.split('\u0000').map(x=>"'"+x+"'").join(', ')}) × ${v}`);
+    mk(prev,i=>idx.has(i),`Step ${s}: counting neighbouring pairs, the most frequent is ('${a}', '${b}'), seen ${st[s].count} times${s===1?'; it ties with (\'o\', \'w\'), and the first one seen wins':''}.`,F(['most frequent pairs:',...top],1));
+    const newIdx=new Set(st[s].tokens.map((t,i)=>t===a+b?i:-1).filter(i=>i>=0));
+    mk(st[s].tokens,i=>newIdx.has(i),`Every ('${a}', '${b}') becomes the new token '${a+b}', so the corpus now has ${st[s].tokens.length} tokens.`,F([`new vocabulary entry: '${a+b}'`,`tokens in the corpus: ${prev.length} → ${st[s].tokens.length}`],[0,1]))}
+  mk(st[3].tokens,(i,t)=>t==='low','The common word "low" is now a single token, while the rarer "lower" and "lowest" are still split into subwords.',F(['"low"    → [low]','"lower"  → [lowe, r]','"lowest" → [lowe, s, t]'],0));
+  mk(st[3].tokens,()=>false,'A real tokenizer keeps going like this until the vocabulary reaches its target size, such as 128,000 tokens for Llama 3.',F(['repeat: count pairs → merge the top pair','stop at the target vocabulary size'],1));
+  makeWalk('w-bpe','BPE training on "low lower lowest"',W,H,slides)})();
+
+/* ===== BPE try-it ===== */
+wire(['bp-txt','bp-n'],()=>{const t=$('#bp-txt').value.slice(0,80)||'a';const n=+$('#bp-n').value;const st=bpeSteps(t,n);const last=st[st.length-1];
+  const made=new Set(st.slice(1).map(s=>s.pair.join('')));const h=Math.ceil(last.tokens.reduce((a,x)=>a+Math.max(22,12+8*x.length)+4,0)/600+1)*34+10;
+  $('#bp-out').innerHTML=`<svg width="620" height="${h}">${tokRow(last.tokens,6,(i,tk)=>st.length>1&&tk===st[st.length-1].pair.join(''),{W:610})}</svg>`;
+  $('#bp-lines').textContent=st.slice(1).map((s,i)=>`merge ${i+1}: '${s.pair[0]}' + '${s.pair[1]}' → '${s.pair.join('')}' (count ${s.count})`).join('\n')+(st.length-1<n?`\nNo more pairs to merge after ${st.length-1} merges.`:'')+`\n${[...t].length} characters → ${last.tokens.length} tokens`});
+
+/* ===== W2: WordPiece ===== */
+(function(){const C=[['t','h',120,400,150],['h','e',90,150,500],['q','u',5,5,60]];const sc=C.map(([a,b,f,fa,fb])=>f/(fa*fb));const I={};
+  C.forEach(([a,b,f,fa,fb],i)=>{const y=40+i*44;I['p'+i]=h=>txt(10,y+16,`${a} + ${b}`,{w:700,fs:13,mono:true,c:h?'#e91e63':'#222'});
+    I['f'+i]=h=>txt(70,y+16,`freq(AB) = ${f}`,{fs:12,mono:true,c:h?'#e91e63':'#444'})+hbar(190,y+4,110,16,f/120,h,'#7e57c2');
+    I['s'+i]=h=>txt(320,y+16,`${f} ÷ (${fa} × ${fb})`,{fs:11.5,mono:true,c:'#444'})+hbar(450,y+4,100,16,sc[i]/sc[2],h,'#43a047',sc[i].toFixed(5))});
+  I.h1=h=>txt(190,28,'BPE looks at this',{fs:11,c:'#666'});I.h2=h=>txt(450,28,'WordPiece looks at this',{fs:11,c:'#666'});
+  I.bpe=h=>box(190,180,140,28,['BPE picks t + h'],h);I.wp=h=>box(450,180,150,28,['WordPiece picks q + u'],h,{fill:'#e8f5e9',stroke:'#43a047'});
+  I.emb=h=>[['em',0],['##bed',1],['##ding',2]].map(([t,i])=>box(10+i*80,40,72,28,[t],h&&i>0,{mono:true,fs:12})).join('');
+  sceneWalk('w-wp','BPE frequency versus the WordPiece score',640,220,I,[
+    {add:['p0','p1','p2'],cap:'Three candidate pairs from a corpus; all counts here are example values.',panel:F(['freq(t) = 400, freq(h) = 150','freq(e) = 500, freq(q) = 5, freq(u) = 60'],'*')},
+    {add:['h1','f0','f1','f2'],cap:'BPE only looks at how often each pair appears: t + h is seen most, 120 times.',panel:F(['t+h: 120','h+e: 90','q+u: 5'],0)},
+    {add:['bpe'],cap:'So BPE would merge t and h next.',panel:F(['BPE: merge the largest freq(AB)'],0)},
+    {add:['h2','s0'],cap:'WordPiece divides by how common each part is: 120 ÷ (400 × 150) = 0.00200.',panel:F(['score(t,h) = 120 ÷ 60,000 = 0.00200'],0)},
+    {add:['s1'],cap:'For h + e: 90 ÷ (150 × 500) = 0.00120, lower because "e" is everywhere.',panel:F(['score(h,e) = 90 ÷ 75,000 = 0.00120'],0)},
+    {add:['s2'],cap:'For q + u: 5 ÷ (5 × 60) = 0.01667, the highest, because every "q" in this corpus is followed by "u".',panel:F(['score(q,u) = 5 ÷ 300 = 0.01667'],0)},
+    {add:['wp'],cap:'So WordPiece merges q and u: the pair that belongs together more than random co-occurrence would explain.',panel:F(['WordPiece: merge the largest score'],0)},
+    {reset:true,add:['emb'],cap:'WordPiece marks pieces that continue a word with ##, so "embedding" becomes ["em", "##bed", "##ding"].',panel:F(['"embedding" → em | ##bed | ##ding'],0)}]);
+})();
+
+/* ===== W3: Unigram ===== */
+(function(){const C=[['low',3.1],['er',1.4],['est',1.2],['lo',0.2],['ow',0.1],['we',0.15],['l',2.5],['o',2.2],['w',2.4],['e',2.6]];const order=C.map((c,i)=>i).sort((a,b)=>C[a][1]-C[b][1]);
+  const slides=[];const draw=(gone,hot,cap,panel)=>{let g='';C.forEach(([t,l],i)=>{const x=10+(i%5)*112,y=20+Math.floor(i/5)*70;const out=gone.has(i);
+      g+=out?`<g class="pop"><rect x="${x}" y="${y}" width="100" height="50" rx="6" fill="#f5f5f5" stroke="#ddd" stroke-dasharray="4 3"/>${txt(x+50,y+22,t,{a:'middle',fs:13,mono:true,c:'#bbb'})}${txt(x+50,y+40,'removed',{a:'middle',fs:10.5,c:'#bbb'})}</g>`:box(x,y,100,50,[t,'+'+l.toFixed(2)+' if removed'],hot.has(i),{mono:false,fs:11.5})});
+    slides.push({svg:g,caption:cap,panel})};
+  draw(new Set(),new Set(),'Unigram starts from a large list of candidate tokens, here 10 drawn from the corpus "low lower lowest".',F(['target size in this example: 6 tokens'],0));
+  draw(new Set(),new Set(C.map((c,i)=>i)),'For each candidate it computes how much the loss would rise if that token were removed; these rises are example values.',F(['bigger rise = the token explains more of the corpus'],0));
+  const gone=new Set();const cut=order.slice(0,4);
+  cut.forEach((i,k)=>{draw(gone,new Set([i]),`The smallest rise left is "${C[i][0]}" (+${C[i][1].toFixed(2)}), so it is the cheapest token to drop.`,F([`remove "${C[i][0]}"?  loss rises only ${C[i][1].toFixed(2)}`],0));gone.add(i);
+    draw(gone,new Set(),`"${C[i][0]}" is removed, leaving ${10-gone.size} candidates.`,F([`tokens left: ${10-gone.size}`],0))});
+  draw(gone,new Set(C.map((c,i)=>i).filter(i=>!gone.has(i))),'The target of 6 is reached; the full algorithm recomputes the losses after each round, which this example skips.',F(['kept: '+C.filter((c,i)=>!gone.has(i)).map(c=>c[0]).join(', ')],0));
+  draw(gone,new Set([0]),'"low" survived because removing it costs the most; nothing was locked in early, which is how Unigram recovers from poor early choices.',F(['BPE: grows a vocabulary by merging','Unigram: shrinks a vocabulary by pruning'],[0,1]));
+  makeWalk('w-uni','Unigram: pruning a candidate vocabulary',570,160,slides)})();
+
+/* ===== game: special tokens ===== */
+classifyGame('g-spec',['BOS','EOS','PAD','UNK','SEP'],[
+  ['The model has finished its answer and should stop.',1,'EOS, end of sequence, signals completion.'],
+  ['Three requests of different lengths are put in one batch.',2,'PAD fills shorter sequences so every one has equal length.'],
+  ['A BERT input holds a question and a passage that must be kept apart.',4,'SEP divides segments, BERT-style.'],
+  ['The very first token before any text.',0,'BOS, beginning of sequence, signals the start.'],
+  ['An old word-level tokenizer meets a word it never saw.',3,'UNK is the fallback for out-of-vocabulary words, rare with byte BPE.']]);
+
+/* ===== W4: ChatML ===== */
+(function(){const L=[['<|im_start|>','system'],['You are a helpful assistant.','<|im_end|>'],['<|im_start|>','user'],['Hello!','<|im_end|>'],['<|im_start|>','assistant'],['Hi there!','<|im_end|>']];const I={};
+  L.forEach(([a,b],i)=>{const y=14+i*34;const sp1=a.startsWith('<|'),sp2=b.startsWith('<|');
+    I['l'+i]=h=>{let x=10,g='';[[a,sp1],[b,sp2]].forEach(([t,sp])=>{const w=10+7.2*t.length;g+=box(x,y,w,26,[t],h&&sp,{mono:true,fs:11.5,rx:4,fill:sp?'#ede7f6':'#fff',stroke:sp?'#7e57c2':'#ccc'});x+=w+6});return g}});
+  const P=(n)=>F([`special tokens so far: ${n}`]);
+  sceneWalk('w-chat','Building a ChatML conversation',460,224,I,[
+    {add:['l0'],cap:'The special token <|im_start|> opens a turn, and the word after it names the speaker, here the system.',panel:P(1)},
+    {add:['l1'],cap:'The system instruction follows as ordinary text, and <|im_end|> closes the turn.',panel:P(2)},
+    {add:['l2'],cap:'A new turn opens for the user.',panel:P(3)},
+    {add:['l3'],cap:'The user\'s message "Hello!" is ordinary text, closed by <|im_end|>.',panel:P(4)},
+    {add:['l4'],cap:'The assistant\'s turn is opened; at serving time the prompt ends here and the model writes what comes next.',panel:P(5)},
+    {add:['l5'],cap:'The model writes "Hi there!" and then <|im_end|>, which tells the server the answer is finished.',panel:P(6)},
+    {hot:['l0','l1','l2','l3','l4','l5'],cap:'Each special token (shaded) is a single ID in the vocabulary, never seen in pre-training text.',panel:F(['<|im_start|> = one token','<|im_end|>   = one token'],'*')},
+    {hot:[],cap:'Llama 2 uses different markers, [INST] and <<SYS>>, so a ChatML prompt sent to Llama 2 is formatted wrongly and gives poor results.',panel:F(['Llama 2: [INST] <<SYS>> … <</SYS>> … [/INST]','ChatML:  <|im_start|> … <|im_end|>'],[0,1])},
+    {hot:[],cap:'Libraries apply the right layout through the model\'s chat_template, and the template path can even change token IDs for identical text.',panel:F(['tokenizer.apply_chat_template(messages)'],0)}]);
+})();
+
+/* ===== bill change ===== */
+wire(['bl-p','bl-t'],()=>{const p=+$('#bl-p').value/100,t=1+$('#bl-t').value/100;const eff=p*t;
+  $('#bl-lines').textContent=`cost for the same text = price factor × token factor\n= ${p.toFixed(2)} × ${t.toFixed(2)} = ${eff.toFixed(3)} of the old cost\nThe rate card says ${p<1?Math.round((1-p)*100)+'% cheaper':p>1?Math.round((p-1)*100)+'% dearer':'the same price'}; the real change is ${eff<1?((1-eff)*100).toFixed(0)+'% cheaper':((eff-1)*100).toFixed(0)+'% dearer'}.`},{'bl-p':v=>v+'%','bl-t':v=>(v>0?'+':'')+v+'%'});
+
+/* ===== bytes ===== */
+wire(['by-txt'],()=>{const s=$('#by-txt').value.slice(0,40);const b=new TextEncoder().encode(s);let x=6,g='';
+  [...s].forEach(ch=>{const bb=new TextEncoder().encode(ch);const w=bb.length*34;g+=`<g class="pop">${txt(x+w/2-2,16,ch===' '?'␣':ch,{a:'middle',fs:14,w:600})}${[...bb].map((v,k)=>cell(x+k*34,24,32,24,v,bb.length>1,{fs:11})).join('')}</g>`;x+=w+8});
+  $('#by-out').innerHTML=`<div style="overflow-x:auto"><svg width="${x+10}" height="56">${g}</svg></div>`;
+  $('#by-say').innerHTML=`${[...s].length} characters become ${b.length} bytes. Characters outside plain English (pink) take 2 to 4 bytes each, and every byte value is one of the 256 base tokens, so nothing is ever unknown.`});
+
+/* ===== multilingual cost ===== */
+(function(){const M=[[2.5,3.0,2.8,6.0],[1.4,1.6,1.5,3.2],[1.1,1.2,1.1,1.4],[1.2,1.3,1.2,1.5]];const L=['Chinese','Japanese','Korean','Hindi'];
+  wire(['lg-t','lg-n','lg-p'],()=>{const r=M[+$('#lg-t').value],n=+$('#lg-n').value,p=+$('#lg-p').value;const base=n*p;const mx=Math.max(...r);
+    $('#lg-bars').innerHTML=`<div class="br"><span>English: ${fmt(n)}M tokens</span><span class="track"><i class="good" style="width:${100/mx}%"></i></span><span>${money(base)}</span></div>`+r.map((m,i)=>`<div class="br"><span>${L[i]}: ${fmt(n)}M × ${m} = ${fmt(n*m)}M</span><span class="track"><i class="${m>2?'bad':''}" style="width:${100*m/mx}%"></i></span><span>${money(base*m)}</span></div>`).join('')})})();
+
+/* ===== W5: patches ===== */
+(function(){const slides=[];const S=168;
+  const img=(n,filled,hotRow,lab)=>{const c=S/n;let g=`<rect x="10" y="20" width="${S}" height="${S}" fill="#e3f2fd" stroke="#90caf9"/>`+txt(10,14,lab,{fs:11.5,w:600});
+    for(let r=0;r<n;r++)for(let k=0;k<n;k++){const i=r*n+k;if(i<filled)g+=`<rect x="${10+k*c}" y="${20+r*c}" width="${c}" height="${c}" fill="${r===hotRow?'#ffc9de':'#b39ddb'}" stroke="#fff" stroke-width="${n>20?0.5:1}" class="${r===hotRow?'pop':''}"/>`}return g};
+  const tokbar=(n)=>txt(200,40,'visual tokens:',{fs:11.5,c:'#555'})+hbar(200,48,300,18,n/729,true,'#7e57c2',fmt(n));
+  slides.push({svg:img(16,0,-1,'224 × 224 pixels (example size)'),caption:'Start with an image of 224 × 224 pixels.',panel:F(['patch size: 14 × 14 pixels'],0)});
+  slides.push({svg:img(16,16,0,'224 × 224 pixels')+tokbar(16),caption:'Cut the top row into 14-pixel squares: 224 ÷ 14 = 16 patches across.',panel:F(['224 ÷ 14 = 16 patches per row'],0)});
+  slides.push({svg:img(16,64,3,'224 × 224 pixels')+tokbar(64),caption:'Each patch goes through the vision encoder and becomes one visual token; 4 rows give 64 tokens.',panel:F(['4 rows × 16 = 64 tokens'],0)});
+  slides.push({svg:img(16,160,9,'224 × 224 pixels')+tokbar(160),caption:'The rows keep filling, 16 tokens at a time.',panel:F(['10 rows × 16 = 160 tokens'],0)});
+  slides.push({svg:img(16,256,15,'224 × 224 pixels')+tokbar(256),caption:'All 16 rows give 16 × 16 = 256 tokens, one of the source\'s fixed costs.',panel:F(['16 × 16 = 256 tokens'],0)});
+  slides.push({svg:img(27,0,-1,'378 × 378 pixels (example size)')+tokbar(256),caption:'A larger image, 378 × 378 pixels, with the same 14-pixel patches.',panel:F(['378 ÷ 14 = 27 patches per side'],0)});
+  slides.push({svg:img(27,729,26,'378 × 378 pixels')+tokbar(729),caption:'That gives 27 × 27 = 729 tokens, the source\'s other example, almost 3 times the cost of 256.',panel:F(['27 × 27 = 729 tokens','729 ÷ 256 = 2.85 times'],[0,1])});
+  slides.push({svg:img(27,729,-1,'378 × 378 pixels')+tokbar(729),caption:'With dynamic resolution, as in Gemini 3, the count changes with the image\'s shape and detail, and encoder-free models like Gemma 4 12B "Unified" follow the patch count directly.',panel:F(['tokens ≈ (width ÷ patch) × (height ÷ patch)'],0)});
+  makeWalk('w-patch','From pixels to visual tokens',520,200,slides)})();
+
+wire(['pt-w','pt-h','pt-p'],()=>{const w=+$('#pt-w').value,h=+$('#pt-h').value,p=+$('#pt-p').value;const a=Math.ceil(w/p),b=Math.ceil(h/p);
+  $('#pt-say').innerHTML=`${w} ÷ ${p} = ${(w/p).toFixed(1)} → ${a} patches across, ${h} ÷ ${p} = ${(h/p).toFixed(1)} → ${b} patches down (a partial patch is rounded up here). Visual tokens: ${a} × ${b} = <b>${fmt(a*b)}</b>.`});
+
+/* ===== audio/video ===== */
+wire(['av-m','av-v','av-s'],()=>{const m=+$('#av-m').value,v=+$('#av-v').value,s=+$('#av-s').value/100;const ctx=600*m,bill=1200*m;const ag=v*(1-s);
+  $('#av-lines').textContent=`Audio, ${m} min: context ≈ 600 × ${m} = ${fmt(ctx)} tokens; billed 1,200 × ${m} = ${fmt(bill)} input tokens\n  cost at $8 per 1M = ${fmt(bill)} × 8 ÷ 1,000,000 = $${(bill*8/1e6).toFixed(4)}\nVideo: fixed 1 FPS = ${fmt(v)} tokens; agentic at ${Math.round(s*100)}% fewer = ${fmt(Math.round(ag))} tokens\n  a fixed-rate cost model overestimates by ${s<1?(1/(1-s)).toFixed(1):'∞'} times`},{'av-m':v=>v+' min','av-s':v=>v+'%'});
+
+/* ===== estimator ===== */
+wire(['es-txt'],()=>{const t=$('#es-txt').value;const w=t.split(/\s+/).filter(Boolean).length,c=t.length;const a=Math.floor(w*1.3),b=Math.round(c/4);
+  $('#es-w').textContent=fmt(a);$('#es-c').textContent=fmt(b);$('#es-pg').textContent=(a/800).toFixed(2)+'–'+(a/500).toFixed(2);$('#es-diff').textContent=a?Math.round(100*Math.abs(a-b)/Math.max(a,b))+'%':'–';
+  $('#es-lines').textContent=`${w} words × 1.3 = ${(w*1.3).toFixed(1)} → ${a} tokens (int() drops the fraction)\n${c} characters ÷ 4 = ${(c/4).toFixed(1)} → about ${b} tokens\npages: ${a} ÷ 800 to ${a} ÷ 500 = ${(a/800).toFixed(2)} to ${(a/500).toFixed(2)} pages`});
+
+/* ===== W6: cost walkthrough ===== */
+(function(){const I={};const X=200,W=280;const mx=0.014;
+  const row=(y,l,v,h,c)=>txt(X-8,y+13,l,{a:'end',fs:11.5})+hbar(X,y,W,18,v/mx,h,c,'$'+v.toFixed(4));
+  I.in=h=>row(20,'input: 3,000 tokens × $2/M',0.006,h,'#7e57c2');
+  I.out=h=>row(48,'output: 800 tokens × $10/M',0.008,h,'#e57373');
+  I.tot=h=>row(84,'total, gpt-6.2-sol',0.014,h,'#4f46e5');
+  I.cs=h=>row(112,'total, claude-sonnet-5-5',0.014,h,'#4f46e5');
+  I.lu=h=>row(140,'total, gpt-6-luna',0.0007,h,'#43a047');
+  I.hk=h=>row(168,'total, claude-haiku-5-5',0.0007,h,'#43a047');
+  sceneWalk('w-cost','Pricing one request: 3,000 tokens in, 800 out (example values)',520,200,I,[
+    {add:['in'],cap:'Input costs $2 per million tokens on gpt-6.2-sol, so 3,000 tokens cost 3,000 ÷ 1,000,000 × $2 = $0.006.',panel:F(['(3,000 / 1,000,000) × 2.00 = 0.006'],0)},
+    {add:['out'],cap:'Output costs $10 per million, so 800 tokens cost 800 ÷ 1,000,000 × $10 = $0.008, more than all the input.',panel:F(['(800 / 1,000,000) × 10.00 = 0.008'],0)},
+    {add:['tot'],cap:'The request costs $0.006 + $0.008 = $0.014.',panel:F(['0.006 + 0.008 = 0.014'],0)},
+    {add:['cs'],cap:'claude-sonnet-5-5 has the same list prices, so the same token counts cost the same $0.014.',panel:F(['same rates: $2 in, $10 out'],0)},
+    {hot:['cs'],cap:'But the same text is a different number of tokens on each vendor, so real bills differ; compare cost per completed task.',panel:F(['count with each model\'s own tokenizer'],0)},
+    {add:['lu','hk'],cap:'The small models charge $0.10 and $0.50 per million: 0.0003 + 0.0004 = $0.0007, twenty times cheaper.',panel:F(['(3,000/1M) × 0.10 = 0.0003','(800/1M) × 0.50 = 0.0004','total = 0.0007'],[0,1,2])},
+    {hot:['out'],cap:'If the model also used 2,000 hidden reasoning tokens, they would bill as output: 2,800 × $10/M = $0.028, which raises the request from $0.014 to $0.034.',panel:F(['(800 + 2,000) / 1M × 10 = 0.028','total = 0.006 + 0.028 = 0.034'],[0,1])},
+    {hot:[],cap:'These prices leave out caching, batch discounts and long-context surcharges, so always check the usage field on real traffic.',panel:F(['OpenAI: higher rates above 272K input tokens','Claude Haiku 5.5: 5 times past 100K tokens'],[0,1])}]);
+})();
+
+/* ===== cost calculator ===== */
+wire(['cs-m','cs-i','cs-o','cs-r','cs-n'],()=>{const [pi,po]=$('#cs-m').value.split(',').map(Number);const i=+$('#cs-i').value,o=+$('#cs-o').value,r=+$('#cs-r').value,n=+$('#cs-n').value;
+  const ci=i/1e6*pi,co=(o+r)/1e6*po,req=ci+co;$('#cs-req').textContent=money(req);$('#cs-day').textContent=money(req*n);$('#cs-mon').textContent=money(req*n*30);$('#cs-share').textContent=Math.round(100*co/req)+'%';
+  $('#cs-lines').textContent=`input:  ${fmt(i)} / 1,000,000 × $${pi} = $${ci.toFixed(5)}\noutput: (${fmt(o)} visible + ${fmt(r)} reasoning) / 1,000,000 × $${po} = $${co.toFixed(5)}\nper request $${req.toFixed(5)} × ${fmt(n)} requests × 30 days = ${money(req*n*30)}`},{'cs-i':fmt,'cs-o':fmt,'cs-r':fmt});
+
+/* ===== truncation ===== */
+wire(['ct-c'],()=>{const c=+$('#ct-c').value;const text='Hello world';const toks=[['Hello',0,5],[' world',5,11]];let g='',x=10;
+  [...text].forEach((ch,i)=>{g+=cell(x+i*26,10,24,26,ch===' '?'␣':ch,i<c,{fs:13})});
+  toks.forEach(([t,a,b])=>{g+=`<rect x="${x+a*26-1}" y="42" width="${(b-a)*26}" height="6" rx="2" fill="${c>a&&c<b?'#e53935':'#7e57c2'}"/>`+txt(x+a*26+(b-a)*13,64,'token "'+t+'"',{a:'middle',fs:11,c:'#555'})});
+  g+=`<line x1="${x+c*26-1}" y1="4" x2="${x+c*26-1}" y2="52" stroke="#e91e63" stroke-width="2" stroke-dasharray="3 2"/>`;
+  $('#ct-out').innerHTML=`<svg width="320" height="72">${g}</svg>`;const bad=toks.some(([t,a,b])=>c>a&&c<b);const say=$('#ct-say');say.className='say'+(bad?' bad':'');
+  say.innerHTML=bad?`Keeping ${c} characters ("${text.slice(0,c)}") cuts the token " world" in the middle (red). Decoding that piece gives broken text and the token count is no longer what you planned.`:`Keeping ${c} characters lands exactly on a token boundary, so no token is split.`});
+
+/* ===== W7: fit_to_context ===== */
+(function(){const H=[900,1200,2500,400,800];const slides=[];const X=20,W=540,sc=W/8000;
+  const bar=(segs,cap,panel,hot)=>{let x=X,g=`<rect x="${X}" y="40" width="${W}" height="34" fill="#f1f1f5" stroke="#ccc"/>`+txt(X,30,'8,000-token context window',{fs:11.5,w:600});
+    segs.forEach(([l,v,c],i)=>{const w=v*sc;g+=`<g class="${i===hot?'pop':''}"><rect x="${x}" y="40" width="${w}" height="34" fill="${i===hot?'#ffc9de':c}" stroke="${i===hot?'#e91e63':'#fff'}" stroke-width="${i===hot?2:1}"/>${w>l.length*6?txt(x+w/2,61,l,{a:'middle',fs:10.5}):''}</g>`;x+=w});
+    g+=H.map((v,i)=>box(X+i*110,100,106,40,['message '+(i+1)+(i===4?' (newest)':i===0?' (oldest)':''),fmt(v)+' tokens'],false,{fs:10.5})).join('');
+    slides.push({svg:g,caption:cap,panel})};
+  const base=[['output reserve 2,000',2000,'#ffe0b2'],['system 600',600,'#d1c4e9'],['user 150',150,'#c8e6c9']];
+  bar([],'The model allows 8,000 tokens, and the history has five past messages of example sizes.',F(['max_tokens = 8,000'],0));
+  bar(base.slice(0,1),'First, 2,000 tokens are reserved for the answer, leaving 6,000.',F(['available = 8,000 − 2,000 = 6,000'],0),0);
+  bar(base.slice(0,2),'The system prompt, 600 tokens in this example, is always included: 6,000 − 600 = 5,400 left.',F(['available = 6,000 − 600 = 5,400'],0),1);
+  bar(base,'The new user message, 150 tokens, is always included too: 5,400 − 150 = 5,250 left.',F(['available = 5,400 − 150 = 5,250'],0),2);
+  let segs=base.slice(),avail=5250;const kept=[];
+  for(let i=4;i>=0;i--){if(H[i]<=avail){avail-=H[i];kept.unshift(i+1);segs=segs.concat([['msg '+(i+1),H[i],'#bbdefb']]);bar(segs,`Message ${i+1} (${fmt(H[i])} tokens) fits, so it is kept: ${fmt(avail+H[i])} − ${fmt(H[i])} = ${fmt(avail)} left.`,F([`kept so far: messages ${kept.join(', ')}`,`available = ${fmt(avail)}`],1),segs.length-1)}
+    else{bar(segs,`Message ${i+1} needs ${fmt(H[i])} tokens but only ${fmt(avail)} are left, so the loop stops here and older messages are dropped.`,F([`${fmt(H[i])} > ${fmt(avail)} → break`,`dropped: messages 1 to ${i+1}`],[0,1]));break}}
+  bar(segs,'The prompt is assembled with the history in its original order, oldest kept message first.',F(['format_prompt(system, [msg 2, msg 3, msg 4, msg 5], user)'],0));
+  makeWalk('w-ctx','fit_to_context with example token counts',580,150,slides)})();
+
+/* ===== W8: chunking ===== */
+(function(){const N=1200,X=20,W=540,sc=W/N;const slides=[];
+  const draw=(chunks,hot,cap,panel)=>{let g=txt(X,18,'An example document of 1,200 tokens',{fs:11.5,w:600})+`<rect x="${X}" y="26" width="${W}" height="16" fill="#e0e0e0"/>`;for(let t=0;t<=N;t+=300)g+=txt(X+t*sc,58,fmt(t),{a:'middle',fs:10,c:'#777'});
+    chunks.forEach(([a,b],i)=>{const y=70+i*26;const h=i===hot;g+=`<g class="${h?'pop':''}"><rect x="${X+a*sc}" y="${y}" width="${(b-a)*sc}" height="20" rx="3" fill="${h?'#ffc9de':'#b39ddb'}" stroke="${h?'#e91e63':'#7e57c2'}"/>${txt(X+a*sc+4,y+14,`chunk ${i+1}: ${a}–${b}`,{fs:10.5})}</g>`;
+      if(i>0&&a<chunks[i-1][1])g+=`<rect x="${X+a*sc}" y="${y-5}" width="${(chunks[i-1][1]-a)*sc}" height="4" fill="#fb8c00"/>`});
+    slides.push({svg:g,caption:cap,panel})};
+  const C=[[0,500],[450,950],[900,1200],[1150,1200]];
+  draw([],-1,'The whole document is encoded once into 1,200 token IDs.',F(['tokens = encoding.encode(text)  # 1,200 IDs'],0));
+  draw(C.slice(0,1),0,'The first chunk takes tokens 0 to 500.',F(['start = 0, end = min(0 + 500, 1,200) = 500'],0));
+  draw(C.slice(0,1),0,'The next start is end − overlap = 500 − 50 = 450.',F(['start = 500 − 50 = 450'],0));
+  draw(C.slice(0,2),1,'The second chunk is tokens 450 to 950, and the orange strip marks the 50 tokens it shares with chunk 1.',F(['end = min(450 + 500, 1,200) = 950'],0));
+  draw(C.slice(0,3),2,'The third chunk starts at 950 − 50 = 900 and is capped at the document end, 1,200.',F(['start = 900, end = min(1,400, 1,200) = 1,200'],0));
+  draw(C.slice(0,3),2,'Every cut falls between tokens, so decoding each chunk never splits a token.',F(['chunk_text = encoding.decode(tokens[start:end])'],0));
+  draw(C,3,'But now start = 1,200 − 50 = 1,150 is still below 1,200, so the source\'s loop makes chunk 4, tokens 1,150 to 1,200, and then repeats it forever.',F(['start = 1,150 < 1,200 → loop again','end = 1,200 → start = 1,150 again'],[0,1]));
+  draw(C.slice(0,3),2,'One extra line, "stop when end reaches the length", ends the loop after chunk 3, as the fixed demo above shows.',F(['if end == len(tokens): break'],0));
+  makeWalk('w-chunk','Chunking 1,200 tokens: size 500, overlap 50',580,180,slides)})();
+
+/* ===== budget ===== */
+wire(['bd-s','bd-r','bd-u','bd-o'],()=>{const P=[['system_prompt','#d1c4e9',+$('#bd-s').value],['retrieved_context','#bbdefb',+$('#bd-r').value],['user_message','#c8e6c9',+$('#bd-u').value],['output_reserve','#ffe0b2',+$('#bd-o').value]];
+  let used=0,g='',x=10;const W=600,sc=W/8000;const log=[];
+  P.forEach(([n,c,v])=>{const ok=used+v<=8000;if(ok){g+=`<rect x="${x}" y="10" width="${v*sc}" height="30" fill="${c}" stroke="#fff"/>${v*sc>60?txt(x+v*sc/2,30,n,{a:'middle',fs:10.5}):''}`;x+=v*sc;used+=v}log.push(`allocate("${n}", ${fmt(v)}) → ${ok?'True':'False (would reach '+fmt(used+v)+')'}`)});
+  g=`<rect x="10" y="10" width="${W}" height="30" fill="#f1f1f5" stroke="#ccc"/>`+g;
+  $('#bd-svg').innerHTML=`<svg width="${W+20}" height="50">${g}</svg>`;const rem=8000-used;const say=$('#bd-say');say.className='say'+(log.some(l=>l.includes('False'))?' bad':'');
+  say.innerHTML=log.join('<br>')+`<br><b>Remaining: ${fmt(rem)} tokens for conversation history</b> (8,000 − ${fmt(used)}).`},{'bd-s':fmt,'bd-r':fmt,'bd-u':fmt,'bd-o':fmt});
+
+/* ===== RAG budget ===== */
+wire(['rg-s','rg-q','rg-o'],()=>{const s=+$('#rg-s').value,q=+$('#rg-q').value,o=+$('#rg-o').value;const av=8000-s-q-o;const C=[1200,900,2200,700,1500,400];let used=0;const lines=[`available = 8,000 − ${fmt(s)} − ${fmt(q)} − ${fmt(o)} = ${fmt(av)}`];
+  C.forEach((c,i)=>{if(used+c<=av){used+=c;lines.push(`chunk ${i+1} (${fmt(c)}): ${fmt(used-c)} + ${fmt(c)} = ${fmt(used)} ≤ ${fmt(av)} → keep`)}else lines.push(`chunk ${i+1} (${fmt(c)}): ${fmt(used)} + ${fmt(c)} = ${fmt(used+c)} > ${fmt(av)} → skip`)});
+  lines.push(`tokens used by chunks: ${fmt(used)} of ${fmt(av)}`);$('#rg-lines').textContent=lines.join('\n')},{'rg-s':fmt,'rg-q':fmt,'rg-o':fmt});
+
+initPage();
+</script>
+</body>
+</html>

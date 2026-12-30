@@ -1,0 +1,806 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GraphRAG</title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:0 24px 80px}
+  .text{max-width:860px}
+  .crumb{font-size:13px;color:#777;margin:18px 0 6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px;line-height:1.6}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:44px 0 10px;scroll-margin-top:56px}
+  h3.sub{font-size:17px;margin:24px 0 8px;scroll-margin-top:56px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  a{color:#4f46e5}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8;white-space:pre-wrap;overflow-x:auto}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  table.sortable th{cursor:pointer;user-select:none;white-space:nowrap}
+  table.sortable th:after{content:" ⇅";color:#9c8fe0;font-size:12px}
+  table.sortable th.asc:after{content:" ▲";color:#4f46e5}
+  table.sortable th.desc:after{content:" ▼";color:#4f46e5}
+  table.sortable tr.hide{display:none}
+  input.filter{width:100%;box-sizing:border-box;font-size:14.5px;padding:7px 10px;border:1px solid #bbb;border-radius:6px;margin:6px 0 2px}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  dfn{font-style:normal;font-weight:700;color:#3730a3}
+  /* top bar */
+  .topbar{position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid #eee;margin:0 -24px;padding:8px 24px;display:flex;gap:16px;align-items:center;font-size:13.5px;color:#555;flex-wrap:wrap}
+  .topbar a{color:#4f46e5;text-decoration:none;font-weight:600}
+  .topbar .ttl{font-weight:600;color:#222;flex:1;min-width:200px}
+  .topbar .pbar{flex:0 0 180px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .topbar .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  .outline{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:8px;padding:10px 16px;margin:10px 0 18px;line-height:1.9;columns:2}
+  .outline a{color:#4f46e5;text-decoration:none;display:block;break-inside:avoid}
+  .outline a:hover{text-decoration:underline}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:16px;padding:14px 18px 4px;min-height:220px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work ul{margin:0 0 8px;padding-left:18px}.work li{font-size:13.5px;line-height:1.5;margin-bottom:3px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work tr.hot td{background:#ffc9de}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45;white-space:pre-wrap}
+  .f.hot{background:#ffc9de;border-color:#f48fb1;animation:fi .45s ease}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:66px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee;gap:10px}
+  .wrap footer select{font-size:14px;padding:5px 6px;border-radius:6px;border:1px solid #ccc}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer;font-family:inherit}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  svg .growx{transform-box:fill-box;transform-origin:0 50%;animation:gx .8s ease}
+  @keyframes gx{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  svg .growy{transform-box:fill-box;transform-origin:50% 100%;animation:gy .8s ease}
+  @keyframes gy{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  svg .fly{animation:fly .9s cubic-bezier(.3,.7,.3,1)}
+  @keyframes fly{from{transform:translate(var(--dx),var(--dy));opacity:.35}to{transform:translate(0,0);opacity:1}}
+  /* code */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555;gap:8px;flex-wrap:wrap}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  pre.show{margin:12px 0;background:#1e1e2e;color:#e4e4ef;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:12px 14px;border-radius:8px;overflow-x:auto;white-space:pre}
+  table.expl{border-collapse:collapse;width:100%;margin:10px 0}
+  table.expl td{border:1px solid #e3e3ea;padding:6px 10px;vertical-align:top;font-size:14.5px;line-height:1.5}
+  table.expl td:first-child{font-family:Menlo,Consolas,monospace;font-size:12.5px;white-space:pre;background:#1e1e2e;color:#e4e4ef;width:48%}
+  /* flip cards */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.two{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:110px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:24px}
+  .flip .t{font-weight:700;font-size:15.5px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  /* boxes and widgets */
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px;line-height:1.5}
+  .tryit h4:before{content:"🧪 Try it: ";color:#4f46e5}
+  .game h4:before{content:"🎮 Game: ";color:#4f46e5}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px;flex-wrap:wrap}
+  .row label{flex:0 0 280px}
+  .row input[type=range]{flex:1;min-width:160px}
+  .row .val{flex:0 0 110px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .row input[type=number],.row input[type=text],.row select{font-size:14px;padding:4px 6px;border:1px solid #bbb;border-radius:5px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .score{font-weight:700;color:#3730a3}
+  .lines{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#f7f7fb;border-radius:6px;padding:8px 10px;line-height:1.7;white-space:pre-wrap;margin-top:8px;overflow-x:auto}
+  .radios{display:flex;gap:14px;flex-wrap:wrap;font-size:14.5px;margin:6px 0}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 190px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .35s}
+  .bars .br .track i.good{background:#43a047}.bars .br .track i.bad{background:#e53935}
+  .bars .br span:last-child{flex:0 0 140px;font-variant-numeric:tabular-nums;font-weight:600}
+  table.mx{border-collapse:collapse;display:inline-table;vertical-align:top;margin:2px 8px 6px 0}
+  table.mx td{border:1px solid #d7d3ee;min-width:54px;height:26px;text-align:center;font-family:Menlo,Consolas,monospace;font-size:12.5px;padding:1px 4px;font-variant-numeric:tabular-nums;transition:background .3s}
+  table.mx th{font-size:11.5px;color:#666;font-weight:600;padding:0 6px}
+  table.mx caption{font-size:12.5px;font-weight:600;color:#444;text-align:left;padding-bottom:3px;white-space:nowrap}
+  table.mx input{width:52px;font-family:Menlo,Consolas,monospace;font-size:12.5px;text-align:center;border:1px solid #c9cdf6;border-radius:4px;padding:2px}
+  .mxrow{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:flex-start;margin:6px 0}
+  /* game items */
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:8px 12px;margin:7px 0;font-size:15px;line-height:1.5}
+  .item .btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  .item .btns button{font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{display:none;font-size:14px;color:#444;margin-top:6px}
+  .item.right .why,.item.wrong .why{display:block}
+  /* tabs */
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane p,.tabpane li{font-size:15px}
+  /* mcq */
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0;background:#fff}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px;line-height:1.5}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px;line-height:1.45}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none;line-height:1.55}
+  .mcq.done .fb{display:block}
+  .mcq.check:before{content:"✅ Check yourself";display:block;font-size:12.5px;color:#4f46e5;font-weight:700;margin-bottom:4px}
+  /* think first */
+  .think{background:#fff8e6;border:1px solid #f3d58a;border-radius:8px;padding:10px 14px;margin:12px 0;font-size:15px;line-height:1.6}
+  .think:before{content:"🤔 Think first";display:block;font-weight:700;color:#8a5a00;font-size:13px;margin-bottom:2px}
+  .think .reveal{margin-top:6px;font-size:13.5px;padding:4px 12px}
+  .think .ans{display:none;margin-top:8px;padding:8px 12px;background:#fff;border-radius:6px;border:1px solid #f3d58a}
+  .think.on .ans{display:block;animation:fi .3s ease}
+  /* question cards */
+  .qcard{border:1px solid #d7d3ee;border-radius:10px;margin:16px 0;background:#fff;scroll-margin-top:60px}
+  .qhead{display:flex;gap:12px;align-items:center;padding:12px 16px;background:#faf9ff;border-radius:10px 10px 0 0;border-bottom:1px solid #e6e4f5}
+  .qhead .qn{flex:0 0 auto;font-weight:700;color:#fff;background:#4f46e5;border-radius:6px;padding:2px 8px;font-size:13px}
+  .qhead h3{flex:1;margin:0;font-size:16.5px;line-height:1.4}
+  .qbody{padding:4px 18px 16px}
+  .qbody ol.bs{padding-left:22px}
+  .qbody ol.bs>li{margin-bottom:10px}
+  .qbody h4{font-size:15.5px;margin:20px 0 6px;color:#333}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .ccards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin:12px 0}
+  .ccard{border:1px solid #d7d3ee;border-radius:10px;padding:12px 14px;background:#faf9ff;font-size:14.5px;line-height:1.55}
+  .ccard .h{font-weight:700;font-size:15.5px;color:#3730a3;margin-bottom:4px}
+  .ccard .k{font-size:12.5px;color:#666;text-transform:uppercase;letter-spacing:.03em;margin-top:6px}
+  .summary{background:#f5f3ff;border:1px solid #d7d3ee;border-radius:10px;padding:12px 18px;margin:16px 0}
+  .flow{border:1px dashed #c9cdf6;border-radius:10px;padding:12px 14px;margin:14px 0;background:#fcfcff}
+  .flow .ft{font-size:13px;font-weight:700;color:#4f46e5;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+  .flow .ft button{font-size:12.5px;padding:3px 10px}
+  .chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0}
+  .chain .nd{border:1px solid #9c8fe0;background:#f5f3ff;border-radius:7px;padding:5px 9px;font-size:13px;line-height:1.35;max-width:220px;transition:background .3s,border-color .3s}
+  .chain .nd.hot{background:#ffc9de;border-color:#e91e63}
+  .chain .ar{color:#999;font-size:14px}
+  @media (max-width:900px){.stage{flex-direction:column}.cards{grid-template-columns:1fr 1fr}.outline{columns:1}}
+  .row .radios label{flex:0 0 auto}
+
+</style>
+</head>
+<body>
+<div class="page">
+<div class="topbar"><a href="../../index.html">← All lessons</a><span class="ttl">GraphRAG</span><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI System Design Guide · Chapter 6: Retrieval Systems · Lesson 7</div>
+  <h1 class="title">GraphRAG</h1>
+  <p class="source">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
+  <p class="lede">Some questions can only be answered by following a chain of links: this person works on that project, that project lost this budget. A search for similar text cannot follow such chains. GraphRAG builds a map of people, things and their links, and walks it. This lesson shows when that map is worth building, the cheaper "graph as reranker" variant, and how community summaries answer big-picture questions.</p>
+
+  <h2 id="about">What this chapter is about</h2>
+  <p><dfn>RAG (retrieval-augmented generation)</dfn> finds passages in your documents and hands them to a <dfn>large language model (LLM)</dfn>, a program that reads and writes text. A <dfn>knowledge graph (KG)</dfn> stores <dfn>entities</dfn> (people, projects, dates) as <dfn>nodes</dfn> and the <dfn>relationships</dfn> between them as <dfn>edges</dfn>. <dfn>GraphRAG</dfn> combines the two.</p>
+  <p>The source says vector RAG is good at "finding a specific chunk" (one stored passage), while GraphRAG is designed for <dfn>global reasoning</dfn>: answering questions about a whole dataset at once.</p>
+  <p>Six ideas come back again and again on this page. Click each card to flip it.</p>
+  <div class="cards">
+    <div class="flip"><div class="front"><div class="icon">🧪</div><div class="t">Let the data decide</div>Should you build a graph?</div><div class="back">Tag 100 failed retrievals. Only if 30% or more are graph-shaped, needing a chain of links across documents, is a graph worth it.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔁</div><div class="t">The maintenance tail</div>What is the hidden cost?</div><div class="back">Keeping the graph true as documents change. Plan a quarterly re-extraction, or the graph retrieves confidently and wrongly.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🪜</div><div class="t">Graph as reranker</div>Is there a cheaper version?</div><div class="back">Build only the slice of graph around the top 50 vector results, expand 1 or 2 hops, and rerank. Reported: about 70 to 80% of the gain for about 20% of the cost.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🏗️</div><div class="t">Extract, build, query</div>What are the three phases?</div><div class="back">An LLM extracts entities and relationships, a graph database stores them, and queries search locally (a node and its neighbours) or globally (community summaries).</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🏘️</div><div class="t">Communities</div>How does it answer big-picture questions?</div><div class="back">It clusters related nodes into communities, writes a summary of each, and searches the summaries instead of a million tokens of raw text.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">⛏️</div><div class="t">The bottleneck</div>What is hard about extraction?</div><div class="back">Throughput, entity resolution and re-extraction on change. The API bill is rarely the blocker: about 6M tokens for 10,000 pages.</div><span class="hint">click to flip</span></div>
+  </div>
+  <h3 class="sub" id="s-toc">Table of Contents</h3>
+  <p>The page follows the source's own order. Click any line to jump to it.</p>
+  <div class="outline" id="toc">
+    <a href="#s-wins">1. When GraphRAG Actually Wins (and When It Doesn't)</a><a href="#s-gar">2. Graph as Reranker Pattern</a><a href="#s-lim">3. The Limitations of Vector RAG</a><a href="#s-arch">4. GraphRAG Architecture</a><a href="#s-comm">5. Community Summarization</a><a href="#s-err">6. Entity-Relationship Retrieval</a><a href="#s-when">7. When to Use GraphRAG</a><a href="#s-iq">8. Interview Questions</a><a href="#s-ref">9. References</a><a href="#quiz">10. Quiz and summary</a>
+  </div>
+
+  <!-- ============ 1 ============ -->
+  <h2 id="s-wins">1. When GraphRAG Actually Wins (and When It Doesn't)</h2>
+  <p>The source calls GraphRAG a specialized tool for graph-shaped questions. It is not a default upgrade over vector RAG. For roughly 80% of production retrieval workloads, a hybrid retriever (BM25 keyword search plus dense vector search) followed by a <dfn>cross-encoder reranker</dfn> (a model that reads the question and each passage together) is cheaper to build, cheaper to run, and competitive on answer quality. The graph is worth building only when the question really requires <dfn>multi-hop traversal</dfn>, following several links in a row, which vector similarity cannot recover.</p>
+  <p><b>Decide with data.</b> Pull 100 failed retrievals from your existing RAG system, tag each failure into one of three buckets, and let the counts decide:</p>
+  <ol>
+    <li><b>Lexical or chunking failures:</b> the answer was in the corpus, but the retriever did not surface it. Fix the retriever: better embeddings, hybrid scoring, a larger top-k, a reranker, or Contextual Retrieval.</li>
+    <li><b>Synthesis failures:</b> the retriever surfaced the right chunks, but the generator combined them poorly. Fix the prompt, the reranker or the model.</li>
+    <li><b>Graph-shaped failures:</b> the answer required following a chain of relationships across documents that share no surface text. This is the GraphRAG bucket.</li>
+  </ol>
+  <p class="callout"><b>The 30% rule.</b> If the third bucket is less than 30% of failures, do not build a graph, because the construction and maintenance cost will not pay back. At 30% or more, GraphRAG (or the graph-as-reranker hybrid in section 2) is the right next investment.</p>
+  <div class="box game" data-activity id="g-tag">
+    <h4>Tag the failures</h4>
+    <p class="sub">Each line is a failed retrieval written by us as an example. Put it in the source's bucket.</p>
+    <div class="items"></div>
+    <p class="score"></p>
+  </div>
+  <h3 class="sub" id="s-work">1.1 Workloads Where GraphRAG Is the Right Tool</h3>
+  <p>The pattern across these is the same. The question requires connecting entities that never appear together in a single chunk, and the relationships themselves carry meaning that surface embeddings do not capture.</p>
+  <div class="tabs box">
+    <div class="tabbar"><button class="on">Biomedical</button><button>Fraud rings</button><button>Legal precedent</button><button>Org charts</button><button>Code</button></div>
+    <div class="tabpane on"><p><b>Drug discovery and biomedical research:</b> tracing pathways across genes, proteins, compounds and diseases. Variants built on <dfn>UMLS</dfn> (a large standard vocabulary of medical terms), such as GraLC-RAG, are tuned for this domain.</p></div>
+    <div class="tabpane"><p><b>Financial fraud rings:</b> connecting accounts, devices, locations and transactions across documents that never name each other.</p></div>
+    <div class="tabpane"><p><b>Legal precedent chains:</b> following case citations through several layers of jurisdiction, where each case only references its immediate parents.</p></div>
+    <div class="tabpane"><p><b>Enterprise org charts and policy ownership:</b> questions like "who approves an exception to policy X in region Y" require traversing reporting lines and policy-ownership edges.</p></div>
+    <div class="tabpane"><p><b>Code intelligence at repo scale:</b> call graphs, type hierarchies and dependency relationships are graph-shaped by nature. Vector similarity over source-code chunks loses the structure that makes the answer findable.</p></div>
+  </div>
+  <h3 class="sub" id="s-flow">1.2 Decision Flow</h3>
+  <p>The source's decision flow, drawn one step at a time. Then try it with your own failure counts.</p>
+</div>
+<div id="w-dec"></div>
+<div class="text">
+  <div class="box tryit" data-activity id="t-dec">
+    <h4>Run the decision flow on your failure counts</h4>
+    <p class="sub">Enter how many of 100 failed retrievals landed in each bucket (example values). The page applies the 30% rule and the rest of the flow.</p>
+    <div class="row"><label>Lexical or chunking failures</label><input type="number" id="dc-l" value="45" min="0" style="width:80px"></div>
+    <div class="row"><label>Synthesis failures</label><input type="number" id="dc-s" value="30" min="0" style="width:80px"></div>
+    <div class="row"><label>Graph-shaped failures</label><input type="number" id="dc-g" value="25" min="0" style="width:80px"></div>
+    <div class="row"><label>Is the corpus small and stable?</label><select id="dc-c"><option value="1">Yes</option><option value="0">No</option></select></div>
+    <div class="bars" id="dc-bars"></div>
+    <div class="say" id="dc-say"></div>
+  </div>
+  <h3 class="sub" id="s-tail">1.3 The Maintenance Tail</h3>
+  <p>The source says GraphRAG's hidden cost is maintenance, more than extraction. The corpus drifts: new documents arrive, entities change names, relationships get rewritten. A graph built in January is meaningfully wrong by April. Plan for a quarterly refresh that re-runs extraction on changed documents and <dfn>reconciles entity identity</dfn> across the changes, which means deciding that "J. Smith" and "Jane Smith" are the same node. Budget the LLM cost and engineering time for this refresh up front, or do not build the graph. Teams that skip this step end up with a graph that retrieves confidently and wrongly, which is worse than no graph at all.</p>
+  <p><b>One library walked away from a separate graph store.</b> Mem0 v2.0.0 (April 2026), a leading agent-memory library, removed about 4,000 lines of Neo4j, Memgraph, Kuzu and Apache AGE driver code. It now keeps entity links in a parallel collection inside the existing vector store, fused into one score with semantic and BM25 signals. If your "graph" is mostly <dfn>entity co-occurrence</dfn> (which entities appear together) used for boosting, an entity collection next to your vectors may be all you need. Keep a real graph database for multi-hop traversal over typed relationships.</p>
+  <div class="box tryit" data-activity id="t-drift">
+    <h4>How wrong does an unrefreshed graph get?</h4>
+    <p class="sub">Each month a share of the graph's facts goes stale (an example value; the source gives no rate). The page compounds it month by month and compares a quarterly refresh.</p>
+    <div class="row"><label>Facts that go stale per month</label><input type="range" id="dr-r" min="1" max="15" value="5"><span class="val" id="dr-r-v"></span></div>
+    <div class="row"><label>Refresh</label><select id="dr-f"><option value="0">Never</option><option value="3" selected>Quarterly</option><option value="1">Monthly</option></select></div>
+    <div id="dr-svg"></div>
+    <div class="say" id="dr-say"></div>
+  </div>
+
+  <!-- ============ 2 ============ -->
+  <h2 id="s-gar">2. Graph as Reranker Pattern</h2>
+  <p>Full GraphRAG is rarely the right first build. The cheaper hybrid is <dfn>graph-as-reranker</dfn>, which aims for most of the multi-hop benefit at a fraction of the construction cost. You do not need a graph index over the whole corpus. You need a graph that covers the entities in the top-k vector results, expanded just enough to find connected evidence.</p>
+  <p><b>The flow:</b></p>
+  <ol>
+    <li>Vector search retrieves the top 50 chunks for the query, with whatever hybrid scoring you already have.</li>
+    <li>An entity extractor (a small fine-tuned model, or an LLM call with structured output) pulls the named entities from those 50 chunks.</li>
+    <li>A graph traversal from those entities, one or two <dfn>hops</dfn> deep (a hop is one step along an edge), returns connected entities and the chunks where they appear.</li>
+    <li>The expanded candidate set, the original 50 plus the graph-expanded chunks, goes to a cross-encoder reranker.</li>
+    <li>The top-k reranked chunks feed the generator.</li>
+  </ol>
+  <p>You build only the slice of graph the query touches, <dfn>lazily</dfn> (on demand), instead of a global graph index. Construction cost drops by an order of magnitude, about 10 times. The maintenance tail shrinks, because untouched regions are never re-indexed. Practitioner reports, which are not a controlled benchmark, put it at roughly 70 to 80% of full GraphRAG's quality gain for about 20% of the upfront cost. Measure it on your own failure set.</p>
+  <h3 class="sub" id="s-pf">2.1 Pattern Flow</h3>
+  <p>The source's sequence diagram has six participants: the user (the application code), the vector index, the entity extractor, the graph store, the reranker and the generator. The walkthrough plays it message by message on an example.</p>
+</div>
+<div id="w-gar"></div>
+<div class="text">
+  <div class="box tryit" data-activity id="t-hop">
+    <h4>Expand a real example graph by hops</h4>
+    <p class="sub">A small example graph of 14 entities, written by us. The vector search found chunks mentioning the seed entities. Choose the hop depth and watch the candidate set grow. The question is "Which supplier risk affects Project Alpha's launch?" The vector search found chunks about Project Alpha and its battery cells, so those two are the seeds. The answer needs "Supplier Z" and "Port Strike".</p>
+    <div class="row"><label>Hops from the seed entities</label><input type="range" id="hp-h" min="0" max="3" value="0"><span class="val" id="hp-h-v"></span></div>
+    <div id="hp-svg"></div>
+    <div class="say" id="hp-say"></div>
+  </div>
+  <div class="code" data-src="py-gar" data-name="graph_expand.py"></div>
+  <table class="expl">
+    <tr><td>EDGES = [...]</td><td>The example graph as (entity, relationship, entity) triples, which is how extraction stores relationships.</td></tr>
+    <tr><td>expand(seeds, hops)</td><td>A <dfn>breadth-first search</dfn>: visit all neighbours one hop away, then their neighbours, up to the hop limit.</td></tr>
+    <tr><td>CHUNKS_BY_ENTITY</td><td>Which chunks mention each entity, so new entities bring new chunks.</td></tr>
+    <tr><td>candidates = top50 | expanded</td><td>Step 4: the original candidates plus the graph-expanded ones go to the reranker.</td></tr>
+  </table>
+  <h3 class="sub" id="s-var">2.2 Recent Variants (2024 to 2026)</h3>
+  <div class="ccards">
+    <div class="ccard"><div class="h">HippoRAG and HippoRAG 2</div><p>Princeton, 2024 and 2025. Treat retrieval as a <dfn>Personalized PageRank</dfn> problem over a memory graph: a random walk that keeps returning to the query's entities, so nodes close to them score high. Strong results on multi-hop benchmarks at lower index cost than Microsoft GraphRAG.</p></div>
+    <div class="ccard"><div class="h">LightRAG</div><p>HKU, 2024. Entity-centric retrieval with a simpler indexing pipeline. It trades some recall on global questions for much faster construction and updates.</p></div>
+    <div class="ccard"><div class="h">GraLC-RAG</div><p>March 2026. Graph-aware <dfn>late chunking</dfn> (embedding the whole document first, then cutting it into chunks) paired with UMLS grounding for biomedical use. A strong published result on multi-hop biomedical question answering.</p></div>
+    <div class="ccard"><div class="h">Microsoft GraphRAG</div><p>2.x in 2025, 3.x in 2026. The original community-summarization approach, rearchitected for incremental updates and much cheaper extraction. Use it if you need global summarization rather than local multi-hop. The 3.x line is maintenance and adds no new method: 3.0.0 (January 2026) restructured the code into one repository, 3.2.0 (September 2026) added a concurrency-safe SQLite cache, and 3.3.0 (October 8) fixed a SQLite performance issue.</p></div>
+  </div>
+  <p><b>The general direction.</b> Less monolithic indexing, more incremental and lazy graph construction, and a clearer split between "global summary" workloads, where Microsoft-style communities still win, and "local multi-hop" workloads, where HippoRAG-style traversal is cheaper and competitive.</p>
+  <div class="box tryit" data-activity id="t-ppr">
+    <h4>Personalized PageRank on the example graph</h4>
+    <p class="sub">The HippoRAG idea, computed live. A walker moves along edges, and with probability α it jumps back to a seed entity. The scores are how often the walker visits each node. Change the seeds or α and see which entities rise.</p>
+    <div class="row"><label>Seed entities</label><select id="pr-s"><option value="Project Alpha">Project Alpha</option><option value="Project Alpha,Launch Plan">Project Alpha + Launch Plan</option><option value="Q3 Budget">Q3 Budget</option></select></div>
+    <div class="row"><label>Restart probability α</label><input type="range" id="pr-a" min="5" max="90" value="15"><span class="val" id="pr-a-v"></span></div>
+    <div class="bars" id="pr-bars"></div>
+  </div>
+  <p>A related 2026 product category compiles the corpus once into structured artifacts (summaries, extracts, entity-relationship graphs) that agents query directly, instead of retrieving chunks for each query. Pinecone Nexus (generally available August 6, 2026) is the clearest example; see <a href="08-agentic-rag.html#s-compile">Agentic RAG</a> for the trade-offs.</p>
+  <p><b>Sources the section cites:</b> <a href="https://microsoft.github.io/graphrag">Microsoft GraphRAG</a>; <a href="https://arxiv.org/abs/2405.14831">HippoRAG: Neurobiologically Inspired Long-Term Memory</a>; <a href="https://arxiv.org/abs/2404.16130">Edge et al., From Local to Global: A GraphRAG Approach</a>; <a href="https://arxiv.org/html/2603.22633v1">Graph-aware late chunking (arXiv 2603.22633)</a>; <a href="https://www.anthropic.com/news/contextual-retrieval">Anthropic Contextual Retrieval (Sep 2024)</a>.</p>
+
+  <!-- ============ 3 ============ -->
+  <h2 id="s-lim">3. The Limitations of Vector RAG</h2>
+  <p>Vector RAG works on points in space: each chunk is one point, and a search returns the points nearest the question. That fails for questions like these two from the source:</p>
+  <ul>
+    <li><i>"What are the primary themes across all 500 employee reviews?"</i></li>
+    <li><i>"Show me all connections between Project Alpha and the Q3 budget cuts."</i></li>
+  </ul>
+  <p><b>The problem:</b> vector search finds similar text, but it does not understand connected entities. The first question needs every review, and the top 10 nearest chunks cover only 10 of the 500, which is 2%. The second needs a chain of links through text that may never mention both names.</p>
+</div>
+<div id="w-lim"></div>
+<div class="text">
+
+  <!-- ============ 4 ============ -->
+  <h2 id="s-arch">4. GraphRAG Architecture</h2>
+  <p>A modern GraphRAG pipeline has three phases, called extract, build and query:</p>
+  <ol>
+    <li><b>Extraction.</b> An LLM scans the text and extracts <b>entities</b> (people, projects, dates) and <b>relationships</b> (for example, "Person A <i>works on</i> Project B").</li>
+    <li><b>Graph construction.</b> The entities are stored as nodes and the relationships as edges in a <dfn>graph database</dfn> such as Neo4j or Memgraph.</li>
+    <li><b>Querying.</b> <b>Local search</b> finds a node and its neighbours. <b>Global search</b> uses <b>community summaries</b> (section 5) to answer high-level questions.</li>
+  </ol>
+</div>
+<div id="w-arch"></div>
+<div class="text">
+  <div class="box tryit" data-activity id="t-ext">
+    <h4>Extract triples from your own sentences</h4>
+    <p class="sub">A tiny rule-based extractor, our stand-in for the LLM. It looks for "X works on Y", "X reports to Y", "X depends on Y", "X funds Y", "X supplies Y" and "X cut Y" in each sentence. Edit the text (example values) and press Extract to see the nodes and edges.</p>
+    <textarea id="ex-t" rows="5" style="width:100%;font-size:13px">Dana works on Project Alpha. Project Alpha depends on Supplier Z. Supplier Z supplies the battery cells. Finance cut the Q3 Budget. The Q3 Budget funds Project Alpha. Dana reports to Lee.</textarea>
+    <div class="row"><button id="ex-go" class="primary">Extract</button></div>
+    <div class="lines" id="ex-lines"></div>
+    <div id="ex-svg"></div>
+  </div>
+
+  <!-- ============ 5 ============ -->
+  <h2 id="s-comm">5. Community Summarization</h2>
+  <p>Microsoft popularized this technique. It has three steps:</p>
+  <ol>
+    <li>Identify clusters of closely related nodes, called <dfn>communities</dfn>, using graph algorithms such as <dfn>Leiden</dfn>, a method that groups nodes with many links among themselves and few to the outside.</li>
+    <li>Generate a natural-language summary for <i>each</i> community.</li>
+    <li>At query time, search the <b>summaries</b> instead of the raw chunks.</li>
+  </ol>
+  <p><b>The win:</b> the model can answer big-picture questions without reading 1M tokens.</p>
+</div>
+<div id="w-comm"></div>
+<div class="text">
+  <div class="box tryit" data-activity id="t-comm">
+    <h4>Tokens read for a global question</h4>
+    <p class="sub">Compare reading every chunk with reading the community summaries. All sizes are example values.</p>
+    <div class="row"><label>Documents</label><input type="number" id="cm-d" value="1000" min="1" style="width:100px"></div>
+    <div class="row"><label>Tokens per document</label><input type="number" id="cm-t" value="1000" min="1" style="width:100px"></div>
+    <div class="row"><label>Communities</label><input type="range" id="cm-c" min="5" max="500" step="5" value="50"><span class="val" id="cm-c-v"></span></div>
+    <div class="row"><label>Tokens per community summary</label><input type="range" id="cm-s" min="100" max="2000" step="100" value="300"><span class="val" id="cm-s-v"></span></div>
+    <div class="stats"><div class="stat"><div class="v" id="cm-raw"></div><div class="l">read every chunk</div></div><div class="stat"><div class="v" id="cm-sum"></div><div class="l">read the summaries</div></div><div class="stat"><div class="v" id="cm-x"></div><div class="l">times less</div></div><div class="stat"><div class="v" id="cm-fit"></div><div class="l">fits a 1M window?</div></div></div>
+  </div>
+
+  <!-- ============ 6 ============ -->
+  <h2 id="s-err">6. Entity-Relationship Retrieval</h2>
+  <p>Production stacks use <b>hybrid graph-vector search</b>, in two passes:</p>
+  <ul>
+    <li><b>Dense pass:</b> find the most similar nodes through their embeddings.</li>
+    <li><b>Graph pass:</b> walk the edges of those nodes to find supporting information that may not be semantically similar to the query but is logically connected.</li>
+  </ul>
+</div>
+<div id="w-err"></div>
+<div class="text">
+
+  <!-- ============ 7 ============ -->
+  <h2 id="s-when">7. When to Use GraphRAG</h2>
+  <table class="plain"><tr><th>Feature</th><th>Vector RAG</th><th>GraphRAG</th></tr>
+    <tr><td><b>Data type</b></td><td>Unstructured text</td><td>Highly connected data</td></tr>
+    <tr><td><b>Query type</b></td><td>"Find X"</td><td>"Explain the relationship between X and Y"</td></tr>
+    <tr><td><b>Scale</b></td><td>Petabytes</td><td>Millions of entities</td></tr>
+    <tr><td><b>Cost</b></td><td>Low</td><td>High (extraction is expensive)</td></tr></table>
+  <p class="callout"><b>Recommendation from the source.</b> Use GraphRAG for <b>internal knowledge bases</b> (wikis, codebases, legal repositories) where the connections between documents matter as much as the content itself.</p>
+  <div class="box game" data-activity id="g-vg">
+    <h4>Vector RAG or GraphRAG?</h4>
+    <p class="sub">Pick the side of the table each question belongs to.</p>
+    <div class="items"></div>
+    <p class="score"></p>
+  </div>
+
+  <!-- ============ 8 ============ -->
+  <h2 id="s-iq">8. Interview Questions</h2>
+  <section class="qcard" id="q1"><div class="qhead"><span class="qn">Q1</span><h3>Why is the "Extraction" phase the bottleneck for GraphRAG?</h3></div><div class="qbody">
+    <div class="think">Price out one extraction pass over 10,000 pages with a cheap model and a frontier model. If the bill is small, what else makes extraction hard?<br><button class="reveal">Show the answer outline</button><div class="ans">It is token-heavy (every chunk, several passes, large JSON output), but the bill is a few dollars to low hundreds. The real bottlenecks are throughput, entity resolution and re-extraction on change. Use small models first and big ones for conflicts; LazyGraphRAG defers summaries to query time.</div></div>
+    <h4>The answer, step by step</h4>
+    <ol class="bs">
+      <li><b>Token-intensive.</b> Every chunk goes through an LLM, usually more than once: extraction plus <dfn>gleaning</dfn> passes that look again for missed entities. The output is large structured JSON.</li>
+      <li><b>The bill is rarely the blocker.</b> A 10,000-page corpus is roughly 6M input tokens. One pass with GPT-6 Luna ($0.10 input / $0.50 output per 1M) costs a few dollars: the input alone is 6 × $0.10 = $0.60.</li>
+      <li><b>A frontier model costs more.</b> With Claude Opus 5.5 ($4 / $20, with thinking billed as output), the input alone is 6 × $4 = $24, and the total lands in the low hundreds once you count output and repeat passes.</li>
+      <li><b>The real bottlenecks:</b> throughput (rate limits when you re-extract a large corpus), entity resolution quality, and re-extraction every time the corpus changes.</li>
+      <li><b>The standard mitigation:</b> <dfn>SLM-based extraction</dfn>, using small language models for the first pass, with larger models kept for "conflict resolution" between overlapping entities.</li>
+      <li><b>Microsoft's LazyGraphRAG</b> delays the cost of community summarization until query time.</li>
+    </ol>
+    <div class="box tryit" data-activity id="t-xc">
+      <h4>Price the extraction</h4>
+      <p class="sub">Input tokens follow the source's 6M per 10,000 pages. The output ratio and the number of passes are example values.</p>
+      <div class="row"><label>Pages</label><input type="number" id="xc-p" value="10000" min="1" style="width:100px"></div>
+      <div class="row"><label>Model</label><select id="xc-m"><option value="0.10,0.50">GPT-6 Luna ($0.10 / $0.50)</option><option value="4,20">Claude Opus 5.5 ($4 / $20)</option></select></div>
+      <div class="row"><label>Output tokens per input token (example value)</label><input type="range" id="xc-o" min="0" max="100" step="5" value="30"><span class="val" id="xc-o-v"></span></div>
+      <div class="row"><label>Passes (extraction + gleaning)</label><input type="range" id="xc-n" min="1" max="4" value="2"><span class="val" id="xc-n-v"></span></div>
+      <div class="lines" id="xc-lines"></div>
+    </div>
+    <h4>Follow-ups interviewers ask</h4>
+    <div class="cards two">
+      <div class="flip"><div class="front"><div class="t">If the bill is small, why not use the biggest model everywhere?</div></div><div class="back">Steps 4 and 5: throughput and rate limits on re-extraction, and the cost difference grows with every change. Small models first, big ones for conflicts.</div><span class="hint">click</span></div>
+      <div class="flip"><div class="front"><div class="t">What is entity resolution?</div></div><div class="back">Deciding that two mentions, such as "J. Smith" and "Jane Smith", are the same node. Mistakes split or merge the graph wrongly.</div><span class="hint">click</span></div>
+    </div>
+    <div class="mcq check" data-ans="2"><div class="q">What is the input cost of one GPT-6 Luna pass over 6M tokens?</div><button class="opt">$6.00</button><button class="opt">$24</button><button class="opt">$0.60</button><button class="opt">$3.00</button><div class="fb">6 × $0.10 = $0.60. Output and repeat passes add to it.</div></div>
+  </div></section>
+  <section class="qcard" id="q2"><div class="qhead"><span class="qn">Q2</span><h3>How does GraphRAG solve the "Context Window" limit for aggregate questions?</h3></div><div class="qbody">
+    <div class="think">Summarizing the sentiment of 1,000 documents would mean feeding 1,000 chunks to the model. What could be prepared ahead of time so the model reads far less?<br><button class="reveal">Show the answer outline</button><div class="ans">Pre-summarization: summaries of each community are built in advance, and a global question retrieves only those compact summaries, so the model sees the whole dataset through a condensed lens.</div></div>
+    <h4>The answer, step by step</h4>
+    <ol class="bs">
+      <li><b>The problem.</b> For an aggregate question such as "Summarize the sentiment of 1,000 documents", standard RAG would have to feed 1,000 chunks into the <dfn>context window</dfn> (the most text the model can read at once), which is impossible or too expensive.</li>
+      <li><b>Pre-summarization.</b> GraphRAG summarizes the clusters of information in the graph, the communities, hierarchically and in advance.</li>
+      <li><b>At query time</b>, a global question retrieves only the high-level community summaries, which are compact and rich in information.</li>
+      <li><b>The effect.</b> The model "sees" the entire dataset through a condensed lens.</li>
+    </ol>
+    <h4>Follow-ups interviewers ask</h4>
+    <div class="cards two">
+      <div class="flip"><div class="front"><div class="t">What does "hierarchically" add?</div></div><div class="back">Communities can be grouped into larger communities, each with its own summary, so a very broad question reads only a few top-level summaries.</div><span class="hint">click</span></div>
+      <div class="flip"><div class="front"><div class="t">What is the cost of pre-summarization?</div></div><div class="back">LLM calls to write every summary, repeated when the corpus changes. LazyGraphRAG defers them to query time.</div><span class="hint">click</span></div>
+    </div>
+    <div class="mcq check" data-ans="0"><div class="q">At query time, what does GraphRAG retrieve for a global question?</div><button class="opt">Community summaries</button><button class="opt">All 1,000 chunks</button><button class="opt">The top 10 chunks</button><button class="opt">Nothing</button><div class="fb">The compact summaries stand in for the whole dataset.</div></div>
+  </div></section>
+
+  <!-- ============ 9 ============ -->
+  <h2 id="s-ref">9. References</h2>
+  <ul>
+    <li>Edge et al. "From Local to Global: A GraphRAG Approach" (Microsoft Research, 2024)</li>
+    <li>Neo4j. "Generative AI and Graph Databases" (2025)</li>
+    <li>WhyHow AI. "Deterministic RAG with Knowledge Graphs" (2024)</li>
+  </ul>
+  <p>Previous lesson: <a href="06-reranking-strategies.html">Reranking Strategies</a>. Next lesson: <a href="08-agentic-rag.html">Agentic RAG</a>.</p>
+
+  <!-- ============ quiz ============ -->
+  <h2 id="quiz">10. Quiz</h2>
+  <p>Eight questions on the whole page. Score: <span class="score" id="quiz-score">0 answered</span></p>
+  <div id="quiz">
+    <div class="mcq" data-ans="1"><div class="q">1. Of 100 failed retrievals, 22 are graph-shaped. What does the source say?</div><button class="opt">Build full GraphRAG</button><button class="opt">Do not build a graph; fix the retriever or synthesis first</button><button class="opt">Build the graph as reranker</button><button class="opt">Delete the vector index</button><div class="fb">22% is below the 30% threshold.</div></div>
+    <div class="mcq" data-ans="3"><div class="q">2. The retriever found the right chunks, but the answer combined them badly. Which bucket?</div><button class="opt">Lexical or chunking</button><button class="opt">Graph-shaped</button><button class="opt">None</button><button class="opt">Synthesis</button><div class="fb">Fix the prompt, the reranker or the model.</div></div>
+    <div class="mcq" data-ans="2"><div class="q">3. 40% of failures are graph-shaped, and the corpus changes daily. Which build?</div><button class="opt">Full GraphRAG with community summaries</button><button class="opt">Nothing</button><button class="opt">The graph-as-reranker pattern</button><button class="opt">A bigger top-k</button><div class="fb">Not small and stable, so build only the slice the query touches.</div></div>
+    <div class="mcq" data-ans="0"><div class="q">4. What does the source say about the maintenance tail?</div><button class="opt">Plan a quarterly refresh and budget it up front, or do not build the graph</button><button class="opt">Graphs never go stale</button><button class="opt">Refresh once every five years</button><button class="opt">Maintenance is free</button><div class="fb">A January graph is meaningfully wrong by April.</div></div>
+    <div class="mcq" data-ans="1"><div class="q">5. In graph-as-reranker, what goes to the cross-encoder?</div><button class="opt">Only the graph-expanded chunks</button><button class="opt">The original top 50 plus the graph-expanded chunks</button><button class="opt">The whole corpus</button><button class="opt">The community summaries</button><div class="fb">Step 4 of the flow.</div></div>
+    <div class="mcq" data-ans="3"><div class="q">6. Which variant treats retrieval as Personalized PageRank over a memory graph?</div><button class="opt">LightRAG</button><button class="opt">GraLC-RAG</button><button class="opt">Microsoft GraphRAG 3.x</button><button class="opt">HippoRAG</button><div class="fb">HippoRAG and HippoRAG 2, from Princeton.</div></div>
+    <div class="mcq" data-ans="2"><div class="q">7. Which algorithm does the source name for finding communities?</div><button class="opt">k-means</button><button class="opt">BM25</button><button class="opt">Leiden</button><button class="opt">HNSW</button><div class="fb">Leiden groups nodes with many links among themselves.</div></div>
+    <div class="mcq" data-ans="0"><div class="q">8. Mem0 v2.0.0 removed its graph database drivers. Where do entity links live now?</div><button class="opt">In a parallel collection inside the existing vector store</button><button class="opt">In Neo4j</button><button class="opt">In the prompt</button><button class="opt">Nowhere</button><div class="fb">Fused into one score with semantic and BM25 signals.</div></div>
+  </div>
+  <div class="summary">
+    <h3 class="sub" style="margin-top:4px">Summary</h3>
+    <ul>
+      <li>GraphRAG is for graph-shaped questions. Tag 100 failures and build a graph only if 30% or more need a chain of links across documents.</li>
+      <li>Budget the maintenance tail: quarterly re-extraction and entity reconciliation. If you only need co-occurrence boosting, an entity collection next to your vectors may do.</li>
+      <li>Graph-as-reranker expands the top 50 vector results by 1 or 2 hops and reranks, for a reported 70 to 80% of the gain at about 20% of the cost.</li>
+      <li>The full pipeline extracts, builds and queries. Local search walks neighbours; global search reads community summaries instead of a million tokens.</li>
+      <li>Extraction's bill is small (6M tokens for 10,000 pages); its real limits are throughput, entity resolution and re-extraction.</li>
+    </ul>
+  </div>
+</div>
+</div>
+<script id="py-gar" type="text/plain">
+# Graph-as-reranker expansion on a small example graph (our example data)
+EDGES = [
+    ("Dana", "works on", "Project Alpha"), ("Dana", "reports to", "Lee"),
+    ("Project Alpha", "has", "Launch Plan"), ("Launch Plan", "depends on", "Battery Cells"),
+    ("Supplier Z", "supplies", "Battery Cells"), ("Supplier Z", "hit by", "Port Strike"),
+    ("Supplier Z", "runs", "Factory B"), ("Q3 Budget", "funds", "Project Alpha"),
+    ("Finance", "cut", "Q3 Budget"), ("Marketing", "promotes", "Launch Plan"),
+    ("Marketing", "owns", "Website"), ("Legal", "signed", "Contract 7"),
+    ("Contract 7", "binds", "Supplier Z"), ("Lee", "heads", "Finance"),
+]
+CHUNKS_BY_ENTITY = {e: {f"chunk:{e.lower().replace(' ', '_')}"} for t in EDGES for e in (t[0], t[2])}
+
+def neighbours(node):
+    for a, rel, b in EDGES:
+        if a == node: yield b, (a, rel, b)
+        if b == node: yield a, (a, rel, b)
+
+def expand(seeds, hops):
+    seen, frontier = set(seeds), set(seeds)
+    for h in range(1, hops + 1):
+        nxt = set()
+        for node in sorted(frontier):
+            for nb, (a, rel, b) in neighbours(node):
+                if nb not in seen:
+                    nxt.add(nb)
+                    print(f"  hop {h} from {node}: reached {nb} via ({a} {rel} {b})")
+        seen |= nxt
+        frontier = nxt
+    return seen
+
+seeds = {"Project Alpha", "Battery Cells"}           # entities found in the top-50 chunks
+top50 = set().union(*(CHUNKS_BY_ENTITY[s] for s in seeds))
+for hops in (1, 2):
+    print(f"Expanding {hops} hop(s):")
+    ents = expand(seeds, hops)
+    expanded = set().union(*(CHUNKS_BY_ENTITY[e] for e in ents))
+    candidates = top50 | expanded
+    print(f"  entities: {len(ents)}, candidate chunks for the reranker: {len(candidates)}")
+    print("  reaches Port Strike:", "Port Strike" in ents, "\n")
+</script>
+<script>
+/* ================= shared helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const fmt=(x,d=0)=>Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const r4=x=>(Math.round(x*1e4)/1e4).toFixed(4);
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+const SPEEDS=[['Slow',4200],['Normal',2600],['Fast',1300]];
+function makeWalk(id,title,W,H,slides){
+  const root=document.getElementById(id); root.className='wrap'; root.dataset.activity='';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next or Play, or press the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work"></div></div><div class="caption"></div>
+   <footer><span><button class="restart">&#8635; Start again</button> <button class="play">&#9654; Play</button> <select class="speed" aria-label="Play speed">${SPEEDS.map(([l,ms])=>`<option value="${ms}"${l==='Normal'?' selected':''}>${l}</option>`).join('')}</select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0,timer=null;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  if(!W)q('.chart').style.display='none';
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    if(W)q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${(s.svg||'').replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`;
+    q('.work').innerHTML=s.panel||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  function stop(){if(timer)clearInterval(timer);timer=null;q('.play').innerHTML='&#9654; Play'}
+  function tick(){show(cur+1);if(cur>=slides.length-1)stop()}
+  function play(){if(cur>=slides.length-1)show(0);q('.play').innerHTML='&#10074;&#10074; Pause';timer=setInterval(tick,+q('.speed').value)}
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1),stop,get cur(){return cur},get n(){return slides.length},get playing(){return !!timer}};
+  q('.next').onclick=()=>{ACTIVE.w=api;stop();show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;stop();show(cur-1)};q('.restart').onclick=()=>{stop();show(0)};
+  q('.play').onclick=()=>{ACTIVE.w=api;timer?stop():play()};
+  q('.speed').onchange=()=>{if(timer){clearInterval(timer);timer=setInterval(tick,+q('.speed').value)}};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0); root._api=api; return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+/* scene walk: named drawable items appear step by step; newly added (or listed hot) items are pink and animate in */
+function sceneWalk(id,title,W,H,items,steps){let vis=[];const slides=steps.map(st=>{
+    if(st.reset)vis=[];(st.rm||[]).forEach(k=>vis=vis.filter(x=>x!==k));(st.add||[]).forEach(k=>{if(!vis.includes(k))vis.push(k)});
+    const hot=new Set(st.hot||st.add||[]);
+    return {svg:vis.map(k=>{const f=items[k];if(!f)throw new Error('no item '+k);return f(hot.has(k))}).join(''),caption:st.cap,panel:st.panel||''}});
+  return makeWalk(id,title,W,H,slides)}
+/* SVG helpers */
+function box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  if(!Array.isArray(lines))lines=[lines];
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${o.rx??7}" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"${o.dash?' stroke-dasharray="5 4"':''}/>`;
+  const lh=o.lh||14,y0=y+h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${o.fs||(i===0?12:11)}" font-weight="${i===0&&!o.flat?600:400}" fill="#222"${o.mono?' font-family="Menlo,monospace"':''}>${esc(l)}</text>`});
+  return t+'</g>'}
+function arrow(x1,y1,x2,y2,hot,dash,both){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})"${both?` marker-start="url(#${hot?'AHH':'AH'})"`:''} class="${hot&&!dash?'draw':''}"/>`}
+function path(d,hot,o={}){return `<path d="${d}" fill="none" stroke="${hot?'#e91e63':(o.c||'#999')}" stroke-width="${hot?2.6:(o.sw||1.4)}" ${o.dash?'stroke-dasharray="5 4"':''} ${o.noarrow?'':`marker-end="url(#${hot?'AHH':'AH'})"`} class="${hot&&!o.dash?'draw':''}"/>`}
+function txt(x,y,s,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.a||'start'}" font-size="${o.fs||12}" font-weight="${o.w||400}" fill="${o.c||'#222'}"${o.mono?' font-family="Menlo,monospace"':''}${o.cls?` class="${o.cls}"`:''}>${esc(s)}</text>`}
+function hbar(x,y,w,h,frac,hot,col,lab){return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f1f1f5"/><rect x="${x}" y="${y}" width="${Math.max(0,w*Math.min(1,frac))}" height="${h}" rx="3" fill="${hot?'#e91e63':(col||'#7e57c2')}" class="${hot?'growx':''}"/>${lab?txt(x+Math.min(w,w*frac)+6,y+h/2+4,lab,{fs:11.5,w:600}):''}`}
+function vbar(x,yb,w,hmax,frac,hot,col,lab,top){const h=Math.max(0,hmax*Math.min(1,frac));return `<rect x="${x}" y="${yb-h}" width="${w}" height="${h}" rx="3" fill="${hot?'#e91e63':(col||'#7e57c2')}" class="${hot?'growy':''}"/>${lab?txt(x+w/2,yb+15,lab,{a:'middle',fs:11}):''}${top?txt(x+w/2,yb-h-5,top,{a:'middle',fs:11,w:600}):''}`}
+function cell(x,y,w,h,v,hot,o={}){return `<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${hot?'#ffc9de':(o.fill||'#f5f3ff')}" stroke="${hot?'#e91e63':(o.stroke||'#9c8fe0')}" stroke-width="${hot?2:1}"/><text x="${x+w/2}" y="${y+h/2+4}" text-anchor="middle" font-family="Menlo,monospace" font-size="${o.fs||12}" fill="${o.c||'#222'}">${esc(v)}</text></g>`}
+function grid(x,y,M,o={}){const cw=o.cw||48,ch=o.ch||26;let g='';const hot=o.hot||(()=>false);
+  if(o.label)g+=txt(x,y-(o.cl?20:7),o.label,{w:600,fs:12});
+  if(o.cl)o.cl.forEach((l,c)=>g+=txt(x+c*cw+cw/2,y-5,l,{a:'middle',c:'#777',fs:10.5}));
+  if(o.rl)o.rl.forEach((l,r)=>g+=txt(x-5,y+r*ch+ch/2+4,l,{a:'end',c:'#777',fs:10.5}));
+  M.forEach((row,r)=>row.forEach((v,c)=>{g+=cell(x+c*cw,y+r*ch,cw,ch,v,hot(r,c),(o.fill&&o.fill(r,c,v))||{})}));return g}
+const F=(lines,hotIdx)=>lines.map((t,i)=>`<div class="f${i===hotIdx||(Array.isArray(hotIdx)&&hotIdx.includes(i))||hotIdx==='*'?' hot':''}">${t}</div>`).join('');
+/* ================= code runners (Pyodide) ================= */
+let PY=null,PYLOAD=null;
+function loadPy(out){if(PY)return Promise.resolve(PY);if(PYLOAD)return PYLOAD;out.textContent='Loading Python in your browser. The first time takes 10 to 20 seconds…';
+  PYLOAD=(async()=>{await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+  PY=await loadPyodide();return PY})();return PYLOAD}
+function initCode(){$$('.code').forEach(el=>{
+  const src=document.getElementById(el.dataset.src).textContent.replace(/^\n/,'');
+  el.dataset.activity='';
+  el.innerHTML=`<div class="bar"><span>${el.dataset.name||'main.py'} · Python 3 · runs in your browser</span><span><button class="reset">Reset</button> <button class="run primary">Run</button></span></div><textarea spellcheck="false" rows="${el.dataset.rows||src.split('\n').length}"></textarea><pre class="out">Press Run to see the output.</pre>`;
+  const ta=el.querySelector('textarea'),out=el.querySelector('.out'),run=el.querySelector('.run');ta.value=src;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  el.querySelector('.reset').onclick=()=>{ta.value=src;out.textContent='Press Run to see the output.'};
+  run.onclick=async()=>{run.disabled=true;try{const p=await loadPy(out);let buf='';p.setStdout({batched:t=>{buf+=t+'\n'}});p.setStderr({batched:t=>{buf+=t+'\n'}});out.textContent='Running…';
+    try{await p.loadPackagesFromImports(ta.value);await p.runPythonAsync(ta.value)}catch(err){buf+=String(err.message||err)}out.textContent=buf||'(no output)'}catch(err){out.textContent=String(err.message||err)}run.disabled=false};
+})}
+/* ================= sortable, filterable tables ================= */
+function initTables(){$$('table.sortable').forEach(t=>{const ths=$$('tr:first-child th',t);let col=-1,dir=1;
+  ths.forEach((th,i)=>th.onclick=()=>{dir=col===i?-dir:1;col=i;ths.forEach(h=>h.classList.remove('asc','desc'));th.classList.add(dir>0?'asc':'desc');
+    const rows=$$('tr',t).slice(1);const key=r=>{const c=r.children[i];const s=(c.dataset.v??c.textContent).trim();const n=parseFloat(s.replace(/[,~]/g,''));return isNaN(n)?s.toLowerCase():n};
+    rows.sort((a,b)=>{const x=key(a),y=key(b);return (x>y?1:x<y?-1:0)*dir}).forEach(r=>r.parentNode.appendChild(r));markDone(t)});
+  const f=t.previousElementSibling;if(f&&f.classList.contains('filter'))f.addEventListener('input',()=>{const v=f.value.trim().toLowerCase();$$('tr',t).slice(1).forEach(r=>r.classList.toggle('hide',!!v&&!r.textContent.toLowerCase().includes(v)))})})}
+/* ================= sort-into-groups game ================= */
+function classifyGame(id,cats,items){const root=document.getElementById(id);const list=root.querySelector('.items');let right=0,done=0;
+  list.innerHTML=items.map(([t],i)=>`<div class="item" data-i="${i}"><div>${t}</div><div class="btns">${cats.map((c,j)=>`<button data-j="${j}">${c}</button>`).join('')}</div><div class="why"></div></div>`).join('');
+  const sc=root.querySelector('.score');sc.textContent=`0 of ${items.length} sorted`;
+  $$('.item',list).forEach(it=>{const [_,ans,why]=items[+it.dataset.i];$$('button',it).forEach(b=>b.onclick=()=>{if(it.dataset.done)return;it.dataset.done=1;done++;
+    const ok=+b.dataset.j===ans;if(ok)right++;it.classList.add(ok?'right':'wrong');b.style.fontWeight='700';
+    it.querySelector('.why').innerHTML=(ok?'✅ Right. ':'❌ It belongs in "'+cats[ans]+'". ')+why;sc.textContent=`${right} right out of ${done} sorted (${items.length} in total)`})})}
+/* ================= page pieces ================= */
+function initPage(){
+  initCode();initTables();
+  $$('.cards,.think,.mcq,.flow,.tabs').forEach(x=>x.dataset.activity='');
+  const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+  window.markDone=function(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}};
+  document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,select,th'))markDone(e.target)});
+  document.addEventListener('input',e=>markDone(e.target));
+  $$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+  $$('.think').forEach(t=>{const b=t.querySelector('.reveal');b.onclick=()=>{t.classList.toggle('on');b.textContent=t.classList.contains('on')?'Hide the answer outline':'Show the answer outline'}});
+  $$('.tabs').forEach(root=>{const bs=$$(':scope>.tabbar button',root),ps=$$(':scope>.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})});
+  $$('.mcq').forEach(d=>{const ans=+d.dataset.ans;const fb=d.querySelector('.fb');const why=fb.innerHTML;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');d.dataset.right=i===ans?1:0;
+      b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');fb.innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;
+      const quiz=d.closest('#quiz');if(quiz){const ds=$$('.mcq.done',quiz);$('#quiz-score').textContent=`${ds.filter(x=>x.dataset.right==='1').length} right out of ${ds.length} answered`}})});
+  $$('.flow').forEach(fl=>{$$('.chain',fl).forEach(c=>{c.innerHTML=c.dataset.c.split(';').map(p=>`<span class="nd">${p}</span>`).join('<span class="ar">→</span>')});
+    const b=fl.querySelector('.ft button');if(!b)return;let t=null;
+    b.onclick=()=>{const nds=$$('.nd',fl);if(t){clearInterval(t);t=null}nds.forEach(n=>n.classList.remove('hot'));let i=0;b.textContent='Playing…';
+      t=setInterval(()=>{nds.forEach(n=>n.classList.remove('hot'));if(i>=nds.length){clearInterval(t);t=null;b.textContent='▶ Play the sketch';return}nds[i].classList.add('hot');i++},700)}});
+}
+/* slider helper: wire inputs to value labels and a recompute function */
+function wire(ids,up,fm={}){const run=()=>{ids.forEach(id=>{const v=document.getElementById(id+'-v');if(v){const x=document.getElementById(id).value;v.textContent=fm[id]?fm[id](+x):x}});up()};
+  ids.forEach(id=>{const el=document.getElementById(id);el.addEventListener('input',run);el.addEventListener('change',run)});run();return run}
+
+/* label with a white halo so it stays readable over lines */
+function lbl(x,y,s,h,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.a||'start'}" font-size="${o.fs||10.5}" font-weight="${o.w||400}" fill="${h?'#e91e63':(o.c||'#666')}" stroke="#fff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">${esc(s)}</text>`}
+
+/* ===== the shared example graph ===== */
+const GE=[['Dana','works on','Project Alpha'],['Dana','reports to','Lee'],['Project Alpha','has','Launch Plan'],['Launch Plan','depends on','Battery Cells'],['Supplier Z','supplies','Battery Cells'],['Supplier Z','hit by','Port Strike'],['Supplier Z','runs','Factory B'],['Q3 Budget','funds','Project Alpha'],['Finance','cut','Q3 Budget'],['Marketing','promotes','Launch Plan'],['Marketing','owns','Website'],['Legal','signed','Contract 7'],['Contract 7','binds','Supplier Z'],['Lee','heads','Finance']];
+const GP={'Project Alpha':[250,140],'Launch Plan':[360,90],'Battery Cells':[460,140],'Supplier Z':[460,230],'Port Strike':[560,280],'Factory B':[360,280],'Contract 7':[560,190],'Legal':[600,110],'Dana':[150,90],'Lee':[60,150],'Q3 Budget':[200,230],'Finance':[90,260],'Marketing':[330,20],'Website':[460,30]};
+const GN=Object.keys(GP);const nbrs=n=>GE.filter(e=>e[0]===n||e[2]===n).map(e=>e[0]===n?e[2]:e[0]);
+function hopsFrom(seeds){const d={};seeds.forEach(s=>d[s]=0);let fr=[...seeds];for(let h=1;h<5;h++){const nx=[];fr.forEach(n=>nbrs(n).forEach(m=>{if(d[m]===undefined){d[m]=h;nx.push(m)}}));fr=nx}return d}
+function drawGraph(o={}){let s='';const vis=o.vis||(()=>true),hot=o.hot||(()=>false),col=o.col||(()=>'#ede7f6');
+  GE.forEach(([a,r,b])=>{if(!vis(a)||!vis(b))return;const [x1,y1]=GP[a],[x2,y2]=GP[b];const h=o.hotEdge&&o.hotEdge(a,b);s+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${h?'#e91e63':'#c5cae9'}" stroke-width="${h?2.6:1.4}" class="${h?'draw':''}"/>`;if(o.labels)s+=lbl((x1+x2)/2,(y1+y2)/2-3,r,h,{a:'middle',fs:9.5,c:'#888'})});
+  GN.forEach(n=>{if(!vis(n))return;const [x,y]=GP[n];const h=hot(n);s+=`<g class="${h?'pop':''}"><rect x="${x-46}" y="${y-12}" width="92" height="24" rx="12" fill="${h?'#ffc9de':col(n)}" stroke="${h?'#e91e63':'#9c8fe0'}" stroke-width="${h?2:1}"/>`+txt(x,y+4,n,{a:'middle',fs:10.5,w:600})+'</g>'});return s}
+/* ===== W1: decision flow ===== */
+(function(){const I={};
+  I.a=h=>box(200,4,200,28,['Existing RAG failing'],h);
+  I.b=h=>arrow(300,32,300,44,h)+box(190,44,220,28,['Pull 100 failed retrievals'],h);
+  I.c=h=>arrow(300,72,300,84,h)+box(210,84,180,28,['Tag each failure'],h);
+  I.d=h=>arrow(300,112,300,124,h)+box(180,124,240,30,['Graph-shaped share ≥ 30%?'],h,{fill:'#fff8e6',stroke:'#e0b44c'});
+  I.e=h=>path('M180,139 C120,139 110,150 110,166',h)+lbl(140,150,'no',h)+box(10,166,200,30,['Retriever or synthesis failure?'],h,{fill:'#fff8e6',stroke:'#e0b44c',fs:11});
+  I.f=h=>arrow(60,196,60,216,h)+lbl(64,210,'retriever',h)+box(0,216,130,34,['Hybrid plus reranker'],h,{fill:'#e8f5e9',stroke:'#43a047',fs:11});
+  I.g=h=>arrow(170,196,190,216,h)+lbl(186,210,'synthesis',h)+box(140,216,170,34,['Contextual Retrieval,','better generator'],h,{fill:'#e8f5e9',stroke:'#43a047',fs:10.5});
+  I.h=h=>path('M420,139 C480,139 490,150 490,166',h)+lbl(462,150,'yes',h)+box(390,166,200,30,['Corpus small and stable?'],h,{fill:'#fff8e6',stroke:'#e0b44c',fs:11});
+  I.i=h=>arrow(440,196,420,216,h)+lbl(410,210,'yes',h)+box(320,216,150,34,['Full GraphRAG with','community summaries'],h,{fill:'#ede7f6',stroke:'#7e57c2',fs:10.5});
+  I.j=h=>arrow(540,196,545,216,h)+lbl(552,210,'no',h)+box(480,216,120,34,['Graph as reranker'],h,{fill:'#ede7f6',stroke:'#7e57c2',fs:11});
+  I.k=h=>box(200,276,200,28,['Measure and iterate'],h,{fill:'#e3f2fd',stroke:'#64b5f6'})+[65,225,395,540].map(x=>path(`M${x},250 C${x},266 300,262 300,276`,h,{noarrow:true,c:'#bbb'})).join('');
+  sceneWalk('w-dec','The source\'s decision flow for GraphRAG',610,310,I,[
+    {add:['a'],cap:'The flow starts from a RAG system that is failing on some questions.',panel:F(['Do not start from "graphs are cool"'],0)},
+    {add:['b'],cap:'Pull 100 failed retrievals from it.',panel:F(['A sample of real failures'],0)},
+    {add:['c'],cap:'Tag each one as lexical or chunking, synthesis, or graph-shaped.',panel:F(['Three buckets'],0)},
+    {add:['d'],cap:'The key question is whether at least 30 of the 100 are graph-shaped.',panel:F(['Example: 25 graph-shaped → 25% < 30%'],0)},
+    {add:['e'],cap:'If not, ask whether the failures are mostly in the retriever or in synthesis.',panel:F(['Most RAG failures land here'],0)},
+    {add:['f'],cap:'Retriever failures are fixed with hybrid search plus a reranker.',panel:F(['BM25 + dense + cross-encoder'],0)},
+    {add:['g'],cap:'Synthesis failures are fixed with Contextual Retrieval and a better generator.',panel:F(['Prompt, reranker or model'],0)},
+    {add:['h'],cap:'If 30% or more are graph-shaped, ask whether the corpus is small and stable.',panel:F(['Example: 40 graph-shaped → 40% ≥ 30%'],0)},
+    {add:['i'],cap:'A small, stable corpus can afford full GraphRAG with community summaries.',panel:F(['The maintenance tail stays small'],0)},
+    {add:['j'],cap:'A large or changing corpus gets the cheaper graph-as-reranker pattern.',panel:F(['Build only the slice the query touches'],0)},
+    {add:['k'],cap:'Every path ends in the same place: measure the result and go round again.',panel:F(['Re-tag a fresh 100 failures'],0)}]);
+})();
+/* ===== W2: graph-as-reranker sequence ===== */
+(function(){const P=['User (app)','Vector index','Entity extractor','Graph store','Reranker','Generator'];const X=i=>50+i*102;const I={};
+  P.forEach((p,i)=>I['p'+i]=h=>box(X(i)-48,4,96,28,[p],h,{fs:10.5})+`<line x1="${X(i)}" y1="32" x2="${X(i)}" y2="292" stroke="#ddd" stroke-dasharray="4 4"/>`);
+  const M=[[0,1,'query'],[1,0,'top 50 chunks'],[0,2,'extract entities'],[2,0,'entity set'],[0,3,'traverse 1 to 2 hops'],[3,0,'expanded chunks'],[0,4,'rerank 50 + expanded'],[4,0,'top 8 chunks'],[0,5,'generate with citations'],[5,0,'response']];
+  M.forEach(([a,b,l],i)=>I['m'+i]=h=>{const y=50+i*24;return arrow(X(a)+(a<b?2:-2),y,X(b)+(a<b?-4:4),y,h,a>b)+lbl((X(a)+X(b))/2,y-4,l,h,{a:'middle',fs:10,c:'#444'})});
+  const cap=['The application sends the user\'s query to the vector index.','The vector index returns the top 50 chunks, using the hybrid scoring already in place.','The application asks a small entity extractor to pull the named entities out of those chunks.','It gets back an entity set, here Project Alpha and Battery Cells.','The graph store traverses 1 to 2 hops from those entities.','It returns the chunks where the connected entities appear, such as Supplier Z and Port Strike.','All candidates, the original 50 plus the expanded chunks, go to the cross-encoder reranker.','The reranker returns the top 8 chunks.','The generator writes the answer with citations from those 8 chunks.','The response goes back to the user.'];
+  const pan=[['Step 1 of the flow'],['50 candidates'],['Step 2: a small model or a structured-output LLM call'],['entities: 2'],['Step 3: built lazily, only around these entities'],['Example graph: 2 seeds grow to 12 entities after 2 hops'],['Step 4: 50 + the expanded chunks'],['→ top 8'],['Step 5'],['Done']];
+  const st=[{add:P.map((_,i)=>'p'+i),cap:'Six participants take part: the application, the vector index, an entity extractor, the graph store, the reranker and the generator.',panel:F(['From the source\'s sequence diagram'],0)}];
+  M.forEach((_,i)=>st.push({add:['m'+i],cap:cap[i],panel:F(pan[i],0)}));
+  st.push({hot:['m4','m5'],cap:'Only the graph slice around the query\'s entities is ever built, which reportedly cuts construction cost about tenfold.',panel:F(['Reported: 70 to 80% of the gain for about 20% of the cost'],0)});
+  sceneWalk('w-gar','Graph as reranker, message by message',620,298,I,st);
+})();
+/* ===== W3: limits of vector RAG ===== */
+(function(){const I={};
+  I.pts=h=>{let s=`<rect x="10" y="10" width="270" height="200" rx="6" fill="#fafafa" stroke="#ddd"/>`;let sd=7;const R=()=>{sd=(sd*1664525+1013904223)>>>0;return sd/4294967296};for(let i=0;i<50;i++){const x=24+R()*246,y=24+R()*176;s+=`<circle cx="${x}" cy="${y}" r="3.5" fill="#b0bec5"/>`}return s+txt(145,226,'500 reviews (50 drawn)',{a:'middle',fs:10.5,c:'#777'})};
+  I.q=h=>`<rect x="140" y="100" width="10" height="10" fill="#ffb300" transform="rotate(45 145 105)"/>`+`<circle cx="145" cy="105" r="40" fill="none" stroke="${h?'#e91e63':'#7e57c2'}" stroke-width="2" stroke-dasharray="5 4"/>`;
+  I.qa=h=>box(300,10,290,40,['"What are the primary themes','across all 500 employee reviews?"'],h,{fill:'#fff8e6',stroke:'#e0b44c',fs:11});
+  I.cov=h=>box(300,60,290,40,['Top 10 nearest chunks cover','10 ÷ 500 = 2% of the reviews'],h,{fill:'#ffebee',stroke:'#e53935',fs:11});
+  I.qb=h=>box(300,120,290,40,['"All connections between Project','Alpha and the Q3 budget cuts"'],h,{fill:'#fff8e6',stroke:'#e0b44c',fs:11});
+  I.ch=h=>box(300,170,290,40,['Finance cut Q3 Budget → Q3 Budget','funds Project Alpha: two documents'],h,{fill:'#ffebee',stroke:'#e53935',fs:11});
+  I.rule=h=>box(10,240,580,30,['Vector search finds similar text; it does not follow connected entities'],h,{fill:'#ede7f6',stroke:'#7e57c2',fs:11});
+  sceneWalk('w-lim','Two questions vector RAG cannot answer well',600,280,I,[
+    {add:['pts'],cap:'Vector RAG stores every chunk as a point; here are 50 of 500 employee reviews.',panel:F(['One point per chunk'],0)},
+    {add:['qa'],cap:'The first question asks for the themes across all 500 reviews.',panel:F(['An aggregative question'],0)},
+    {add:['q'],cap:'A vector search returns only the points nearest the question.',panel:F(['top-k, for example 10'],0)},
+    {add:['cov'],cap:'Ten chunks cover 2% of the reviews, so most themes are never seen.',panel:F(['10 ÷ 500 = 0.02'],0)},
+    {add:['qb'],cap:'The second question asks how Project Alpha connects to the Q3 budget cuts.',panel:F(['A relationship question'],0)},
+    {add:['ch'],cap:'The link runs through two documents: one says Finance cut the budget, another says the budget funds Project Alpha.',panel:F(['Neither document mentions both names'],0)},
+    {add:['rule'],cap:'Vector search finds similar text, but it does not understand connected entities.',panel:F(['The gap GraphRAG fills'],0)},{hot:['pts','q'],cap:'Retrieving more chunks does not fix this: 100 chunks still cover only 100 ÷ 500 = 20% of the reviews.',panel:F(['100 ÷ 500 = 0.2'],0)}]);
+})();
+/* ===== W4: extract, build, query ===== */
+(function(){const I={};
+  I.t=h=>box(10,8,600,30,['"Dana works on Project Alpha. The Q3 Budget funds Project Alpha. Finance cut the Q3 Budget."'],h,{fs:11});
+  I.x=h=>txt(10,62,'1. Extraction: the LLM outputs triples',{fs:11.5,w:600})+[['Dana','works on','Project Alpha'],['Q3 Budget','funds','Project Alpha'],['Finance','cut','Q3 Budget']].map((t,i)=>cell(10+i*202,70,198,24,`(${t.join(', ')})`,h,{fs:9.5})).join('');
+  const vis=n=>['Dana','Project Alpha','Q3 Budget','Finance','Lee','Launch Plan'].includes(n);
+  I.g=h=>txt(10,120,'2. Graph construction: nodes and edges in Neo4j or Memgraph',{fs:11.5,w:600})+`<g transform="translate(0,90)">${drawGraph({vis,labels:true,hot:()=>h})}</g>`;
+  I.l=h=>`<g transform="translate(0,90)">${drawGraph({vis,hot:n=>h&&['Project Alpha','Dana','Q3 Budget','Launch Plan'].includes(n),hotEdge:(a,b)=>h&&(a==='Project Alpha'||b==='Project Alpha'),labels:true})}</g>`+lbl(610,380,'3a. Local search: Project Alpha and its neighbours',h,{a:'end',w:600});
+  I.gl=h=>box(10,392,600,30,['3b. Global search: read the community summaries (section 5)'],h,{fill:'#ede7f6',stroke:'#7e57c2',fs:11});
+  sceneWalk('w-arch','Extract, build, query on three sentences',620,430,I,[
+    {add:['t'],cap:'Start with three sentences from two documents, which are example values.',panel:F(['Raw text'],0)},
+    {add:['x'],cap:'In the extraction phase an LLM reads the text and writes each relationship as a triple: entity, relationship, entity.',panel:F(['3 triples'],0)},
+    {add:['g'],cap:'In the construction phase each entity becomes a node and each relationship an edge in a graph database.',panel:F(['Shown with three more example nodes from the rest of the corpus'],0)},
+    {add:['l'],cap:'A local search starts at one node, Project Alpha, and returns it with its neighbours.',panel:F(['Neighbours: Dana, Q3 Budget, Launch Plan'],0)},
+    {hot:['l'],cap:'Two hops from Project Alpha reach Finance, which answers "who cut the budget that funds Project Alpha?"',panel:F(['Project Alpha ← Q3 Budget ← Finance'],0)},
+    {add:['gl'],cap:'A global search does not walk the graph from one node: it reads community summaries.',panel:F(['For big-picture questions'],0)},{hot:['x'],cap:'Each triple keeps the relationship\'s name, such as funds or cut, so a query can follow typed links.',panel:F(['Typed edges carry meaning'],0)},{hot:['g'],cap:'New documents add new triples to the same graph, which is why the graph must be refreshed as the corpus changes.',panel:F(['The maintenance tail'],0)}]);
+})();
+/* ===== W5: community summarization ===== */
+(function(){const C={a:['Dana','Lee','Finance','Q3 Budget','Project Alpha'],b:['Launch Plan','Marketing','Website'],c:['Battery Cells','Supplier Z','Port Strike','Factory B','Contract 7','Legal']};
+  const col={a:'#e3f2fd',b:'#fff3e0',c:'#e8f5e9'};const cOf=n=>Object.keys(C).find(k=>C[k].includes(n));const I={};
+  I.g=h=>drawGraph({});
+  I.c=h=>drawGraph({col:n=>col[cOf(n)]});
+  const S=[['a','People and budget: Finance, led by Lee, cut the Q3 Budget that funds Project Alpha.'],['b','Launch: Marketing promotes the Launch Plan and owns the Website.'],['c','Supply: Supplier Z makes the battery cells, runs Factory B, is bound by Contract 7 and is hit by a port strike.']];
+  S.forEach(([k,s],i)=>I['s'+k]=h=>box(10,310+i*34,630,30,['Summary '+(i+1)+': '+s],h,{fill:col[k],fs:10.5}));
+  I.q=h=>box(10,416,630,30,['Global question: "What are the main risks across the project?" → read 3 summaries'],h,{fill:'#fff8e6',stroke:'#e0b44c',fs:11});
+  sceneWalk('w-comm','Community summarization on the example graph',650,452,I,[
+    {add:['g'],cap:'Here is the full example graph of 14 entities and 14 relationships.',panel:F(['14 nodes, 14 edges'],0)},
+    {rm:['g'],add:['c'],hot:['c'],cap:'Step 1: a community algorithm such as Leiden groups nodes with many links among themselves; here we drew three communities by hand.',panel:F(['blue: people and budget','orange: launch','green: supply'],'*')},
+    {add:['sa'],cap:'Step 2: an LLM writes one natural-language summary for the first community.',panel:F(['One LLM call per community'],0)},
+    {add:['sb'],cap:'The second community gets its own summary.',panel:F(['Written in advance'],0)},
+    {add:['sc'],cap:'And so does the third.',panel:F(['3 summaries in total'],0)},
+    {add:['q'],cap:'Step 3: a big-picture question is answered by searching the summaries instead of the raw chunks.',panel:F(['Read 3 summaries instead of every document'],0)},
+    {hot:['sa','sb','sc'],cap:'At scale, the same trick lets the model answer about a whole corpus without reading 1M tokens.',panel:F(['Try the numbers in the box below'],0)},{hot:['c'],cap:'When documents change, only the communities they touch need new summaries.',panel:F(['Incremental updates in GraphRAG 2.x and 3.x'],0)}]);
+})();
+/* ===== W6: dense pass then graph pass ===== */
+(function(){const sim={'Project Alpha':0.81,'Launch Plan':0.86,'Battery Cells':0.62,'Supplier Z':0.31,'Port Strike':0.18};const I={};
+  I.g=h=>drawGraph({col:n=>sim[n]>0.6?'#e3f2fd':'#ede7f6'});
+  I.q=h=>box(10,300,640,30,['Query: "Is anything threatening the Project Alpha launch date?"'],h,{fill:'#fff8e6',stroke:'#e0b44c',fs:11});
+  I.d=h=>drawGraph({hot:n=>h&&sim[n]>0.6})+box(10,336,640,30,['Dense pass: most similar nodes: Launch Plan 0.86, Project Alpha 0.81, Battery Cells 0.62'],h,{fill:'#e3f2fd',stroke:'#64b5f6',fs:11});
+  I.p=h=>drawGraph({hot:n=>['Launch Plan','Project Alpha','Battery Cells','Supplier Z','Port Strike'].includes(n),hotEdge:(a,b)=>h&&((a==='Supplier Z'&&b==='Battery Cells')||(a==='Supplier Z'&&b==='Port Strike'))})+box(10,372,640,30,['Graph pass: Battery Cells → Supplier Z → Port Strike (similarity only 0.18, but logically connected)'],h,{fill:'#e8f5e9',stroke:'#43a047',fs:11});
+  sceneWalk('w-err','Hybrid graph-vector search: a dense pass, then a graph pass',660,410,I,[
+    {add:['g','q'],cap:'A user asks whether anything threatens the Project Alpha launch date.',panel:F(['Node similarity scores are example values'],0)},
+    {add:['d'],cap:'The dense pass compares the query embedding with node embeddings and keeps the most similar: Launch Plan, Project Alpha and Battery Cells.',panel:F(['Launch Plan 0.86','Project Alpha 0.81','Battery Cells 0.62'],'*')},
+    {hot:['d'],cap:'The node that holds the answer, Port Strike, scores only 0.18, so the dense pass alone would miss it.',panel:F(['Port Strike: 0.18'],0)},
+    {add:['p'],cap:'The graph pass walks the edges from Battery Cells to Supplier Z and on to Port Strike.',panel:F(['2 hops'],0)},
+    {hot:['p'],cap:'The port strike at the battery supplier is supporting information that is not similar to the query but is logically connected.',panel:F(['Both passes go to the reranker and the generator'],0)},{hot:['q'],cap:'Without the graph pass, the answer would say nothing threatens the launch, which is wrong.',panel:F(['Dense only: misses Port Strike'],0)},{hot:['p','d'],cap:'The dense pass finds where to start, and the graph pass finds what is connected; both feed the answer.',panel:F(['Hybrid graph-vector search'],0)},{hot:['p'],cap:'This is the same move as graph-as-reranker in section 2: expand from entities the vector search found.',panel:F(['1 to 2 hops'],0)}]);
+})();
+/* ===== Try it: decision ===== */
+(function(){const up=()=>{const l=Math.max(0,+$('#dc-l').value||0),s=Math.max(0,+$('#dc-s').value||0),g=Math.max(0,+$('#dc-g').value||0),c=$('#dc-c').value==='1';const T=l+s+g||1;const p=100*g/T;
+    $('#dc-bars').innerHTML=[['Lexical or chunking',l],['Synthesis',s],['Graph-shaped',g]].map(([n,v])=>`<div class="br"><span>${n}</span><span class="track"><i class="${n==='Graph-shaped'?'':'good'}" style="width:${(100*v/T).toFixed(0)}%"></i></span><span>${(100*v/T).toFixed(0)}%</span></div>`).join('');
+    const say=$('#dc-say');let t=`Graph-shaped share: ${g} ÷ ${T} = ${p.toFixed(0)}%. `;
+    if(p>=30){t+=c?'That is at least 30% and the corpus is small and stable, so build full GraphRAG with community summaries.':'That is at least 30% but the corpus is large or changing, so build the graph-as-reranker pattern.';say.className='say'}
+    else{t+=`That is below 30%, so do not build a graph. ${l>=s?'Retriever failures dominate: add hybrid search plus a reranker.':'Synthesis failures dominate: use Contextual Retrieval and a better generator.'}`;say.className='say bad'}
+    say.textContent=t+' Then measure and iterate.'};['dc-l','dc-s','dc-g'].forEach(i=>$('#'+i).addEventListener('input',up));wire(['dc-c'],up)})();
+/* ===== Try it: drift ===== */
+(function(){wire(['dr-r','dr-f'],()=>{const r=+$('#dr-r').value/100,f=+$('#dr-f').value;const ok=[],ok0=[];let a=1,b=1;for(let m=0;m<=12;m++){ok.push(a);ok0.push(b);a*=(1-r);b*=(1-r);if(f&&(m+1)%f===0)a=1}
+    const X=m=>40+m*38,Y=v=>170-(v-0.3)/0.7*150;const pl=arr=>arr.map((v,m)=>(m?'L':'M')+X(m)+','+Y(Math.max(0.3,v)).toFixed(1)).join('');
+    $('#dr-svg').innerHTML=`<svg width="540" height="200" font-family="-apple-system,Helvetica,Arial,sans-serif"><line x1="40" y1="170" x2="510" y2="170" stroke="#bbb"/>${['Jan','Apr','Jul','Oct','Jan'].map((l,i)=>txt(X(i*3),186,l,{a:'middle',fs:10.5,c:'#777'})).join('')}${txt(34,Y(1)+4,'100%',{a:'end',fs:10.5,c:'#777'})}${txt(34,Y(0.5)+4,'50%',{a:'end',fs:10.5,c:'#777'})}<path d="${pl(ok0)}" fill="none" stroke="#e53935" stroke-width="2" stroke-dasharray="5 4"/><path d="${pl(ok)}" fill="none" stroke="#43a047" stroke-width="2.5"/>${txt(510,Y(Math.max(0.3,ok0[12]))-6,'never refreshed',{a:'end',fs:10.5,c:'#c62828'})}</svg>`;
+    $('#dr-say').textContent=`Never refreshed: (1 − ${r.toFixed(2)})³ = ${(100*ok0[3]).toFixed(0)}% of facts still correct in April, ${(100*ok0[12]).toFixed(0)}% after a year. `+(f?`With a refresh every ${f} month${f>1?'s':''}, the worst point is ${(100*(1-r)**f).toFixed(0)}% just before each refresh.`:'')},{'dr-r':v=>v+'%'})})();
+/* ===== Try it: hops ===== */
+(function(){const seeds=['Project Alpha','Battery Cells'];const d=hopsFrom(seeds);
+  wire(['hp-h'],()=>{const H=+$('#hp-h').value;const inc=n=>d[n]!==undefined&&d[n]<=H;const n=GN.filter(inc).length;
+    $('#hp-svg').innerHTML=`<svg width="660" height="300" viewBox="0 0 660 300" font-family="-apple-system,Helvetica,Arial,sans-serif">${drawGraph({col:x=>inc(x)?(d[x]===0?'#fff8e6':'#c8e6c9'):'#f5f5f5',hot:x=>inc(x)&&d[x]===H&&H>0,hotEdge:(a,b)=>inc(a)&&inc(b)&&Math.abs(d[a]-d[b])===1})}</svg>`;
+    const got=inc('Supplier Z')&&inc('Port Strike');const say=$('#hp-say');say.className=got?'say':'say bad';
+    say.textContent=`${H} hop${H===1?'':'s'}: ${n} of ${GN.length} entities are in the candidate set. `+(got?'Supplier Z and Port Strike are both in, so the reranker can see the risk.':inc('Supplier Z')?'Supplier Z is in, but Port Strike is one more hop away.':'The answer is not reachable yet.')+(H===3?' A third hop adds more noise than evidence here, which is why the source stops at 1 or 2.':'')},{'hp-h':v=>v+(v==1?' hop':' hops')})})();
+/* ===== Try it: PPR ===== */
+(function(){wire(['pr-s','pr-a'],()=>{const seeds=$('#pr-s').value.split(','),a=+$('#pr-a').value/100;const idx={};GN.forEach((n,i)=>idx[n]=i);let p=GN.map(n=>seeds.includes(n)?1/seeds.length:0);const e=[...p];
+    for(let it=0;it<100;it++){const q=GN.map(()=>0);GN.forEach((n,i)=>{const nb=nbrs(n);nb.forEach(m=>q[idx[m]]+=(1-a)*p[i]/nb.length)});p=q.map((v,i)=>v+a*e[i])}
+    const r=GN.map((n,i)=>[n,p[i]]).sort((x,y)=>y[1]-x[1]).slice(0,8);const mx=r[0][1];
+    $('#pr-bars').innerHTML=r.map(([n,v])=>`<div class="br"><span>${n}${seeds.includes(n)?' (seed)':''}</span><span class="track"><i class="${seeds.includes(n)?'':'good'}" style="width:${(100*v/mx).toFixed(0)}%"></i></span><span>${v.toFixed(3)}</span></div>`).join('')},{'pr-a':v=>(v/100).toFixed(2)})})();
+/* ===== Try it: extractor ===== */
+(function(){const R=[['works on'],['reports to'],['depends on'],['funds'],['supplies'],['cut']];
+  const run=()=>{const sents=$('#ex-t').value.split(/[.\n]+/).map(s=>s.trim()).filter(Boolean);const T=[];
+    sents.forEach(s=>{R.forEach(([r])=>{const i=s.toLowerCase().indexOf(' '+r+' ');if(i>0){const clean=x=>x.replace(/^(the|a|an)\s+/i,'').trim();T.push([clean(s.slice(0,i)),r,clean(s.slice(i+r.length+2))])}})});
+    const nodes=[...new Set(T.flatMap(t=>[t[0],t[2]]))];
+    $('#ex-lines').textContent=T.length?T.map(t=>`(${t[0]}) --${t[1]}--> (${t[2]})`).join('\n')+`\n${nodes.length} nodes, ${T.length} edges`:'No pattern found. Use one of: works on, reports to, depends on, funds, supplies, cut.';
+    const W=640,H=Math.max(120,40+Math.ceil(nodes.length/2)*0),cx=320,cy=110,rad=90;const pos={};nodes.forEach((n,i)=>{const t=2*Math.PI*i/nodes.length;pos[n]=[cx+1.9*rad*Math.cos(t),cy+rad*Math.sin(t)]});
+    let s='';T.forEach(([a,r,b])=>{const [x1,y1]=pos[a],[x2,y2]=pos[b];s+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#9c8fe0" stroke-width="1.5"/>`+lbl((x1+x2)/2,(y1+y2)/2-3,r,false,{a:'middle',fs:9.5})});
+    nodes.forEach(n=>{const [x,y]=pos[n];s+=`<rect x="${x-55}" y="${y-11}" width="110" height="22" rx="11" fill="#ede7f6" stroke="#9c8fe0"/>`+txt(x,y+4,n.slice(0,18),{a:'middle',fs:10.5,w:600})});
+    $('#ex-svg').innerHTML=nodes.length?`<svg width="${W}" height="230" font-family="-apple-system,Helvetica,Arial,sans-serif">${s}</svg>`:''};
+  $('#ex-go').onclick=run;run()})();
+/* ===== Try it: community tokens ===== */
+(function(){const up=()=>{const d=Math.max(1,+$('#cm-d').value||1),t=Math.max(1,+$('#cm-t').value||1),c=+$('#cm-c').value,s=+$('#cm-s').value;const raw=d*t,sum=c*s;
+    $('#cm-raw').textContent=fmt(raw);$('#cm-sum').textContent=fmt(sum);$('#cm-x').textContent=fmt(raw/sum,1)+'×';$('#cm-fit').textContent=raw<=1e6?'both fit':sum<=1e6?'only summaries':'neither'};
+  ['cm-d','cm-t'].forEach(i=>$('#'+i).addEventListener('input',up));wire(['cm-c','cm-s'],up)})();
+/* ===== Try it: extraction cost ===== */
+(function(){const up=()=>{const pg=Math.max(1,+$('#xc-p').value||1),[pi,po]=$('#xc-m').value.split(',').map(Number),o=+$('#xc-o').value/100,n=+$('#xc-n').value;const tin=pg*600,tout=tin*o;
+    const c1=tin/1e6*pi+tout/1e6*po;$('#xc-lines').textContent=`Input: ${fmt(pg)} pages × 600 tokens = ${fmt(tin)} tokens (the source: 6M per 10,000 pages)\nOne pass: ${fmt(tin/1e6,2)}M × $${pi} + ${fmt(tout/1e6,2)}M output × $${po} = $${c1.toFixed(2)}\n${n} passes: $${(c1*n).toFixed(2)}`};
+  $('#xc-p').addEventListener('input',up);wire(['xc-m','xc-o','xc-n'],up,{'xc-o':v=>(v/100).toFixed(2)})})();
+/* ===== games ===== */
+classifyGame('g-tag',['Lexical or chunking','Synthesis','Graph-shaped'],[
+  ['The error code ERR-77 is in the manual, but the retriever never returned that page',0,'The answer was in the corpus and the retriever missed it.'],
+  ['All three right chunks were retrieved, but the answer mixed up their dates',1,'Retrieval worked; combining the chunks failed.'],
+  ['"Which supplier\'s contract does the person who approved invoice 4410 manage?" spans three documents that share no words',2,'A chain of relationships across documents with no shared surface text.'],
+  ['A table was split mid-row by the chunker, so the price and the product ended up in different chunks',0,'A chunking failure: fix the retriever side.'],
+  ['"Who approves an exception to policy X in region Y?" needs reporting lines plus policy owners',2,'Traversing reporting-line and policy-ownership edges.'],
+  ['The retrieved passages were right, but the answer ignored the second one',1,'The generator combined them poorly.']]);
+classifyGame('g-vg',['Vector RAG','GraphRAG'],[
+  ['"Find the refund policy for annual plans"',0,'"Find X" over unstructured text.'],
+  ['"Explain how Contract 7 connects Legal to the port strike"',1,'"Explain the relationship between X and Y" on connected data.'],
+  ['Petabytes of support tickets, each answered on its own',0,'Petabyte scale and low cost favour vector RAG.'],
+  ['Trace which functions call the deprecated API through three layers',1,'Call graphs are graph-shaped.'],
+  ['"Show the paragraph that mentions the onboarding checklist"',0,'A single-chunk lookup.']]);
+
+initPage();
+</script>
+</body>
+</html>

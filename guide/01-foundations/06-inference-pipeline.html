@@ -1,0 +1,1317 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inference Pipeline</title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:0 24px 80px}
+  .text{max-width:860px}
+  .crumb{font-size:13px;color:#777;margin:18px 0 6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px;line-height:1.6}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:44px 0 10px;scroll-margin-top:56px}
+  h3.sub{font-size:17px;margin:24px 0 8px;scroll-margin-top:56px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  a{color:#4f46e5}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8;white-space:pre-wrap;overflow-x:auto}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  table.sortable th{cursor:pointer;user-select:none;white-space:nowrap}
+  table.sortable th:after{content:" ⇅";color:#9c8fe0;font-size:12px}
+  table.sortable th.asc:after{content:" ▲";color:#4f46e5}
+  table.sortable th.desc:after{content:" ▼";color:#4f46e5}
+  table.sortable tr.hide{display:none}
+  input.filter{width:100%;box-sizing:border-box;font-size:14.5px;padding:7px 10px;border:1px solid #bbb;border-radius:6px;margin:6px 0 2px}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  dfn{font-style:normal;font-weight:700;color:#3730a3}
+  /* top bar */
+  .topbar{position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid #eee;margin:0 -24px;padding:8px 24px;display:flex;gap:16px;align-items:center;font-size:13.5px;color:#555;flex-wrap:wrap}
+  .topbar a{color:#4f46e5;text-decoration:none;font-weight:600}
+  .topbar .ttl{font-weight:600;color:#222;flex:1;min-width:200px}
+  .topbar .pbar{flex:0 0 180px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .topbar .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  .outline{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:8px;padding:10px 16px;margin:10px 0 18px;line-height:1.9;columns:2}
+  .outline a{color:#4f46e5;text-decoration:none;display:block;break-inside:avoid}
+  .outline a:hover{text-decoration:underline}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:16px;padding:14px 18px 4px;min-height:220px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work ul{margin:0 0 8px;padding-left:18px}.work li{font-size:13.5px;line-height:1.5;margin-bottom:3px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work tr.hot td{background:#ffc9de}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45;white-space:pre-wrap}
+  .f.hot{background:#ffc9de;border-color:#f48fb1;animation:fi .45s ease}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:66px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee;gap:10px}
+  .wrap footer select{font-size:14px;padding:5px 6px;border-radius:6px;border:1px solid #ccc}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer;font-family:inherit}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  svg .growx{transform-box:fill-box;transform-origin:0 50%;animation:gx .8s ease}
+  @keyframes gx{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  svg .growy{transform-box:fill-box;transform-origin:50% 100%;animation:gy .8s ease}
+  @keyframes gy{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  svg .fly{animation:fly .9s cubic-bezier(.3,.7,.3,1)}
+  @keyframes fly{from{transform:translate(var(--dx),var(--dy));opacity:.35}to{transform:translate(0,0);opacity:1}}
+  /* code */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555;gap:8px;flex-wrap:wrap}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  pre.show{margin:12px 0;background:#1e1e2e;color:#e4e4ef;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:12px 14px;border-radius:8px;overflow-x:auto;white-space:pre}
+  table.expl{border-collapse:collapse;width:100%;margin:10px 0}
+  table.expl td{border:1px solid #e3e3ea;padding:6px 10px;vertical-align:top;font-size:14.5px;line-height:1.5}
+  table.expl td:first-child{font-family:Menlo,Consolas,monospace;font-size:12.5px;white-space:pre;background:#1e1e2e;color:#e4e4ef;width:48%}
+  /* flip cards */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.two{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:110px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:24px}
+  .flip .t{font-weight:700;font-size:15.5px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  /* boxes and widgets */
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px;line-height:1.5}
+  .tryit h4:before{content:"🧪 Try it: ";color:#4f46e5}
+  .game h4:before{content:"🎮 Game: ";color:#4f46e5}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px;flex-wrap:wrap}
+  .row label{flex:0 0 280px}
+  .row input[type=range]{flex:1;min-width:160px}
+  .row .val{flex:0 0 110px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .row input[type=number],.row input[type=text],.row select{font-size:14px;padding:4px 6px;border:1px solid #bbb;border-radius:5px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .score{font-weight:700;color:#3730a3}
+  .lines{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#f7f7fb;border-radius:6px;padding:8px 10px;line-height:1.7;white-space:pre-wrap;margin-top:8px;overflow-x:auto}
+  .radios{display:flex;gap:14px;flex-wrap:wrap;font-size:14.5px;margin:6px 0}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 190px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .35s}
+  .bars .br .track i.good{background:#43a047}.bars .br .track i.bad{background:#e53935}
+  .bars .br span:last-child{flex:0 0 140px;font-variant-numeric:tabular-nums;font-weight:600}
+  table.mx{border-collapse:collapse;display:inline-table;vertical-align:top;margin:2px 8px 6px 0}
+  table.mx td{border:1px solid #d7d3ee;min-width:54px;height:26px;text-align:center;font-family:Menlo,Consolas,monospace;font-size:12.5px;padding:1px 4px;font-variant-numeric:tabular-nums;transition:background .3s}
+  table.mx th{font-size:11.5px;color:#666;font-weight:600;padding:0 6px}
+  table.mx caption{font-size:12.5px;font-weight:600;color:#444;text-align:left;padding-bottom:3px;white-space:nowrap}
+  table.mx input{width:52px;font-family:Menlo,Consolas,monospace;font-size:12.5px;text-align:center;border:1px solid #c9cdf6;border-radius:4px;padding:2px}
+  .mxrow{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:flex-start;margin:6px 0}
+  /* game items */
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:8px 12px;margin:7px 0;font-size:15px;line-height:1.5}
+  .item .btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  .item .btns button{font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{display:none;font-size:14px;color:#444;margin-top:6px}
+  .item.right .why,.item.wrong .why{display:block}
+  /* tabs */
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane p,.tabpane li{font-size:15px}
+  /* mcq */
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0;background:#fff}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px;line-height:1.5}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px;line-height:1.45}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none;line-height:1.55}
+  .mcq.done .fb{display:block}
+  .mcq.check:before{content:"✅ Check yourself";display:block;font-size:12.5px;color:#4f46e5;font-weight:700;margin-bottom:4px}
+  /* think first */
+  .think{background:#fff8e6;border:1px solid #f3d58a;border-radius:8px;padding:10px 14px;margin:12px 0;font-size:15px;line-height:1.6}
+  .think:before{content:"🤔 Think first";display:block;font-weight:700;color:#8a5a00;font-size:13px;margin-bottom:2px}
+  .think .reveal{margin-top:6px;font-size:13.5px;padding:4px 12px}
+  .think .ans{display:none;margin-top:8px;padding:8px 12px;background:#fff;border-radius:6px;border:1px solid #f3d58a}
+  .think.on .ans{display:block;animation:fi .3s ease}
+  /* question cards */
+  .qcard{border:1px solid #d7d3ee;border-radius:10px;margin:16px 0;background:#fff;scroll-margin-top:60px}
+  .qhead{display:flex;gap:12px;align-items:center;padding:12px 16px;background:#faf9ff;border-radius:10px 10px 0 0;border-bottom:1px solid #e6e4f5}
+  .qhead .qn{flex:0 0 auto;font-weight:700;color:#fff;background:#4f46e5;border-radius:6px;padding:2px 8px;font-size:13px}
+  .qhead h3{flex:1;margin:0;font-size:16.5px;line-height:1.4}
+  .qbody{padding:4px 18px 16px}
+  .qbody ol.bs{padding-left:22px}
+  .qbody ol.bs>li{margin-bottom:10px}
+  .qbody h4{font-size:15.5px;margin:20px 0 6px;color:#333}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .ccards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin:12px 0}
+  .ccard{border:1px solid #d7d3ee;border-radius:10px;padding:12px 14px;background:#faf9ff;font-size:14.5px;line-height:1.55}
+  .ccard .h{font-weight:700;font-size:15.5px;color:#3730a3;margin-bottom:4px}
+  .ccard .k{font-size:12.5px;color:#666;text-transform:uppercase;letter-spacing:.03em;margin-top:6px}
+  .summary{background:#f5f3ff;border:1px solid #d7d3ee;border-radius:10px;padding:12px 18px;margin:16px 0}
+  .flow{border:1px dashed #c9cdf6;border-radius:10px;padding:12px 14px;margin:14px 0;background:#fcfcff}
+  .flow .ft{font-size:13px;font-weight:700;color:#4f46e5;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+  .flow .ft button{font-size:12.5px;padding:3px 10px}
+  .chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0}
+  .chain .nd{border:1px solid #9c8fe0;background:#f5f3ff;border-radius:7px;padding:5px 9px;font-size:13px;line-height:1.35;max-width:220px;transition:background .3s,border-color .3s}
+  .chain .nd.hot{background:#ffc9de;border-color:#e91e63}
+  .chain .ar{color:#999;font-size:14px}
+  @media (max-width:900px){.stage{flex-direction:column}.cards{grid-template-columns:1fr 1fr}.outline{columns:1}}
+  .row .radios label{flex:0 0 auto}
+
+</style>
+</head>
+<body>
+<div class="page">
+<div class="topbar"><a href="../../index.html">← All lessons</a><span class="ttl">Inference Pipeline</span><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI System Design Guide · Chapter 1: Foundations · Lesson 6</div>
+  <h1 class="title">Inference Pipeline</h1>
+  <p class="source">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
+  <p class="lede">This lesson follows a request through a running model: how text is generated one token at a time, why the two phases of that work have different bottlenecks, how the next token is picked, how speed is measured and priced, and what production serving adds on top.</p>
+
+  <h2 id="about">What this chapter is about</h2>
+  <p><dfn>Inference</dfn> means running a trained model to answer requests. An LLM answers by writing <dfn>tokens</dfn> (small pieces of text) one at a time. This page covers that generation loop, its two phases, sampling, stopping, speculative decoding, latency metrics, memory sizing, streaming and production serving.</p>
+  <p>Six ideas come back again and again. Click each card.</p>
+  <div class="cards">
+    <div class="flip"><div class="front"><div class="icon">🔁</div><div class="t">One token at a time</div>How does a model write?</div><div class="back">It predicts one token, appends it, and runs again with the longer text. This is called <b>autoregressive</b> generation.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">⚖️</div><div class="t">Prefill and decode</div>Why two phases?</div><div class="back"><b>Prefill</b> reads the whole prompt at once and is limited by compute. <b>Decode</b> writes one token per step and is limited by memory bandwidth.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🎲</div><div class="t">Sampling</div>How is the next token picked?</div><div class="back">The model gives a score to every token. <b>Temperature</b>, <b>top-k</b> and <b>top-p</b> reshape and trim those chances before one token is drawn.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🏎️</div><div class="t">Speculative decoding</div>Can the model write several tokens per step?</div><div class="back">A cheap drafter guesses the next few tokens and the big model checks them all in one pass. Accepting 4 drafts plus its own token gives 5 tokens for one big pass.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">⏱️</div><div class="t">TTFT and TPS</div>What does the user feel?</div><div class="back"><b>TTFT</b>, time to first token, is the wait before anything appears. <b>TPS</b>, tokens per second, is how fast text then flows. Total = TTFT + output tokens ÷ TPS.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🧺</div><div class="t">Batching and caching</div>How do servers stay efficient?</div><div class="back"><b>Continuous batching</b> fills each freed slot at once, and <b>prefix caching</b> skips prefill for prompt starts seen before.</div><span class="hint">click to flip</span></div>
+  </div>
+  <h3 class="sub" id="s-toc">Table of Contents</h3>
+  <div class="outline">
+    <a href="#s-gen">1. Generation Basics</a><a href="#s-pd">2. Prefill and Decode Phases</a><a href="#s-samp">3. Sampling Strategies</a><a href="#s-stop">4. Stopping Conditions</a><a href="#s-spec">5. Speculative Decoding</a><a href="#s-lat">6. Latency Metrics, Goodput &amp; Speed Tiers</a><a href="#s-mem">7. Memory and Compute Requirements</a><a href="#s-stream">8. Streaming</a><a href="#s-prod">9. Production Considerations</a><a href="#s-cb">9.2 Continuous Batching &amp; Prefix Caching</a><a href="#s-lora">9.3 Multi-LoRA Serving</a><a href="#s-iq">10. Interview Questions</a><a href="#s-ref">11. References</a><a href="#quiz">12. Quiz and summary</a>
+  </div>
+
+  <!-- 1 -->
+  <h2 id="s-gen">1. Generation Basics</h2>
+  <p>LLMs generate text <dfn>autoregressively</dfn>: one token at a time, using all earlier tokens as context. Starting from "The quick brown", step 1 generates "fox", step 2 generates "jumps", step 3 generates "over", and so on.</p>
+  <h3 class="sub" id="s-loop">1.1 The Generation Loop</h3>
+  <table class="expl">
+    <tr><td>def generate(prompt: str, max_tokens: int, model) -> str:
+    tokens = tokenize(prompt)</td><td>Turn the prompt into a list of tokens.</td></tr>
+    <tr><td>    for _ in range(max_tokens):</td><td>Run at most max_tokens steps.</td></tr>
+    <tr><td>        # Forward pass: get logits for next token
+        logits = model.forward(tokens)</td><td>One <dfn>forward pass</dfn> (one run of the model) gives <dfn>logits</dfn>: a raw score for every vocabulary token, at every position.</td></tr>
+    <tr><td>        # Sample next token from probability distribution
+        next_token = sample(logits[-1])</td><td>Use only the last position's scores to pick the next token (section 3).</td></tr>
+    <tr><td>        # Check for stop condition
+        if next_token == EOS_TOKEN:
+            break</td><td>The special end-of-sequence token, <dfn>EOS</dfn>, means the model has finished.</td></tr>
+    <tr><td>        tokens.append(next_token)</td><td>Add the new token and go round again with the longer text.</td></tr>
+    <tr><td>    return detokenize(tokens)</td><td>Turn the tokens back into text.</td></tr>
+  </table>
+  <p>The runnable version uses a toy model: a small table of the most likely next word (example values), so you can watch the loop run and stop.</p>
+  <div class="code" data-src="py-p6_loop" data-name="generate.py"></div>
+</div>
+<div id="w-loop"></div>
+<div class="text">
+
+  <!-- 2 -->
+  <h2 id="s-pd">2. Prefill and Decode Phases</h2>
+  <p>Inference has two phases that behave very differently. Both use the <dfn>KV cache</dfn>, the store of keys and values for earlier tokens that attention needs.</p>
+  <div class="two">
+    <div class="ccard"><h3 class="sub" id="s-prefill" style="margin:0 0 4px;color:#3730a3">2.1 Prefill Phase</h3>Processes the whole input prompt in parallel. For "The quick brown fox" (4 tokens): process all 4 tokens at the same time, compute attention across all pairs, fill the KV cache for all positions, and output the logits for the next token.<div class="k">Characteristics</div><dfn>Compute-bound</dfn> (limited by arithmetic: lots of matrix operations); parallel across tokens; time grows with prompt length; happens once per generation.</div>
+    <div class="ccard"><h3 class="sub" id="s-decode" style="margin:0 0 4px;color:#3730a3">2.2 Decode Phase</h3>Generates one token at a time. Step 1: the input is only the new token's position; it attends to the whole KV cache (prompt plus anything generated); it produces one token. Step 2: append the new K and V to the cache; the input is the newest position; produce the next token. Repeat until done.<div class="k">Characteristics</div><dfn>Memory-bound</dfn> (every step re-reads the weights and the KV cache from HBM, the GPU's main memory); sequential (each step must finish before the next starts); time per token roughly constant; repeated until a stopping condition.</div>
+  </div>
+  <h3 class="sub" id="s-why">2.3 Why This Matters</h3>
+  <table class="plain">
+    <tr><th>Phase</th><th>Bottleneck</th><th>Optimization</th></tr>
+    <tr><td>Prefill</td><td>Compute (GPU cores)</td><td>Flash Attention, a better GPU</td></tr>
+    <tr><td>Decode</td><td>Memory bandwidth</td><td>GQA, batching, quantization, speculative decoding</td></tr>
+  </table>
+  <ul><li>Long prompts increase prefill time, which raises <dfn>TTFT</dfn> (time to first token).</li><li>Long generations increase decode time, which raises total latency.</li><li>Batching helps decode efficiency more than prefill.</li></ul>
+</div>
+<div id="w-pd"></div>
+<div class="text">
+  <div class="box game" data-activity id="g-phase">
+    <h4>Prefill or decode?</h4>
+    <p class="sub">Each line is a fact or a fix. Which phase does it belong to?</p>
+    <div class="items"></div>
+    <p class="score"></p>
+  </div>
+  <h3 class="sub" id="s-disagg">2.4 Disaggregated Prefill and Decode</h3>
+  <p>Because the two phases have opposite bottlenecks, large deployments run them on separate pools of GPUs: prefill workers build the KV cache and hand it over, and decode workers stream the tokens. Short prompts can skip the prefill pool and go straight to decode.</p>
+  <ul>
+    <li><b>The win is goodput.</b> <dfn>Goodput</dfn> is the request rate that meets both the TTFT and the inter-token-latency targets (<dfn>SLOs</dfn>, service level objectives). Peak throughput is not the aim. Prefill bursts stop stalling decodes already in progress. (vLLM's September 2026 disaggregated-serving guide frames it this way.)</li>
+    <li><b>The cost is the KV transfer.</b> Llama-3.1-70B in BF16 stores 320 KiB per token, so a 10K-token prompt hands decode about 3 GB, roughly 65 ms at 400 Gb/s added to TTFT. Short prompts often are not worth it; NVIDIA Dynamo 1.5 added a conditional bypass that sends them straight to decode. The transfer itself uses libraries such as NIXL, Mooncake and LMCache.</li>
+    <li><b>Cross-chip versions</b> put prefill on HBM GPUs and decode on SRAM or wafer-scale chips for premium-latency tiers: NVIDIA Rubin plus Groq 3 LPX (in production); AWS Trainium3 plus the SRAM-based decode chip in Trainium3SR (limited preview since December 1, 2026; Amazon reports up to 2,200 output tokens per second on its Ergo model, against 400+ on Trainium3 alone); AMD Helios plus Cerebras (announced, through Cerebras Cloud); and an Intel plus SambaNova blueprint.</li>
+    <li><b>Models are now designed around the split:</b> DeepSeek V4.1-Flash activates 8B parameters per token in prefill and 16B in decode.</li>
+  </ul>
+</div>
+<div id="w-disagg"></div>
+<div class="text">
+  <div class="box tryit" data-activity id="t-xfer">
+    <h4>Is the KV hand-over worth it?</h4>
+    <div class="row"><label>Prompt length (tokens)</label><input type="range" id="xf-n" min="0" max="7" value="3"><span class="val" id="xf-n-v"></span></div>
+    <div class="row"><label>Link speed</label><select id="xf-l"><option value="100">100 Gb/s</option><option value="200">200 Gb/s</option><option value="400" selected>400 Gb/s</option><option value="800">800 Gb/s</option></select></div>
+    <div class="row"><label>KV bytes per token</label><select id="xf-k"><option value="327680">327,680 (Llama 3.1 70B, BF16)</option><option value="163840">163,840 (same, FP8 KV)</option></select></div>
+    <div class="say" id="xf-say"></div>
+  </div>
+
+  <!-- 3 -->
+  <h2 id="s-samp">3. Sampling Strategies</h2>
+  <p>After the logits are computed, one token must be selected. <dfn>Softmax</dfn> turns logits into probabilities: e<sup>logit</sup> ÷ the sum over all tokens. Different strategies then pick differently. The runnable code applies each one to five candidate tokens with example logits.</p>
+  <div class="code" data-src="py-p6_sampling" data-name="sampling.py"></div>
+  <div class="box tabs">
+    <div class="tabbar"><button class="on">Greedy</button><button>Temperature</button><button>Top-K</button><button>Top-P</button><button>Repetition penalties</button></div>
+    <div class="tabpane on"><h3 class="sub" id="s-greedy" style="margin-top:4px">3.1 Greedy Decoding</h3><p>Always pick the highest-probability token.</p>
+      <table class="expl"><tr><td>def greedy_sample(logits):
+    return torch.argmax(logits)</td><td>argmax returns the position of the largest score.</td></tr></table>
+      <ul><li>Deterministic.</li><li>Often repetitive in long generations.</li><li>Good for factual and structured outputs.</li></ul></div>
+    <div class="tabpane"><h3 class="sub" id="s-temp" style="margin-top:4px">3.2 Temperature Sampling</h3><p>Divide the logits by a <dfn>temperature</dfn> before softmax to control randomness.</p>
+      <table class="expl"><tr><td>def temperature_sample(logits, temperature=1.0):
+    scaled_logits = logits / temperature
+    probs = torch.softmax(scaled_logits, dim=-1)
+    return torch.multinomial(probs, num_samples=1)</td><td>A temperature below 1 makes big logits even bigger relative to the rest, so the top token dominates. Above 1 flattens the chances. multinomial draws one token at random using those chances.</td></tr></table>
+      <table class="plain"><tr><th>Temperature</th><th>Behaviour</th><th>Use case</th></tr>
+        <tr><td>0</td><td>Greedy (deterministic in the maths, but not bit-exact on batched GPU serving)</td><td>Factual Q&amp;A, code</td></tr>
+        <tr><td>0.3 to 0.7</td><td>Low randomness</td><td>General tasks</td></tr>
+        <tr><td>1.0</td><td>Baseline</td><td>Creative writing</td></tr>
+        <tr><td>1.5+</td><td>High randomness</td><td>Brainstorming</td></tr></table></div>
+    <div class="tabpane"><h3 class="sub" id="s-topk" style="margin-top:4px">3.3 Top-K Sampling</h3><p>Only consider the K highest-probability tokens.</p>
+      <table class="expl"><tr><td>def top_k_sample(logits, k=50):
+    values, indices = torch.topk(logits, k)
+    probs = torch.softmax(values, dim=-1)
+    sampled_idx = torch.multinomial(probs, num_samples=1)
+    return indices[sampled_idx]</td><td>Keep the k largest logits and their token positions, softmax over just those, draw one, and map it back to its token.</td></tr></table>
+      <p><b>Effect:</b> filters out low-probability tokens that might be nonsense.</p></div>
+    <div class="tabpane"><h3 class="sub" id="s-topp" style="margin-top:4px">3.4 Top-P (Nucleus) Sampling</h3><p>Include tokens, most likely first, until their cumulative probability passes P.</p>
+      <table class="expl"><tr><td>sorted_probs, sorted_indices = torch.sort(
+    torch.softmax(logits, dim=-1), descending=True)
+cumulative_probs = torch.cumsum(sorted_probs, dim=-1)</td><td>Sort the probabilities from biggest to smallest and add them up as you go: the running total.</td></tr>
+        <tr><td>cutoff_idx = torch.searchsorted(cumulative_probs, p)</td><td>Find the first position where the running total reaches p.</td></tr>
+        <tr><td>selected_probs = sorted_probs[:cutoff_idx + 1]
+selected_probs = selected_probs / selected_probs.sum()
+sampled_idx = torch.multinomial(selected_probs, num_samples=1)
+return sorted_indices[sampled_idx]</td><td>Keep the tokens up to and including that position, rescale their chances to add up to 1, and draw one.</td></tr></table>
+      <p><b>Advantage over top-K:</b> it adjusts to the distribution. A confident prediction keeps few tokens; an uncertain one keeps more.</p></div>
+    <div class="tabpane"><h3 class="sub" id="s-rep" style="margin-top:4px">3.6 Repetition Penalties</h3><p>Lower the chance of tokens already generated.</p>
+      <table class="expl"><tr><td>def apply_repetition_penalty(logits, generated_tokens, penalty=1.2):
+    for token_id in set(generated_tokens):
+        logits[token_id] /= penalty
+    return logits</td><td>Divide the logit of every token that already appeared by the penalty, here 1.2, so it becomes less likely to repeat. (As written, this only lowers positive logits; a negative logit divided by 1.2 moves closer to 0.)</td></tr></table>
+      <ul><li><b>Presence penalty:</b> penalize every token that has appeared, by the same amount.</li><li><b>Frequency penalty:</b> penalize in proportion to how many times it appeared.</li></ul></div>
+  </div>
+  <p>The walkthrough applies the strategies one after another to the same five example logits.</p>
+</div>
+<div id="w-samp"></div>
+<div class="text">
+  <div class="box tryit" data-activity id="t-samp">
+    <h4>Sampling playground</h4>
+    <p class="sub">The next-token candidates after "The capital of France is" with example logits. Change the settings, then draw tokens.</p>
+    <div class="row"><label>Temperature</label><input type="range" id="sp-t" min="0" max="20" value="10"><span class="val" id="sp-t-v"></span></div>
+    <div class="row"><label>Top-K (0 = off)</label><input type="range" id="sp-k" min="0" max="5" value="0"><span class="val" id="sp-k-v"></span></div>
+    <div class="row"><label>Top-P</label><input type="range" id="sp-p" min="10" max="100" value="100"><span class="val" id="sp-p-v"></span></div>
+    <div class="row"><label>Repetition penalty on "Paris" (already said)</label><input type="range" id="sp-r" min="10" max="30" value="10"><span class="val" id="sp-r-v"></span></div>
+    <div class="row"><button id="sp-go" class="primary">Draw 20 tokens</button></div>
+    <div class="bars" id="sp-bars"></div>
+    <div class="say" id="sp-say"></div>
+  </div>
+  <h3 class="sub" id="s-conf">3.5 Common Configurations</h3>
+  <table class="plain">
+    <tr><th>Use case</th><th>Temperature</th><th>Top-P</th><th>Top-K</th></tr>
+    <tr><td>Code generation</td><td>0 to 0.2</td><td>0.95</td><td>–</td></tr>
+    <tr><td>Factual Q&amp;A</td><td>0.1 to 0.3</td><td>1.0</td><td>–</td></tr>
+    <tr><td>General chat</td><td>0.7</td><td>0.9</td><td>–</td></tr>
+    <tr><td>Creative writing</td><td>1.0</td><td>0.95</td><td>–</td></tr>
+    <tr><td>Brainstorming</td><td>1.2</td><td>1.0</td><td>–</td></tr>
+  </table>
+  <p>These settings apply to self-hosted engines and to hosted models that still accept sampling parameters. Many hosted frontier models no longer do (section 3.7).</p>
+  <h3 class="sub" id="s-hosted">3.7 Sampling Controls on Hosted Frontier Models</h3>
+  <p>Everything above still applies to self-hosted engines: vLLM, SGLang and llama.cpp expose the full set. Hosted reasoning models are removing the controls. Click each provider.</p>
+  <div class="box tabs">
+    <div class="tabbar"><button class="on">Anthropic</button><button>Google</button><button>OpenAI</button></div>
+    <div class="tabpane on"><p>Since API version <code>2026-10-21</code> (October 21, 2026), any <code>temperature</code>, <code>top_p</code> or <code>top_k</code> returns error 400 on every Claude model, even at its default value. All eight new SDK and CLI major versions (Python, TypeScript, Go, Java, C#, PHP, Ruby and the ant CLI) send that version by default. Before it, the 400 applied to non-default values on Claude 4.7 and later models, and Python SDK 1.0 (August 20, 2026) had already removed the parameters from the Messages method signatures. On Bedrock the new version works only for Claude 4.7 and later.</p></div>
+    <div class="tabpane"><p>Deprecated <code>temperature</code>, <code>top_p</code> and <code>top_k</code> in the Gemini API on July 21, 2026. Gemini 3.8 Flash replaces <code>thinking_budget</code> with <code>thinking_level</code> (<code>low</code>, <code>medium</code> by default, <code>high</code>). Gemini 4 Carbon (November 10, 2026) ignores the three sampling parameters instead of rejecting them, so an old config fails silently. Gemini 4 Neon and Hydrogen add <code>xhigh</code> and default to <code>high</code>.</p></div>
+    <div class="tabpane"><p>GPT-6 Astra (September 3, 2026) accepts no custom <code>temperature</code> or <code>top_p</code> and returns no <dfn>logprobs</dfn> (the log-probabilities of tokens). GPT-6.2 (November 17) and GPT-6.3 Astra (December 11) take no sampling parameters either, and they drop the <code>none</code> effort level: the range is <code>low</code> to <code>max</code>.</p></div>
+  </div>
+  <p>The control is now <b>reasoning effort</b> (or thinking level), which replaces the sampler settings. What that changes:</p>
+  <ul>
+    <li><b>Determinism.</b> Code that sets temperature=0 "for reproducibility" now breaks or is being phased out (a 400 on every Claude model under the current API version, unsupported on GPT-6 Astra and GPT-6.2 and later, deprecated or ignored on Gemini), and it never guaranteed bit-identical output anyway. Batched GPU serving, MoE routing and the order of floating-point additions make outputs vary from run to run unless the engine runs a deterministic, batch-invariant mode at some throughput cost.</li>
+    <li><b>Confidence signals.</b> Scoring by logprobs for routing, abstention or human escalation does not work on these models. Use calibrated classifiers, verifier passes or structured self-assessment instead, or a <dfn>decision model</dfn> that returns a typed answer with a probability (the <a href="../02-model-landscape/05-decision-models-and-decision-apis.html">Decision Models and Decision APIs</a> lesson). Fit those probabilities on your own labels, per question: decision models are miscalibrated in a direction that depends on the model and the question.</li>
+    <li><b>Diversity.</b> Best-of-n variety now comes from varying the prompt, using different models, or the provider's own sampling, instead of from raising temperature.</li>
+    <li><b>Abstraction layers.</b> Wrappers that hard-code sampling parameters break when you switch to these models. Keep provider-specific parameters behind a thin, per-model config.</li>
+  </ul>
+
+  <!-- 4 -->
+  <h2 id="s-stop">4. Stopping Conditions</h2>
+  <p>Generation continues until one of three conditions is met.</p>
+  <div class="cards">
+    <div class="flip"><div class="front"><h4 class="t" id="s-eos">4.1 EOS Token</h4>The model ends it</div><div class="back">The model generates the end-of-sequence token: <code>if next_token == tokenizer.eos_token_id: break</code>.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><h4 class="t" id="s-max">4.2 Max Tokens</h4>A hard limit</div><div class="back">A hard limit on length: <code>for i in range(max_tokens):</code> stops after max_tokens steps even mid-sentence.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><h4 class="t" id="s-seq">4.3 Stop Sequences</h4>Custom strings</div><div class="back">Custom strings that end generation, such as "###", a blank line ("\n\n") or "Human:". When the output ends with one, it is cut off and generation stops.</div><span class="hint">click</span></div>
+  </div>
+  <div class="code" data-src="py-p6_stop" data-name="stop_sequences.py"></div>
+  <p>The example tokens stream in; after the second newline the output ends with "\n\n", so it stops and returns "The answer is 42." without the blank line.</p>
+  <div class="box tryit" data-activity id="t-stop">
+    <h4>Stop-sequence tester</h4>
+    <div class="row"><label>Text the model streams</label><input type="text" id="st-txt" value="Step 1: mix. ### Step 2: bake." style="flex:1;padding:6px 8px;font-size:14px"></div>
+    <div class="row"><label>Stop sequences (comma separated)</label><input type="text" id="st-seq" value="###, Human:" style="flex:1;padding:6px 8px;font-size:14px"></div>
+    <div class="row"><label>max_tokens (one word = one token here)</label><input type="range" id="st-max" min="1" max="20" value="20"><span class="val" id="st-max-v"></span></div>
+    <div class="lines" id="st-lines"></div>
+  </div>
+
+  <!-- 5 -->
+  <h2 id="s-spec">5. Speculative Decoding</h2>
+  <p>The source calls this standard on every major serving engine for latency-sensitive decode. A cheap <dfn>drafter</dfn> proposes the next K tokens; the big <dfn>target</dfn> model checks all K in one forward pass and keeps the longest prefix it agrees with, plus one token it samples itself. With standard rejection-sampling verification, the output distribution matches the target's exactly, so speculation changes speed and leaves quality the same.</p>
+</div>
+<div id="w-spec"></div>
+<div class="text">
+  <p>Where the drafts come from (status December 2026). Click a method.</p>
+  <div class="box tabs">
+    <div class="tabbar"><button class="on">Draft model</button><button>EAGLE-3</button><button>MTP heads</button><button>DSpark</button><button>DFlash 2</button><button>N-gram</button></div>
+    <div class="tabpane on"><p>A separate small model with the same tokenizer. Still supported; it needs a matched small model.</p></div>
+    <div class="tabpane"><p>A light head trained on the target's <dfn>hidden states</dfn> (its internal vectors). A common choice for models without built-in heads.</p></div>
+    <div class="tabpane"><p>Multi-token-prediction modules shipped with the model: DeepSeek V3 onward; MiMo-V2.6-Pro (5-layer MTP, 7 tokens per pass); Qwen3.8-Flash-Next (a 4B MTP module); Qwen4-35B-A3B (2B MTP).</p></div>
+    <div class="tabpane"><p>DeepSeek's drafter, bundled in the checkpoint. DeepSeek-V4-Flash-DSpark and V4-Pro-DSpark (June 27, 2026) are the same checkpoints with a draft module attached; in vLLM use <code>method: "dspark"</code> with 7 speculative tokens.</p></div>
+    <div class="tabpane"><p>A block-diffusion drafter that proposes a whole block in parallel. Inco AI, August 18, 2026; 2.7 to 3.4 times faster on Qwen3.8-27B (vendor-reported); merged into SGLang, vLLM and llama.cpp from August 19 to 27.</p></div>
+    <div class="tabpane"><p>N-gram, prompt lookup and suffix decoding take substrings of the prompt or earlier output. No extra model; strong for RAG, code edits and agent loops that repeat text.</p></div>
+  </div>
+  <p>Medusa heads, the 2024 favourite, are gone from vLLM: v0.33.0 (November 2, 2026) removed Medusa and the MLP speculator, so a config that still sets <code>medusa</code> fails on upgrade. Move to EAGLE-3 or the model's own MTP heads.</p>
+  <p><b>The batch-size catch.</b> Speculation spends extra compute to save decode steps that are limited by bandwidth. At low concurrency that compute is free; at high concurrency the GPU is already busy and every rejected draft token is waste, which is why the classic advice was "turn it off at large batch". vLLM's <b>adaptive verification</b> (August 14, 2026; extended in v0.30 to MTP, EAGLE-3 and DFlash drafters) scores each draft position's chance of surviving and admits only the best B draft slots across the batch per step. On DeepSeek-V4-Pro-0813 the first of 7 draft tokens survives over 70% of the time and the last under 10%; vLLM reports speculation staying beneficial up to concurrency 256.</p>
+  <div class="box tryit" data-activity id="t-spec">
+    <h4>How many tokens per big pass?</h4>
+    <p class="sub">Each draft position has a chance of being accepted, falling along the draft. The page simulates 5,000 passes; the chances are example values.</p>
+    <div class="row"><label>Draft length K</label><input type="range" id="sc-k" min="1" max="7" value="5"><span class="val" id="sc-k-v"></span></div>
+    <div class="row"><label>Chance the first draft is accepted</label><input type="range" id="sc-p" min="10" max="95" value="75"><span class="val" id="sc-p-v"></span></div>
+    <div class="row"><label>Each later position keeps this share of the chance before it</label><input type="range" id="sc-d" min="30" max="100" value="75"><span class="val" id="sc-d-v"></span></div>
+    <div class="bars" id="sc-bars"></div>
+    <div class="say" id="sc-say"></div>
+  </div>
+  <div class="code" data-src="py-p6_spec" data-name="speculative.py"></div>
+  <p><b>Operational consequences.</b></p>
+  <ul>
+    <li>Publishers now ship drafters with the weights (Tencent bundled a DFly2 drafter with both Hy4 releases in November 2026), so self-host throughput estimates should assume speculation is on, and evaluation parity checks should run through the same speculative path you serve.</li>
+    <li>MLPerf Inference v6.1 (September 2026) allows speculative decoding in the gpt-oss-120b Interactive scenario, so results on that test may include it.</li>
+    <li>Speculation widens the attack surface. A vLLM advisory (GHSA-55m4-88pw-2875, CVSS 7.5) let structured output combined with speculative decoding crash the engine on Model Runner V1; 0.34.0 fixed it.</li>
+  </ul>
+  <p>The source's Speculative Decoding lesson in the Inference Optimization chapter has the full treatment.</p>
+
+  <!-- 6 -->
+  <h2 id="s-lat">6. Latency Metrics, Goodput &amp; Speed Tiers</h2>
+  <h3 class="sub" id="s-ttft">6.1 Time to First Token (TTFT)</h3>
+  <div class="eq">TTFT = network_latency + queue_time + prefill_time</div>
+  <p><b>What affects TTFT:</b> prompt length (prefill grows linearly with it, and faster at long context where quadratic attention dominates); model size; GPU speed; queue depth. <b>Targets:</b> interactive chat under 500 ms; real-time under 200 ms; batch jobs less critical.</p>
+  <h3 class="sub" id="s-tps">6.2 Tokens Per Second (TPS)</h3>
+  <p>The rate of generation after the first token. Per-request TPS is the inverse of the <dfn>inter-token latency</dfn> (ITL, also called time per output token): 50 TPS means 1 ÷ 50 = 20 ms between tokens.</p>
+  <div class="eq">TPS = (total_tokens - 1) / (total_time - TTFT)</div>
+  <p><b>What affects TPS:</b> model size (active parameters for MoE); batch size; GPU memory bandwidth; KV cache size; the speculative decoding acceptance rate. <b>Typical values:</b> Llama 70B on an H100, 30 to 50 tokens per second per request; hosted frontier APIs at standard tier, tens of tokens per second per request, varying with model, reasoning effort and load; a small 7B model, 100+ tokens per second.</p>
+  <p>For reasoning models, hidden thinking tokens stream before the first visible token, so the TTFT the user feels includes part of the decode phase. Measure time to first <i>visible</i> token separately.</p>
+  <h3 class="sub" id="s-tier">6.3 Speed Is a Priced Tier</h3>
+  <p>Providers now sell speed separately from the model. Click each card.</p>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">OpenAI</div></div><div class="back">Fast tier (renamed from Priority on July 30, 2026) at 2 times Standard (2.5 times on GPT-5.5). Ultrafast at 3 times on GPT-6.2 through February 28, 2027 (GPT-6.2 Sol: $6/$30 per 1M, which is 3 × $2/$10), then 6 times from March 1. GPT-6.1 Sol and GPT-6 Astra stay at 6 times, and GPT-6.3 Astra has no Ultrafast at all, so a model upgrade can remove your speed tier.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Anthropic</div></div><div class="back">Fast mode at 2 times standard on Claude Opus 5.5 ($8/$40 per 1M) and, since November 9, 2026, Claude Fable 5.2 ($16/$80, up to 2.5 times the output speed per Anthropic). Platform coverage differs by model, so check before you design around it.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Slower for less</div></div><div class="back">OpenAI's background completion windows (public beta since November 17, 2026) cost 0.7 times for a 2-hour target and 0.6 times for 8 hours, and unlike Batch they cover the follow-up requests of a tool-calling agent. The source's Long-Running and Async Agents lesson covers this.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Diffusion LMs</div></div><div class="back">They replace token-by-token decode with parallel refinement: Inception reports Mercury 2.5 at 1,107 tokens per second on NVIDIA GPUs (Inception is shutting down this API after December 28, 2026).</div><span class="hint">click</span></div>
+  </div>
+  <p>Latency is now a routing dimension: send the user-facing turn to a fast tier, background agent runs to a 2-hour or 8-hour window, and independent offline calls to Batch.</p>
+  <div class="box tryit" data-activity id="t-tier">
+    <h4>Route by speed tier</h4>
+    <p class="sub">Monthly spend at a standard list price of $2,000 (example value) for each kind of traffic, by tier.</p>
+    <div class="row"><label>Share of traffic that is user-facing</label><input type="range" id="tr-u" min="0" max="100" value="30"><span class="val" id="tr-u-v"></span></div>
+    <div class="row"><label>User-facing tier</label><select id="tr-t"><option value="1">Standard (1×)</option><option value="2" selected>Fast (2×)</option><option value="3">Ultrafast on GPT-6.2 until Feb 2027 (3×)</option></select></div>
+    <div class="row"><label>Background tier</label><select id="tr-b"><option value="1">Standard (1×)</option><option value="0.7">2-hour window (0.7×)</option><option value="0.6" selected>8-hour window (0.6×)</option></select></div>
+    <div class="say" id="tr-say"></div>
+  </div>
+  <h3 class="sub" id="s-total">6.4 Total Latency</h3>
+  <div class="eq">Total = TTFT + (output_tokens / TPS)</div>
+  <p><b>Example:</b> TTFT 200 ms, TPS 50 tokens per second, 100 output tokens. Total = 200 ms + 100 ÷ 50 s = 200 ms + 2,000 ms = 2.2 s.</p>
+</div>
+<div id="w-lat"></div>
+<div class="text">
+  <h3 class="sub" id="s-thr">6.5 Throughput</h3>
+  <p>Requests completed per unit of time:</p>
+  <div class="eq">Throughput = concurrent_requests * TPS / average_output_tokens</div>
+  <p>For example, 32 requests at once (example value) at 50 TPS with 100 output tokens each: 32 × 50 ÷ 100 = 16 requests per second. Higher batch sizes raise throughput but may raise each request's latency.</p>
+  <div class="code" data-src="py-p6_latency" data-name="latency_and_memory.py"></div>
+  <div class="box tryit" data-activity id="t-lat">
+    <h4>Latency and throughput calculator</h4>
+    <div class="row"><label>Network latency (ms)</label><input type="range" id="lt-n" min="0" max="300" step="10" value="50"><span class="val" id="lt-n-v"></span></div>
+    <div class="row"><label>Queue time (ms)</label><input type="range" id="lt-q" min="0" max="2000" step="10" value="50"><span class="val" id="lt-q-v"></span></div>
+    <div class="row"><label>Prompt tokens (prefill at 20,000 tokens/s, example speed)</label><input type="range" id="lt-p" min="100" max="100000" step="100" value="2000"><span class="val" id="lt-p-v"></span></div>
+    <div class="row"><label>Output tokens</label><input type="range" id="lt-o" min="10" max="2000" step="10" value="100"><span class="val" id="lt-o-v"></span></div>
+    <div class="row"><label>TPS per request</label><input type="range" id="lt-s" min="5" max="200" value="50"><span class="val" id="lt-s-v"></span></div>
+    <div class="row"><label>Concurrent requests</label><input type="range" id="lt-c" min="1" max="256" value="32"><span class="val" id="lt-c-v"></span></div>
+    <div class="stats"><div class="stat"><div class="v" id="lt-ttft"></div><div class="l">TTFT</div></div><div class="stat"><div class="v" id="lt-itl"></div><div class="l">inter-token latency</div></div><div class="stat"><div class="v" id="lt-tot"></div><div class="l">total latency</div></div><div class="stat"><div class="v" id="lt-thr"></div><div class="l">throughput</div></div></div>
+    <div class="say" id="lt-say"></div>
+  </div>
+  <h3 class="sub" id="s-good">6.6 Goodput and Pareto Curves</h3>
+  <p>Peak throughput and batch-1 speed both mislead on their own. <b>Goodput</b> is the request rate that meets your TTFT and ITL targets at the same time. When comparing engines or chips, compare <dfn>throughput-versus-interactivity Pareto curves</dfn> (the best throughput reachable at each per-user speed) at your target, on traffic shaped like yours.</p>
+  <ul>
+    <li>SemiAnalysis's AgentX scenario (multi-turn, long-context agent traffic with high prefix reuse) shows how much the operating point matters. On DeepSeek V4 Pro it reports Vera Rubin NVL72 at about 67 times GB300's throughput per TCO (total cost of ownership) at 170 tokens per second per user under ownership-cost assumptions, but only 62% more tokens than GB300 NVL72 at an 80 tokens per second P90 target on 3-year rental pricing (analyst-reported). Same hardware, same model: a 67 times headline or a 1.6 times result, depending on the interactivity target and the cost basis.</li>
+    <li>The first independent run, Artificial Analysis's AA-AgentPerf (October 15, 2026), measured Rubin at only 1.14 to 1.45 times GB300's peak throughput per megawatt depending on the model, with larger leads only at high per-user speeds. Ask for the whole curve, and who measured it, before accepting any accelerator claim.</li>
+    <li>MLPerf now reports this way too. MLPerf Endpoints v1.0 (first results November 9, 2026) measures a live API endpoint and publishes a curve of at least 7 points for agentic workloads and 8 for others, instead of one peak number. Check each result's status: the Kimi K3 entry NVIDIA cites for more than 10 times GB300 NVL72's throughput per watt, at 50 tokens per second per user, is labelled provisional.</li>
+  </ul>
+  <div class="box tryit" data-activity id="t-pareto">
+    <h4>Read a Pareto curve</h4>
+    <p class="sub">Two example systems (made-up curves). Move your per-user speed target and see which system wins and by how much.</p>
+    <div class="row"><label>Per-user speed target (tokens/s)</label><input type="range" id="pa-u" min="20" max="200" step="5" value="80"><span class="val" id="pa-u-v"></span></div>
+    <div id="pa-svg"></div>
+    <div class="say" id="pa-say"></div>
+  </div>
+
+  <!-- 7 -->
+  <h2 id="s-mem">7. Memory and Compute Requirements</h2>
+  <h3 class="sub" id="s-mw">7.1 Model Weights</h3>
+  <div class="eq">Memory = parameters * bytes_per_parameter
+
+70B model in BF16:  70B × 2 bytes   = 140 GB
+70B model in FP8:   70B × 1 byte    = 70 GB
+70B in INT4 or FP4: 70B × 0.5 bytes = 35 GB
+  (plus block scales: NVFP4 about 4.5 bits per weight ≈ 39 GB; MXFP4 about 4.25 bits ≈ 37 GB)</div>
+  <p>Check the scales: 70B × 4.5 bits ÷ 8 = 39.4 GB and 70B × 4.25 ÷ 8 = 37.2 GB. <b>Precision in 2026:</b> FP4 weights (NVFP4 on NVIDIA, MXFP4 on AMD and other OCP-format hardware) plus an FP8 KV cache is the headline serving setup, and SGLang can requantize NVFP4 checkpoints to MXFP4 when loading to run them on AMD. Lower precision only wins with a good <dfn>kernel</dfn> (the GPU program that does the maths): NVIDIA Dynamo's Nemotron 3.5 Lightning recipe measured BF16 80% faster than NVFP4 on Marlin kernels and 12% faster than NVFP4 on CuTeDSL kernels. Benchmark the exact kernel path before assuming FP4 is faster.</p>
+  <p>For MoE models, size memory for the <b>total</b> parameters (every expert must be in memory) and compute for the <b>active</b> parameters.</p>
+  <h3 class="sub" id="s-kv">7.2 KV Cache</h3>
+  <div class="eq">Per token:   2 × layers × kv_heads × head_dim × bytes
+Per request: per_token × sequence_length
+
+Llama 3.x 70B (80 layers, 8 KV heads via GQA, head_dim 128, BF16):
+= 2 × 80 × 8 × 128 × 2 bytes = 320 KiB per token
+At 4K context: about 1.3 GB per request; at 8K: about 2.7 GB; at 128K: about 43 GB
+(FP8 KV halves these. Full MHA with 64 KV heads would be 8 times larger.)</div>
+  <p>This formula only holds for standard GQA or MHA layers. Sliding-window, linear-attention and compressed-KV models need their own maths; see <a href="03-attention-mechanisms.html#s-hyb">Hybrid and Sparse Attention</a>.</p>
+  <h3 class="sub" id="s-tot">7.3 Total GPU Memory</h3>
+  <div class="eq">Total = model_weights + kv_cache * batch_size + activations</div>
+  <p><b>Example, Llama 3.x 70B, 8K context, batch 16:</b> weights (INT4/FP4) about 35 to 40 GB; KV cache (BF16, 8K, batch 16) 16 × 2.7 GB ≈ 43 GB; <dfn>activations</dfn> (temporary working values) and runtime overhead about 5 GB. Total about 83 to 88 GB, just over one H100 80GB. It fits one H200 141GB, or one H100 with an FP8 KV cache (about 21 GB of KV instead of about 43 GB).</p>
+</div>
+<div id="w-mem"></div>
+<div class="text">
+  <div class="box tryit" data-activity id="t-gpu">
+    <h4>GPU memory sizer for Llama 3.x 70B</h4>
+    <div class="row"><label>Weights</label><select id="gm-w"><option value="140">BF16 (140 GB)</option><option value="70">FP8 (70 GB)</option><option value="39.4" selected>NVFP4 (about 39 GB)</option><option value="35">INT4 without scales (35 GB)</option></select></div>
+    <div class="row"><label>KV cache precision</label><select id="gm-k"><option value="2">BF16</option><option value="1">FP8</option></select></div>
+    <div class="row"><label>Context per request</label><input type="range" id="gm-c" min="0" max="4" value="1"><span class="val" id="gm-c-v"></span></div>
+    <div class="row"><label>Batch size</label><input type="range" id="gm-b" min="1" max="64" value="16"><span class="val" id="gm-b-v"></span></div>
+    <div class="row"><label>Activations and overhead (GB)</label><input type="number" id="gm-a" value="5" style="width:80px"></div>
+    <div id="gm-svg"></div>
+    <div class="say" id="gm-say"></div>
+  </div>
+  <h3 class="sub" id="s-flops">7.4 FLOPs per Token</h3>
+  <div class="eq">Forward pass FLOPs ≈ 2 × active parameters
+70B dense model: ≈ 140 GFLOPs per token
+At 40 tokens/sec for one request: ≈ 5.6 TFLOPS sustained, under 1% of an H100's ~989 dense BF16 TFLOPS.</div>
+  <p>Check: 140 GFLOPs × 40 = 5,600 GFLOPs per second = 5.6 TFLOPS, and 5.6 ÷ 989 = 0.57%. Decode is bound by memory bandwidth instead of FLOPs until batching raises the <dfn>arithmetic intensity</dfn> (the amount of maths done per byte read).</p>
+
+  <!-- 8 -->
+  <h2 id="s-stream">8. Streaming</h2>
+  <p>For interactive applications, send tokens to the user as they are generated.</p>
+  <h3 class="sub" id="s-sse">8.1 Server-Sent Events (SSE)</h3>
+  <p><dfn>Server-Sent Events</dfn> is a simple web standard where the server keeps a connection open and sends lines that start with "data:".</p>
+  <table class="expl">
+    <tr><td># Server
+async def generate_stream(prompt: str):
+    for token in model.generate_iter(prompt):
+        yield f"data: {json.dumps({'token': token})}\n\n"
+    yield "data: [DONE]\n\n"</td><td>For each token, send one event: "data:" followed by a small JSON object and a blank line. A final "[DONE]" event says the stream is over.</td></tr>
+    <tr><td># Client
+async for event in sse_client.stream("/generate"):
+    token = json.loads(event.data)["token"]
+    display(token)</td><td>The client reads events as they arrive and shows each token immediately.</td></tr>
+  </table>
+  <h3 class="sub" id="s-ben">8.2 Benefits</h3>
+  <table class="plain">
+    <tr><th>Aspect</th><th>Streaming</th><th>Non-streaming</th></tr>
+    <tr><td>Perceived latency</td><td>TTFT only</td><td>Full generation time</td></tr>
+    <tr><td>User experience</td><td>Progressive</td><td>Waiting, then complete</td></tr>
+    <tr><td>Early termination</td><td>User can stop</td><td>Must wait</td></tr>
+    <tr><td>Memory</td><td>Lower</td><td>Higher (buffers the response)</td></tr>
+  </table>
+  <div class="box tryit" data-activity id="t-stream">
+    <h4>Streaming versus waiting</h4>
+    <p class="sub">Both panes receive the same 40-word answer at 12 tokens per second after a 400 ms TTFT (example values).</p>
+    <div class="row"><button id="sm-go" class="primary">Send the request</button><button id="sm-stop">Stop generating</button></div>
+    <div class="two"><div><b>Streaming</b><div class="lines" id="sm-a" style="min-height:90px"></div></div><div><b>Non-streaming</b><div class="lines" id="sm-b" style="min-height:90px"></div></div></div>
+    <div class="say" id="sm-say">Press "Send the request".</div>
+  </div>
+  <h3 class="sub" id="s-impl">8.3 Implementation Details</h3>
+  <ul>
+    <li>Flush after each token.</li>
+    <li>Handle dropped connections gracefully.</li>
+    <li>Consider buffering when generation is very fast.</li>
+    <li>Some frameworks buffer by default; turn that off for streaming.</li>
+    <li>Fail over only before the first token reaches the client; after that, a retry on another backend duplicates or contradicts output already shown. Gateways now do this directly (Envoy AI Gateway 1.1's <code>streamIdleTimeout</code> moves to the next backend if no first token arrives). The exception is migration inside one deployment: with its Sidecar, NVIDIA Dynamo 1.7 moves requests in progress to another worker running the same model when an engine dies.</li>
+  </ul>
+
+  <!-- 9 -->
+  <h2 id="s-prod">9. Production Considerations</h2>
+  <h3 class="sub" id="s-batch">9.1 Batching for Throughput</h3>
+  <table class="expl">
+    <tr><td># Without batching: GPU underutilized
+for request in requests:
+    response = model.generate(request)</td><td>One request at a time leaves most of the GPU idle during decode.</td></tr>
+    <tr><td># With batching: parallel processing
+batch = collect_requests(timeout_s=0.010, max_batch=32)
+responses = model.generate_batch(batch)</td><td>Wait up to 10 ms to collect up to 32 requests, then run them together so each weight read serves all of them.</td></tr>
+  </table>
+  <h3 class="sub" id="s-cb">9.2 Continuous Batching and Prefix Caching</h3>
+  <p><b>Continuous batching</b> (iteration-level scheduling): unlike static batching, it adds new requests as soon as any request in the batch hits an EOS token. Anyscale measured up to 23 times the throughput of naive static batching in 2023; every major engine does this by default now. Pair it with <dfn>admission control</dfn> (refusing work when full): vLLM 0.29 added <code>--max-num-queued-reqs</code> and <code>--max-num-queued-tokens</code> so overload returns a fast error instead of an endless queue and runaway TTFT.</p>
+</div>
+<div id="w-cb"></div>
+<div class="text">
+  <p><b>Prefix caching</b> (vLLM automatic prefix caching, SGLang RadixAttention) caches the KV tensors of common prompt starts: system prompts, tool definitions, few-shot examples, earlier agent turns.</p>
+  <ul>
+    <li><b>TTFT reduction:</b> prefill for the shared prefix is skipped, so savings grow with the shared fraction of the prompt. Agent loops with long, stable prefixes benefit most.</li>
+    <li><b>Mechanism:</b> vLLM hashes fixed-size KV blocks into a chain keyed by everything before them. The default block grew from 16 to 64 tokens in 0.34.0 (November 2026), so recheck any KV-aware router or external KV store that assumes 16. SGLang stores prefixes in a <dfn>radix tree</dfn> (a tree where shared beginnings are stored once). Evicted blocks can spill down a chain of storage tiers: GPU HBM, then host DRAM, then disk, object storage or other nodes.</li>
+    <li><b>Security:</b> a shared prefix cache is a cross-tenant <dfn>timing side channel</dfn>, because a hit returns faster than a miss, so one customer could learn what another sent. Salt cache keys per tenant (vLLM <code>cache_salt</code>) and keep the engine patched: vLLM advisory GHSA-935w-9g4m-p28p, fixed in 0.30.0, found tool-continuation turns on one API path dropping the salt. As of December 16, 2026 treat vLLM 0.35.0 as the minimum: 37 advisories name it as the patched version, including one where an integer wrap in CUDA kernels could expose another user's rows in the same batch (only once tokens times hidden size reaches 2³²). Even 0.35.0 still depends on orjson, which has unpatched critical bugs and no fixed release, so check transitive dependencies too. The source points to its Patching the AI Stack and Serving Infrastructure lessons for the full advisory list and current minimums.</li>
+  </ul>
+</div>
+<div id="w-prefix"></div>
+<div class="text">
+  <h3 class="sub" id="s-lora">9.3 Multi-LoRA Serving</h3>
+  <p>A <dfn>LoRA adapter</dfn> is a small add-on of extra weights that fine-tunes a base model for one customer or task. <b>Scenario:</b> serve 1,000 different fine-tuned models (adapters) on one base model. <b>The challenge:</b> loading 1,000 separate models would take terabytes of GPU memory.</p>
+  <p><b>The solution</b> (pioneered by LoRAX and S-LoRA, now built into vLLM and SGLang):</p>
+  <ol><li>Load one base model in GPU memory.</li><li>Store the LoRA adapters (megabytes each) in host RAM or SSD.</li><li>Swap adapters in during the forward pass, based on the request ID.</li><li><b>Implementation:</b> use a specialized kernel (S-LoRA) that does the matrix-vector multiplications for several different adapters in the same batch.</li></ol>
+</div>
+<div id="w-lora"></div>
+<div class="text">
+  <h3 class="sub" id="s-prio">9.4 Request Prioritization</h3>
+  <table class="expl"><tr><td>class RequestQueue:
+    def __init__(self):
+        self.high_priority = asyncio.Queue()
+        self.low_priority = asyncio.Queue()
+    async def get_next(self):
+        if not self.high_priority.empty():
+            return await self.high_priority.get()
+        return await self.low_priority.get()</td><td>Two queues. The next request comes from the high-priority queue whenever it has anything waiting; only then from the low one.</td></tr></table>
+  <p><b>Priority criteria:</b> customer tier; request type; wait time; estimated compute cost.</p>
+  <h3 class="sub" id="s-timeout">9.5 Timeout Handling</h3>
+  <table class="expl"><tr><td>async def generate_with_timeout(prompt, timeout):
+    try:
+        result = await asyncio.wait_for(
+            model.generate(prompt), timeout=timeout)
+        return result
+    except asyncio.TimeoutError:
+        return {"error": "timeout", "partial": partial_output}</td><td>wait_for cancels the call if it runs longer than timeout seconds; the handler returns an error plus whatever partial output exists.</td></tr></table>
+  <h3 class="sub" id="s-grace">9.6 Graceful Degradation</h3>
+  <table class="expl"><tr><td>async def generate_with_fallback(prompt):
+    try:
+        return await primary_model.generate(prompt)
+    except RateLimitError:
+        return await fallback_model.generate(prompt)
+    except TimeoutError:
+        return await small_fast_model.generate(prompt)</td><td>Try the main model; if it is rate-limited, use a fallback model; if it times out, use a small fast model.</td></tr></table>
+  <p>Make at least one fallback cross vendors. Provider incidents tend to take down every model and product of that vendor at once, so a fallback to a sibling model often fails at the same moment. Between August 16 and September 29, 2026, Anthropic's status page logged at least 12 major or critical incidents, and OpenAI's September 29 outage (about 5 hours 20 minutes) hit the API, ChatGPT and Codex together. The code below runs the queue, the fallback, a timeout, the SSE format and the cost tracker from section 9.7 with stand-in models.</p>
+  <div class="code" data-src="py-p6_ops" data-name="production.py"></div>
+  <h3 class="sub" id="s-cost">9.7 Cost Tracking</h3>
+  <table class="expl">
+    <tr><td>@dataclass
+class RequestMetrics:
+    input_tokens: int
+    cached_input_tokens: int
+    output_tokens: int
+    model: str
+    latency_ms: float
+    cost_usd: float</td><td>One record per request. input_tokens is the uncached input: Anthropic reports cache reads separately, while OpenAI's input count includes cached tokens, so subtract them first. cached_input_tokens is cache reads. output_tokens includes reasoning tokens.</td></tr>
+    <tr><td>pricing = {
+  "gpt-6.2-sol": {"input": 2.00, "cached": 0.10, "output": 10.00},
+  "claude-sonnet-5-5": {"input": 2.00, "cached": 0.10, "output": 10.00}}</td><td>US dollars per 1M tokens, standard-tier list prices as of December 2026. It ignores cache-write premiums, batch discounts and long-context surcharges (OpenAI above 272K input; Claude Haiku 5.5 above a 100K-token prompt). On GPT-6.2 and later, top-level <code>instructions</code> bill uncached even on a cache hit.</td></tr>
+    <tr><td>return (metrics.input_tokens / 1_000_000) * rates["input"] +
+       (metrics.cached_input_tokens / 1_000_000) * rates["cached"] +
+       (metrics.output_tokens / 1_000_000) * rates["output"]</td><td>Price the three kinds of tokens separately and add them. For 2,000 uncached, 30,000 cached and 1,500 output tokens (example values): $0.004 + $0.003 + $0.015 = $0.022.</td></tr>
+  </table>
+  <div class="box game" data-activity id="g-fall">
+    <h4>Pick the production response</h4>
+    <p class="sub">Each line is a situation from section 9. Pick the mechanism that handles it.</p>
+    <div class="items"></div>
+    <p class="score"></p>
+  </div>
+
+  <!-- 10 -->
+  <h2 id="s-iq">10. Interview Questions</h2>
+  <section class="qcard" id="q1"><div class="qhead"><span class="qn">Q1</span><h3>Explain the difference between prefill and decode phases.</h3></div><div class="qbody">
+    <div class="think">Which phase is compute-bound and which is memory-bound? Which one drives TTFT?<br><button class="reveal">Show the answer outline</button><div class="ans">Prefill is compute-bound and drives TTFT. Decode is memory-bound, writes one token per step and drives total generation time.</div></div>
+    <ol class="bs">
+      <li><b>Prefill</b> processes the entire input prompt at once; all tokens attend to each other in parallel; it fills the KV cache for every prompt position; it is compute-bound and uses the GPU cores efficiently; its time grows with prompt length.</li>
+      <li><b>Decode</b> generates one token at a time; the new token attends to all KV cache entries; it appends the new K and V to the cache; it is memory-bound, because each step re-reads the weights (dominant at small batch) and the KV cache (dominant at long context and large batch); its time per token is roughly constant, creeping up as the KV cache grows.</li>
+      <li><b>Why it matters for design:</b> long prompts raise TTFT (prefill-heavy); batching helps decode more than prefill; each phase needs different optimizations.</li>
+    </ol>
+    <div class="cards two"><div class="flip"><div class="front"><div class="t">Why do large deployments split the phases onto separate pools?</div></div><div class="back">Opposite bottlenecks: separating them stops prefill bursts stalling decodes and improves goodput (section 2.4).</div><span class="hint">click</span></div><div class="flip"><div class="front"><div class="t">Why does decode time per token creep up?</div></div><div class="back">The KV cache grows with every token, so each step reads a bit more (step 2).</div><span class="hint">click</span></div></div>
+    <div class="mcq check" data-ans="1"><div class="q">Which change mainly shortens TTFT?</div><button class="opt">Generating fewer output tokens</button><button class="opt">A shorter prompt, so prefill does less work</button><button class="opt">A larger batch</button><button class="opt">A higher temperature</button><div class="fb">TTFT includes prefill time, which grows with prompt length.</div></div>
+  </div></section>
+
+  <section class="qcard" id="q2"><div class="qhead"><span class="qn">Q2</span><h3>How do temperature and top-p affect generation?</h3></div><div class="qbody">
+    <div class="think">One of the two reshapes the probabilities and one truncates them. Which is which?<br><button class="reveal">Show the answer outline</button><div class="ans">Temperature reshapes (sharpens or flattens); top-p truncates to the smallest set whose probabilities add up to p. And many hosted reasoning models no longer accept either.</div></div>
+    <ol class="bs">
+      <li>Both control randomness in token selection.</li>
+      <li><b>Temperature</b> scales the logits before softmax. Low (0 to 0.3) is more deterministic and picks high-probability tokens; high (1.0+) is more random and flattens the distribution; zero is greedy decoding.</li>
+      <li><b>Top-p</b> (nucleus sampling) keeps the smallest set of tokens whose probability adds up to more than p. It adjusts the cutoff to the distribution: few tokens when confident, many when uncertain.</li>
+      <li><b>Typical production settings:</b> factual Q&amp;A temperature 0.1 and top-p 0.95; general chat 0.7 and 0.9; creative 1.0+ and 0.95.</li>
+      <li>The two work together: temperature reshapes the distribution, top-p truncates it.</li>
+      <li><b>The 2026 caveat:</b> many hosted reasoning models no longer accept these parameters. Under API version 2026-10-21 the Claude API rejects them on every model, even at default values; Google deprecated them in the Gemini API in July 2026; and GPT-6 Astra and GPT-6.2 and later do not support them. On those models reasoning effort is the main lever, and the sampler settings are the provider's choice. The table still holds for self-hosted engines.</li>
+    </ol>
+    <div class="cards two"><div class="flip"><div class="front"><div class="t">Does temperature 0 give the same bytes every time?</div></div><div class="back">Not on batched GPU serving: it is deterministic in the maths only (section 3.2's table).</div><span class="hint">click</span></div><div class="flip"><div class="front"><div class="t">Why prefer top-p over top-k?</div></div><div class="back">Top-p adapts the number of kept tokens to the model's confidence; top-k keeps a fixed number (step 3).</div><span class="hint">click</span></div></div>
+    <div class="mcq check" data-ans="2"><div class="q">Probabilities sorted: 0.707, 0.158, 0.096, 0.035, 0.005. Which tokens does top-p 0.9 keep?</div><button class="opt">Only the first</button><button class="opt">The first two</button><button class="opt">The first three: 0.707 + 0.158 = 0.865 is below 0.9, adding 0.096 reaches 0.961</button><button class="opt">All five</button><div class="fb">searchsorted finds the first running total that reaches 0.9, at position 3.</div></div>
+  </div></section>
+
+  <section class="qcard" id="q3"><div class="qhead"><span class="qn">Q3</span><h3>How do you get reproducible outputs when the API no longer accepts temperature?</h3></div><div class="qbody">
+    <div class="think">Was "same bytes every time" ever possible on batched GPU serving? What should "reproducible" mean instead?<br><button class="reveal">Show the answer outline</button><div class="ans">No. Reproducible should mean "stable enough that the system behaves the same". Then: constrain outputs, pin versions, cache by input, measure variance, and self-host if bit-exactness is a hard requirement.</div></div>
+    <ol class="bs">
+      <li><b>Separate the goals.</b> Bit-identical output was never guaranteed even at temperature 0 on batched GPU serving, so "reproducible" should mean "stable enough that the system behaves the same", not "same bytes".</li>
+      <li><b>Constrain the output space.</b> Structured outputs with a JSON schema, enums for classifications, and validators that reject and retry. Most "nondeterminism" complaints are about free-form text that did not need to be free-form.</li>
+      <li><b>Pin everything that moves.</b> Exact model ID, effort level, prompt version, tool definitions. Providers have fixed bugs under a stable model ID (OpenAI did this for GPT-6 Sol and Luna image understanding in September 2026), and DeepSeek replaced the whole build behind <code>deepseek-flash</code> on October 17 and again on December 14. Both were in its changelog, but the API name pins nothing. Use dated IDs where they exist, and rerun evaluations when the provider announces changes.</li>
+      <li><b>Cache by input.</b> For identical requests, a response cache keyed on the normalized input returns the same answer and costs nothing.</li>
+      <li><b>Measure variance instead of single runs.</b> Evaluations run each case several times and track pass rate and spread; a regression is a shift in the distribution.</li>
+      <li><b>Self-host when bit-exactness is required</b> (audit replays, some regulated workflows): open weights, greedy decoding and an engine's deterministic, batch-invariant mode, accepting the throughput cost.</li>
+    </ol>
+    <div class="cards two"><div class="flip"><div class="front"><div class="t">Why is a model name not enough to pin behaviour?</div></div><div class="back">Providers change builds behind the same name; DeepSeek did it twice behind deepseek-flash (step 3).</div><span class="hint">click</span></div><div class="flip"><div class="front"><div class="t">How do you detect a regression if every run differs?</div></div><div class="back">Run each case several times and compare the pass-rate distribution (step 5).</div><span class="hint">click</span></div></div>
+    <div class="mcq check" data-ans="0"><div class="q">Which step makes identical requests return identical answers at no cost?</div><button class="opt">A response cache keyed on the normalized input</button><button class="opt">Setting temperature to 0</button><button class="opt">Using a bigger model</button><button class="opt">Streaming</button><div class="fb">Step 4.</div></div>
+  </div></section>
+
+  <section class="qcard" id="q4"><div class="qhead"><span class="qn">Q4</span><h3>What determines TTFT vs TPS?</h3></div><div class="qbody">
+    <div class="think">TTFT has three parts. TPS has one main bottleneck. Name them.<br><button class="reveal">Show the answer outline</button><div class="ans">TTFT = network latency + queue wait + prefill. TPS is set by decode efficiency, mainly memory bandwidth for weights and KV cache.</div></div>
+    <ol class="bs">
+      <li><b>TTFT:</b> network latency to reach the server, queue wait time and prefill computation time. Dominated by prompt length and GPU compute speed.</li>
+      <li><b>TPS:</b> decode-phase efficiency and memory bandwidth for reading weights and the KV cache. Dominated by memory bandwidth, batch size and model size (active parameters for MoE).</li>
+      <li><b>Optimizations differ.</b> TTFT: shorten the prompt where possible, use faster networking, minimize queueing. TPS: increase batch size, use GQA or MQA models, optimize memory access, enable speculative decoding at low to moderate concurrency.</li>
+      <li><b>The trade-off:</b> batching improves TPS throughput but may increase TTFT if requests wait for a batch to form.</li>
+    </ol>
+    <div class="cards two"><div class="flip"><div class="front"><div class="t">When does speculative decoding stop helping TPS?</div></div><div class="back">At high concurrency, unless adaptive verification limits the draft slots (section 5).</div><span class="hint">click</span></div><div class="flip"><div class="front"><div class="t">What is the ITL at 50 TPS?</div></div><div class="back">1 ÷ 50 = 20 ms between tokens (section 6.2).</div><span class="hint">click</span></div></div>
+    <div class="mcq check" data-ans="3"><div class="q">Users complain the first word takes long; text then flows fast. Where do you look first?</div><button class="opt">Memory bandwidth</button><button class="opt">The repetition penalty</button><button class="opt">Speculative decoding</button><button class="opt">Queue time and prompt length (prefill)</button><div class="fb">Those are TTFT components.</div></div>
+  </div></section>
+
+  <section class="qcard" id="q5"><div class="qhead"><span class="qn">Q5</span><h3>How would you estimate GPU requirements for serving a model?</h3></div><div class="qbody">
+    <div class="think">Name the three memory consumers, then size Llama 3.x 70B at 8K context, batch 8, with 4-bit weights.<br><button class="reveal">Show the answer outline</button><div class="ans">Weights, KV cache and activations: about 35 to 40 GB + 8 × 2.7 GB ≈ 21 GB + a few GB, so about 60 to 65 GB, which fits one H100 80GB.</div></div>
+    <ol class="bs">
+      <li><b>Model weights:</b> BF16/FP16 parameters × 2 bytes; FP8/INT8 × 1 byte; FP4/INT4 × 0.5 bytes plus block scales; for MoE count total parameters, because every expert must be in memory.</li>
+      <li><b>KV cache:</b> per token 2 × layers × kv_heads × head_dim × 2 bytes (BF16), for standard GQA or MHA models only; per request per_token × sequence_length; in total per_request × batch_size.</li>
+      <li><b>Activations:</b> typically 5 to 10% overhead.</li>
+      <li><b>Example, Llama 3.x 70B (GQA, 8 KV heads):</b> weights (INT4/FP4) about 35 to 40 GB; KV cache (8K context, batch 8, BF16) 8 × 2.7 GB ≈ 21 GB; you need about 60 to 65 GB in total.</li>
+      <li><b>Hardware options:</b> 1 H100 80GB with 4-bit weights, with room to grow the batch to roughly 13 or 14 at 8K; 1 H200 141GB at FP8 weights (70 GB) with a larger batch; 2 H100 80GB with tensor parallelism at FP8, or for long contexts (at 128K each request needs about 43 GB of KV).</li>
+      <li><b>The mistake to avoid</b> is sizing KV with query heads instead of KV heads: that gives about 168 GB for this example (8 times the GQA figure), 8 times too high. For hybrid-attention models (sliding-window, linear or compressed KV), use the model's own KV numbers. Then check throughput at your target by benchmarking.</li>
+    </ol>
+    <div class="box tryit" data-activity id="t-q5">
+      <h4>Where does "13 or 14" come from?</h4>
+      <div class="row"><label>Weights (GB)</label><input type="range" id="q5-w" min="35" max="40" value="35"><span class="val" id="q5-w-v"></span></div>
+      <div class="row"><label>Overhead (GB)</label><input type="range" id="q5-o" min="0" max="10" value="5"><span class="val" id="q5-o-v"></span></div>
+      <div class="radios"><label><input type="checkbox" id="q5-m"> Make the mistake: size KV with 64 query heads</label></div>
+      <div class="say" id="q5-say"></div>
+    </div>
+    <div class="mcq check" data-ans="1"><div class="q">Why does an MoE model need memory for all its parameters?</div><button class="opt">It activates all experts for every token</button><button class="opt">Every expert must be resident, even though each token uses only a few</button><button class="opt">The KV cache stores the experts</button><button class="opt">It does not</button><div class="fb">Memory follows total parameters; compute follows active ones.</div></div>
+  </div></section>
+
+  <!-- 11 -->
+  <h2 id="s-ref">11. References</h2>
+  <ul>
+    <li>Holtzman et al. "The Curious Case of Neural Text Degeneration" (nucleus sampling, 2020)</li>
+    <li>Kwon et al. "Efficient Memory Management for Large Language Model Serving with PagedAttention" (vLLM, 2023)</li>
+    <li>Leviathan et al. "Fast Inference from Transformers via Speculative Decoding" (2023)</li>
+    <li><a href="https://docs.vllm.ai/">vLLM Documentation</a></li>
+    <li><a href="https://vllm.ai/blog/2026-09-29-disaggregated-serving-guide">vLLM: Disaggregated Serving Guide</a> (2026)</li>
+    <li><a href="https://vllm.ai/blog/2026-08-14-dspark-adaptive-verification">vLLM: Adaptive Verification for Speculative Decoding</a> (2026)</li>
+    <li><a href="https://github.com/NVIDIA/TensorRT-LLM">TensorRT-LLM</a></li>
+    <li><a href="https://platform.openai.com/docs/api-reference">OpenAI API Documentation</a></li>
+  </ul>
+  <p>Previous: <a href="05-embeddings-and-vector-spaces.html">Embeddings and Vector Spaces</a> · Next: <a href="../02-model-landscape/01-model-taxonomy.html">Model Taxonomy</a></p>
+
+  <h2 id="quiz">12. Quiz</h2>
+  <p>Eight questions on the whole page. Score: <span class="score" id="quiz-score">0 answered</span></p>
+  <div id="quiz">
+    <div class="mcq" data-ans="2"><div class="q">1. In the generation loop, which logits decide the next token?</div><button class="opt">The average over all positions</button><button class="opt">The first position's</button><button class="opt">The last position's, logits[-1]</button><button class="opt">A random position's</button><div class="fb">Only the newest position predicts what comes next.</div></div>
+    <div class="mcq" data-ans="0"><div class="q">2. What does a 10K-token prompt cost to hand over in disaggregated serving on Llama 3.1 70B at 400 Gb/s?</div><button class="opt">About 3 GB, roughly 65 ms added to TTFT</button><button class="opt">About 320 KB, under 1 ms</button><button class="opt">About 43 GB, several seconds</button><button class="opt">Nothing, the KV stays on the prefill GPU</button><div class="fb">10,000 × 327,680 bytes ≈ 3.3 GB; 400 Gb/s = 50 GB/s, so about 65 ms.</div></div>
+    <div class="mcq" data-ans="3"><div class="q">3. What does a temperature of 0.3 do to the probabilities?</div><button class="opt">Flattens them</button><button class="opt">Leaves them unchanged</button><button class="opt">Removes the top token</button><button class="opt">Sharpens them, so the top token dominates</button><div class="fb">In the example, Paris rises from 0.707 to 0.992.</div></div>
+    <div class="mcq" data-ans="1"><div class="q">4. The drafter proposes 5 tokens and the target accepts 4. How many tokens does that pass produce?</div><button class="opt">4</button><button class="opt">5: the 4 accepted plus 1 of the target's own</button><button class="opt">6</button><button class="opt">1</button><div class="fb">The target always adds one token it samples itself.</div></div>
+    <div class="mcq" data-ans="2"><div class="q">5. TTFT 200 ms, 50 TPS, 100 output tokens. Total latency?</div><button class="opt">2.0 s</button><button class="opt">0.7 s</button><button class="opt">2.2 s</button><button class="opt">5.2 s</button><div class="fb">200 ms + 100 ÷ 50 s = 2.2 s.</div></div>
+    <div class="mcq" data-ans="0"><div class="q">6. Llama 3.x 70B at 8K, batch 16, BF16 KV, 4-bit weights: why does it not fit one H100 80GB?</div><button class="opt">35–40 GB weights + 43 GB KV + 5 GB is about 83–88 GB</button><button class="opt">The weights alone are 140 GB</button><button class="opt">Activations take 60 GB</button><button class="opt">It does fit</button><div class="fb">An FP8 KV cache (about 21 GB) makes it fit.</div></div>
+    <div class="mcq" data-ans="3"><div class="q">7. Why salt prefix-cache keys per tenant?</div><button class="opt">To make hits faster</button><button class="opt">To save memory</button><button class="opt">To change block sizes</button><button class="opt">A shared cache is a timing side channel: a hit returns faster than a miss and can leak another tenant's prompt</button><div class="fb">vLLM's cache_salt does this.</div></div>
+    <div class="mcq" data-ans="1"><div class="q">8. Why make one fallback cross vendors?</div><button class="opt">Other vendors are always cheaper</button><button class="opt">A provider incident often takes down all its models at once</button><button class="opt">It improves sampling</button><button class="opt">To avoid streaming</button><div class="fb">OpenAI's September 29 outage hit the API, ChatGPT and Codex together.</div></div>
+  </div>
+  <div class="summary">
+    <h3 class="sub" style="margin-top:4px">Summary</h3>
+    <ul>
+      <li>Models write one token per forward pass; prefill reads the prompt in parallel (compute-bound, drives TTFT) and decode writes token by token (memory-bound, drives TPS).</li>
+      <li>Large deployments split prefill and decode into separate pools for goodput, paying for the KV hand-over.</li>
+      <li>Greedy, temperature, top-k, top-p and repetition penalties shape the next token, but many hosted reasoning models now expose only reasoning effort.</li>
+      <li>Speculative decoding drafts tokens cheaply and verifies them in one pass without changing the output distribution.</li>
+      <li>Total latency = TTFT + output ÷ TPS; compare systems by goodput and Pareto curves at your target; speed is now a priced tier.</li>
+      <li>Size GPUs as weights + KV × batch + activations; then add continuous batching, salted prefix caching, multi-LoRA, priorities, timeouts, cross-vendor fallbacks and cost tracking.</li>
+    </ul>
+  </div>
+</div>
+</div>
+<script id="py-p6_loop" type="text/plain">
+# A toy "model": a table of the most likely next word (example values).
+NEXT = {"brown": "fox", "fox": "jumps", "jumps": "over", "over": "the", "the": "lazy", "lazy": "dog", "dog": "<EOS>"}
+EOS_TOKEN = "<EOS>"
+
+def tokenize(text): return text.split()
+def detokenize(tokens): return " ".join(tokens)
+def sample(last_token): return NEXT.get(last_token, EOS_TOKEN)   # stands in for sample(logits[-1])
+
+def generate(prompt: str, max_tokens: int) -> str:
+    tokens = tokenize(prompt)
+    for step in range(max_tokens):
+        next_token = sample(tokens[-1])        # forward pass + sampling
+        if next_token == EOS_TOKEN:            # stop condition
+            print(f"step {step + 1}: EOS, stop")
+            break
+        tokens.append(next_token)
+        print(f"step {step + 1}: {next_token!r:8} -> {detokenize(tokens)!r}")
+    return detokenize(tokens)
+
+generate("The quick brown", max_tokens=10)
+print("with max_tokens=3:", generate("The quick brown", max_tokens=3))
+</script>
+<script id="py-p6_sampling" type="text/plain">
+import numpy as np
+rng = np.random.default_rng(0)
+vocab = np.array(["Paris", "Lyon", "France", "the", "banana"])
+logits = np.array([4.0, 2.5, 2.0, 1.0, -1.0])        # example logits for the next token
+
+def softmax(x): e = np.exp(x - x.max()); return e / e.sum()
+
+def greedy_sample(logits): return int(np.argmax(logits))
+
+def temperature_sample(logits, temperature=1.0):
+    probs = softmax(logits / temperature)
+    return int(rng.choice(len(probs), p=probs)), probs
+
+def top_k_sample(logits, k=2):
+    indices = np.argsort(-logits)[:k]
+    probs = softmax(logits[indices])
+    return int(indices[rng.choice(k, p=probs)]), dict(zip(vocab[indices], probs.round(3)))
+
+def top_p_sample(logits, p=0.9):
+    probs = softmax(logits)
+    order = np.argsort(-probs)
+    cumulative = np.cumsum(probs[order])
+    cutoff_idx = int(np.searchsorted(cumulative, p))
+    keep = order[:cutoff_idx + 1]
+    kept = probs[keep] / probs[keep].sum()
+    return int(keep[rng.choice(len(keep), p=kept)]), dict(zip(vocab[keep], kept.round(3)))
+
+def apply_repetition_penalty(logits, generated_tokens, penalty=1.2):
+    logits = logits.copy()
+    for token_id in set(generated_tokens):
+        logits[token_id] /= penalty
+    return logits
+
+print("softmax:", dict(zip(vocab, softmax(logits).round(3))))
+print("greedy ->", vocab[greedy_sample(logits)])
+for t in (0.3, 1.0, 1.5):
+    _, pr = temperature_sample(logits, t)
+    print(f"temperature {t}:", dict(zip(vocab, pr.round(3))))
+print("top-k 2 keeps:", top_k_sample(logits, 2)[1])
+print("top-p 0.9 keeps:", top_p_sample(logits, 0.9)[1])
+print("after penalty on 'Paris':", apply_repetition_penalty(logits, [0, 0]).round(3))
+</script>
+<script id="py-p6_stop" type="text/plain">
+stop_sequences = ["###", "\n\n", "Human:"]
+stream = ["The", " answer", " is", " 42", ".", "\n", "\n", "Human:", " next"]   # example tokens
+
+output = ""
+for token in stream:
+    output += token
+    hit = next((s for s in stop_sequences if output.endswith(s)), None)
+    if hit:
+        output = output[:-len(hit)]          # remove the stop sequence itself
+        print("stopped on", repr(hit))
+        break
+print(repr(output))
+</script>
+<script id="py-p6_spec" type="text/plain">
+import random
+random.seed(1)
+# Toy speculative decoding: the drafter proposes K tokens; the target keeps the
+# longest prefix it agrees with, then adds one token of its own.
+def speculate(accept_probs):
+    accepted = 0
+    for p in accept_probs:                 # chance the target agrees with draft i
+        if random.random() < p:
+            accepted += 1
+        else:
+            break
+    return accepted + 1                    # +1: the target's own token
+
+K = 7
+# Survival falls along the draft; these per-position chances are example values
+probs = [0.75, 0.6, 0.45, 0.33, 0.22, 0.14, 0.08]
+runs = [speculate(probs) for _ in range(10000)]
+print(f"average tokens per target forward pass: {sum(runs) / len(runs):.2f}  (without speculation: 1.00)")
+print("one run, drafter proposes 5, target accepts 4:", 4 + 1, "tokens for one large pass")
+</script>
+<script id="py-p6_latency" type="text/plain">
+# Latency and throughput formulas from the source, with its example values
+ttft_s, tps, output_tokens = 0.200, 50, 100
+total = ttft_s + output_tokens / tps
+print(f"Total = TTFT + output_tokens / TPS = {ttft_s} + {output_tokens}/{tps} = {total:.1f} s")
+
+# TPS measured from a finished request
+total_tokens, total_time = 100, 2.2
+print("TPS = (total_tokens - 1) / (total_time - TTFT) =", round((total_tokens - 1) / (total_time - ttft_s), 1))
+
+concurrent_requests, average_output_tokens = 32, 100   # example values
+print("Throughput =", concurrent_requests * tps / average_output_tokens, "requests per second")
+
+# Memory for Llama 3.x 70B
+kv_per_token = 2 * 80 * 8 * 128 * 2
+for ctx in (4096, 8192, 131072):
+    print(f"KV at {ctx:>6} tokens: {kv_per_token * ctx / 1e9:5.1f} GB")
+weights_fp4 = 70e9 * 0.5 / 1e9
+batch = 16
+total_mem = weights_fp4 + batch * kv_per_token * 8192 / 1e9 + 5
+print(f"weights {weights_fp4:.0f} GB + KV {batch} x 2.7 GB + 5 GB = {total_mem:.0f} GB")
+print(f"FLOPs at 40 tok/s: 2 * 70e9 * 40 = {2 * 70e9 * 40 / 1e12:.1f} TFLOPS = {100 * 5.6 / 989:.2f}% of 989")
+</script>
+<script id="py-p6_ops" type="text/plain">
+import asyncio, json
+from dataclasses import dataclass
+
+# --- streaming: the SSE lines a server sends ---
+def generate_stream(tokens):
+    for token in tokens:
+        yield f"data: {json.dumps({'token': token})}\n\n"
+    yield "data: [DONE]\n\n"
+print("".join(generate_stream(["Hel", "lo", "!"])), end="")
+
+# --- request prioritization ---
+class RequestQueue:
+    def __init__(self):
+        self.high_priority = asyncio.Queue()
+        self.low_priority = asyncio.Queue()
+    async def get_next(self):
+        if not self.high_priority.empty():
+            return await self.high_priority.get()
+        return await self.low_priority.get()
+
+# --- graceful degradation ---
+class RateLimitError(Exception): pass
+async def primary(prompt): raise RateLimitError()
+async def fallback(prompt): return f"fallback model answered: {prompt}"
+async def generate_with_fallback(prompt):
+    try:
+        return await primary(prompt)
+    except RateLimitError:
+        return await fallback(prompt)
+
+async def main():
+    q = RequestQueue()
+    for r in ["free-1", "free-2"]: await q.low_priority.put(r)
+    await q.high_priority.put("enterprise-1")
+    print("served order:", [await q.get_next() for _ in range(3)])
+    print(await generate_with_fallback("hello"))
+    try:                                            # timeout handling
+        await asyncio.wait_for(asyncio.sleep(5), timeout=0.1)
+    except asyncio.TimeoutError:
+        print({"error": "timeout"})
+await main()
+
+# --- cost tracking ---
+@dataclass
+class RequestMetrics:
+    input_tokens: int
+    cached_input_tokens: int
+    output_tokens: int
+    model: str
+
+def calculate_cost(m):
+    pricing = {"gpt-6.2-sol": {"input": 2.00, "cached": 0.10, "output": 10.00},
+               "claude-sonnet-5-5": {"input": 2.00, "cached": 0.10, "output": 10.00}}
+    r = pricing[m.model]
+    return (m.input_tokens / 1e6 * r["input"] + m.cached_input_tokens / 1e6 * r["cached"]
+            + m.output_tokens / 1e6 * r["output"])
+# Example request: 2,000 uncached, 30,000 cached, 1,500 output tokens
+print(f"cost: ${calculate_cost(RequestMetrics(2000, 30000, 1500, 'claude-sonnet-5-5')):.4f}")
+</script>
+<script>
+/* ================= shared helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const fmt=(x,d=0)=>Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const r4=x=>(Math.round(x*1e4)/1e4).toFixed(4);
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+const SPEEDS=[['Slow',4200],['Normal',2600],['Fast',1300]];
+function makeWalk(id,title,W,H,slides){
+  const root=document.getElementById(id); root.className='wrap'; root.dataset.activity='';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next or Play, or press the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work"></div></div><div class="caption"></div>
+   <footer><span><button class="restart">&#8635; Start again</button> <button class="play">&#9654; Play</button> <select class="speed" aria-label="Play speed">${SPEEDS.map(([l,ms])=>`<option value="${ms}"${l==='Normal'?' selected':''}>${l}</option>`).join('')}</select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0,timer=null;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  if(!W)q('.chart').style.display='none';
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    if(W)q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${(s.svg||'').replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`;
+    q('.work').innerHTML=s.panel||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  function stop(){if(timer)clearInterval(timer);timer=null;q('.play').innerHTML='&#9654; Play'}
+  function tick(){show(cur+1);if(cur>=slides.length-1)stop()}
+  function play(){if(cur>=slides.length-1)show(0);q('.play').innerHTML='&#10074;&#10074; Pause';timer=setInterval(tick,+q('.speed').value)}
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1),stop,get cur(){return cur},get n(){return slides.length},get playing(){return !!timer}};
+  q('.next').onclick=()=>{ACTIVE.w=api;stop();show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;stop();show(cur-1)};q('.restart').onclick=()=>{stop();show(0)};
+  q('.play').onclick=()=>{ACTIVE.w=api;timer?stop():play()};
+  q('.speed').onchange=()=>{if(timer){clearInterval(timer);timer=setInterval(tick,+q('.speed').value)}};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0); root._api=api; return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+/* scene walk: named drawable items appear step by step; newly added (or listed hot) items are pink and animate in */
+function sceneWalk(id,title,W,H,items,steps){let vis=[];const slides=steps.map(st=>{
+    if(st.reset)vis=[];(st.rm||[]).forEach(k=>vis=vis.filter(x=>x!==k));(st.add||[]).forEach(k=>{if(!vis.includes(k))vis.push(k)});
+    const hot=new Set(st.hot||st.add||[]);
+    return {svg:vis.map(k=>{const f=items[k];if(!f)throw new Error('no item '+k);return f(hot.has(k))}).join(''),caption:st.cap,panel:st.panel||''}});
+  return makeWalk(id,title,W,H,slides)}
+/* SVG helpers */
+function box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  if(!Array.isArray(lines))lines=[lines];
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${o.rx??7}" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"${o.dash?' stroke-dasharray="5 4"':''}/>`;
+  const lh=o.lh||14,y0=y+h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${o.fs||(i===0?12:11)}" font-weight="${i===0&&!o.flat?600:400}" fill="#222"${o.mono?' font-family="Menlo,monospace"':''}>${esc(l)}</text>`});
+  return t+'</g>'}
+function arrow(x1,y1,x2,y2,hot,dash,both){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})"${both?` marker-start="url(#${hot?'AHH':'AH'})"`:''} class="${hot&&!dash?'draw':''}"/>`}
+function path(d,hot,o={}){return `<path d="${d}" fill="none" stroke="${hot?'#e91e63':(o.c||'#999')}" stroke-width="${hot?2.6:(o.sw||1.4)}" ${o.dash?'stroke-dasharray="5 4"':''} ${o.noarrow?'':`marker-end="url(#${hot?'AHH':'AH'})"`} class="${hot&&!o.dash?'draw':''}"/>`}
+function txt(x,y,s,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.a||'start'}" font-size="${o.fs||12}" font-weight="${o.w||400}" fill="${o.c||'#222'}"${o.mono?' font-family="Menlo,monospace"':''}${o.cls?` class="${o.cls}"`:''}>${esc(s)}</text>`}
+function hbar(x,y,w,h,frac,hot,col,lab){return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f1f1f5"/><rect x="${x}" y="${y}" width="${Math.max(0,w*Math.min(1,frac))}" height="${h}" rx="3" fill="${hot?'#e91e63':(col||'#7e57c2')}" class="${hot?'growx':''}"/>${lab?txt(x+Math.min(w,w*frac)+6,y+h/2+4,lab,{fs:11.5,w:600}):''}`}
+function vbar(x,yb,w,hmax,frac,hot,col,lab,top){const h=Math.max(0,hmax*Math.min(1,frac));return `<rect x="${x}" y="${yb-h}" width="${w}" height="${h}" rx="3" fill="${hot?'#e91e63':(col||'#7e57c2')}" class="${hot?'growy':''}"/>${lab?txt(x+w/2,yb+15,lab,{a:'middle',fs:11}):''}${top?txt(x+w/2,yb-h-5,top,{a:'middle',fs:11,w:600}):''}`}
+function cell(x,y,w,h,v,hot,o={}){return `<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${hot?'#ffc9de':(o.fill||'#f5f3ff')}" stroke="${hot?'#e91e63':(o.stroke||'#9c8fe0')}" stroke-width="${hot?2:1}"/><text x="${x+w/2}" y="${y+h/2+4}" text-anchor="middle" font-family="Menlo,monospace" font-size="${o.fs||12}" fill="${o.c||'#222'}">${esc(v)}</text></g>`}
+function grid(x,y,M,o={}){const cw=o.cw||48,ch=o.ch||26;let g='';const hot=o.hot||(()=>false);
+  if(o.label)g+=txt(x,y-(o.cl?20:7),o.label,{w:600,fs:12});
+  if(o.cl)o.cl.forEach((l,c)=>g+=txt(x+c*cw+cw/2,y-5,l,{a:'middle',c:'#777',fs:10.5}));
+  if(o.rl)o.rl.forEach((l,r)=>g+=txt(x-5,y+r*ch+ch/2+4,l,{a:'end',c:'#777',fs:10.5}));
+  M.forEach((row,r)=>row.forEach((v,c)=>{g+=cell(x+c*cw,y+r*ch,cw,ch,v,hot(r,c),(o.fill&&o.fill(r,c,v))||{})}));return g}
+const F=(lines,hotIdx)=>lines.map((t,i)=>`<div class="f${i===hotIdx||(Array.isArray(hotIdx)&&hotIdx.includes(i))||hotIdx==='*'?' hot':''}">${t}</div>`).join('');
+/* ================= code runners (Pyodide) ================= */
+let PY=null,PYLOAD=null;
+function loadPy(out){if(PY)return Promise.resolve(PY);if(PYLOAD)return PYLOAD;out.textContent='Loading Python in your browser. The first time takes 10 to 20 seconds…';
+  PYLOAD=(async()=>{await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+  PY=await loadPyodide();return PY})();return PYLOAD}
+function initCode(){$$('.code').forEach(el=>{
+  const src=document.getElementById(el.dataset.src).textContent.replace(/^\n/,'');
+  el.dataset.activity='';
+  el.innerHTML=`<div class="bar"><span>${el.dataset.name||'main.py'} · Python 3 · runs in your browser</span><span><button class="reset">Reset</button> <button class="run primary">Run</button></span></div><textarea spellcheck="false" rows="${el.dataset.rows||src.split('\n').length}"></textarea><pre class="out">Press Run to see the output.</pre>`;
+  const ta=el.querySelector('textarea'),out=el.querySelector('.out'),run=el.querySelector('.run');ta.value=src;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  el.querySelector('.reset').onclick=()=>{ta.value=src;out.textContent='Press Run to see the output.'};
+  run.onclick=async()=>{run.disabled=true;try{const p=await loadPy(out);let buf='';p.setStdout({batched:t=>{buf+=t+'\n'}});p.setStderr({batched:t=>{buf+=t+'\n'}});out.textContent='Running…';
+    try{await p.loadPackagesFromImports(ta.value);await p.runPythonAsync(ta.value)}catch(err){buf+=String(err.message||err)}out.textContent=buf||'(no output)'}catch(err){out.textContent=String(err.message||err)}run.disabled=false};
+})}
+/* ================= sortable, filterable tables ================= */
+function initTables(){$$('table.sortable').forEach(t=>{const ths=$$('tr:first-child th',t);let col=-1,dir=1;
+  ths.forEach((th,i)=>th.onclick=()=>{dir=col===i?-dir:1;col=i;ths.forEach(h=>h.classList.remove('asc','desc'));th.classList.add(dir>0?'asc':'desc');
+    const rows=$$('tr',t).slice(1);const key=r=>{const c=r.children[i];const s=(c.dataset.v??c.textContent).trim();const n=parseFloat(s.replace(/[,~]/g,''));return isNaN(n)?s.toLowerCase():n};
+    rows.sort((a,b)=>{const x=key(a),y=key(b);return (x>y?1:x<y?-1:0)*dir}).forEach(r=>r.parentNode.appendChild(r));markDone(t)});
+  const f=t.previousElementSibling;if(f&&f.classList.contains('filter'))f.addEventListener('input',()=>{const v=f.value.trim().toLowerCase();$$('tr',t).slice(1).forEach(r=>r.classList.toggle('hide',!!v&&!r.textContent.toLowerCase().includes(v)))})})}
+/* ================= sort-into-groups game ================= */
+function classifyGame(id,cats,items){const root=document.getElementById(id);const list=root.querySelector('.items');let right=0,done=0;
+  list.innerHTML=items.map(([t],i)=>`<div class="item" data-i="${i}"><div>${t}</div><div class="btns">${cats.map((c,j)=>`<button data-j="${j}">${c}</button>`).join('')}</div><div class="why"></div></div>`).join('');
+  const sc=root.querySelector('.score');sc.textContent=`0 of ${items.length} sorted`;
+  $$('.item',list).forEach(it=>{const [_,ans,why]=items[+it.dataset.i];$$('button',it).forEach(b=>b.onclick=()=>{if(it.dataset.done)return;it.dataset.done=1;done++;
+    const ok=+b.dataset.j===ans;if(ok)right++;it.classList.add(ok?'right':'wrong');b.style.fontWeight='700';
+    it.querySelector('.why').innerHTML=(ok?'✅ Right. ':'❌ It belongs in "'+cats[ans]+'". ')+why;sc.textContent=`${right} right out of ${done} sorted (${items.length} in total)`})})}
+/* ================= page pieces ================= */
+function initPage(){
+  initCode();initTables();
+  $$('.cards,.think,.mcq,.flow,.tabs').forEach(x=>x.dataset.activity='');
+  const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+  window.markDone=function(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}};
+  document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,select,th'))markDone(e.target)});
+  document.addEventListener('input',e=>markDone(e.target));
+  $$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+  $$('.think').forEach(t=>{const b=t.querySelector('.reveal');b.onclick=()=>{t.classList.toggle('on');b.textContent=t.classList.contains('on')?'Hide the answer outline':'Show the answer outline'}});
+  $$('.tabs').forEach(root=>{const bs=$$(':scope>.tabbar button',root),ps=$$(':scope>.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})});
+  $$('.mcq').forEach(d=>{const ans=+d.dataset.ans;const fb=d.querySelector('.fb');const why=fb.innerHTML;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');d.dataset.right=i===ans?1:0;
+      b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');fb.innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;
+      const quiz=d.closest('#quiz');if(quiz){const ds=$$('.mcq.done',quiz);$('#quiz-score').textContent=`${ds.filter(x=>x.dataset.right==='1').length} right out of ${ds.length} answered`}})});
+  $$('.flow').forEach(fl=>{$$('.chain',fl).forEach(c=>{c.innerHTML=c.dataset.c.split(';').map(p=>`<span class="nd">${p}</span>`).join('<span class="ar">→</span>')});
+    const b=fl.querySelector('.ft button');if(!b)return;let t=null;
+    b.onclick=()=>{const nds=$$('.nd',fl);if(t){clearInterval(t);t=null}nds.forEach(n=>n.classList.remove('hot'));let i=0;b.textContent='Playing…';
+      t=setInterval(()=>{nds.forEach(n=>n.classList.remove('hot'));if(i>=nds.length){clearInterval(t);t=null;b.textContent='▶ Play the sketch';return}nds[i].classList.add('hot');i++},700)}});
+}
+/* slider helper: wire inputs to value labels and a recompute function */
+function wire(ids,up,fm={}){const run=()=>{ids.forEach(id=>{const v=document.getElementById(id+'-v');if(v){const x=document.getElementById(id).value;v.textContent=fm[id]?fm[id](+x):x}});up()};
+  ids.forEach(id=>{const el=document.getElementById(id);el.addEventListener('input',run);el.addEventListener('change',run)});run();return run}
+
+function softmax(a){const m=Math.max(...a),e=a.map(x=>Math.exp(x-m)),s=e.reduce((p,q)=>p+q,0);return e.map(x=>x/s)}
+const ms=v=>v>=1000?(v/1000).toFixed(2)+' s':Math.round(v)+' ms';
+
+/* ===== W1: generation loop ===== */
+(function(){const P=['The','quick','brown'],G=['fox','jumps','over'];const slides=[];
+  const draw=(n,hot,cap,panel,eos)=>{let x=10,g='';const all=P.concat(G.slice(0,n));all.forEach((t,i)=>{const w=16+8*t.length;g+=box(x,40,w,30,[t],hot&&i===all.length-1&&i>=3,{fs:12,fill:i<3?'#f5f3ff':'#e8f5e9',stroke:i<3?'#9c8fe0':'#43a047'});x+=w+6});
+    if(eos){g+=box(x,40,56,30,['<EOS>'],true,{fs:11,fill:'#fff8e6',stroke:'#e0b44c'})}
+    g+=txt(10,24,n?`after step ${n}`:'the prompt',{fs:11.5,w:600});g+=box(140,100,200,34,['model.forward(tokens)'],false,{fs:11.5})+arrow(240,70,240,100,!!hot);
+    slides.push({svg:g,caption:cap,panel})};
+  draw(0,false,'The prompt "The quick brown" becomes 3 tokens.',F(['tokens = tokenize(prompt)  # 3 tokens'],0));
+  draw(0,false,'A forward pass over all 3 tokens gives logits; only the last position\'s logits are used.',F(['logits = model.forward(tokens)','next_token = sample(logits[-1])'],[0,1]));
+  draw(1,true,'Sampling picks "fox", which is appended: the context is now 4 tokens.',F(['tokens.append("fox")'],0));
+  draw(1,false,'The loop runs the model again on the longer text, using everything so far as context.',F(['step 2: forward over 4 tokens'],0));
+  draw(2,true,'Step 2 generates "jumps".',F(['tokens.append("jumps")'],0));
+  draw(3,true,'Step 3 generates "over"; each step adds exactly one token.',F(['tokens.append("over")'],0));
+  draw(3,false,'Without a KV cache, each step would redo the work for every earlier token; section 2 shows how decode avoids that.',F(['step n reprocesses n tokens without a cache'],0));
+  draw(3,false,'When the sampled token is EOS, the loop breaks.',F(['if next_token == EOS_TOKEN: break'],0),true);
+  draw(3,false,'The tokens are turned back into text: "The quick brown fox jumps over".',F(['return detokenize(tokens)'],0));
+  makeWalk('w-loop','The generation loop, one token per step',460,150,slides)})();
+
+/* ===== W2: prefill vs decode ===== */
+(function(){const T=['The','quick','brown','fox'];const slides=[];const c=74;
+  const draw=(cached,newTok,mode,cap,panel)=>{let g='';T.forEach((t,i)=>{g+=box(10+i*c,20,c-8,28,[t],mode==='prefill',{fs:11.5})});
+    for(let i=0;i<newTok;i++)g+=box(10+(4+i)*c,20,c-8,28,['new '+(i+1)],mode==='decode'&&i===newTok-1,{fs:11,fill:'#e8f5e9',stroke:'#43a047'});
+    for(let i=0;i<cached;i++)g+=box(10+i*c,80,c-8,34,['K'+(i+1),'V'+(i+1)],(mode==='prefill'&&i<4)||(mode==='decode'&&i===cached-1),{fs:11,fill:'#fff8e6',stroke:'#e0b44c'});
+    if(cached)g+=txt(10,136,'KV cache in HBM',{fs:11,c:'#666'});
+    if(mode==='decode'&&newTok)g+=path(`M${10+(3+newTok)*c+30},48 C${10+(3+newTok)*c},70 ${200},70 ${40},80`,true);
+    slides.push({svg:g,caption:cap,panel})};
+  draw(0,0,'','The prompt "The quick brown fox" has 4 tokens.',F(['prompt = 4 tokens'],0));
+  draw(0,0,'prefill','Prefill processes all 4 tokens at the same time, with attention across every pair.',F(['parallel across tokens → compute-bound'],0));
+  draw(4,0,'prefill','It fills the KV cache for all 4 positions in one go and outputs the logits for the next token.',F(['KV cache: 4 positions','happens once per generation'],[0,1]));
+  draw(4,1,'decode','Decode step 1: the input is only the new position, which attends to the whole cache and produces one token.',F(['input: 1 position','reads: all weights + KV for 4 tokens'],[0,1]));
+  draw(5,1,'decode','Its K and V are appended to the cache.',F(['KV cache: 5 positions'],0));
+  draw(5,2,'decode','Decode step 2 does the same for the newest position, reading the weights and now 5 cached positions.',F(['reads: all weights + KV for 5 tokens'],0));
+  draw(6,2,'decode','Each step must finish before the next can start, so decode is sequential.',F(['sequential: one token per step'],0));
+  draw(6,2,'','Every decode step re-reads all the weights and the cache from HBM for a single token, so decode is memory-bound.',F(['few FLOPs per byte read → memory-bound'],0));
+  draw(6,2,'','So prefill wants Flash Attention and fast GPU cores, while decode wants GQA, batching, quantization and speculative decoding.',F(['prefill → compute','decode  → bandwidth'],[0,1]));
+  makeWalk('w-pd','Prefill, then decode, with the KV cache',460,150,slides)})();
+
+classifyGame('g-phase',['Prefill','Decode'],[
+  ['Processes all prompt tokens at the same time.',0,'Prefill is parallel across tokens.'],
+  ['Re-reads the weights and the KV cache for every single token.',1,'That is why decode is memory-bound.'],
+  ['Drives time to first token (TTFT).',0,'Long prompts raise prefill time and so TTFT.'],
+  ['Helped most by batching and speculative decoding.',1,'Batching shares the weight reads that dominate decode.'],
+  ['Helped by Flash Attention and a faster GPU.',0,'Prefill is compute-bound.'],
+  ['Time per token roughly constant, creeping up as the cache grows.',1,'Each decode step reads a slightly larger KV cache.']]);
+
+/* ===== W3: disaggregated ===== */
+(function(){const I={};
+  I.r=h=>box(10,70,90,34,['Request'],h,{fs:11.5});
+  I.p=h=>box(150,20,150,46,['Prefill pool','compute-bound'],h,{fs:11.5})+arrow(100,80,150,48,h);
+  I.x=h=>arrow(300,43,400,43,h)+txt(350,36,'KV cache',{a:'middle',fs:10.5,c:h?'#e91e63':'#666'})+txt(350,80,'NIXL, Mooncake,',{a:'middle',fs:9.5,c:'#888'})+txt(350,92,'LMCache',{a:'middle',fs:9.5,c:'#888'});
+  I.d=h=>box(400,20,150,46,['Decode pool','bandwidth-bound'],h,{fs:11.5,fill:'#e8f5e9',stroke:'#43a047'});
+  I.s=h=>box(400,110,150,34,['Streamed tokens'],h,{fs:11.5})+arrow(475,66,475,110,h);
+  I.b=h=>path('M100,95 C200,150 330,150 400,62',h,{dash:true})+txt(230,152,'short prompts bypass',{a:'middle',fs:10.5,c:h?'#e91e63':'#888'});
+  sceneWalk('w-disagg','Disaggregated prefill and decode',560,170,I,[
+    {add:['r'],cap:'A request with a long prompt arrives.',panel:F(['prompt: 10,000 tokens (example)'],0)},
+    {add:['p'],cap:'A pool of GPUs set aside for prefill builds its KV cache; these GPUs are busy with compute.',panel:F(['prefill pool: compute-bound'],0)},
+    {add:['x'],cap:'The KV cache is transferred: 10,000 × 320 KiB ≈ 3.3 GB for Llama 3.1 70B in BF16.',panel:F(['10,000 × 327,680 B = 3.28 GB'],0)},
+    {hot:['x'],cap:'At 400 Gb/s, which is 50 GB/s, that takes 3.28 ÷ 50 ≈ 65 ms, added to TTFT.',panel:F(['400 Gb/s ÷ 8 = 50 GB/s','3.28 GB ÷ 50 GB/s = 65.5 ms'],[0,1])},
+    {add:['d'],cap:'The decode pool, limited by bandwidth, takes over and writes tokens one per step.',panel:F(['decode pool: bandwidth-bound'],0)},
+    {add:['s'],cap:'Tokens stream to the user, and prefill bursts on other requests no longer stall these decodes.',panel:F(['win = goodput at the TTFT and ITL targets'],0)},
+    {add:['b'],cap:'For short prompts the transfer is not worth it, so NVIDIA Dynamo 1.5 sends them straight to decode.',panel:F(['conditional bypass for short prompts'],0)},
+    {hot:['d'],cap:'Cross-chip setups go further, for example AWS Trainium3SR\'s SRAM decode chip: up to 2,200 output tokens per second on Ergo, against 400+ on Trainium3 alone.',panel:F(['2,200 ÷ 400 = 5.5 times'],0)},
+    {hot:['p','d'],cap:'Models are now designed around the split: DeepSeek V4.1-Flash activates 8B parameters per token in prefill and 16B in decode.',panel:F(['prefill: 8B active','decode: 16B active'],[0,1])}]);
+})();
+
+(function(){const NS=[500,1000,2000,10000,32000,64000,128000,1000000],NL=['500','1K','2K','10K','32K','64K','128K','1M'];
+  wire(['xf-n','xf-l','xf-k'],()=>{const n=NS[+$('#xf-n').value],l=+$('#xf-l').value,k=+$('#xf-k').value;const b=n*k,t=b/(l/8*1e9)*1000;
+    $('#xf-say').innerHTML=`${fmt(n)} tokens × ${fmt(k)} bytes = ${(b/1e9).toFixed(2)} GB. At ${l} Gb/s (${l/8} GB/s) the hand-over takes <b>${t<1?t.toFixed(2):fmt(t,1)} ms</b>, added to TTFT. ${t<5?'That is tiny, but so is the prefill it moves off the decode GPUs; short prompts like this are the ones a bypass sends straight to decode.':'Worth it when this prompt\'s prefill would otherwise stall many decodes.'}`},{'xf-n':v=>NL[v]})})();
+
+/* ===== W4: sampling walkthrough ===== */
+(function(){const V=['Paris','Lyon','France','the','banana'],L=[4.0,2.5,2.0,1.0,-1.0];const slides=[];const X=110,W=300;
+  const bars=(vals,lab,hot,keep,fmtf)=>txt(10,16,lab,{fs:11.5,w:600})+vals.map((v,i)=>{const y=28+i*28;const k=!keep||keep.includes(i);return txt(X-8,y+13,V[i],{a:'end',fs:11.5,c:k?'#222':'#bbb'})+hbar(X,y,W,18,Math.max(0,v)/Math.max(...vals.map(Math.abs)),hot&&k,k?'#7e57c2':'#ddd',k?fmtf(v):'cut')}).join('');
+  const P0=softmax(L);const p=(s,c,pn)=>slides.push({svg:s,caption:c,panel:pn});const f3=v=>v.toFixed(3);
+  p(bars(L.map(x=>x+1.5),'Logits (bars shifted by +1.5 so all are visible)',false,null,v=>(v-1.5).toFixed(1)),'After "The capital of France is", the model gives five candidates these example logits: 4.0, 2.5, 2.0, 1.0 and −1.0.',F(['logits = [4.0, 2.5, 2.0, 1.0, −1.0]'],0));
+  p(bars(P0,'Probabilities after softmax',true,null,f3),'Softmax turns them into probabilities: e^4 ÷ (e^4 + e^2.5 + e^2 + e^1 + e^−1) = 0.707 for Paris.',F(['sum of e^logit = 77.25','Paris: 54.60 ÷ 77.25 = 0.707'],[0,1]));
+  p(bars(P0,'Greedy',true,[0],f3),'Greedy decoding always picks the top token, Paris, so the same input always gives the same pick.',F(['argmax → Paris'],0));
+  const T3=softmax(L.map(x=>x/0.3));p(bars(T3,'Temperature 0.3',true,null,f3),'Temperature 0.3 divides the logits by 0.3, which sharpens them: Paris jumps to 0.992.',F(['4.0 ÷ 0.3 = 13.3, 2.5 ÷ 0.3 = 8.3 …','Paris: 0.992'],[0,1]));
+  const T15=softmax(L.map(x=>x/1.5));p(bars(T15,'Temperature 1.5',true,null,f3),'Temperature 1.5 flattens them: Paris falls to 0.555 and even "banana" rises to 0.020.',F(['Paris 0.555, Lyon 0.204, banana 0.020'],0));
+  const K2=softmax(L.slice(0,2));p(bars([K2[0],K2[1],0,0,0],'Top-K, k = 2',true,[0,1],f3),'Top-K with k = 2 keeps only Paris and Lyon and renormalizes: 0.818 and 0.182.',F(['softmax([4.0, 2.5]) = [0.818, 0.182]'],0));
+  const cum=[0.707,0.865,0.961];p(bars(P0,'Top-P, p = 0.9: the running total',true,[0,1,2],f3),'Top-P adds the sorted probabilities: 0.707, then 0.865, then 0.961, which is the first total to pass 0.9.',F(['running total: 0.707 → 0.865 → 0.961'],0));
+  const TP=[0.707,0.158,0.096].map(x=>x/0.961);p(bars([TP[0],TP[1],TP[2],0,0],'Top-P, p = 0.9: kept and renormalized',true,[0,1,2],f3),'So top-p keeps three tokens and rescales them to 0.736, 0.164 and 0.100; with a more confident model it would keep fewer.',F(['0.707 ÷ 0.961 = 0.736'],0));
+  const R=L.slice();R[0]=R[0]/1.2;const PR=softmax(R);p(bars(PR,'Repetition penalty 1.2 on Paris',true,null,f3),'If Paris was already said, a repetition penalty of 1.2 lowers its logit to 4.0 ÷ 1.2 = 3.33, and its probability to '+f3(PR[0])+'.',F(['4.0 ÷ 1.2 = 3.333',`Paris: ${f3(PR[0])}`],[0,1]));
+  p(bars(P0,'One draw',true,[0],f3),'Finally one token is drawn at random using the remaining chances; most draws give Paris.',F(['multinomial(probs, num_samples=1)'],0));
+  makeWalk('w-samp','Sampling strategies on five example logits',470,170,slides)})();
+
+/* ===== sampling playground ===== */
+(function(){const V=['Paris','Lyon','France','the','banana'],L=[4.0,2.5,2.0,1.0,-1.0];let counts=null;
+  function dist(){const t=+$('#sp-t').value/10,k=+$('#sp-k').value,p=+$('#sp-p').value/100,r=+$('#sp-r').value/10;const lg=L.slice();lg[0]=lg[0]/r;
+    if(t===0){const a=lg.indexOf(Math.max(...lg));return lg.map((_,i)=>i===a?1:0)}
+    let pr=softmax(lg.map(x=>x/t));let order=pr.map((v,i)=>i).sort((a,b)=>pr[b]-pr[a]);let keep=new Set(order);
+    if(k>0)keep=new Set(order.slice(0,k));const ord2=order.filter(i=>keep.has(i));let cum=0,kp=new Set();for(const i of ord2){kp.add(i);cum+=pr[i];if(cum>=p-1e-12)break}
+    const s=[...kp].reduce((a,i)=>a+pr[i],0);return pr.map((v,i)=>kp.has(i)?v/s:0)}
+  function draw(){const d=dist();$('#sp-bars').innerHTML=d.map((v,i)=>`<div class="br"><span>${V[i]}${counts?` (drawn ${counts[i]}×)`:''}</span><span class="track"><i style="width:${100*v}%"></i></span><span>${v.toFixed(3)}</span></div>`).join('');
+    const kept=d.filter(v=>v>0).length,t=+$('#sp-t').value/10;$('#sp-say').innerHTML=`${t===0?'Temperature 0 is greedy: always the top token.':`${kept} of 5 tokens can be drawn.`} ${counts?`Last 20 draws: ${V.map((v,i)=>counts[i]?v+' '+counts[i]:'').filter(Boolean).join(', ')}.`:''}`}
+  $('#sp-go').onclick=()=>{const d=dist();counts=[0,0,0,0,0];for(let n=0;n<20;n++){let u=Math.random(),i=0;while(i<4&&u>d[i]){u-=d[i];i++}counts[i]++}draw()};
+  wire(['sp-t','sp-k','sp-p','sp-r'],()=>{counts=null;draw()},{'sp-t':v=>(v/10).toFixed(1),'sp-k':v=>v?v:'off','sp-p':v=>(v/100).toFixed(2),'sp-r':v=>(v/10).toFixed(1)})})();
+
+/* ===== stop sequences ===== */
+wire(['st-txt','st-seq','st-max'],()=>{const words=$('#st-txt').value.split(/(?=\s)/);const seqs=$('#st-seq').value.split(',').map(s=>s.trim()).filter(Boolean);const mx=+$('#st-max').value;let out='',why='the stream ended';const L=[];
+  for(let i=0;i<words.length;i++){if(i>=mx){why=`max_tokens = ${mx} reached`;break}out+=words[i];const hit=seqs.find(s=>out.endsWith(s));L.push(`token ${i+1}: ${JSON.stringify(words[i])}`);if(hit){out=out.slice(0,-hit.length);why=`stop sequence ${JSON.stringify(hit)} found and removed`;break}}
+  $('#st-lines').textContent=L.slice(-6).join('\n')+`\nstopped because: ${why}\noutput: ${JSON.stringify(out)}`});
+
+/* ===== W5: speculative decoding ===== */
+(function(){const D=['The','quick','brown','fox','jumps'];const slides=[];const c=78;
+  const draw=(n,acc,mode,cap,panel)=>{let g=txt(10,16,'Drafter (cheap) proposes',{fs:11.5,w:600});for(let i=0;i<n;i++)g+=box(10+i*c,24,c-8,28,[D[i]],mode==='draft'&&i===n-1,{fs:11.5,fill:'#fff8e6',stroke:'#e0b44c'});
+    if(mode!=='draft'&&mode!==''){g+=box(10,74,5*c-8,30,['Target (large): verifies all 5 in ONE forward pass'],mode==='verify',{fs:11.5});
+      for(let i=0;i<5;i++){const ok=i<acc;g+=txt(10+i*c+(c-8)/2,124,mode==='verify'?'…':ok?'✓ keep':i===acc?'✗ reject':'–',{a:'middle',fs:11.5,w:600,c:ok?'#2e7d32':'#e53935'})}}
+    if(mode==='own'||mode==='done'){g+=box(10+acc*c,140,c-8,28,['leaps*'],mode==='own',{fs:11.5,fill:'#e8f5e9',stroke:'#43a047'})+txt(10,186,'* the target\'s own token at the first rejected position',{fs:10.5,c:'#666'})}
+    slides.push({svg:g,caption:cap,panel})};
+  for(let i=1;i<=5;i++)draw(i,0,'draft',i===1?'The cheap drafter guesses the next token, "The".':i===5?'It proposes 5 tokens in total, cheaply and one by one.':`Then "${D[i-1]}".`,F([`drafted: ${i} of 5`],0));
+  draw(5,0,'verify','The large target model checks all 5 drafted positions in one forward pass, which costs about the same as one normal decode step.',F(['1 large forward pass for 5 positions'],0));
+  draw(5,4,'check','It agrees with the first 4 drafts and disagrees at the 5th, so it keeps the longest agreeing prefix.',F(['accepted: The quick brown fox'],0));
+  draw(5,4,'own','At the rejected position it samples its own token instead, so the pass yields 4 + 1 = 5 tokens.',F(['4 accepted + 1 own = 5 tokens'],0));
+  draw(5,4,'done','With standard rejection-sampling verification, the output follows exactly the target\'s distribution, so quality is unchanged.',F(['speed changes, quality does not'],0));
+  draw(5,4,'done','At high concurrency, rejected drafts waste compute the GPU needs; vLLM\'s adaptive verification admits only the draft slots most likely to survive.',F(['first of 7 drafts survives > 70%','last survives < 10% (DeepSeek-V4-Pro-0813)'],[0,1]));
+  makeWalk('w-spec','Speculative decoding: draft 5, verify in one pass',420,196,slides)})();
+
+wire(['sc-k','sc-p','sc-d'],()=>{const K=+$('#sc-k').value,p0=+$('#sc-p').value/100,d=+$('#sc-d').value/100;const pr=Array.from({length:K},(_,i)=>p0*Math.pow(d,i));
+  let tot=0;const hist=new Array(K+2).fill(0);for(let r=0;r<5000;r++){let a=0;for(const p of pr){if(Math.random()<p)a++;else break}hist[a+1]++;tot+=a+1}
+  $('#sc-bars').innerHTML=pr.map((p,i)=>`<div class="br"><span>draft ${i+1} accept chance</span><span class="track"><i style="width:${100*p}%"></i></span><span>${(100*p).toFixed(0)}%</span></div>`).join('');
+  const exp=1+pr.reduce((a,_,i)=>a+pr.slice(0,i+1).reduce((x,y)=>x*y,1),0);
+  $('#sc-say').innerHTML=`Simulated: <b>${(tot/5000).toFixed(2)} tokens per large forward pass</b> (exact expectation ${exp.toFixed(2)}), against 1.00 without speculation. Later drafts add little because they survive only if every draft before them did.`},{'sc-p':v=>v+'%','sc-d':v=>v+'%'});
+
+/* ===== speed tiers ===== */
+wire(['tr-u','tr-t','tr-b'],()=>{const u=+$('#tr-u').value/100,t=+$('#tr-t').value,b=+$('#tr-b').value;const base=2000;const c=base*u*t+base*(1-u)*b;
+  $('#tr-say').innerHTML=`User-facing: $${fmt(base*u)} × ${t} = $${fmt(base*u*t)}. Background: $${fmt(base*(1-u))} × ${b} = $${fmt(base*(1-u)*b)}. <b>Total $${fmt(c)}</b> against $${fmt(base)} all at Standard (${c>base?'+':''}${Math.round(100*(c/base-1))}%).`},{'tr-u':v=>v+'%'});
+
+/* ===== W6: latency ===== */
+(function(){const slides=[];const X=20,W=520,sc=W/2300;
+  const draw=(parts,cap,panel,hot)=>{let x=X,g=txt(X,16,'one request on a timeline (example values from the source)',{fs:11.5,w:600});
+    parts.forEach(([l,v,c],i)=>{const w=v*sc;g+=`<rect x="${x}" y="30" width="${w}" height="34" fill="${i===hot?'#e91e63':c}" class="${i===hot?'growx':''}"/>`+(w>50?txt(x+w/2,51,l,{a:'middle',fs:10.5,c:'#fff',w:600}):'');x+=w});
+    let t=0;for(let k=0;k<=2200;k+=500){g+=txt(X+k*sc,82,k+' ms',{a:'middle',fs:10,c:'#777'})}slides.push({svg:g,caption:cap,panel})};
+  const n=['network 30',30,'#9575cd'],q=['queue 50',50,'#7e57c2'],p=['prefill 120',120,'#5e35b1'];
+  draw([n],'The request first travels over the network; 30 ms is an example split of the source\'s 200 ms TTFT.',F(['network_latency = 30 ms'],0),0);
+  draw([n,q],'Then it waits in the queue, here 50 ms.',F(['queue_time = 50 ms'],0),1);
+  draw([n,q,p],'Then prefill reads the prompt, 120 ms: TTFT = 30 + 50 + 120 = 200 ms.',F(['TTFT = 30 + 50 + 120 = 200 ms'],0),2);
+  draw([n,q,p,['first token',20,'#43a047']],'The first token appears at about 200 ms; for a reasoning model, hidden thinking tokens would stream before the first visible one.',F(['time to first visible token ≥ TTFT'],0),3);
+  draw([n,q,p,['decode: 100 tokens at 50 TPS = 2,000 ms',2000,'#43a047']],'At 50 tokens per second, each token takes 1 ÷ 50 = 20 ms, so 100 tokens take 2,000 ms.',F(['ITL = 1 / 50 = 20 ms','100 × 20 ms = 2,000 ms'],[0,1]),3);
+  draw([n,q,p,['decode: 100 tokens at 50 TPS = 2,000 ms',2000,'#43a047']],'Total = TTFT + output_tokens ÷ TPS = 200 ms + 2,000 ms = 2.2 s.',F(['Total = 0.2 + 100/50 = 2.2 s'],0));
+  draw([n,q,p,['decode: 100 tokens at 50 TPS = 2,000 ms',2000,'#43a047']],'With streaming, the user starts reading at 200 ms; without it they wait the full 2.2 s.',F(['perceived latency: TTFT (streaming)','or total (non-streaming)'],[0,1]));
+  draw([n,q,p,['decode: 100 tokens at 50 TPS = 2,000 ms',2000,'#43a047']],'Measured afterwards: TPS = (100 − 1) ÷ (2.2 − 0.2) = 49.5, because the first token belongs to TTFT.',F(['(total_tokens − 1) / (total_time − TTFT)'],0));
+  makeWalk('w-lat','TTFT, decode and total latency',560,96,slides)})();
+
+wire(['lt-n','lt-q','lt-p','lt-o','lt-s','lt-c'],()=>{const n=+$('#lt-n').value,q=+$('#lt-q').value,p=+$('#lt-p').value/20000*1000,o=+$('#lt-o').value,s=+$('#lt-s').value,c=+$('#lt-c').value;const tt=n+q+p,itl=1000/s,tot=tt+o/s*1000,thr=c*s/o;
+  $('#lt-ttft').textContent=ms(tt);$('#lt-itl').textContent=itl.toFixed(1)+' ms';$('#lt-tot').textContent=ms(tot);$('#lt-thr').textContent=thr.toFixed(2)+' req/s';
+  $('#lt-say').innerHTML=`TTFT = ${n} + ${q} + ${Math.round(p)} (prefill of ${fmt(+$('#lt-p').value)} tokens) = ${ms(tt)} ${tt<200?'(meets the under-200 ms real-time target)':tt<500?'(meets the under-500 ms chat target)':'(misses the 500 ms chat target)'}. Total = ${ms(tt)} + ${o} ÷ ${s} s = ${ms(tot)}. Throughput = ${c} × ${s} ÷ ${o} = ${thr.toFixed(2)} requests per second.`},{'lt-n':v=>v+' ms','lt-q':v=>v+' ms','lt-p':fmt});
+
+/* ===== Pareto ===== */
+wire(['pa-u'],()=>{const u=+$('#pa-u').value;const A=x=>Math.max(0,9000*Math.exp(-x/45)),B=x=>Math.max(0,5000*Math.exp(-x/110));const W=440,H=200,sx=x=>40+x/200*(W-60),sy=y=>H-30-y/9000*(H-50);
+  const curve=(f,c)=>{let d='';for(let x=20;x<=200;x+=5)d+=(x===20?'M':'L')+sx(x).toFixed(1)+','+sy(f(x)).toFixed(1);return `<path d="${d}" fill="none" stroke="${c}" stroke-width="2.5"/>`};
+  const a=A(u),b=B(u);$('#pa-svg').innerHTML=`<svg width="${W}" height="${H}"><line x1="40" y1="${H-30}" x2="${W-10}" y2="${H-30}" stroke="#ccc"/><line x1="40" y1="10" x2="40" y2="${H-30}" stroke="#ccc"/>${txt(W/2,H-6,'tokens per second per user →',{a:'middle',fs:11,c:'#666'})}${txt(44,18,'throughput ↑',{fs:11,c:'#666'})}${curve(A,'#7e57c2')}${curve(B,'#43a047')}<line x1="${sx(u)}" y1="10" x2="${sx(u)}" y2="${H-30}" stroke="#e91e63" stroke-dasharray="4 3"/><circle cx="${sx(u)}" cy="${sy(a)}" r="5" fill="#7e57c2"/><circle cx="${sx(u)}" cy="${sy(b)}" r="5" fill="#43a047"/>${txt(sx(25),sy(A(25))-8,'system A',{fs:11,c:'#7e57c2',w:600})}${txt(sx(160),sy(B(160))-8,'system B',{fs:11,c:'#43a047',w:600})}</svg>`;
+  $('#pa-say').innerHTML=`At ${u} tokens per second per user, system A gives ${fmt(a)} and system B ${fmt(b)} tokens per second in total: <b>${a>b?'A':'B'} wins by ${(Math.max(a,b)/Math.max(1,Math.min(a,b))).toFixed(2)} times</b>. Move the target and the winner can flip, which is why a single peak number misleads.`});
+
+/* ===== W7: memory sizing ===== */
+(function(){const I={};const X=40,W=480,sc=W/100;
+  const seg=(x,w,l,c,h)=>`<rect x="${X+x*sc}" y="40" width="${w*sc}" height="40" fill="${h?'#e91e63':c}" class="${h?'growx':''}"/>`+(w>6?txt(X+(x+w/2)*sc,64,l,{a:'middle',fs:10.5,c:'#fff',w:600}):'');
+  I.cap=h=>`<line x1="${X+80*sc}" y1="26" x2="${X+80*sc}" y2="96" stroke="${h?'#e91e63':'#333'}" stroke-width="2" stroke-dasharray="5 3"/>`+txt(X+80*sc,20,'H100: 80 GB',{a:'middle',fs:11,w:600})+`<line x1="${X+100*sc}" y1="26" x2="${X+100*sc}" y2="96" stroke="#999" stroke-dasharray="3 3"/>`+txt(X+100*sc-4,20,'100 GB',{a:'end',fs:10,c:'#888'});
+  I.w=h=>seg(0,37.5,'weights 35–40',`#7e57c2`,h);I.kv=h=>seg(37.5,43,'KV 16 × 2.7 = 43','#fb8c00',h);I.a=h=>seg(80.5,5,'act.','#26a69a',h);
+  I.kv8=h=>seg(37.5,21.5,'KV FP8 ≈ 21','#fb8c00',h);I.a8=h=>seg(59,5,'act.','#26a69a',h);
+  I.t=h=>txt(X,120,'total ≈ 83–88 GB: just over one H100',{fs:12,w:600,c:h?'#e91e63':'#e53935'});I.t8=h=>txt(X,120,'total ≈ 62–67 GB: fits one H100',{fs:12,w:600,c:h?'#e91e63':'#2e7d32'});
+  sceneWalk('w-mem','Sizing Llama 3.x 70B at 8K context, batch 16',560,136,I,[
+    {add:['cap'],cap:'Start with the GPU: one H100 has 80 GB.',panel:F(['budget: 80 GB'],0)},
+    {add:['w'],cap:'4-bit weights take 70B × 0.5 bytes = 35 GB, about 37 to 40 GB once block scales are added.',panel:F(['70 × 10⁹ × 0.5 = 35 GB','NVFP4 ≈ 39 GB, MXFP4 ≈ 37 GB'],[0,1])},
+    {add:['kv'],cap:'Each 8K request needs 2.7 GB of BF16 KV cache, so 16 requests need 16 × 2.7 ≈ 43 GB.',panel:F(['16 × 2.68 GB = 42.9 GB'],0)},
+    {add:['a'],cap:'Activations and runtime overhead add about 5 GB.',panel:F(['+ 5 GB'],0)},
+    {add:['t'],cap:'The total, about 83 to 88 GB, is just over one H100 80GB, though it fits one H200 141GB.',panel:F(['35–40 + 43 + 5 = 83–88 GB'],0)},
+    {rm:['kv','a','t'],add:['kv8','a8','t8'],cap:'Storing the KV cache in FP8 halves it to about 21 GB, and the whole thing fits one H100.',panel:F(['16 × 1.34 GB = 21.5 GB','35–40 + 21 + 5 ≈ 62–67 GB'],[0,1])},
+    {hot:['w'],cap:'For an MoE model, the weights bar must hold the total parameters, even though compute follows only the active ones.',panel:F(['memory → total parameters'],0)},
+    {hot:['kv8'],cap:'Size the KV with KV heads: using the 64 query heads instead would make it 8 times too big.',panel:F(['8 KV heads, not 64'],0)}]);
+})();
+
+(function(){const CS=[4096,8192,32768,65536,131072],CL=['4K','8K','32K','64K','128K'];
+  wire(['gm-w','gm-k','gm-c','gm-b','gm-a'],()=>{const w=+$('#gm-w').value,kb=+$('#gm-k').value,c=CS[+$('#gm-c').value],b=+$('#gm-b').value,a=+$('#gm-a').value;const per=2*80*8*128*kb*c/1e9,kv=per*b,tot=w+kv+a;
+    const W=480,mx=Math.max(tot,170)*1.05,sc=W/mx;let x=10,g='';[['weights',w,'#7e57c2'],['KV',kv,'#fb8c00'],['act.',a,'#26a69a']].forEach(([l,v,col])=>{g+=`<rect x="${x}" y="22" width="${v*sc}" height="30" fill="${col}"/>`+(v*sc>34?txt(x+v*sc/2,42,l,{a:'middle',fs:10.5,c:'#fff',w:600}):'');x+=v*sc});
+    [[80,'H100 80 GB',72],[141,'H200 141 GB',72],[160,'2 × H100 160 GB',12]].forEach(([v,l,y])=>{g+=`<line x1="${10+v*sc}" y1="16" x2="${10+v*sc}" y2="60" stroke="#333" stroke-dasharray="4 3"/>`+txt(10+v*sc+3,y,l,{fs:10,c:'#555'})});
+    $('#gm-svg').innerHTML=`<svg width="${W+90}" height="80">${g}</svg>`;const fit=tot<=80?'one H100 80GB':tot<=141?'one H200 141GB (not one H100)':tot<=160?'two H100s with tensor parallelism':'more than two H100s';
+    const say=$('#gm-say');say.className='say'+(tot>80?' bad':'');
+    say.innerHTML=`KV per request = 2 × 80 × 8 × 128 × ${kb} × ${fmt(c)} = ${per.toFixed(2)} GB; × ${b} requests = ${kv.toFixed(1)} GB. Total = ${w} + ${kv.toFixed(1)} + ${a} = <b>${tot.toFixed(1)} GB</b>, which needs ${fit}.`},{'gm-c':v=>CL[v]})})();
+
+/* ===== streaming ===== */
+(function(){const words='Paris is the capital of France and its largest city. It sits on the Seine in the north of the country, and about two million people live in the city itself, with many more in the wider region around it.'.split(' ').slice(0,40);let timers=[];
+  const stop=()=>{timers.forEach(clearTimeout);timers=[]};
+  $('#sm-go').onclick=()=>{stop();$('#sm-a').textContent='';$('#sm-b').textContent='waiting…';$('#sm-say').textContent='Generating…';const t0=performance.now();
+    words.forEach((w,i)=>timers.push(setTimeout(()=>{$('#sm-a').textContent+=(i?' ':'')+w;if(i===words.length-1){$('#sm-b').textContent=words.join(' ');$('#sm-say').innerHTML=`Streaming showed the first word at 400 ms; the non-streaming pane stayed blank for ${((400+(words.length-1)*1000/12)/1000).toFixed(1)} s and then showed everything at once.`}},400+i*1000/12)))};
+  $('#sm-stop').onclick=()=>{if(!timers.length)return;stop();const n=$('#sm-a').textContent.split(' ').length;$('#sm-b').textContent='(nothing yet: cancelled before completion)';$('#sm-say').innerHTML=`Stopped early after ${n} words. With streaming the user saw those ${n} words and could stop when they had enough; without streaming they saw nothing.`}})();
+
+/* ===== W8: continuous batching ===== */
+(function(){const R=[['A',3],['B',7],['C',4],['D',2],['E',5],['F',3]];const slides=[];const cw=34;
+  function sched(cont){const slots=[null,null,null];const q=R.map(r=>({id:r[0],left:r[1]}));const log=[];let t=0;
+    while(t<14){if(cont){for(let s=0;s<3;s++)if(!slots[s]&&q.length)slots[s]=q.shift()}else{if(slots.every(x=>!x)){for(let s=0;s<3;s++)if(q.length)slots[s]=q.shift()}}
+      log.push(slots.map(x=>x?x.id:''));slots.forEach((x,s)=>{if(x){x.left--;if(x.left===0)slots[s]=null}});t++;if(!q.length&&slots.every(x=>!x))break}return log}
+  const S=sched(false),C=sched(true);const col={A:'#7e57c2',B:'#43a047',C:'#fb8c00',D:'#1e88e5',E:'#e91e63',F:'#00897b'};
+  const draw=(log,upto,lab,y0)=>{let g=txt(10,y0-6,lab,{fs:11.5,w:600});for(let s=0;s<3;s++){g+=txt(10,y0+s*26+17,'slot '+(s+1),{fs:10.5,c:'#666'});for(let t=0;t<upto&&t<log.length;t++){const id=log[t][s];g+=`<rect x="${60+t*cw}" y="${y0+s*26}" width="${cw-2}" height="22" fill="${id?col[id]:'#f1f1f5'}" class="${t===upto-1?'pop':''}"/>`+(id?txt(60+t*cw+cw/2-1,y0+s*26+15,id,{a:'middle',fs:10.5,c:'#fff',w:600}):'')}}return g};
+  const both=(a,b,cap,panel)=>slides.push({svg:draw(S,a,'Static batching',20)+draw(C,b,'Continuous batching',130),caption:cap,panel});
+  both(1,0,'Six requests (A to F) need 3, 7, 4, 2, 5 and 3 decode steps (example values); the GPU has 3 batch slots.',F(['each column = one decode step'],0));
+  both(3,0,'Static batching starts A, B and C together; A finishes after 3 steps, but its slot stays empty.',F(['static: slot 1 idle after step 3'],0));
+  both(7,0,'C finishes at step 4, and the batch still waits for B, the longest request, until step 7.',F(['static: waits for the slowest request'],0));
+  both(S.length,0,`Only then do D, E and F start, so static batching needs ${S.length} steps in total.`,F([`static: ${S.length} steps`],0));
+  both(S.length,3,'Continuous batching also starts A, B and C.',F(['iteration-level scheduling'],0));
+  both(S.length,4,'The moment A hits its EOS after step 3, D takes its slot in the very next step.',F(['new request joins at the next step'],0));
+  both(S.length,6,'C finishes after step 4 and D after step 5, so E and F take those slots straight away.',F(['no idle slots while work is queued'],0));
+  both(S.length,C.length,`All six finish in ${C.length} steps instead of ${S.length}.`,F([`continuous: ${C.length} steps`,`static: ${S.length} steps`],[0,1]));
+  both(S.length,C.length,'Anyscale measured up to 23 times the throughput of naive static batching in 2023, and every major engine now does this by default.',F(['pair with admission control:','--max-num-queued-reqs, --max-num-queued-tokens'],[0,1]));
+  makeWalk('w-cb','Static versus continuous batching with 3 slots',560,220,slides)})();
+
+/* ===== W9: prefix caching ===== */
+(function(){const I={};const bw=96;
+  const blocks=(y,lab,names,hotIdx,miss,salt)=>txt(10,y-6,lab,{fs:11.5,w:600})+names.map((n,i)=>box(10+i*(bw+18),y,bw,34,[n,'tokens '+(i*64)+'–'+(i*64+63)],hotIdx.includes(i),{fs:10.5,fill:miss&&miss.includes(i)?'#ffebee':'#e8f5e9',stroke:miss&&miss.includes(i)?'#e57373':'#43a047'})+(i?arrow(10+i*(bw+18)-18,y+17,10+i*(bw+18),y+17,hotIdx.includes(i)):'')).join('');
+  const N1=['system prompt','tool defs','few-shot','user turn 1'],N2=['system prompt','tool defs','few-shot','user turn 2'];
+  I.r1=h=>blocks(30,'Request 1: KV blocks of 64 tokens, each keyed by a hash of everything before it',N1,h?[0,1,2,3]:[],null);
+  I.r2=h=>blocks(110,'Request 2 from the same tenant',N2,h?[0,1,2]:[],[3]);
+  I.salt=h=>blocks(190,'Request 3 from another tenant, salted key',N1,[],[0,1,2,3]);
+  sceneWalk('w-prefix','Prefix caching with hashed 64-token blocks',470,240,I,[
+    {add:['r1'],cap:'Request 1 is prefilled, and its KV cache is stored in blocks of 64 tokens (the vLLM default since 0.34.0).',panel:F(['block key = hash(all tokens before + this block)'],0)},
+    {hot:['r1'],cap:'Each block\'s key depends on everything before it, so the keys form a chain.',panel:F(['key₂ = hash(key₁, block 2 tokens)'],0)},
+    {add:['r2'],hot:[],cap:'Request 2 starts with the same system prompt, tool definitions and few-shot examples.',panel:F(['same first 192 tokens'],0)},
+    {hot:['r2'],cap:'Its first three block keys match, so those blocks are cache hits and their prefill is skipped.',panel:F(['3 hits, 1 miss','TTFT saving ∝ shared fraction'],[0,1])},
+    {hot:[],cap:'Only the last block, the new user turn, is a miss and must be prefilled.',panel:F(['prefill only tokens 192–255'],0)},
+    {add:['salt'],cap:'A request from another tenant carries a different salt (vLLM cache_salt), so even identical text gets different keys and never hits.',panel:F(['key = hash(salt, tokens)'],0)},
+    {hot:['salt'],cap:'Without the salt, a faster response would reveal that someone else sent the same prefix: a timing side channel.',panel:F(['hit ⇒ faster ⇒ leaks information'],0)},
+    {hot:[],cap:'Evicted blocks can spill down a tier chain: GPU HBM, then host DRAM, then disk, object storage or other nodes.',panel:F(['HBM → DRAM → disk / object store / peers'],0)},
+    {hot:[],cap:'Agent loops with long, stable prefixes benefit most, and changing the block size from 16 to 64 means rechecking routers that assume 16.',panel:F(['block size: 16 → 64 tokens in vLLM 0.34.0'],0)}]);
+})();
+
+/* ===== W10: multi-LoRA ===== */
+(function(){const I={};
+  I.base=h=>box(170,90,190,50,['Base model in GPU memory','loaded once'],h,{fs:11.5});
+  I.host=h=>box(10,10,140,190,['','','Host RAM / SSD','1,000 adapters','a few MB each','','',''],h,{fs:11,fill:'#fff8e6',stroke:'#e0b44c'});
+  ['r1','r2','r3'].forEach((r,i)=>{I[r]=h=>box(420,30+i*60,110,34,[`request ${i+1}: adapter ${['A','K','A'][i]}`],h,{fs:10.5})+arrow(420,47+i*60,360,115,h)});
+  I.ad=h=>box(190,20,60,30,['A'],h,{fill:'#ede7f6',fs:12})+box(270,20,60,30,['K'],h,{fill:'#e0f2f1',fs:12})+arrow(150,60,190,35,h);
+  I.k=h=>box(170,160,190,40,['S-LoRA kernel: one batch,','several adapters'],h,{fs:11,fill:'#e8f5e9',stroke:'#43a047'});
+  sceneWalk('w-lora','Serving many fine-tuned adapters on one base model',540,210,I,[
+    {add:['base'],cap:'One base model is loaded into GPU memory once.',panel:F(['1 copy of the base weights'],0)},
+    {add:['host'],cap:'The 1,000 LoRA adapters, a few megabytes each, wait in host RAM or on SSD instead of in GPU memory.',panel:F(['1,000 full models would need terabytes'],0)},
+    {add:['r1','r2','r3'],cap:'Requests arrive, each naming the adapter for its customer or task.',panel:F(['routing by request ID'],0)},
+    {add:['ad'],cap:'Only the adapters needed right now, A and K, are swapped into GPU memory.',panel:F(['adapters loaded: 2'],0)},
+    {add:['k'],cap:'A specialized kernel (S-LoRA) runs the base model once for the whole batch and applies each request\'s own adapter in the same pass.',panel:F(['one batch, mixed adapters'],0)},
+    {hot:['r1','r3'],cap:'Requests 1 and 3 share adapter A, so it is loaded once and used twice.',panel:F(['adapter A: 2 requests'],0)},
+    {hot:['host'],cap:'When a new adapter is needed, it is fetched from host memory, which costs far less than loading a whole model.',panel:F(['swap cost: megabytes, not gigabytes'],0)},
+    {hot:['base'],cap:'Pioneered by LoRAX and S-LoRA, this is now built into vLLM and SGLang.',panel:''}]);
+})();
+
+classifyGame('g-fall',['Request queue','Timeout','Fallback model','Prefix cache salt','Admission control'],[
+  ['Enterprise customers must be served before free-tier ones.',0,'The two-queue RequestQueue serves high priority first.'],
+  ['A call hangs for 40 seconds and the user is still waiting.',1,'asyncio.wait_for cancels it and returns an error with partial output.'],
+  ['The main provider returns rate-limit errors.',2,'Fall back to another model, ideally from another vendor.'],
+  ['Two companies share one serving engine and one shared prompt cache.',3,'Salt keys per tenant to close the timing side channel.'],
+  ['A traffic spike makes the queue grow without limit and TTFT explode.',4,'vLLM\'s --max-num-queued-reqs returns a fast error instead.']]);
+
+wire(['q5-w','q5-o','q5-m'],()=>{const w=+$('#q5-w').value,o=+$('#q5-o').value,m=$('#q5-m').checked;const per=m?21:2.68;const n=(80-w-o)/per;
+  const say=$('#q5-say');say.className='say'+(m?' bad':'');
+  say.innerHTML=m?`With 64 query heads each 8K request needs about 21 GB, so batch 8 needs 8 × 21 = 168 GB, 8 times too high, and only ${Math.max(0,Math.floor(n))} request(s) would seem to fit.`:`Room for KV = 80 − ${w} − ${o} = ${80-w-o} GB. At 2.68 GB per 8K request: ${80-w-o} ÷ 2.68 = <b>${n.toFixed(1)}</b>, so roughly ${Math.floor(n)} requests. The source's "13 or 14" spans this range of weight and overhead sizes.`},{'q5-w':v=>v+' GB','q5-o':v=>v+' GB'});
+
+initPage();
+</script>
+</body>
+</html>

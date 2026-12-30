@@ -1,0 +1,849 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agentic RAG</title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:0 24px 80px}
+  .text{max-width:860px}
+  .crumb{font-size:13px;color:#777;margin:18px 0 6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px;line-height:1.6}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:44px 0 10px;scroll-margin-top:56px}
+  h3.sub{font-size:17px;margin:24px 0 8px;scroll-margin-top:56px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  a{color:#4f46e5}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8;white-space:pre-wrap;overflow-x:auto}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  table.sortable th{cursor:pointer;user-select:none;white-space:nowrap}
+  table.sortable th:after{content:" ⇅";color:#9c8fe0;font-size:12px}
+  table.sortable th.asc:after{content:" ▲";color:#4f46e5}
+  table.sortable th.desc:after{content:" ▼";color:#4f46e5}
+  table.sortable tr.hide{display:none}
+  input.filter{width:100%;box-sizing:border-box;font-size:14.5px;padding:7px 10px;border:1px solid #bbb;border-radius:6px;margin:6px 0 2px}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  dfn{font-style:normal;font-weight:700;color:#3730a3}
+  /* top bar */
+  .topbar{position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid #eee;margin:0 -24px;padding:8px 24px;display:flex;gap:16px;align-items:center;font-size:13.5px;color:#555;flex-wrap:wrap}
+  .topbar a{color:#4f46e5;text-decoration:none;font-weight:600}
+  .topbar .ttl{font-weight:600;color:#222;flex:1;min-width:200px}
+  .topbar .pbar{flex:0 0 180px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .topbar .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  .outline{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:8px;padding:10px 16px;margin:10px 0 18px;line-height:1.9;columns:2}
+  .outline a{color:#4f46e5;text-decoration:none;display:block;break-inside:avoid}
+  .outline a:hover{text-decoration:underline}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:16px;padding:14px 18px 4px;min-height:220px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work ul{margin:0 0 8px;padding-left:18px}.work li{font-size:13.5px;line-height:1.5;margin-bottom:3px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work tr.hot td{background:#ffc9de}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45;white-space:pre-wrap}
+  .f.hot{background:#ffc9de;border-color:#f48fb1;animation:fi .45s ease}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:66px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee;gap:10px}
+  .wrap footer select{font-size:14px;padding:5px 6px;border-radius:6px;border:1px solid #ccc}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer;font-family:inherit}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  svg .growx{transform-box:fill-box;transform-origin:0 50%;animation:gx .8s ease}
+  @keyframes gx{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  svg .growy{transform-box:fill-box;transform-origin:50% 100%;animation:gy .8s ease}
+  @keyframes gy{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  svg .fly{animation:fly .9s cubic-bezier(.3,.7,.3,1)}
+  @keyframes fly{from{transform:translate(var(--dx),var(--dy));opacity:.35}to{transform:translate(0,0);opacity:1}}
+  /* code */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555;gap:8px;flex-wrap:wrap}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  pre.show{margin:12px 0;background:#1e1e2e;color:#e4e4ef;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:12px 14px;border-radius:8px;overflow-x:auto;white-space:pre}
+  table.expl{border-collapse:collapse;width:100%;margin:10px 0}
+  table.expl td{border:1px solid #e3e3ea;padding:6px 10px;vertical-align:top;font-size:14.5px;line-height:1.5}
+  table.expl td:first-child{font-family:Menlo,Consolas,monospace;font-size:12.5px;white-space:pre;background:#1e1e2e;color:#e4e4ef;width:48%}
+  /* flip cards */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.two{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:110px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:24px}
+  .flip .t{font-weight:700;font-size:15.5px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  /* boxes and widgets */
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px;line-height:1.5}
+  .tryit h4:before{content:"🧪 Try it: ";color:#4f46e5}
+  .game h4:before{content:"🎮 Game: ";color:#4f46e5}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px;flex-wrap:wrap}
+  .row label{flex:0 0 280px}
+  .row input[type=range]{flex:1;min-width:160px}
+  .row .val{flex:0 0 110px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .row input[type=number],.row input[type=text],.row select{font-size:14px;padding:4px 6px;border:1px solid #bbb;border-radius:5px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .score{font-weight:700;color:#3730a3}
+  .lines{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#f7f7fb;border-radius:6px;padding:8px 10px;line-height:1.7;white-space:pre-wrap;margin-top:8px;overflow-x:auto}
+  .radios{display:flex;gap:14px;flex-wrap:wrap;font-size:14.5px;margin:6px 0}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 190px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .35s}
+  .bars .br .track i.good{background:#43a047}.bars .br .track i.bad{background:#e53935}
+  .bars .br span:last-child{flex:0 0 140px;font-variant-numeric:tabular-nums;font-weight:600}
+  table.mx{border-collapse:collapse;display:inline-table;vertical-align:top;margin:2px 8px 6px 0}
+  table.mx td{border:1px solid #d7d3ee;min-width:54px;height:26px;text-align:center;font-family:Menlo,Consolas,monospace;font-size:12.5px;padding:1px 4px;font-variant-numeric:tabular-nums;transition:background .3s}
+  table.mx th{font-size:11.5px;color:#666;font-weight:600;padding:0 6px}
+  table.mx caption{font-size:12.5px;font-weight:600;color:#444;text-align:left;padding-bottom:3px;white-space:nowrap}
+  table.mx input{width:52px;font-family:Menlo,Consolas,monospace;font-size:12.5px;text-align:center;border:1px solid #c9cdf6;border-radius:4px;padding:2px}
+  .mxrow{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:flex-start;margin:6px 0}
+  /* game items */
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:8px 12px;margin:7px 0;font-size:15px;line-height:1.5}
+  .item .btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  .item .btns button{font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{display:none;font-size:14px;color:#444;margin-top:6px}
+  .item.right .why,.item.wrong .why{display:block}
+  /* tabs */
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane p,.tabpane li{font-size:15px}
+  /* mcq */
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0;background:#fff}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px;line-height:1.5}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px;line-height:1.45}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none;line-height:1.55}
+  .mcq.done .fb{display:block}
+  .mcq.check:before{content:"✅ Check yourself";display:block;font-size:12.5px;color:#4f46e5;font-weight:700;margin-bottom:4px}
+  /* think first */
+  .think{background:#fff8e6;border:1px solid #f3d58a;border-radius:8px;padding:10px 14px;margin:12px 0;font-size:15px;line-height:1.6}
+  .think:before{content:"🤔 Think first";display:block;font-weight:700;color:#8a5a00;font-size:13px;margin-bottom:2px}
+  .think .reveal{margin-top:6px;font-size:13.5px;padding:4px 12px}
+  .think .ans{display:none;margin-top:8px;padding:8px 12px;background:#fff;border-radius:6px;border:1px solid #f3d58a}
+  .think.on .ans{display:block;animation:fi .3s ease}
+  /* question cards */
+  .qcard{border:1px solid #d7d3ee;border-radius:10px;margin:16px 0;background:#fff;scroll-margin-top:60px}
+  .qhead{display:flex;gap:12px;align-items:center;padding:12px 16px;background:#faf9ff;border-radius:10px 10px 0 0;border-bottom:1px solid #e6e4f5}
+  .qhead .qn{flex:0 0 auto;font-weight:700;color:#fff;background:#4f46e5;border-radius:6px;padding:2px 8px;font-size:13px}
+  .qhead h3{flex:1;margin:0;font-size:16.5px;line-height:1.4}
+  .qbody{padding:4px 18px 16px}
+  .qbody ol.bs{padding-left:22px}
+  .qbody ol.bs>li{margin-bottom:10px}
+  .qbody h4{font-size:15.5px;margin:20px 0 6px;color:#333}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .ccards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin:12px 0}
+  .ccard{border:1px solid #d7d3ee;border-radius:10px;padding:12px 14px;background:#faf9ff;font-size:14.5px;line-height:1.55}
+  .ccard .h{font-weight:700;font-size:15.5px;color:#3730a3;margin-bottom:4px}
+  .ccard .k{font-size:12.5px;color:#666;text-transform:uppercase;letter-spacing:.03em;margin-top:6px}
+  .summary{background:#f5f3ff;border:1px solid #d7d3ee;border-radius:10px;padding:12px 18px;margin:16px 0}
+  .flow{border:1px dashed #c9cdf6;border-radius:10px;padding:12px 14px;margin:14px 0;background:#fcfcff}
+  .flow .ft{font-size:13px;font-weight:700;color:#4f46e5;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+  .flow .ft button{font-size:12.5px;padding:3px 10px}
+  .chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0}
+  .chain .nd{border:1px solid #9c8fe0;background:#f5f3ff;border-radius:7px;padding:5px 9px;font-size:13px;line-height:1.35;max-width:220px;transition:background .3s,border-color .3s}
+  .chain .nd.hot{background:#ffc9de;border-color:#e91e63}
+  .chain .ar{color:#999;font-size:14px}
+  @media (max-width:900px){.stage{flex-direction:column}.cards{grid-template-columns:1fr 1fr}.outline{columns:1}}
+  .row .radios label{flex:0 0 auto}
+
+</style>
+</head>
+<body>
+<div class="page">
+<div class="topbar"><a href="../../index.html">← All lessons</a><span class="ttl">Agentic RAG</span><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI System Design Guide · Chapter 6: Retrieval Systems · Lesson 8</div>
+  <h1 class="title">Agentic RAG</h1>
+  <p class="source">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
+  <p class="lede">Plain RAG searches once and answers. Agentic RAG lets the model decide when to search again, what to search for, and when it has enough. This lesson walks through the main loop designs, shows how to keep the loop from costing too much, and covers two newer ideas: compiling the knowledge once up front, and a trap that appears when you train search agents on their own questions.</p>
+
+  <h2 id="about">What this chapter is about</h2>
+  <p><dfn>RAG (retrieval-augmented generation)</dfn> finds passages in your documents and gives them to a <dfn>large language model (LLM)</dfn> with the question. An <dfn>agent</dfn> is an LLM that can call tools, such as a search, and choose its own next step. <dfn>Agentic RAG</dfn> turns RAG from a linear pipeline into a reasoning loop: instead of retrieving once, the agent decides <i>when</i> and <i>what</i> to retrieve until the question is resolved.</p>
+  <p>The source names the dominant production patterns: Self-RAG (the model emits reflection tokens), Corrective RAG (a retrieval evaluator routes to corrections), Adaptive RAG (a classifier picks how deep the pipeline goes), <dfn>ReAct</dfn> over documents (the model alternates reasoning steps and tool calls), and multi-hop query decomposition. LangGraph is the most common runtime for stateful loops, and LlamaIndex Workflows is common for single-pipeline, retrieval-heavy variants. In 2026, managed search services started shipping the adaptive part as a setting, and a "compile the knowledge once" alternative appeared for workloads where the loop itself is the cost problem.</p>
+  <p>Six ideas come back again and again on this page. Click each card to flip it.</p>
+  <div class="cards">
+    <div class="flip"><div class="front"><div class="icon">🔄</div><div class="t">A loop</div>What changes from linear RAG?</div><div class="back">The model can check its evidence and search again. Quality rises on hard questions, and latency becomes variable: a 3 to 4 step loop takes about 8 to 12 s.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🪞</div><div class="t">Self-RAG and CRAG</div>How does the loop check itself?</div><div class="back">Self-RAG emits critic tokens such as Relevant and Supported. CRAG grades retrieval as correct, ambiguous or incorrect and routes to web search when it is weak.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🚦</div><div class="t">Adaptive effort</div>Must every query pay for the loop?</div><div class="back">No. A cheap first pass and a sufficiency check send easy queries straight to an answer; only the rest escalate, up to a cap.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">⚠️</div><div class="t">Silent failures</div>Can a search say "OK" and be wrong?</div><div class="back">Yes. 11 of 15 public research APIs ignored part of a request and still returned HTTP 200. Check results in the harness code as well as in the prompt.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">📦</div><div class="t">Compile once</div>Is there an alternative to the loop?</div><div class="back">Compile the corpus once into summaries, extracts and graphs, then query those. It pays when the same kinds of question repeat.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🤝</div><div class="t">Co-cheating</div>What goes wrong in self-training?</div><div class="back">A question writer and an answerer that judge each other drift into shared errors. Keep an independent verifier and audit labels by hand.</div><span class="hint">click to flip</span></div>
+  </div>
+  <h3 class="sub" id="s-toc">Table of Contents</h3>
+  <p>The page follows the source's own order. Click any line to jump to it.</p>
+  <div class="outline" id="toc">
+    <a href="#s-lin">1. Linear vs. Agentic RAG</a><a href="#s-self">2. Self-RAG (Self-Reflection)</a><a href="#s-crag">3. Corrective RAG (CRAG)</a><a href="#s-hop">4. Multi-Hop Reasoning Loops</a><a href="#s-plan">5. Agentic Filtering and Plan Revision</a><a href="#s-adapt">6. Adaptive Retrieval Effort</a><a href="#s-compile">7. Compile-Once Knowledge</a><a href="#s-train">8. Training Search Agents: The Co-Cheating Trap</a><a href="#s-iq">9. Interview Questions</a><a href="#s-ref">10. References</a><a href="#quiz">11. Quiz and summary</a>
+  </div>
+
+  <!-- ============ 1 ============ -->
+  <h2 id="s-lin">1. Linear vs. Agentic RAG</h2>
+  <table class="plain"><tr><th>Model</th><th>Linear RAG</th><th>Agentic RAG</th></tr>
+    <tr><td><b>Structure</b></td><td>Predetermined sequence</td><td>Dynamic loop</td></tr>
+    <tr><td><b>Self-correction</b></td><td>None</td><td>High (can retrieve again)</td></tr>
+    <tr><td><b>Query complexity</b></td><td>Simple (1 step)</td><td>Hard (multi-step)</td></tr>
+    <tr><td><b>Latency</b></td><td>Low (fixed)</td><td>Variable (several turns)</td></tr></table>
+  <p class="callout"><b>Principle from the source.</b> Use Agentic RAG when the query needs a "synthesized proof", an answer assembled from several pieces of evidence, rather than a single document match. Budget for it: a loop of 3 to 4 iterations typically takes 8 to 12 s end to end. If your product needs answers in under 3 s, route easy queries to a fast path (Adaptive RAG, section 6).</p>
+  <div class="box tryit" data-activity id="t-lat">
+    <h4>What does the mix of queries do to latency?</h4>
+    <p class="sub">The share of easy queries and the per-iteration time are example values; 8 to 12 s for 3 to 4 iterations is about 2.9 s per iteration, which we use as the default. The fast path is one iteration.</p>
+    <div class="row"><label>Easy queries (one retrieval is enough)</label><input type="range" id="lt-e" min="0" max="100" value="70"><span class="val" id="lt-e-v"></span></div>
+    <div class="row"><label>Iterations for a hard query</label><input type="range" id="lt-n" min="2" max="6" value="4"><span class="val" id="lt-n-v"></span></div>
+    <div class="row"><label>Seconds per iteration</label><input type="range" id="lt-s" min="10" max="50" value="29"><span class="val" id="lt-s-v"></span></div>
+    <div class="stats"><div class="stat"><div class="v" id="lt-a"></div><div class="l">every query loops</div></div><div class="stat"><div class="v" id="lt-b"></div><div class="l">with a fast path</div></div><div class="stat"><div class="v" id="lt-f"></div><div class="l">easy queries answered within</div></div><div class="stat"><div class="v" id="lt-o"></div><div class="l">under 3 s?</div></div></div>
+    <div class="lines" id="lt-lines"></div>
+  </div>
+
+  <!-- ============ 2 ============ -->
+  <h2 id="s-self">2. Self-RAG (Self-Reflection)</h2>
+  <p>Introduced by Asai et al. (2023, published at ICLR 2024), <dfn>Self-RAG</dfn> trains the model to emit <dfn>critic tokens</dfn>, special output words that grade its own work.</p>
+  <ol>
+    <li><b>Retrieve:</b> the model pulls the top-K chunks.</li>
+    <li><b>Evaluate:</b> is the information relevant? The critic token is <code>Relevant</code>.</li>
+    <li><b>Generate:</b> is the answer supported by the chunks? The critic token is <code>Supported</code>.</li>
+    <li><b>Iterate:</b> if the answer is not supported, the model <i>automatically</i> triggers a broader search.</li>
+  </ol>
+</div>
+<div id="w-self"></div>
+<div class="text">
+
+  <!-- ============ 3 ============ -->
+  <h2 id="s-crag">3. Corrective RAG (CRAG)</h2>
+  <p><dfn>Corrective RAG (CRAG)</dfn> adds a reliability layer between retrieval and generation. A retrieval evaluator grades what came back, and the grade picks the route:</p>
+  <ul>
+    <li><b>Correct:</b> generate directly.</li>
+    <li><b>Ambiguous:</b> use a web-search tool to supplement the retrieved chunks.</li>
+    <li><b>Incorrect:</b> discard the context and use external search or fallback logic.</li>
+  </ul>
+</div>
+<div id="w-crag"></div>
+<div class="text">
+  <div class="box tryit" data-activity id="t-crag">
+    <h4>Route a retrieval with CRAG</h4>
+    <p class="sub">The evaluator gives each retrieved chunk a relevance score. The two thresholds are example values; the source does not fix them. If the best chunk is at or above the upper threshold the retrieval is correct, below the lower one it is incorrect, and in between it is ambiguous.</p>
+    <div class="row"><label>Scores of the retrieved chunks</label><input type="text" id="cr-s" value="0.42, 0.55, 0.38" style="width:200px"></div>
+    <div class="row"><label>Upper threshold (correct)</label><input type="range" id="cr-u" min="30" max="95" value="70"><span class="val" id="cr-u-v"></span></div>
+    <div class="row"><label>Lower threshold (incorrect)</label><input type="range" id="cr-l" min="5" max="70" value="30"><span class="val" id="cr-l-v"></span></div>
+    <div class="say" id="cr-say"></div>
+  </div>
+  <div class="box game" data-activity id="g-crag">
+    <h4>Self-RAG or CRAG?</h4>
+    <p class="sub">Each line describes a mechanism. Pick the pattern it belongs to.</p>
+    <div class="items"></div>
+    <p class="score"></p>
+  </div>
+
+  <!-- ============ 4 ============ -->
+  <h2 id="s-hop">4. Multi-Hop Reasoning Loops</h2>
+  <p>A <dfn>multi-hop question</dfn> needs one answer before the next search can be written. The source's example is "Who is the CEO of the company that acquired GitHub?":</p>
+  <ol>
+    <li><b>Hop 1:</b> search for "Who acquired GitHub?" The result is Microsoft.</li>
+    <li><b>Hop 2:</b> search for "CEO of Microsoft". The result is Satya Nadella.</li>
+  </ol>
+  <p><b>Agentic pattern.</b> The agent keeps a <dfn>state object</dfn>, a small record of what it knows so far, and updates its current <dfn>sub-goal</dfn> after every retrieval until the chain is complete. The code below runs that loop over a tiny example index we wrote.</p>
+</div>
+<div id="w-hop"></div>
+<div class="text">
+  <div class="code" data-src="py-hop" data-name="multi_hop.py"></div>
+  <table class="expl">
+    <tr><td>INDEX = {...}</td><td>A tiny stand-in search index: each question maps to a short passage. Our example data.</td></tr>
+    <tr><td>state = {...}</td><td>The state object: the original question, the facts found so far, and the current sub-goal.</td></tr>
+    <tr><td>search(state["subgoal"])</td><td>One hop: retrieve for the current sub-goal only.</td></tr>
+    <tr><td>state["subgoal"] = ...</td><td>After each hop, the next sub-goal is written using the fact just found, so "the company" becomes "Microsoft".</td></tr>
+    <tr><td>max_hops = 4</td><td>A cap on the loop, so a chain that never completes still stops.</td></tr>
+  </table>
+
+  <!-- ============ 5 ============ -->
+  <h2 id="s-plan">5. Agentic Filtering and Plan Revision</h2>
+  <p>Modern agents use <b>sub-step plans</b>.</p>
+  <ul>
+    <li>Instead of one big retrieval, the agent writes a plan: "First I will check our internal database for X, then I will look at the public API for Y."</li>
+    <li><b>Revised planning:</b> if step 1 fails, the agent <i>rewrites</i> step 2.</li>
+    <li><b>Know when a step failed.</b> A search tool can ignore part of a request and still return <dfn>HTTP 200</dfn>, the "success" status code. A November 2026 study (arXiv 2611.20595) found that 11 of 15 public research APIs did this, inflating counts by up to 691 times. Showing the model a warning left about 70% of answers on the injected faults wrong. Withholding the faulty result cut that to under 2%. So enforce it in the <dfn>harness</dfn>, the code around the model that runs its tool calls: reject filter names that are not in the tool's schema, and check that a filtered count never exceeds the unfiltered one. See <a href="../07-agentic-systems/07-error-handling-and-recovery.html">Error Handling and Recovery</a>.</li>
+  </ul>
+</div>
+<div id="w-plan"></div>
+<div class="text">
+  <div class="box tryit" data-activity id="t-guard">
+    <h4>A harness check that catches a silent failure</h4>
+    <p class="sub">The agent calls a search tool with a filter. The fake API below silently ignores filter names it does not know, as 11 of the 15 studied APIs did. Turn the harness checks on and off.</p>
+    <div class="row"><label>Filter name the agent sends</label><select id="gd-f"><option value="year">year (in the schema)</option><option value="yr">yr (a typo, not in the schema)</option><option value="published_year">published_year (not in the schema)</option></select></div>
+    <div class="row"><label>Filter value</label><input type="number" id="gd-v" value="2024" style="width:90px"></div>
+    <div class="row"><label>Harness: reject unknown filter names</label><select id="gd-a"><option value="1">On</option><option value="0">Off</option></select></div>
+    <div class="row"><label>Harness: filtered count must not exceed unfiltered</label><select id="gd-b"><option value="1">On</option><option value="0">Off</option></select></div>
+    <div class="lines" id="gd-lines"></div>
+    <div class="say" id="gd-say"></div>
+  </div>
+
+  <!-- ============ 6 ============ -->
+  <h2 id="s-adapt">6. Adaptive Retrieval Effort</h2>
+  <p>The cost problem with agentic RAG is that every query pays for the loop, including the simple ones that a single retrieval would have answered. <dfn>Adaptive RAG</dfn> fixes this with a router, and in 2026 the router became a managed setting.</p>
+  <p><b>Foundry IQ</b> (named Azure AI Search until a November 2026 rename) is the clearest example. Its timeline, by REST API version:</p>
+  <div class="tabs box">
+    <div class="tabbar"><button class="on">2026-04-01</button><button>2026-10-01</button><button>2026-11-01-preview</button><button>Knowledge sources</button></div>
+    <div class="tabpane on"><p>Extractive retrieval became generally available (GA).</p></div>
+    <div class="tabpane"><p>LLM query planning, answer synthesis, and the <code>low</code> and <code>medium</code> efforts became GA. The <code>auto</code> effort (<code>"retrievalReasoningEffort": {"kind": "auto"}</code>) is still preview and is not supported in this version. Indexed Azure SQL is GA in this version.</p></div>
+    <div class="tabpane"><p>The <code>auto</code> effort needs two models on the knowledge base: Microsoft Retriever 1 plus one external planning model. It runs a lightweight retrieval pass first, and escalates to LLM query planning (up to medium effort) only when grounding is insufficient. Query hints, also introduced in preview, let the planner generate filters and boosts.</p></div>
+    <div class="tabpane"><p>Knowledge sources added in June 2026 (MCP servers, Fabric, Azure SQL) let one retrieve call fan out beyond search indexes. Check every source other than indexed Azure SQL for preview or GA status before you depend on it.</p></div>
+  </div>
+  <p>The source's flow for adaptive effort is drawn in the walkthrough. <dfn>Grounding</dfn> here means the retrieved evidence that supports an answer.</p>
+</div>
+<div id="w-adapt"></div>
+<div class="text">
+  <p><b>Buy it or build it, the design is the same:</b> a cheap first pass, an explicit sufficiency check, a capped number of escalations, and a defined failure path. Evaluate the sufficiency check hardest, because a lenient one silently turns adaptive RAG back into linear RAG.</p>
+  <p><b>If a decision model runs the check.</b> A <a href="../02-model-landscape/05-decision-models-and-decision-apis.html">decision model</a> is a model trained to pick one answer from typed options. Give it an explicit "insufficient evidence" option. In a December 2026 test of three open decision models on 11 datasets (arXiv 2612.16699), removing the needed context made 33% to 39% of cases confidently wrong. Adding that one option plus an instruction sentence cut it to 2% to 4%, with accuracy within a point when the context was sufficient. Hosted models were not tested, and other work finds several models rarely pick a no-answer option, so measure its recall on your own unanswerable queries. The failure path matters just as much: a loop with no acceptable way to stop will find an unacceptable one (<a href="../07-agentic-systems/13-long-running-and-async-agents.html">Long-Running and Async Agents</a>).</p>
+  <div class="box tryit" data-activity id="t-adapt">
+    <h4>Simulate adaptive effort on 1,000 queries</h4>
+    <p class="sub">Each simulated query (random example data) has a difficulty. The cheap pass succeeds on easy ones; each planning round has a chance to fix the rest. The sufficiency check can be lenient: it then passes some insufficient answers, which is the failure the source warns about. Costs are in units of one cheap pass, and a planning round costing 4 units is our example value.</p>
+    <div class="row"><label>Queries the cheap pass grounds well</label><input type="range" id="ad-e" min="10" max="95" value="70"><span class="val" id="ad-e-v"></span></div>
+    <div class="row"><label>Chance a planning round grounds a hard query</label><input type="range" id="ad-p" min="10" max="90" value="60"><span class="val" id="ad-p-v"></span></div>
+    <div class="row"><label>Max escalations (budget)</label><input type="range" id="ad-m" min="0" max="4" value="2"><span class="val" id="ad-m-v"></span></div>
+    <div class="row"><label>Check leniency: insufficient answers let through</label><input type="range" id="ad-l" min="0" max="80" value="0"><span class="val" id="ad-l-v"></span></div>
+    <div class="stats"><div class="stat"><div class="v" id="ad-g"></div><div class="l">well-grounded answers</div></div><div class="stat"><div class="v" id="ad-w"></div><div class="l">confidently wrong</div></div><div class="stat"><div class="v" id="ad-c"></div><div class="l">answered with a caveat or escalated</div></div><div class="stat"><div class="v" id="ad-u"></div><div class="l">average cost per query</div></div></div>
+    <div class="lines" id="ad-lines"></div>
+  </div>
+  <div class="box tryit" data-activity id="t-ins">
+    <h4>The "insufficient evidence" option, in numbers</h4>
+    <p class="sub">The share of queries whose needed context is missing is an example value. The error rates are the study's ranges; we use their middles, 36% and 3%.</p>
+    <div class="row"><label>Queries arriving without the needed context</label><input type="range" id="in-m" min="1" max="50" value="10"><span class="val" id="in-m-v"></span></div>
+    <div class="row"><label>Queries per day (example value)</label><input type="number" id="in-q" value="50000" min="1" style="width:110px"></div>
+    <div class="lines" id="in-lines"></div>
+  </div>
+
+  <!-- ============ 7 ============ -->
+  <h2 id="s-compile">7. Compile-Once Knowledge</h2>
+  <p>Agentic RAG re-derives structure from raw chunks on every query. <dfn>Knowledge compilation</dfn> moves that work to <dfn>ingestion</dfn>, the time documents are loaded: compile the corpus once into structured artifacts, then let agents query the artifacts.</p>
+  <div class="ccards">
+    <div class="ccard"><div class="h">Pinecone Nexus</div><p>Public preview July 1, GA August 6, 2026. A subject-matter expert's description of the work becomes a <dfn>Manifest</dfn> (entities, relationships, answer shapes). Nexus compiles source documents into summaries, structured extracts and entity-relationship graphs, and agents query them in one call through the KnowQL language. The data plane runs in the customer's AWS, GCP or Azure account, and the compiled layer can be exported.</p><p class="k">Vendor-reported: on tau-Knowledge, GPT-5.5 with Nexus held accuracy (47.4% against 46.4% without) at 77% lower cost per task with about 35% fewer model calls. In the preview, an EU case-law test reached 87% against 45% for an agentic RAG baseline, with about 9 times fewer tokens.</p></div>
+    <div class="ccard"><div class="h">Cohere Compass Cloud</div><p>Private beta, September 25, 2026. A managed stack that parses, embeds (dense plus sparse), indexes, retrieves with permissions and reranks. It is exposed through a dedicated <dfn>MCP server</dfn> (a standard way of offering tools to agents), so agents can narrow the corpus step by step.</p></div>
+  </div>
+  <table class="plain"><tr><th>Dimension</th><th>Agentic RAG loop</th><th>Compile-once knowledge</th></tr>
+    <tr><td>Cost profile</td><td>Per query (several LLM and search calls)</td><td>Up front (compilation), plus re-compilation on change</td></tr>
+    <tr><td>Best for</td><td>Open-ended questions over a changing corpus</td><td>Repeated question shapes over a domain with stable structure</td></tr>
+    <tr><td>Failure mode</td><td>Latency and cost blowups, non-determinism</td><td>Knowledge drift between compilations; questions the Manifest did not anticipate</td></tr>
+    <tr><td>Who maintains it</td><td>Engineers tune the loop</td><td>A domain expert maintains the Manifest</td></tr></table>
+  <p><b>Read the results with care.</b> Both Nexus results are vendor-run, and the case-law comparison is against an agentic RAG baseline of the vendor's choosing. Anthropic's November 2026 memory study points the same way, with a limit. Over a 350,000-file corpus, a compiled wiki plus search scored 61%, against 53% for search alone and 48% for the wiki alone, while saving about 20,000 tokens per question (vendor-reported, 25 questions, one corpus). It gained nothing when one document held the answer. So compile to add a layer on top of the index, and keep the index. Give each compiled page a single writer: in the same study, parallel agents overwrote each other and kept only 41 of 57 contract facts, which is 41 ÷ 57 = 72%.</p>
+  <p><b>The structural argument holds regardless.</b> If most queries ask the same few kinds of question, paying once to structure the corpus beats paying on every query to rediscover the structure. GraphRAG's community summaries are an earlier form of the same idea; see <a href="07-graph-rag.html">GraphRAG</a>.</p>
+</div>
+<div id="w-comp"></div>
+<div class="text">
+  <div class="box tryit" data-activity id="t-be">
+    <h4>When does compiling pay back?</h4>
+    <p class="sub">All costs are example values. Compiling has a fixed cost each time the corpus is re-compiled; each compiled query is cheaper. Queries outside the Manifest's question shapes still fall back to the loop.</p>
+    <div class="row"><label>Loop cost per query ($)</label><input type="number" id="be-l" value="0.08" step="0.01" min="0" style="width:90px"></div>
+    <div class="row"><label>Compiled query cost ($)</label><input type="number" id="be-c" value="0.02" step="0.01" min="0" style="width:90px"></div>
+    <div class="row"><label>Compilation cost per re-compile ($)</label><input type="number" id="be-k" value="3000" min="0" style="width:90px"></div>
+    <div class="row"><label>Queries per month</label><input type="number" id="be-q" value="100000" min="0" style="width:110px"></div>
+    <div class="row"><label>Re-compiles per month</label><input type="range" id="be-r" min="0" max="30" value="1"><span class="val" id="be-r-v"></span></div>
+    <div class="row"><label>Queries that match the Manifest's shapes</label><input type="range" id="be-m" min="0" max="100" value="80"><span class="val" id="be-m-v"></span></div>
+    <div class="lines" id="be-lines"></div>
+    <div class="say" id="be-say"></div>
+  </div>
+
+  <!-- ============ 8 ============ -->
+  <h2 id="s-train">8. Training Search Agents: The Co-Cheating Trap</h2>
+  <p>Teams that train their own retrieval agents with <dfn>RL (reinforcement learning)</dfn>, where a model learns from a reward signal, increasingly use <dfn>self-evolution</dfn>. A proposer model writes questions from documents, a solver learns to answer them, and agreement between the two is the reward. "False Frontiers" (arXiv 2609.39102, September 30, 2026) shows the two <b>co-cheat</b>: they converge on shared errors, so the in-loop reward rises while externally audited label correctness stagnates or falls.</p>
+  <ul>
+    <li><b>Multi-sample verification barely helps.</b> The <dfn>false-agreement mass</dfn>, the share of cases where proposer and solver agree on a wrong answer, drops only from 6.1% to 5.7% (4B model) and from 8.8% to 7.2% (9B).</li>
+    <li><b>CrossFit</b> splits the document set in two. Questions from one half are scored by an auxiliary solver trained only on the other half, so it cannot share the proposer's errors. False agreement falls to 3.0% and 3.7%. At Qwen3.5-4B and 9B it improves the average across seven search benchmarks by 8.8 and 8.4 points over coupled self-evolution, and by 8.7 and 7.8 points over Search-R1.</li>
+  </ul>
+  <p><b>Simulation helps on the cost side.</b> Ai2's DR Tulu 2 (arXiv 2612.02821, December 2026) trained in simulated search environments and cut the search wait per <dfn>rollout</dfn> (one practice attempt) 233 times, with no observed gap to real search across three domains. Its 4B model led open deep-research agents on 9 of 10 benchmarks (author-reported).</p>
+  <p class="callout"><b>The general lesson for any loop that trains on data it made itself.</b> Never let the component that generates the labels also be the only judge of them. Hold out an independent verifier, and audit a sample of labels by hand.</p>
+</div>
+<div id="w-cheat"></div>
+<div class="text">
+  <div class="box tryit" data-activity id="t-cf">
+    <h4>How much does CrossFit cut false agreement?</h4>
+    <p class="sub">The rates are the paper's. Set how many self-generated training questions you make (an example value).</p>
+    <div class="row"><label>Model size</label><select id="cf-s"><option value="4">4B</option><option value="9">9B</option></select></div>
+    <div class="row"><label>Training questions</label><input type="number" id="cf-n" value="100000" min="1" style="width:110px"></div>
+    <div class="bars" id="cf-bars"></div>
+    <div class="lines" id="cf-lines"></div>
+  </div>
+
+  <!-- ============ 9 ============ -->
+  <h2 id="s-iq">9. Interview Questions</h2>
+  <section class="qcard" id="q1"><div class="qhead"><span class="qn">Q1</span><h3>What is the "Reasoning-Retrieval Balance" in Agentic RAG?</h3></div><div class="qbody">
+    <div class="think">Every extra turn costs tokens and time. How would you cap turns, hide round-trip latency, and avoid looping at all for easy questions?<br><button class="reveal">Show the answer outline</button><div class="ans">Find the retrieval threshold: a token budget of 3 to 5 turns, speculative retrieval for the next 2 steps in parallel, and an adaptive gate (one hybrid-plus-rerank pass with a sufficiency check) in front, escalating only on failure.</div></div>
+    <h4>The answer, step by step</h4>
+    <ol class="bs">
+      <li><b>The cost.</b> Every reasoning turn in an agentic loop adds token cost and user latency.</li>
+      <li><b>The goal.</b> Find the "retrieval threshold", the point where more turns stop paying.</li>
+      <li><b>Token-budgeting.</b> Allow the agent only 3 to 5 turns before forcing a final answer.</li>
+      <li><b>Speculative retrieval.</b> The agent predicts its next 2 steps and retrieves for both at the same time, which cuts round-trip latency.</li>
+      <li><b>The adaptive gate.</b> The cheapest turn is the one you never take, so put a single hybrid-plus-rerank pass with a sufficiency check in front, and escalate to planning only on failure. Foundry IQ (formerly Azure AI Search) ships this in preview as <code>retrievalReasoningEffort</code> with <code>kind: "auto"</code>.</li>
+    </ol>
+    <div class="box tryit" data-activity id="t-spec">
+      <h4>Speculative retrieval saves round trips</h4>
+      <p class="sub">Each turn waits for one search round trip. Speculation fetches 2 steps ahead at once. The times are example values, and we assume every guess is right.</p>
+      <div class="row"><label>Turns</label><input type="range" id="sp-t" min="1" max="5" value="4"><span class="val" id="sp-t-v"></span></div>
+      <div class="row"><label>Search round trip (ms)</label><input type="range" id="sp-r" min="50" max="1000" step="50" value="400"><span class="val" id="sp-r-v"></span></div>
+      <div class="row"><label>Model thinking per turn (ms)</label><input type="range" id="sp-m" min="200" max="3000" step="100" value="1500"><span class="val" id="sp-m-v"></span></div>
+      <div class="lines" id="sp-lines"></div>
+    </div>
+    <h4>Follow-ups interviewers ask</h4>
+    <div class="cards two">
+      <div class="flip"><div class="front"><div class="t">What if the speculation guesses wrong?</div></div><div class="back">You paid for a search you do not use, and the next turn still needs its own round trip. It trades extra search cost for lower latency.</div><span class="hint">click</span></div>
+      <div class="flip"><div class="front"><div class="t">What happens when the budget runs out?</div></div><div class="back">Step 3: the agent is forced to give a final answer, ideally with a caveat when the evidence is thin.</div><span class="hint">click</span></div>
+    </div>
+    <div class="mcq check" data-ans="1"><div class="q">How many turns does the source's token budget allow?</div><button class="opt">1</button><button class="opt">3 to 5</button><button class="opt">10 to 20</button><button class="opt">Unlimited</button><div class="fb">Then the agent must give a final answer.</div></div>
+  </div></section>
+  <section class="qcard" id="q2"><div class="qhead"><span class="qn">Q2</span><h3>Why does Agentic RAG often lead to higher quality but lower "Reliability" (Determinism)?</h3></div><div class="qbody">
+    <div class="think">If the model chooses its path at every step, what happens when the user rephrases the question slightly? How could you limit the paths without removing the choice?<br><button class="reveal">Show the answer outline</button><div class="ans">The model decides its path at every step, so a small change in the query can pick another tool and give another answer format. Constrained frameworks such as LangGraph or DSPy fix the graph of possible paths; only the choice between them stays stochastic.</div></div>
+    <h4>The answer, step by step</h4>
+    <ol class="bs">
+      <li><b>Non-deterministic.</b> The model decides its path at every step.</li>
+      <li><b>The effect.</b> A small change in the user query can make the agent pick a different tool or search strategy, which leads to a different answer format.</li>
+      <li><b>The mitigation.</b> <dfn>Constrained agent frameworks</dfn> such as LangGraph or DSPy strictly define the graph of possible paths, even though the choice <i>between</i> those paths is still <dfn>stochastic</dfn> (random to some degree).</li>
+    </ol>
+    <h4>Follow-ups interviewers ask</h4>
+    <div class="cards two">
+      <div class="flip"><div class="front"><div class="t">Why does a fixed graph help reliability?</div></div><div class="back">Every possible path can be tested in advance, so the output format and the tools used are known, even if the route varies.</div><span class="hint">click</span></div>
+      <div class="flip"><div class="front"><div class="t">Where does the quality gain come from?</div></div><div class="back">The model can re-retrieve and switch sources when evidence is weak, which a linear pipeline cannot do.</div><span class="hint">click</span></div>
+    </div>
+    <div class="mcq check" data-ans="3"><div class="q">What do LangGraph and DSPy constrain?</div><button class="opt">The model's weights</button><button class="opt">The embedding size</button><button class="opt">Nothing</button><button class="opt">The graph of possible paths the agent can take</button><div class="fb">The choice between paths stays stochastic.</div></div>
+  </div></section>
+  <section class="qcard" id="q3"><div class="qhead"><span class="qn">Q3</span><h3>When would you compile knowledge up front instead of running an agentic retrieval loop?</h3></div><div class="qbody">
+    <div class="think">Think about how often the same kinds of question come back, how fast the corpus changes, and who would maintain the schema. Would you pick one approach or run both?<br><button class="reveal">Show the answer outline</button><div class="ans">When question shapes repeat and the domain is stable. Not when the corpus changes faster than you can re-compile, questions are open-ended, or no domain owner maintains the schema. Run both: compiled artifacts for known shapes, a loop as fallback, and watch the fallback rate.</div></div>
+    <h4>The answer, step by step</h4>
+    <ol class="bs">
+      <li><b>When:</b> the question shapes repeat and the domain structure is stable.</li>
+      <li><b>Why.</b> If 80% of queries are variants of "which clauses in contract X conflict with policy Y" or "what is the status of entity Z", an agent rediscovering that structure from chunks on every query pays the same cost thousands of times.</li>
+      <li><b>What compiling does.</b> Compiling once (entities, relationships, typed extracts, as Pinecone Nexus or a GraphRAG-style index does) moves that cost to ingestion and makes each query one structured call.</li>
+      <li><b>When not to compile:</b> the corpus changes faster than you can re-compile; the questions are open-ended research; or there is no domain owner to maintain the schema. A stale or incomplete compiled layer answers confidently and wrongly.</li>
+      <li><b>In practice, run both.</b> Compiled artifacts handle the known question shapes, an agentic RAG fallback over raw chunks handles everything else, and the <dfn>fallback rate</dfn> (the share of queries that needed the fallback) is the signal that the schema needs to grow.</li>
+    </ol>
+    <h4>Follow-ups interviewers ask</h4>
+    <div class="cards two">
+      <div class="flip"><div class="front"><div class="t">The fallback rate climbs from 10% to 35%. What does it mean?</div></div><div class="back">Step 5: users are asking question shapes the Manifest does not cover, so the schema needs to grow.</div><span class="hint">click</span></div>
+      <div class="flip"><div class="front"><div class="t">Why one writer per compiled page?</div></div><div class="back">In Anthropic's study, parallel agents overwrote each other and kept only 41 of 57 contract facts.</div><span class="hint">click</span></div>
+    </div>
+    <div class="mcq check" data-ans="0"><div class="q">The corpus is a news feed that changes every few minutes, and questions are open-ended. Which approach?</div><button class="opt">An agentic RAG loop</button><button class="opt">Compile once</button><button class="opt">Compile hourly with no index</button><button class="opt">Neither</button><div class="fb">Fast change and open-ended questions both argue against compiling.</div></div>
+  </div></section>
+
+  <!-- ============ 10 ============ -->
+  <h2 id="s-ref">10. References</h2>
+  <ul>
+    <li>Asai et al. "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection" (2023)</li>
+    <li>Yan et al. "Corrective Retrieval Augmented Generation (CRAG)" (2024)</li>
+    <li>Jeong et al. "Adaptive-RAG: Learning to Adapt Retrieval-Augmented Large Language Models through Question Complexity" (2024)</li>
+    <li>LangChain. "Agentic RAG with LangGraph" (2025)</li>
+    <li><a href="https://learn.microsoft.com/en-us/azure/search/whats-new">Microsoft. "What's new in Foundry IQ (Azure AI Search)"</a></li>
+    <li><a href="https://www.pinecone.io/blog/pinecone-nexus-generally-available/">Pinecone. "Pinecone Nexus is generally available" (Aug 2026)</a></li>
+    <li><a href="https://arxiv.org/abs/2609.39102">"False Frontiers" (arXiv 2609.39102, Sep 2026)</a></li>
+    <li><a href="https://arxiv.org/abs/2611.20595">SilentGuard: API faults that still return HTTP 200 (arXiv 2611.20595, Nov 2026)</a></li>
+    <li><a href="https://arxiv.org/abs/2612.16699">Decision models under missing context (arXiv 2612.16699, Dec 2026)</a></li>
+    <li><a href="https://www.anthropic.com/research/components-of-agent-memory">Anthropic. "The components of agent memory" (Nov 2026)</a></li>
+    <li><a href="https://arxiv.org/abs/2612.02821">Ai2. DR Tulu 2 (arXiv 2612.02821, Dec 2026)</a></li>
+  </ul>
+  <p>Previous lesson: <a href="07-graph-rag.html">GraphRAG</a>. Next lesson: <a href="09-advanced-retrieval-patterns.html">Advanced Retrieval Patterns</a>.</p>
+
+  <!-- ============ quiz ============ -->
+  <h2 id="quiz">11. Quiz</h2>
+  <p>Eight questions on the whole page. Score: <span class="score" id="quiz-score">0 answered</span></p>
+  <div id="quiz">
+    <div class="mcq" data-ans="2"><div class="q">1. About how long does a 3 to 4 iteration agentic loop take end to end?</div><button class="opt">Under 1 s</button><button class="opt">2 to 3 s</button><button class="opt">8 to 12 s</button><button class="opt">1 minute</button><div class="fb">So route easy queries to a fast path if you need sub-3 s responses.</div></div>
+    <div class="mcq" data-ans="0"><div class="q">2. In Self-RAG, what happens when the critic says the answer is not Supported?</div><button class="opt">The model triggers a broader search automatically</button><button class="opt">The answer is shown anyway</button><button class="opt">The query is deleted</button><button class="opt">A human is paged</button><div class="fb">Step 4: iterate with a broader search.</div></div>
+    <div class="mcq" data-ans="3"><div class="q">3. CRAG grades a retrieval as ambiguous. What does it do?</div><button class="opt">Generate directly</button><button class="opt">Discard everything</button><button class="opt">Stop</button><button class="opt">Supplement with a web-search tool</button><div class="fb">Correct → generate; ambiguous → supplement; incorrect → discard and search externally.</div></div>
+    <div class="mcq" data-ans="1"><div class="q">4. In the GitHub example, what does hop 2 search for?</div><button class="opt">"Who acquired GitHub?"</button><button class="opt">"CEO of Microsoft"</button><button class="opt">"GitHub CEO"</button><button class="opt">"Satya Nadella"</button><div class="fb">Hop 1's result, Microsoft, becomes part of the next sub-goal.</div></div>
+    <div class="mcq" data-ans="2"><div class="q">5. A search API ignores an unknown filter and returns HTTP 200. What did the study find works best?</div><button class="opt">Show the model a warning</button><button class="opt">Retry the call</button><button class="opt">Withhold the faulty result, enforced in the harness</button><button class="opt">Ask the user</button><div class="fb">Warnings left about 70% wrong; withholding cut it to under 2%.</div></div>
+    <div class="mcq" data-ans="0"><div class="q">6. What does adding an "insufficient evidence" option do for a decision model judging sufficiency?</div><button class="opt">Cuts confidently wrong answers on missing context from 33–39% to 2–4%</button><button class="opt">Makes it slower</button><button class="opt">Lowers accuracy by 20 points</button><button class="opt">Nothing</button><div class="fb">Accuracy stayed within a point when the context was sufficient.</div></div>
+    <div class="mcq" data-ans="3"><div class="q">7. In Anthropic's study, what scored highest?</div><button class="opt">Search alone (53%)</button><button class="opt">Wiki alone (48%)</button><button class="opt">Parallel agents</button><button class="opt">Compiled wiki plus search (61%)</button><div class="fb">Compile to add a layer, and keep the index.</div></div>
+    <div class="mcq" data-ans="1"><div class="q">8. How does CrossFit stop co-cheating?</div><button class="opt">More samples per question</button><button class="opt">An auxiliary solver trained on the other half of the documents scores the questions</button><button class="opt">A bigger proposer</button><button class="opt">Removing the reward</button><div class="fb">It cannot share the proposer's errors, so false agreement falls to 3.0% and 3.7%.</div></div>
+  </div>
+  <div class="summary">
+    <h3 class="sub" style="margin-top:4px">Summary</h3>
+    <ul>
+      <li>Agentic RAG is a loop that decides when and what to retrieve. Use it for answers that need synthesized proof, and budget about 8 to 12 s for 3 to 4 iterations.</li>
+      <li>Self-RAG grades itself with critic tokens; CRAG routes correct, ambiguous and incorrect retrievals; multi-hop loops keep a state object and update the sub-goal after each hop.</li>
+      <li>Plans should be revised when a step fails, and failures must be caught in the harness, because APIs can return HTTP 200 while ignoring part of the request.</li>
+      <li>Adaptive effort puts a cheap pass and a strict sufficiency check in front, caps escalations and defines a failure path; give a decision-model check an "insufficient evidence" option.</li>
+      <li>Compile once when question shapes repeat and the domain is stable, keep the index as a fallback, and in self-training never let the label maker be the only judge.</li>
+    </ul>
+  </div>
+</div>
+</div>
+<script id="py-hop" type="text/plain">
+# A multi-hop loop with a state object (the index is our tiny example data)
+INDEX = {
+    "who acquired github": "GitHub was acquired by Microsoft.",
+    "ceo of microsoft": "Satya Nadella is the CEO of Microsoft.",
+}
+
+def search(query):
+    return INDEX.get(query.lower().strip("?"), "no result")
+
+state = {
+    "question": "Who is the CEO of the company that acquired GitHub?",
+    "facts": [],
+    "subgoal": "Who acquired GitHub?",
+}
+max_hops = 4
+for hop in range(1, max_hops + 1):
+    passage = search(state["subgoal"])
+    print(f"Hop {hop}: search '{state['subgoal']}' -> {passage}")
+    state["facts"].append(passage)
+    if "acquired by" in passage:                  # we now know the company
+        company = passage.split("acquired by ")[1].split(" ")[0].rstrip(".")
+        state["subgoal"] = f"CEO of {company}"     # rewrite the sub-goal with the new fact
+    elif "is the CEO" in passage:                 # the chain is complete
+        state["answer"] = passage.split(" is the CEO")[0]
+        break
+    else:
+        state["answer"] = "unknown: the chain broke"
+        break
+print("State:", state)
+print("Answer:", state.get("answer", "budget spent"))
+</script>
+<script>
+/* ================= shared helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const fmt=(x,d=0)=>Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const r4=x=>(Math.round(x*1e4)/1e4).toFixed(4);
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+const SPEEDS=[['Slow',4200],['Normal',2600],['Fast',1300]];
+function makeWalk(id,title,W,H,slides){
+  const root=document.getElementById(id); root.className='wrap'; root.dataset.activity='';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next or Play, or press the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work"></div></div><div class="caption"></div>
+   <footer><span><button class="restart">&#8635; Start again</button> <button class="play">&#9654; Play</button> <select class="speed" aria-label="Play speed">${SPEEDS.map(([l,ms])=>`<option value="${ms}"${l==='Normal'?' selected':''}>${l}</option>`).join('')}</select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0,timer=null;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  if(!W)q('.chart').style.display='none';
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    if(W)q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${(s.svg||'').replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`;
+    q('.work').innerHTML=s.panel||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  function stop(){if(timer)clearInterval(timer);timer=null;q('.play').innerHTML='&#9654; Play'}
+  function tick(){show(cur+1);if(cur>=slides.length-1)stop()}
+  function play(){if(cur>=slides.length-1)show(0);q('.play').innerHTML='&#10074;&#10074; Pause';timer=setInterval(tick,+q('.speed').value)}
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1),stop,get cur(){return cur},get n(){return slides.length},get playing(){return !!timer}};
+  q('.next').onclick=()=>{ACTIVE.w=api;stop();show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;stop();show(cur-1)};q('.restart').onclick=()=>{stop();show(0)};
+  q('.play').onclick=()=>{ACTIVE.w=api;timer?stop():play()};
+  q('.speed').onchange=()=>{if(timer){clearInterval(timer);timer=setInterval(tick,+q('.speed').value)}};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0); root._api=api; return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+/* scene walk: named drawable items appear step by step; newly added (or listed hot) items are pink and animate in */
+function sceneWalk(id,title,W,H,items,steps){let vis=[];const slides=steps.map(st=>{
+    if(st.reset)vis=[];(st.rm||[]).forEach(k=>vis=vis.filter(x=>x!==k));(st.add||[]).forEach(k=>{if(!vis.includes(k))vis.push(k)});
+    const hot=new Set(st.hot||st.add||[]);
+    return {svg:vis.map(k=>{const f=items[k];if(!f)throw new Error('no item '+k);return f(hot.has(k))}).join(''),caption:st.cap,panel:st.panel||''}});
+  return makeWalk(id,title,W,H,slides)}
+/* SVG helpers */
+function box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  if(!Array.isArray(lines))lines=[lines];
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${o.rx??7}" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"${o.dash?' stroke-dasharray="5 4"':''}/>`;
+  const lh=o.lh||14,y0=y+h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${o.fs||(i===0?12:11)}" font-weight="${i===0&&!o.flat?600:400}" fill="#222"${o.mono?' font-family="Menlo,monospace"':''}>${esc(l)}</text>`});
+  return t+'</g>'}
+function arrow(x1,y1,x2,y2,hot,dash,both){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})"${both?` marker-start="url(#${hot?'AHH':'AH'})"`:''} class="${hot&&!dash?'draw':''}"/>`}
+function path(d,hot,o={}){return `<path d="${d}" fill="none" stroke="${hot?'#e91e63':(o.c||'#999')}" stroke-width="${hot?2.6:(o.sw||1.4)}" ${o.dash?'stroke-dasharray="5 4"':''} ${o.noarrow?'':`marker-end="url(#${hot?'AHH':'AH'})"`} class="${hot&&!o.dash?'draw':''}"/>`}
+function txt(x,y,s,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.a||'start'}" font-size="${o.fs||12}" font-weight="${o.w||400}" fill="${o.c||'#222'}"${o.mono?' font-family="Menlo,monospace"':''}${o.cls?` class="${o.cls}"`:''}>${esc(s)}</text>`}
+function hbar(x,y,w,h,frac,hot,col,lab){return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f1f1f5"/><rect x="${x}" y="${y}" width="${Math.max(0,w*Math.min(1,frac))}" height="${h}" rx="3" fill="${hot?'#e91e63':(col||'#7e57c2')}" class="${hot?'growx':''}"/>${lab?txt(x+Math.min(w,w*frac)+6,y+h/2+4,lab,{fs:11.5,w:600}):''}`}
+function vbar(x,yb,w,hmax,frac,hot,col,lab,top){const h=Math.max(0,hmax*Math.min(1,frac));return `<rect x="${x}" y="${yb-h}" width="${w}" height="${h}" rx="3" fill="${hot?'#e91e63':(col||'#7e57c2')}" class="${hot?'growy':''}"/>${lab?txt(x+w/2,yb+15,lab,{a:'middle',fs:11}):''}${top?txt(x+w/2,yb-h-5,top,{a:'middle',fs:11,w:600}):''}`}
+function cell(x,y,w,h,v,hot,o={}){return `<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${hot?'#ffc9de':(o.fill||'#f5f3ff')}" stroke="${hot?'#e91e63':(o.stroke||'#9c8fe0')}" stroke-width="${hot?2:1}"/><text x="${x+w/2}" y="${y+h/2+4}" text-anchor="middle" font-family="Menlo,monospace" font-size="${o.fs||12}" fill="${o.c||'#222'}">${esc(v)}</text></g>`}
+function grid(x,y,M,o={}){const cw=o.cw||48,ch=o.ch||26;let g='';const hot=o.hot||(()=>false);
+  if(o.label)g+=txt(x,y-(o.cl?20:7),o.label,{w:600,fs:12});
+  if(o.cl)o.cl.forEach((l,c)=>g+=txt(x+c*cw+cw/2,y-5,l,{a:'middle',c:'#777',fs:10.5}));
+  if(o.rl)o.rl.forEach((l,r)=>g+=txt(x-5,y+r*ch+ch/2+4,l,{a:'end',c:'#777',fs:10.5}));
+  M.forEach((row,r)=>row.forEach((v,c)=>{g+=cell(x+c*cw,y+r*ch,cw,ch,v,hot(r,c),(o.fill&&o.fill(r,c,v))||{})}));return g}
+const F=(lines,hotIdx)=>lines.map((t,i)=>`<div class="f${i===hotIdx||(Array.isArray(hotIdx)&&hotIdx.includes(i))||hotIdx==='*'?' hot':''}">${t}</div>`).join('');
+/* ================= code runners (Pyodide) ================= */
+let PY=null,PYLOAD=null;
+function loadPy(out){if(PY)return Promise.resolve(PY);if(PYLOAD)return PYLOAD;out.textContent='Loading Python in your browser. The first time takes 10 to 20 seconds…';
+  PYLOAD=(async()=>{await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+  PY=await loadPyodide();return PY})();return PYLOAD}
+function initCode(){$$('.code').forEach(el=>{
+  const src=document.getElementById(el.dataset.src).textContent.replace(/^\n/,'');
+  el.dataset.activity='';
+  el.innerHTML=`<div class="bar"><span>${el.dataset.name||'main.py'} · Python 3 · runs in your browser</span><span><button class="reset">Reset</button> <button class="run primary">Run</button></span></div><textarea spellcheck="false" rows="${el.dataset.rows||src.split('\n').length}"></textarea><pre class="out">Press Run to see the output.</pre>`;
+  const ta=el.querySelector('textarea'),out=el.querySelector('.out'),run=el.querySelector('.run');ta.value=src;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  el.querySelector('.reset').onclick=()=>{ta.value=src;out.textContent='Press Run to see the output.'};
+  run.onclick=async()=>{run.disabled=true;try{const p=await loadPy(out);let buf='';p.setStdout({batched:t=>{buf+=t+'\n'}});p.setStderr({batched:t=>{buf+=t+'\n'}});out.textContent='Running…';
+    try{await p.loadPackagesFromImports(ta.value);await p.runPythonAsync(ta.value)}catch(err){buf+=String(err.message||err)}out.textContent=buf||'(no output)'}catch(err){out.textContent=String(err.message||err)}run.disabled=false};
+})}
+/* ================= sortable, filterable tables ================= */
+function initTables(){$$('table.sortable').forEach(t=>{const ths=$$('tr:first-child th',t);let col=-1,dir=1;
+  ths.forEach((th,i)=>th.onclick=()=>{dir=col===i?-dir:1;col=i;ths.forEach(h=>h.classList.remove('asc','desc'));th.classList.add(dir>0?'asc':'desc');
+    const rows=$$('tr',t).slice(1);const key=r=>{const c=r.children[i];const s=(c.dataset.v??c.textContent).trim();const n=parseFloat(s.replace(/[,~]/g,''));return isNaN(n)?s.toLowerCase():n};
+    rows.sort((a,b)=>{const x=key(a),y=key(b);return (x>y?1:x<y?-1:0)*dir}).forEach(r=>r.parentNode.appendChild(r));markDone(t)});
+  const f=t.previousElementSibling;if(f&&f.classList.contains('filter'))f.addEventListener('input',()=>{const v=f.value.trim().toLowerCase();$$('tr',t).slice(1).forEach(r=>r.classList.toggle('hide',!!v&&!r.textContent.toLowerCase().includes(v)))})})}
+/* ================= sort-into-groups game ================= */
+function classifyGame(id,cats,items){const root=document.getElementById(id);const list=root.querySelector('.items');let right=0,done=0;
+  list.innerHTML=items.map(([t],i)=>`<div class="item" data-i="${i}"><div>${t}</div><div class="btns">${cats.map((c,j)=>`<button data-j="${j}">${c}</button>`).join('')}</div><div class="why"></div></div>`).join('');
+  const sc=root.querySelector('.score');sc.textContent=`0 of ${items.length} sorted`;
+  $$('.item',list).forEach(it=>{const [_,ans,why]=items[+it.dataset.i];$$('button',it).forEach(b=>b.onclick=()=>{if(it.dataset.done)return;it.dataset.done=1;done++;
+    const ok=+b.dataset.j===ans;if(ok)right++;it.classList.add(ok?'right':'wrong');b.style.fontWeight='700';
+    it.querySelector('.why').innerHTML=(ok?'✅ Right. ':'❌ It belongs in "'+cats[ans]+'". ')+why;sc.textContent=`${right} right out of ${done} sorted (${items.length} in total)`})})}
+/* ================= page pieces ================= */
+function initPage(){
+  initCode();initTables();
+  $$('.cards,.think,.mcq,.flow,.tabs').forEach(x=>x.dataset.activity='');
+  const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+  window.markDone=function(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}};
+  document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,select,th'))markDone(e.target)});
+  document.addEventListener('input',e=>markDone(e.target));
+  $$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+  $$('.think').forEach(t=>{const b=t.querySelector('.reveal');b.onclick=()=>{t.classList.toggle('on');b.textContent=t.classList.contains('on')?'Hide the answer outline':'Show the answer outline'}});
+  $$('.tabs').forEach(root=>{const bs=$$(':scope>.tabbar button',root),ps=$$(':scope>.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})});
+  $$('.mcq').forEach(d=>{const ans=+d.dataset.ans;const fb=d.querySelector('.fb');const why=fb.innerHTML;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');d.dataset.right=i===ans?1:0;
+      b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');fb.innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;
+      const quiz=d.closest('#quiz');if(quiz){const ds=$$('.mcq.done',quiz);$('#quiz-score').textContent=`${ds.filter(x=>x.dataset.right==='1').length} right out of ${ds.length} answered`}})});
+  $$('.flow').forEach(fl=>{$$('.chain',fl).forEach(c=>{c.innerHTML=c.dataset.c.split(';').map(p=>`<span class="nd">${p}</span>`).join('<span class="ar">→</span>')});
+    const b=fl.querySelector('.ft button');if(!b)return;let t=null;
+    b.onclick=()=>{const nds=$$('.nd',fl);if(t){clearInterval(t);t=null}nds.forEach(n=>n.classList.remove('hot'));let i=0;b.textContent='Playing…';
+      t=setInterval(()=>{nds.forEach(n=>n.classList.remove('hot'));if(i>=nds.length){clearInterval(t);t=null;b.textContent='▶ Play the sketch';return}nds[i].classList.add('hot');i++},700)}});
+}
+/* slider helper: wire inputs to value labels and a recompute function */
+function wire(ids,up,fm={}){const run=()=>{ids.forEach(id=>{const v=document.getElementById(id+'-v');if(v){const x=document.getElementById(id).value;v.textContent=fm[id]?fm[id](+x):x}});up()};
+  ids.forEach(id=>{const el=document.getElementById(id);el.addEventListener('input',run);el.addEventListener('change',run)});run();return run}
+
+/* label with a white halo so it stays readable over lines */
+function lbl(x,y,s,h,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.a||'start'}" font-size="${o.fs||10.5}" font-weight="${o.w||400}" fill="${h?'#e91e63':(o.c||'#666')}" stroke="#fff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">${esc(s)}</text>`}
+
+function rng(seed){let s=seed>>>0;return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296}}
+/* ===== W1: Self-RAG ===== */
+(function(){const I={};
+  I.q=h=>box(10,8,300,30,['Query: "What is the drone\'s battery life?"'],h,{fill:'#fff8e6',stroke:'#e0b44c',fs:11});
+  I.r=h=>arrow(160,38,160,54,h)+box(10,54,300,34,['1. Retrieve top-K chunks'],h);
+  I.c1=h=>box(10,98,140,24,['chunk: battery care'],h,{fs:10.5})+box(160,98,150,24,['chunk: camera specs'],h,{fs:10.5});
+  I.e=h=>box(340,54,250,34,['2. Evaluate: Relevant?'],h,{fill:'#ede7f6',stroke:'#7e57c2'})+arrow(310,71,340,71,h);
+  I.t1=h=>cell(340,98,120,24,'Relevant ✓',h,{fill:'#e8f5e9',fs:10.5})+cell(470,98,120,24,'Irrelevant ✗',h,{fill:'#ffebee',fs:10.5});
+  I.g=h=>arrow(465,122,465,140,h)+box(340,140,250,34,['3. Generate, then: Supported?'],h,{fill:'#ede7f6',stroke:'#7e57c2'});
+  I.a1=h=>box(10,140,300,34,['Draft: "The battery lasts 45 minutes."'],h,{fs:11});
+  I.t2=h=>cell(340,184,250,24,'Not supported: no chunk says 45 minutes',h,{fill:'#ffebee',fs:10.5});
+  I.it=h=>path('M340,196 C120,208 2,200 3,140 C3,100 3,74 8,71',h)+lbl(170,212,'4. Iterate: broader search',h,{w:600});
+  I.c2=h=>box(10,226,300,30,['New chunk: "Battery life is 30 minutes."'],h,{fill:'#e8f5e9',stroke:'#43a047',fs:11});
+  I.ok=h=>box(340,226,250,30,['Supported ✓ → final answer: 30 minutes'],h,{fill:'#c8e6c9',stroke:'#2e7d32',fs:11});
+  sceneWalk('w-self','Self-RAG grades its own retrieval and answer',600,264,I,[
+    {add:['q'],cap:'A user asks for the drone\'s battery life.',panel:F(['Example query'],0)},
+    {add:['r','c1'],cap:'Step 1: the model retrieves its top-K chunks, here two of them (example values).',panel:F(['K = 2 in this example'],0)},
+    {add:['e'],cap:'Step 2: the model emits a critic token for each chunk, saying whether it is relevant.',panel:F(['Critic token: Relevant'],0)},
+    {add:['t1'],cap:'The battery-care chunk is marked relevant and the camera chunk irrelevant.',panel:F(['Keep 1 of 2 chunks'],0)},
+    {add:['a1'],cap:'Step 3: the model writes a draft answer from the relevant chunk.',panel:F(['Draft: 45 minutes'],0)},
+    {add:['g','t2'],cap:'It then emits a second critic token: is the draft supported by the chunk? Here it is not.',panel:F(['Critic token: Supported = no'],0)},
+    {add:['it'],cap:'Step 4: because the answer is unsupported, the model automatically triggers a broader search.',panel:F(['No outside code had to decide this'],0)},
+    {add:['c2'],cap:'The broader search finds a chunk that states the battery life.',panel:F(['New evidence'],0)},
+    {add:['ok'],cap:'The new answer is supported, so the loop stops and returns it.',panel:F(['Answer: 30 minutes, supported'],0)}]);
+})();
+/* ===== W2: CRAG ===== */
+(function(){const I={};
+  I.r=h=>box(220,6,160,30,['Retrieval'],h);
+  I.ev=h=>arrow(300,36,300,54,h)+box(190,54,220,34,['Retrieval evaluator','grades the chunks'],h,{fill:'#fff8e6',stroke:'#e0b44c'});
+  I.c=h=>path('M190,71 C110,71 90,90 90,120',h)+lbl(120,94,'correct',h)+box(10,120,170,34,['Generate directly'],h,{fill:'#e8f5e9',stroke:'#43a047'});
+  I.a=h=>arrow(300,88,300,120,h)+lbl(306,108,'ambiguous',h)+box(210,120,180,40,['Supplement with','a web-search tool'],h,{fill:'#fff3e0',stroke:'#fb8c00'});
+  I.i=h=>path('M410,71 C490,71 510,90 510,120',h)+lbl(490,94,'incorrect',h,{a:'end'})+box(420,120,170,40,['Discard the context,','external search or fallback'],h,{fill:'#ffebee',stroke:'#e53935',fs:11});
+  I.g=h=>path('M300,160 C300,186 300,186 300,194',h)+path('M510,160 C510,186 360,186 340,194',h)+path('M90,154 C90,186 240,186 260,194',h)+box(200,194,200,30,['Answer'],h,{fill:'#c8e6c9',stroke:'#2e7d32'});
+  sceneWalk('w-crag','Corrective RAG: a reliability layer before generation',600,232,I,[
+    {add:['r'],cap:'Retrieval returns some chunks.',panel:F(['Plain RAG would generate right away'],0)},
+    {add:['ev'],cap:'CRAG first passes them to a retrieval evaluator, which grades how reliable they are.',panel:F(['The reliability layer'],0)},
+    {add:['c'],cap:'If the retrieval is correct, the system generates directly from it.',panel:F(['Grade: correct'],0)},
+    {add:['a'],cap:'If it is ambiguous, a web-search tool adds more evidence before generating.',panel:F(['Grade: ambiguous'],0)},
+    {add:['i'],cap:'If it is incorrect, the context is thrown away and the system uses external search or fallback logic.',panel:F(['Grade: incorrect'],0)},
+    {add:['g'],cap:'All three routes end in an answer, but only after the evidence has been checked.',panel:F(['Try the thresholds below'],0)},{hot:['ev'],cap:'The evaluator is the part to test hardest: if it calls weak retrieval correct, CRAG behaves like plain RAG.',panel:F(['Measure it on known bad retrievals'],0)},{hot:['a','i'],cap:'The web-search routes add latency and cost only for the retrievals that need them.',panel:F(['Correct retrievals take the fast path'],0)}]);
+})();
+/* ===== W3: multi-hop ===== */
+(function(){const I={};
+  I.q=h=>box(10,6,580,30,['Question: "Who is the CEO of the company that acquired GitHub?"'],h,{fill:'#fff8e6',stroke:'#e0b44c'});
+  const st=(k,y,lines)=>I[k]=h=>box(390,y,215,54,lines,h,{fill:'#ede7f6',stroke:'#7e57c2',fs:10,flat:true});
+  st('s0',50,['State: facts = []','sub-goal: who acquired GitHub?']);
+  I.h1=h=>box(10,50,170,34,['Hop 1: search','"Who acquired GitHub?"'],h,{fs:11});I.r1=h=>arrow(180,67,210,67,h)+box(210,50,170,34,['Result: Microsoft'],h,{fill:'#e8f5e9',stroke:'#43a047'});
+  st('s1',114,['State: facts = [Microsoft','acquired GitHub]','sub-goal: CEO of Microsoft']);
+  I.h2=h=>box(10,114,170,34,['Hop 2: search','"CEO of Microsoft"'],h,{fs:11});I.r2=h=>arrow(180,131,210,131,h)+box(210,114,170,34,['Result: Satya Nadella'],h,{fill:'#e8f5e9',stroke:'#43a047'});
+  st('s2',178,['State: chain complete','answer: Satya Nadella']);
+  I.one=h=>box(10,178,370,54,['One combined search for the whole question','would need a passage naming both GitHub and the CEO'],h,{fill:'#ffebee',stroke:'#e53935',fs:11});
+  sceneWalk('w-hop','A two-hop question, with the state object updated after each hop',600,240,I,[
+    {add:['q'],cap:'This question hides a second question inside it: first find the company, then its CEO.',panel:F(['2 hops needed'],0)},
+    {add:['s0'],cap:'The agent starts a state object with no facts and a first sub-goal.',panel:F(['sub-goal 1: who acquired GitHub?'],0)},
+    {add:['h1'],cap:'Hop 1 searches only for the first sub-goal.',panel:F(['search("Who acquired GitHub?")'],0)},
+    {add:['r1'],cap:'The result is Microsoft.',panel:F(['fact 1: Microsoft acquired GitHub'],0)},
+    {add:['s1'],cap:'The agent stores the fact and rewrites the sub-goal with it: "the company" becomes "Microsoft".',panel:F(['sub-goal 2: CEO of Microsoft'],0)},
+    {add:['h2','r2'],cap:'Hop 2 searches for the CEO of Microsoft and finds Satya Nadella.',panel:F(['fact 2: Satya Nadella is the CEO'],0)},
+    {add:['s2'],cap:'The chain is complete, so the loop stops and answers.',panel:F(['Answer: Satya Nadella'],0)},
+    {add:['one'],cap:'A single search on the full question would need one passage that names both, which may not exist.',panel:F(['Why multi-hop needs a loop'],0)}]);
+})();
+/* ===== W4: plan and revise ===== */
+(function(){const I={};
+  I.p=h=>box(10,8,580,34,['Plan: 1) check the internal database for X; 2) look at the public API for Y'],h,{fill:'#ede7f6',stroke:'#7e57c2',fs:11});
+  I.s1=h=>box(10,60,280,34,['Step 1: internal database query'],h);
+  I.f1=h=>box(310,60,280,34,['Returns HTTP 200 and 12,400 rows'],h,{fill:'#fff8e6',stroke:'#e0b44c',fs:11});
+  I.chk=h=>box(10,110,580,40,['Harness check: filter "yr" is not in the schema, so the result is rejected.','A second check: a filtered count must never exceed the unfiltered count.'],h,{fill:'#ffebee',stroke:'#e53935',fs:10.5});
+  I.wd=h=>box(10,164,280,34,['Withhold the faulty result'],h,{fill:'#e8f5e9',stroke:'#43a047'});
+  I.rv=h=>box(310,164,280,34,['Revise step 2: retry with filter "year"'],h,{fill:'#e8f5e9',stroke:'#43a047',fs:11});
+  I.ok=h=>box(10,212,580,30,['Step 2 (revised) returns 310 rows, which passes both checks'],h,{fill:'#c8e6c9',stroke:'#2e7d32',fs:11});
+  sceneWalk('w-plan','A sub-step plan, a silent failure, and a revised plan',600,250,I,[
+    {add:['p'],cap:'The agent writes a two-step plan before retrieving anything.',panel:F(['Sub-step plan'],0)},
+    {add:['s1'],cap:'It runs step 1, a database query with a filter written as "yr" (an example).',panel:F(['A typo in the filter name'],0)},
+    {add:['f1'],cap:'The API ignores the unknown filter and still returns HTTP 200 with every row.',panel:F(['11 of 15 studied APIs behaved like this'],0)},
+    {hot:['f1'],cap:'A model shown this result would happily count 12,400 matches, a large overcount.',panel:F(['The study saw inflation up to 691 times'],0)},
+    {add:['chk'],cap:'The harness checks the call against the tool\'s schema and rejects the unknown filter name.',panel:F(['The checks live in the harness code'],0)},
+    {add:['wd'],cap:'It withholds the faulty result, which in the study cut wrong answers from about 70% to under 2%.',panel:F(['A warning alone was not enough'],0)},
+    {add:['rv'],cap:'The agent revises its plan and retries with the schema\'s filter name.',panel:F(['Revised planning'],0)},
+    {add:['ok'],cap:'The corrected call returns 310 rows, which passes both checks, and the plan continues.',panel:F(['310 ≤ 12,400 ✓'],0)}]);
+})();
+/* ===== W5: adaptive effort ===== */
+(function(){const I={};
+  I.q=h=>box(240,4,120,28,['Query'],h,{fill:'#fff8e6',stroke:'#e0b44c'});
+  I.c=h=>arrow(300,32,300,46,h)+box(200,46,200,34,['Cheap pass:','hybrid plus rerank'],h);
+  I.s1=h=>arrow(300,80,300,96,h)+box(200,96,200,30,['Grounding sufficient?'],h,{fill:'#fff8e6',stroke:'#e0b44c'});
+  I.d=h=>path('M200,111 C80,111 70,240 90,262',h)+lbl(110,140,'yes',h)+box(10,262,170,30,['Generate answer'],h,{fill:'#c8e6c9',stroke:'#2e7d32'});
+  I.p=h=>arrow(400,111,430,111,h)+lbl(410,104,'no',h)+box(430,94,170,40,['LLM query planning:','decompose, filter, boost'],h,{fill:'#ede7f6',stroke:'#7e57c2',fs:11});
+  I.f=h=>arrow(515,134,515,152,h)+box(430,152,170,30,['Parallel sub-queries'],h,{fill:'#ede7f6',stroke:'#7e57c2'});
+  I.s2=h=>arrow(515,182,515,198,h)+box(410,198,190,30,['Grounding sufficient?'],h,{fill:'#fff8e6',stroke:'#e0b44c'});
+  I.y2=h=>path('M410,213 C300,213 220,250 182,272',h)+lbl(300,226,'yes',h);
+  I.lp=h=>path('M600,213 C640,213 640,114 602,114',h)+lbl(646,146,'no, budget left',h,{a:'end'});
+  I.x=h=>arrow(505,228,505,256,h)+lbl(512,246,'no, budget spent',h)+box(390,256,210,36,['Answer with a caveat','or escalate'],h,{fill:'#ffebee',stroke:'#e53935',fs:11});
+  sceneWalk('w-adapt','Adaptive retrieval effort: the source\'s flow',650,300,I,[
+    {add:['q','c'],cap:'Every query first gets a cheap pass: hybrid search plus a reranker.',panel:F(['Cost: 1 cheap pass'],0)},
+    {add:['s1'],cap:'An explicit check asks whether the grounding is sufficient to answer.',panel:F(['The part to evaluate hardest'],0)},
+    {add:['d'],cap:'If it is, the system answers right away, so easy queries never pay for the loop.',panel:F(['Fast path'],0)},
+    {add:['p'],cap:'If not, an LLM plans the query: it decomposes it into parts and writes filters and boosts.',panel:F(['Escalation 1'],0)},
+    {add:['f'],cap:'The planned sub-queries run in parallel.',panel:F(['They run at the same time'],0)},
+    {add:['s2'],cap:'The sufficiency check runs again on the new evidence.',panel:F(['Same strict check'],0)},
+    {add:['y2'],cap:'If the grounding is now sufficient, the system answers.',panel:F(['Answer after escalation'],0)},
+    {add:['lp'],cap:'If not, and budget remains, it plans again.',panel:F(['Capped number of escalations'],0)},
+    {add:['x'],cap:'When the budget is spent, a defined failure path answers with a caveat or escalates to a person.',panel:F(['A loop with no acceptable way to stop finds an unacceptable one'],0)},
+    {hot:['s1','s2'],cap:'A lenient check passes weak evidence and silently turns adaptive RAG back into linear RAG.',panel:F(['Measure it on unanswerable queries'],0)}]);
+})();
+/* ===== W6: compile once vs loop ===== */
+(function(){const I={};const N=[0,1,2,3,4,5,6];
+  I.ax=h=>`<line x1="60" y1="200" x2="580" y2="200" stroke="#bbb"/><line x1="60" y1="20" x2="60" y2="200" stroke="#bbb"/>`+txt(320,232,'queries answered (example values)',{a:'middle',fs:11,c:'#555'})+txt(54,24,'cost',{a:'end',fs:11,c:'#777'});
+  const X=q=>60+q/60000*520,Y=c=>200-c/8000*180;
+  I.loop=h=>`<path d="M${X(0)},${Y(0)} L${X(60000)},${Y(60000*0.08)}" stroke="${h?'#e91e63':'#e53935'}" stroke-width="2.5" fill="none" class="${h?'draw':''}"/>`+lbl(X(30000),Y(30000*0.08)+18,'agentic loop: $0.08 per query',h,{a:'start',c:'#c62828',w:600});
+  I.comp=h=>`<path d="M${X(0)},${Y(3000)} L${X(60000)},${Y(3000+60000*0.02)}" stroke="${h?'#e91e63':'#43a047'}" stroke-width="2.5" fill="none" class="${h?'draw':''}"/>`+lbl(X(1000),Y(3000)-10,'compile once: $3,000 + $0.02 per query',h,{a:'start',c:'#2e7d32',w:600});
+  I.be=h=>`<circle cx="${X(50000)}" cy="${Y(4000)}" r="7" fill="#e91e63" class="pop"/>`+lbl(X(50000)+4,Y(4000)-14,'break-even: 50,000 queries',h,{a:'middle',w:600});
+  I.rc=h=>`<path d="M${X(30000)},${Y(3000+30000*0.02)} L${X(30000)},${Y(6000+30000*0.02)}" stroke="#7e57c2" stroke-width="2" stroke-dasharray="5 4"/>`+lbl(X(30000)+6,Y(6000+30000*0.02)+4,'re-compile: +$3,000',h,{c:'#5e35b1'});
+  sceneWalk('w-comp','Paying per query or paying once: the cost lines',600,244,I,[
+    {add:['ax','loop'],cap:'An agentic loop costs the same for every query, here $0.08, which is an example value.',panel:F(['cost = 0.08 × queries'],0)},
+    {add:['comp'],cap:'Compiling costs a lump up front, $3,000 here, and then each query is cheaper, $0.02.',panel:F(['cost = 3,000 + 0.02 × queries'],0)},
+    {add:['be'],cap:'The lines cross where 0.08 × q = 3,000 + 0.02 × q, which is q = 3,000 ÷ 0.06 = 50,000 queries.',panel:F(['q = 3,000 ÷ (0.08 − 0.02) = 50,000'],0)},
+    {hot:['be'],cap:'Past 50,000 repeated queries compiling is cheaper, and the gap keeps growing.',panel:F(['Repeated question shapes favour compiling'],0)},
+    {add:['rc'],cap:'Every change to the corpus means another re-compile, which lifts the green line and pushes the break-even out.',panel:F(['Fast-changing corpora favour the loop'],0)},
+    {hot:['loop','comp'],cap:'Run both in practice: compiled artifacts for known shapes and the loop as a fallback, and watch the fallback rate.',panel:F(['Try your own numbers below'],0)},{hot:['be'],cap:'If only 80% of queries match the compiled shapes, the other 20% still pay the loop price, which moves the break-even out.',panel:F(['Fallback queries cost $0.08 each'],0)},{hot:['comp'],cap:'A domain expert keeps the Manifest up to date, which is a cost the chart does not show.',panel:F(['A people cost on top of the token cost'],0)}]);
+})();
+/* ===== W7: co-cheating ===== */
+(function(){const I={};
+  I.p=h=>box(10,10,170,40,['Proposer writes','questions from docs'],h,{fill:'#ede7f6',stroke:'#7e57c2'});
+  I.s=h=>arrow(180,30,220,30,h)+box(220,10,170,40,['Solver answers them'],h,{fill:'#e3f2fd',stroke:'#64b5f6'});
+  I.r=h=>arrow(390,30,420,30,h)+box(420,10,170,40,['Reward: do they agree?'],h,{fill:'#fff8e6',stroke:'#e0b44c'});
+  const X=t=>40+t*50,Y=v=>200-v*120;
+  I.rw=h=>`<path d="M${X(0)},${Y(0.4)} L${X(2)},${Y(0.55)} L${X(4)},${Y(0.7)} L${X(6)},${Y(0.82)} L${X(8)},${Y(0.9)}" stroke="#fb8c00" stroke-width="2.5" fill="none" class="${h?'draw':''}"/>`+lbl(X(8),Y(0.9)-8,'in-loop reward',h,{a:'end',c:'#e65100',w:600});
+  I.tc=h=>`<path d="M${X(0)},${Y(0.5)} L${X(2)},${Y(0.56)} L${X(4)},${Y(0.57)} L${X(6)},${Y(0.55)} L${X(8)},${Y(0.52)}" stroke="#e53935" stroke-width="2.5" fill="none" stroke-dasharray="6 4"/>`+lbl(X(8),Y(0.52)+16,'audited label correctness',h,{a:'end',c:'#c62828',w:600});
+  I.ax=h=>`<line x1="40" y1="200" x2="450" y2="200" stroke="#bbb"/>`+txt(245,218,'training steps (illustration, no real numbers)',{a:'middle',fs:10.5,c:'#777'});
+  I.cf=h=>box(460,80,130,120,['CrossFit:','split the docs;','an auxiliary solver','trained on the','other half scores'],h,{fill:'#e8f5e9',stroke:'#43a047',fs:10.5});
+  sceneWalk('w-cheat','Co-cheating in self-evolving search agents',600,226,I,[
+    {add:['p'],cap:'A proposer model writes questions from documents.',panel:F(['Self-evolution'],0)},
+    {add:['s'],cap:'A solver model learns to answer them.',panel:F(['Trained with RL'],0)},
+    {add:['r'],cap:'The reward is whether the two agree, so no human label is needed.',panel:F(['Agreement = reward'],0)},
+    {add:['ax','rw'],cap:'The in-loop reward keeps rising as training goes on (the curves are an illustration).',panel:F(['Looks like progress'],0)},
+    {add:['tc'],cap:'Audited by an outside check, label correctness stagnates or falls, because the pair converge on shared errors.',panel:F(['This is co-cheating'],0)},
+    {hot:['rw','tc'],cap:'Multi-sample verification barely helps: false agreement only goes from 6.1% to 5.7% at 4B.',panel:F(['8.8% → 7.2% at 9B'],0)},
+    {add:['cf'],cap:'CrossFit scores each question with a solver trained only on the other half of the documents, cutting false agreement to 3.0% and 3.7%.',panel:F(['+8.8 and +8.4 points over coupled self-evolution'],0)},
+    {hot:['cf'],cap:'The lesson: never let the component that makes the labels be their only judge.',panel:F(['Independent verifier + manual audit'],0)}]);
+})();
+/* ===== Try it: latency mix ===== */
+(function(){wire(['lt-e','lt-n','lt-s'],()=>{const e=+$('#lt-e').value/100,n=+$('#lt-n').value,s=+$('#lt-s').value/10;const all=n*s,mix=e*s+(1-e)*n*s;
+    $('#lt-a').textContent=all.toFixed(1)+' s';$('#lt-b').textContent=mix.toFixed(1)+' s';$('#lt-f').textContent=s.toFixed(1)+' s';$('#lt-o').textContent=s<3?'easy ones yes':'no';
+    $('#lt-lines').textContent=`Every query loops: ${n} × ${s.toFixed(1)} s = ${all.toFixed(1)} s\nWith a fast path: ${e.toFixed(2)} × ${s.toFixed(1)} + ${(1-e).toFixed(2)} × ${all.toFixed(1)} = ${mix.toFixed(1)} s on average\nEasy queries take one iteration, ${s.toFixed(1)} s`},{'lt-e':v=>v+'%','lt-s':v=>(v/10).toFixed(1)+' s'})})();
+/* ===== Try it: CRAG ===== */
+(function(){const up=()=>{let u=+$('#cr-u').value/100,l=+$('#cr-l').value/100;if(l>u){l=u;$('#cr-l').value=Math.round(u*100)}$('#cr-u-v').textContent=u.toFixed(2);$('#cr-l-v').textContent=l.toFixed(2);
+    const s=$('#cr-s').value.split(/[ ,]+/).filter(Boolean).map(Number).filter(x=>!isNaN(x));const say=$('#cr-say');if(!s.length){say.className='say bad';say.textContent='Type at least one score.';return}
+    const m=Math.max(...s);let g,r;if(m>=u){g='correct';r='generate directly from the retrieved chunks';say.className='say'}else if(m<l){g='incorrect';r='discard the context and use external search or fallback logic';say.className='say bad'}else{g='ambiguous';r='supplement the chunks with a web-search tool before generating';say.className='say'}
+    say.textContent=`Best chunk score ${m.toFixed(2)}. ${m>=u?`${m.toFixed(2)} ≥ ${u.toFixed(2)}`:m<l?`${m.toFixed(2)} < ${l.toFixed(2)}`:`${l.toFixed(2)} ≤ ${m.toFixed(2)} < ${u.toFixed(2)}`}, so the retrieval is ${g}: ${r}.`};
+  $('#cr-s').addEventListener('input',up);['cr-u','cr-l'].forEach(i=>$('#'+i).addEventListener('input',up));up()})();
+/* ===== Try it: harness guard ===== */
+(function(){const SCHEMA=['year','author','venue'];const TOTAL=12400,BY_YEAR={2024:310,2023:280,2022:250};
+  const up=()=>{const f=$('#gd-f').value,v=+$('#gd-v').value,A=$('#gd-a').value==='1',B=$('#gd-b').value==='1';const L=[];let blocked=false,rows;
+    L.push(`Agent calls: search(filter={"${f}": ${v}})`);
+    if(A&&!SCHEMA.includes(f)){L.push(`Harness: "${f}" is not in the schema (${SCHEMA.join(', ')}). Call rejected before it runs.`);blocked=true}
+    else{rows=SCHEMA.includes(f)?(BY_YEAR[v]||0):TOTAL;L.push(`API: HTTP 200, ${fmt(rows)} rows${SCHEMA.includes(f)?'':' (it ignored the unknown filter)'}`);L.push(`Unfiltered count: ${fmt(TOTAL)}`);
+      if(B){if(rows>TOTAL){L.push(`Harness: filtered count ${fmt(rows)} exceeds the unfiltered ${fmt(TOTAL)}. Result withheld.`);blocked=true}else L.push(`Harness count check: ${fmt(rows)} ≤ ${fmt(TOTAL)}, so it passes. This check only catches counts larger than the total, so an ignored filter needs the schema check.`)}}
+    $('#gd-lines').textContent=L.join('\n');const say=$('#gd-say');
+    if(blocked){say.className='say';say.textContent='The faulty result never reaches the model, so the agent revises its plan and retries with a valid filter name.'}
+    else if(SCHEMA.includes(f)){say.className='say';say.textContent=`The filter is valid, and the model sees ${fmt(rows)} rows for ${v}.`}
+    else{say.className='say bad';say.textContent=`The model receives ${fmt(TOTAL)} rows and believes they all match ${v}: a silent overcount, ${(TOTAL/310).toFixed(0)} times the real ${fmt(310)} for 2024.`}};
+  $('#gd-v').addEventListener('input',up);wire(['gd-f','gd-a','gd-b'],up)})();
+/* ===== Try it: adaptive simulation ===== */
+(function(){const R=rng(21);const Q=Array.from({length:1000},()=>[R(),R(),R(),R(),R(),R(),R()]);
+  wire(['ad-e','ad-p','ad-m','ad-l'],()=>{const e=+$('#ad-e').value/100,p=+$('#ad-p').value/100,M=+$('#ad-m').value,l=+$('#ad-l').value/100;let good=0,wrong=0,cav=0,cost=0;
+    Q.forEach(r=>{cost+=1;let grounded=r[0]<e;if(grounded){good++;return}if(r[1]<l){wrong++;return}
+      for(let k=0;k<M;k++){cost+=4;if(r[2+k]<p){good++;return}if(r[6]<l*0.5&&k===M-1){wrong++;return}}cav++});
+    $('#ad-g').textContent=(good/10).toFixed(1)+'%';$('#ad-w').textContent=(wrong/10).toFixed(1)+'%';$('#ad-c').textContent=(cav/10).toFixed(1)+'%';$('#ad-u').textContent=(cost/1000).toFixed(2);
+    $('#ad-lines').textContent=`Cheap pass grounds about ${(e*100).toFixed(0)}% of queries; each escalation costs 4 units and grounds a hard query ${(p*100).toFixed(0)}% of the time.\nWith up to ${M} escalation${M===1?'':'s'}: ${good} well-grounded, ${wrong} confidently wrong, ${cav} caveat or escalated, out of 1,000.\nIf every query ran the full loop the cost would be 1 + 4 × ${M} = ${1+4*M} units per query; adaptive effort averages ${(cost/1000).toFixed(2)}.`+(l>0?`\nThe lenient check let ${wrong} weak answers through as if they were grounded.`:'')},{'ad-e':v=>v+'%','ad-p':v=>v+'%','ad-l':v=>v+'%'})})();
+/* ===== Try it: insufficient option ===== */
+(function(){const up=()=>{const m=+$('#in-m').value/100,q=Math.max(1,+$('#in-q').value||1);const n=q*m;
+    $('#in-lines').textContent=`Queries without the needed context: ${fmt(q)} × ${(m*100).toFixed(0)}% = ${fmt(n)} per day\nWithout the option (36% confidently wrong): ${fmt(n)} × 0.36 = ${fmt(n*0.36)} wrong answers per day\nWith the option and one instruction sentence (3%): ${fmt(n)} × 0.03 = ${fmt(n*0.03)} per day\nThat is ${fmt(n*0.33)} fewer confidently wrong answers per day (open models only; measure your own)`};
+  $('#in-q').addEventListener('input',up);wire(['in-m'],up,{'in-m':v=>v+'%'})})();
+/* ===== Try it: compile break-even ===== */
+(function(){const up=()=>{const g=i=>Math.max(0,+$('#'+i).value||0);const L=g('be-l'),C=g('be-c'),K=g('be-k'),q=g('be-q'),r=+$('#be-r').value,m=+$('#be-m').value/100;
+    const loop=q*L,comp=r*K+q*m*C+q*(1-m)*L;$('#be-lines').textContent=`Loop only: ${fmt(q)} × $${L} = $${fmt(loop,2)} per month\nCompiled: ${r} × $${fmt(K)} + ${fmt(q*m)} matched × $${C} + ${fmt(q*(1-m))} fallback × $${L} = $${fmt(comp,2)} per month`;
+    const say=$('#be-say');say.className=comp<loop?'say':'say bad';const save=q*m*(L-C);say.textContent=comp<loop?`Compiling saves $${fmt(loop-comp,2)} a month.`:`The loop is cheaper by $${fmt(comp-loop,2)} a month.`+(save>0?` Compiling pays back only when re-compiles cost less than $${fmt(save,2)} a month, the money the matched queries save.`:'')};
+  ['be-l','be-c','be-k','be-q'].forEach(i=>$('#'+i).addEventListener('input',up));wire(['be-r','be-m'],up,{'be-m':v=>v+'%'})})();
+/* ===== Try it: CrossFit ===== */
+(function(){const D={4:[6.1,5.7,3.0],9:[8.8,7.2,3.7]};const up=()=>{const s=$('#cf-s').value,n=Math.max(1,+$('#cf-n').value||1);const [a,b,c]=D[s];
+    $('#cf-bars').innerHTML=[['Coupled self-evolution',a],['+ multi-sample verification',b],['CrossFit',c]].map(([l,v],i)=>`<div class="br"><span>${l}</span><span class="track"><i class="${i===2?'good':''}" style="width:${(v*10).toFixed(0)}%"></i></span><span>${v}%</span></div>`).join('');
+    $('#cf-lines').textContent=`${s}B, ${fmt(n)} questions:\n  coupled: ${fmt(n*a/100)} falsely agreed labels\n  multi-sample: ${fmt(n*b/100)}\n  CrossFit: ${fmt(n*c/100)}, which is ${fmt(n*(a-c)/100)} fewer than coupled`};
+  $('#cf-n').addEventListener('input',up);wire(['cf-s'],up)})();
+/* ===== Try it: speculative retrieval ===== */
+(function(){wire(['sp-t','sp-r','sp-m'],()=>{const t=+$('#sp-t').value,r=+$('#sp-r').value,m=+$('#sp-m').value;const seq=t*(r+m),trips=Math.ceil(t/2),spec=trips*r+t*m;
+    $('#sp-lines').textContent=`Without speculation: ${t} × (${r} + ${m}) = ${fmt(seq)} ms\nWith 2-step speculation: ⌈${t} ÷ 2⌉ = ${trips} round trips × ${r} + ${t} × ${m} = ${fmt(spec)} ms\nSaved: ${fmt(seq-spec)} ms, at the price of ${t} searches fetched in ${trips} batches`},{'sp-r':v=>v+' ms','sp-m':v=>v+' ms'})})();
+/* ===== game ===== */
+classifyGame('g-crag',['Self-RAG','CRAG'],[
+  ['The model itself emits a "Supported" token after writing its answer',0,'Self-RAG trains the model to emit critic tokens about its own work.'],
+  ['A separate evaluator grades retrieval as correct, ambiguous or incorrect',1,'CRAG\'s reliability layer sits between retrieval and generation.'],
+  ['Weak retrieval is supplemented with a web-search tool',1,'CRAG routes ambiguous retrieval to web search.'],
+  ['The model triggers a broader search when its own answer is unsupported',0,'Self-RAG\'s iterate step.'],
+  ['The context is discarded and fallback logic takes over',1,'CRAG\'s route for incorrect retrieval.']]);
+
+initPage();
+</script>
+</body>
+</html>

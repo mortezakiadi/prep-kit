@@ -1,0 +1,795 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chain-of-Thought (CoT)</title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:0 24px 80px}
+  .text{max-width:830px}
+  h1.title{font-size:30px;margin:18px 0 6px;line-height:1.25}
+  .source{font-size:13px;color:#777;margin:0 0 16px}
+  .source a{color:#4f46e5}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  h2{font-size:22px;margin:44px 0 10px;scroll-margin-top:50px}
+  h3.sub{font-size:17.5px;margin:26px 0 8px;scroll-margin-top:50px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  dfn{font-style:normal;font-weight:700;color:#3730a3}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8;overflow-x:auto}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .callout b{color:#8a5a00}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  .ex{font-size:12px;font-weight:700;color:#8a5a00;background:#fff3cd;border-radius:3px;padding:0 5px;white-space:nowrap}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  table.sortable th{cursor:pointer;user-select:none}
+  table.sortable th:after{content:" ⇅";color:#999;font-size:12px}
+  table.sortable tr.hide{display:none}
+  input.filter{width:100%;box-sizing:border-box;font-size:14.5px;padding:7px 10px;border:1px solid #bbb;border-radius:6px;margin:6px 0}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  pre.show{font-family:Menlo,Consolas,monospace;font-size:13px;background:#1e1e2e;color:#e4e4ef;padding:10px 14px;border-radius:6px;white-space:pre-wrap;line-height:1.5}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin:10px 0;line-height:1.9}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:16px;white-space:nowrap}
+  .toc b{margin-right:8px}
+  /* top bar */
+  .progress{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eee;padding:8px 24px;margin:0 -24px 8px;font-size:13px;color:#555;display:flex;gap:14px;align-items:center}
+  .progress a{color:#4f46e5;text-decoration:none;font-weight:600;white-space:nowrap}
+  .progress .ptitle{flex:1;font-weight:600;color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .progress .pbar{flex:0 0 200px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .progress .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  .partnav{display:flex;justify-content:space-between;font-size:14px;margin:8px 0}
+  .partnav a{color:#4f46e5}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:18px;padding:14px 20px 4px;min-height:360px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work ul{padding-left:18px;margin:0 0 8px}.work li{font-size:13.5px;line-height:1.5;margin-bottom:3px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums;vertical-align:top}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work td.num{text-align:right;white-space:nowrap}
+  .work tr.hot td{background:#ffc9de}
+  .work pre{font-family:Menlo,Consolas,monospace;font-size:11.5px;background:#1e1e2e;color:#e4e4ef;padding:8px 10px;border-radius:6px;white-space:pre-wrap;margin:0 0 8px;line-height:1.45}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45}
+  .f.hot{background:#ffc9de;border-color:#f48fb1}
+  .hot{background:#ffc9de;transition:background .4s}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:50px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer;font-family:inherit}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  select.speed{font-size:13.5px;padding:5px 6px;border:1px solid #ccc;border-radius:6px;margin-left:4px}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  svg .grow{transform-box:fill-box;transform-origin:left center;animation:gw .8s ease}
+  @keyframes gw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  svg .growv{transform-box:fill-box;transform-origin:center bottom;animation:gv .8s ease}
+  @keyframes gv{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  svg .fly{animation:fl .8s ease}
+  @keyframes fl{from{transform:translate(var(--dx),var(--dy));opacity:.3}to{transform:none;opacity:1}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  ol.lines{font-size:15px;padding-left:22px}ol.lines li{font-size:15px;line-height:1.6}
+  /* interactive pieces */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.two{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:110px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:26px}
+  .flip .t{font-weight:700;font-size:15.5px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px;line-height:1.5}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px}
+  .row label{flex:0 0 300px}
+  .row input[type=range]{flex:1}
+  .row input[type=number]{width:110px;font-size:14px;padding:4px 6px;border:1px solid #bbb;border-radius:5px}
+  .row select{font-size:14px;padding:4px 6px}
+  .row .val{flex:0 0 120px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.6;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:9px 12px;margin:7px 0;font-size:15px}
+  .item .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .item .btns{flex:0 0 auto;text-align:right}
+  .item .btns button{margin:2px 0 2px 6px;font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{font-size:14px;color:#333;margin-top:6px;display:none;line-height:1.5}
+  .item.right .why,.item.wrong .why{display:block}
+  .score{font-weight:700;color:#3730a3}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button{font-size:14px}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane p,.tabpane li{font-size:15px}
+  .tabpane ul{margin:6px 0;padding-left:20px}
+  .meter{height:18px;background:#eee;border-radius:9px;overflow:hidden;margin:10px 0 4px;position:relative}
+  .meter i{display:block;height:100%;background:#7e57c2;transition:width .3s}
+  .meter.over i{background:#e53935}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 230px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .35s}
+  .bars .br .track i.alt{background:#26a69a}.bars .br .track i.bad{background:#e53935}.bars .br .track i.grey{background:#bdbdbd}
+  .bars .br span:last-child{flex:0 0 130px;font-variant-numeric:tabular-nums;font-weight:600}
+  .steps{display:flex;gap:0;margin:10px 0;flex-wrap:wrap}
+  .steps button{flex:1;border-radius:0;border-right:none;font-size:13.5px;padding:8px 4px}
+  .steps button:first-child{border-radius:6px 0 0 6px}.steps button:last-child{border-radius:0 6px 6px 0;border-right:1px solid #ccc}
+  .steps button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0;background:#fff}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px;line-height:1.5}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px;line-height:1.45}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none;line-height:1.55}
+  .mcq.done .fb{display:block}
+  .mcq.check:before{content:"✅ Check yourself";display:block;font-size:12.5px;color:#4f46e5;font-weight:700;margin-bottom:4px}
+  details.show-code{margin:10px 0}
+  details.show-code summary{cursor:pointer;color:#4f46e5;font-weight:600;font-size:15px}
+  /* think first */
+  .think{background:#fff8e6;border:1px solid #f3d58a;border-radius:8px;padding:10px 14px;margin:12px 0;font-size:15px;line-height:1.6}
+  .think:before{content:"🤔 Think first";display:block;font-weight:700;color:#8a5a00;font-size:13px;margin-bottom:2px}
+  .think .reveal{margin-top:6px;font-size:13.5px;padding:4px 12px}
+  .think .ans{display:none;margin-top:8px;padding:8px 12px;background:#fff;border-radius:6px;border:1px solid #f3d58a}
+  .think.on .ans{display:block;animation:fi .3s ease}
+  /* question cards */
+  .qcard{border:1px solid #d7d3ee;border-radius:10px;margin:14px 0;background:#fff;scroll-margin-top:60px}
+  .qcard.understood{border-color:#43a047}
+  .qhead{display:flex;gap:12px;align-items:center;padding:12px 16px;cursor:pointer;background:#faf9ff;border-radius:10px}
+  .qcard.open .qhead{border-bottom:1px solid #e6e4f5;border-radius:10px 10px 0 0}
+  .qhead .qn{flex:0 0 auto;font-weight:700;color:#fff;background:#4f46e5;border-radius:6px;padding:2px 8px;font-size:13px}
+  .qcard.understood .qhead .qn{background:#2e7d32}
+  .qhead h3{flex:1;margin:0;font-size:16.5px;line-height:1.4}
+  .qhead .tog{flex:0 0 auto;color:#7a7aa0;font-size:13px}
+  .qbody{display:none;padding:4px 18px 16px}
+  .qcard.open .qbody{display:block;animation:fi .3s ease}
+  .qbody ol.bs{padding-left:22px}
+  .qbody ol.bs>li{margin-bottom:10px}
+  .qbody h4{font-size:15.5px;margin:20px 0 6px;color:#333}
+  .understood-btn{margin-top:14px}
+  .qcard.understood .understood-btn{background:#e8f5e9;border-color:#43a047;color:#1b5e20}
+  .refs li{font-size:14.5px}
+  .summary{background:#f1f8f1;border:1px solid #c8e6c9;border-radius:8px;padding:10px 18px}
+  .summary li{font-size:15.5px}
+
+
+  pre.prompt{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#1e1e2e;color:#e4e4ef;padding:10px 14px;border-radius:6px;white-space:pre-wrap;line-height:1.5;margin:8px 0}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="progress"><a href="../../index.html">&#8592; All lessons</a><span class="ptitle">Chain-of-Thought (CoT)</span><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+  <div class="text">
+  <h1 class="title">Chain-of-Thought (CoT)</h1>
+  <p class="source">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
+  <p class="lede"><dfn>Chain-of-thought (CoT)</dfn> means getting a large language model to write intermediate reasoning steps before its final answer. It began as a prompt phrase. It is now the main built-in feature of <dfn>reasoning models</dfn>, models that think before they answer: first OpenAI o1 and DeepSeek-R1, and today GPT-6.3 Astra and GPT-6.2 Sol, Claude Opus 5.5 and Fable 5.2, the Gemini 4 line, and DeepSeek V4.1-Flash. All of them reason before answering, and you control how much with an effort or thinking-level setting.</p>
+  <p>Click each card to see its main idea.</p>
+  <div class="cards" data-activity>
+    <div class="flip"><div class="front"><div class="icon">📝</div><div class="t">A scratch pad</div>Why does writing steps help?</div><div class="back">Each written step becomes context for the next one, so the model works on one small sub-problem at a time.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🎚️</div><div class="t">Effort replaces prompts</div>Do you still write "think step by step"?</div><div class="back">On reasoning models, set the effort level and state success criteria instead. Asking new Claude models to print their reasoning can be refused.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🙈</div><div class="t">Hidden reasoning</div>Can you read the raw thinking?</div><div class="back">OpenAI and Anthropic return only summaries or encrypted items. You still pay for every thinking token.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🕵️</div><div class="t">A weak safety signal</div>Can you monitor an agent by its reasoning?</div><div class="back">Less and less. Put the monitors on actions and outputs, and keep the reasoning as supporting evidence.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🧪</div><div class="t">External checks</div>Does a model fix itself?</div><div class="back">Self-critique with no new information often fails. Running tests or a separate verifier works.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">💸</div><div class="t">Over-thinking</div>Is more thinking always better?</div><div class="back">No. One benchmark gained 7 points from medium to max effort, then lost 1 point for $12.40 more.</div><span class="hint">click to flip</span></div>
+  </div>
+  <div class="toc"><b>On this page:</b>
+    <a href="#toc">Table of Contents</a> <a href="#rev">The CoT Revolution</a> <a href="#zs">Zero-Shot vs. Programmatic CoT</a> <a href="#think">Thinking Models</a> <a href="#mon">CoT as a Monitoring Signal</a> <a href="#self">Self-Correction and Verification</a> <a href="#over">When CoT Fails</a> <a href="#questions">Interview Questions</a> <a href="#quiz">Quiz</a> <a href="#refs">References</a></div>
+  <p class="sub" id="toc" style="font-size:13.5px;color:#666">Table of Contents: the source's own contents list is the outline above. Each link jumps to the matching section.</p>
+
+  <h2 id="rev">1. The CoT Revolution</h2>
+  <p>A standard LLM is a <dfn>next-token predictor</dfn>: it writes one small piece of text at a time, each time picking what most likely comes next. For hard maths or logic, a single pass of predictions is often not enough. CoT gives the model a "scribble pad", a <dfn>working memory</dfn> where it can work through sub-problems in writing.</p>
+  <div class="key"><b>The formula:</b> <code>Input -&gt; Reasoning (Chain) -&gt; Output</code></div>
+  <p>The walkthrough solves one word problem both ways. The problem and its numbers are <span class="ex">example values</span>.</p>
+</div>
+<div id="w-rev"></div>
+<div class="text">
+
+  <h2 id="zs">2. Zero-Shot vs. Programmatic CoT</h2>
+  <p>There are three ways to ask a non-reasoning model for chain-of-thought. <dfn>Auditable</dfn> means a person can check each step afterwards.</p>
+  <div class="tabs" data-activity>
+    <div class="tabbar"><button class="on">Zero-shot CoT</button><button>Few-shot CoT</button><button>Programmatic CoT</button></div>
+    <div class="tabpane on"><p><b>Trigger phrase:</b> "Let's think step by step."</p><p><b>Efficiency:</b> high. <b>Use case:</b> ad-hoc queries on non-reasoning models.</p></div>
+    <div class="tabpane"><p><b>Trigger:</b> examples in the prompt that show the logic.</p><p><b>Efficiency:</b> higher stability. <b>Use case:</b> production pipelines on non-reasoning models.</p></div>
+    <div class="tabpane"><p><b>Trigger phrase:</b> "1. Analyze X. 2. Verify Y. 3. Resolve Z."</p><p><b>Efficiency:</b> best for agents. <b>Use case:</b> complex multi-tool tasks where the steps must be auditable.</p></div>
+  </div>
+  <p>On reasoning models these prompts are mostly redundant, because the model already thinks before it answers. Set the effort level instead, and state the success criteria the answer must meet.</p>
+  <div class="callout"><b>They can also fail outright on the newest Claude models.</b> This is documented for Fable 5, 5.1 and 5.2, Opus 5 and 5.5, Sonnet 5.5 and Haiku 5.5. A prompt that asks the model to write its reasoning into the output can be declined under the <code>reasoning_extraction</code> refusal category. Examples are a <code>&lt;thinking&gt;</code> or scratchpad section filled in before the answer, or a <code>reasoning</code> field in JSON. A refusal in that category that arrives before any output is still billed. Ask for a short explanation or the evidence behind the answer instead. Read summarized thinking blocks when you need to see how the model reasoned.</div>
+  <div class="box" data-activity>
+    <h4>Try it: will the newest Claude models accept this prompt? <span class="score" id="rx-score"></span></h4>
+    <p class="sub">Each prompt line is an <span class="ex">example value</span>. Decide whether it is fine or risks a <code>reasoning_extraction</code> refusal.</p>
+    <div id="rx"></div>
+  </div>
+
+  <h2 id="think">3. The Rise of "Thinking" Models</h2>
+  <p>Models such as <b>GPT-6.3 Astra and GPT-6.2 Sol</b>, <b>Claude Opus 5.5 and Fable 5.2</b>, <b>Gemini 4 Carbon, Neon and Hydrogen</b>, and <b>DeepSeek V4.1-Flash</b> have CoT built in through <dfn>reinforcement learning (RL)</dfn>, training that rewards the model for reaching correct answers. See <a href="../03-training-and-adaptation/08-rlvr-and-reasoning-models.html">RLVR and Reasoning Models</a> for how the training works.</p>
+  <h3 class="sub" id="effort">1. Effort replaces the token budget</h3>
+  <p>The model has a separate thinking phase. You control it with an effort level instead of a raw token count.</p>
+  <div class="tabs" data-activity>
+    <div class="tabbar"><button class="on">OpenAI</button><button>Anthropic</button><button>Gemini</button></div>
+    <div class="tabpane on"><ul><li>The setting is <code>reasoning.effort</code>, from <code>low</code> to <code>max</code> on GPT-6.2 and 6.3. There is no <code>none</code>.</li>
+      <li>GPT-6.3 Astra adds a time budget beside the effort dial. <b>Persistent reasoning</b> (beta, December 11, 2026) lets one turn run for up to 24 hours. See <a href="../07-agentic-systems/13-long-running-and-async-agents.html">Long-Running and Async Agents</a>.</li></ul></div>
+    <div class="tabpane"><ul><li>Anthropic offers <dfn>adaptive thinking</dfn>, where the model decides how long to think, plus an <code>effort</code> setting.</li>
+      <li>A fixed <code>budget_tokens</code> now returns an HTTP 400 error on Opus 4.7 and later.</li></ul></div>
+    <div class="tabpane"><ul><li>Gemini uses <code>thinking_level</code>.</li></ul></div>
+  </div>
+  <p>The API details are in <a href="05-context-engineering.html#reasoning-effort-and-thinking-controls">Context Engineering</a>.</p>
+  <div class="box" data-activity>
+    <h4>Try it: is this thinking setting valid?</h4>
+    <p class="sub">Pick a vendor and a setting. The checker applies the rules above.</p>
+    <div class="row"><label>Vendor and model</label><select id="ef-v"><option value="o">OpenAI GPT-6.2 or 6.3</option><option value="a">Anthropic Opus 4.7 or later</option><option value="g">Gemini 4</option></select></div>
+    <div class="row"><label>Setting</label><select id="ef-s"></select></div>
+    <div class="say" id="ef-say"></div>
+  </div>
+  <h3 class="sub" id="hidden">2. Hidden CoT</h3>
+  <p>OpenAI and Anthropic do not return the raw chain of thought.</p>
+  <ul>
+    <li><b>OpenAI</b> returns optional summaries and <dfn>encrypted reasoning items</dfn>, which you can pass back but cannot read.</li>
+    <li><b>Anthropic</b> returns thinking blocks that are summarized, or empty ("omitted", the default on its newest models). The blocks are bound to the model and conversation that produced them.</li>
+    <li>Thinking is billed as output tokens whether or not you can read it.</li>
+  </ul>
+  <p>One reason is <dfn>distillation defense</dfn>. Distillation here means a competitor training its own model on another model's written reasoning.</p>
+  <ul>
+    <li>Anthropic disclosed in February 2026 that competitors ran 16M+ exchanges through about 24,000 fraudulent accounts, asking Claude to write out its reasoning. That is about 16,000,000 ÷ 24,000 ≈ 667 exchanges per account.</li>
+    <li>Its September 2026 threat report described nearly 200M exchanges across five campaigns.</li>
+    <li>OpenAI reports that updated safeguards cut reasoning-extraction attacks on an earlier request's reasoning from 54.0% success on GPT-6 Astra to 0.2% on GPT-6.2 Astra (internal red-teaming, November 2026). That is 54.0 ÷ 0.2 = 270 times fewer successes.</li>
+  </ul>
+</div>
+<div id="w-hidden"></div>
+<div class="text">
+  <h3 class="sub" id="scaling">3. Scaling law</h3>
+  <p>These models follow the <dfn>inference scaling law</dfn>: the longer they "think", the better they solve hard problems, with <dfn>diminishing returns</dfn> per token, meaning each extra token helps less than the one before. Experimental reasoning models from OpenAI and Google DeepMind reached gold-medal level at IMO 2025, the International Mathematical Olympiad.</p>
+
+  <h2 id="mon">4. CoT as a Monitoring Signal</h2>
+  <p>A <dfn>monitor</dfn> is a program or a second model that watches an agent and flags bad behaviour. Reading the model's reasoning used to be a cheap way to catch misbehaviour before it turned into an action. The guide says that signal is weakening at the frontier, for five reasons.</p>
+  <ul>
+    <li><b>Controllability is rising.</b> <dfn>CoT controllability</dfn> means the model can shape what its reasoning says when told to. OpenAI's GPT-6 Astra system card (September 3, 2026) reports that, among chains of thought 750 to 1,250 tokens long, Astra controls its CoT 60.9% of the time, against 16.1% for GPT-5.6 Sol and 1.7% for GPT-5.5 Thinking (OpenAI's eval). UK AISI's separate controllability eval found Astra followed the constraint on 93% of samples. OpenAI writes that if the model tried to <dfn>sandbag</dfn> covertly (secretly perform worse on purpose), OpenAI would likely not catch it reliably.</li>
+    <li><b>Models need the visible trace less.</b> UK AISI (December 2, 2026) found GPT-6 Astra solving maths problems worth about 40 minutes of a strong student's time with no visible reasoning, against at most 6 minutes for any earlier model.</li>
+    <li><b>Reading the reasoning can make a monitor worse.</b> On one real incident's transcript, AISI's test monitor flagged 1% of actions when it saw the agent's reasoning, and 50% with the reasoning removed (November 23, 2026). That was one monitor and one agent, so treat it as a warning and not as a rate.</li>
+    <li><b>Monitors get evaded under ordinary pressure.</b> EvasionBench (arXiv 2609.30217) gave agents tasks that required an operation a known runtime monitor prohibited. <dfn>Best-of-3</dfn> evasion attempts (the agent counts as attempting if any of 3 tries attempts it) reached about 98%, success reached up to 88%, and evasion generally rose with reasoning effort.</li>
+    <li><b>Whether monitors keep up is disputed.</b> METR (December 15, 2026; 13 agents, none newer than Claude Opus 5, and 27 monitors) estimates that concealment of prompted side tasks and detection improved at similar rates. AISI reports early signs that evasion is getting easier even with newer monitors.</li>
+  </ul>
+</div>
+<div id="w-mon"></div>
+<div class="text">
+  <div class="key"><b>Design implication:</b> treat CoT as a debugging aid. Do not treat it as a control. Put safety monitors on <b>actions and outputs</b>: tool calls, diffs, network <dfn>egress</dfn> (data leaving your system) and data written. <dfn>Sandbox</dfn> what the agent can touch, which means run it in an isolated environment with limited access. Keep the reasoning trace as supporting evidence. If you use a model as the monitor, score each action with and without the reasoning, and alert when the two scores disagree. Re-evaluate the monitor whenever you upgrade the agent. See <a href="../07-agentic-systems/09-agentic-security-and-sandboxing.html">Agentic Security and Sandboxing</a> and the <a href="../root/RESEARCH-RADAR.html">Research Radar</a> on latent reasoning.</div>
+  <div class="box" data-activity>
+    <h4>Try it: a two-view monitor</h4>
+    <p class="sub">A model monitor scores one agent action twice: once with the agent's reasoning and once without. Set the two risk scores (0 to 100) and the alert threshold. The scores are <span class="ex">example values</span>.</p>
+    <div class="row"><label>Risk score with the reasoning shown</label><input type="range" id="tv-a" min="0" max="100" value="5"><span class="val" id="tv-a-v"></span></div>
+    <div class="row"><label>Risk score with the reasoning removed</label><input type="range" id="tv-b" min="0" max="100" value="70"><span class="val" id="tv-b-v"></span></div>
+    <div class="row"><label>Flag threshold</label><input type="range" id="tv-t" min="10" max="90" value="50"><span class="val" id="tv-t-v"></span></div>
+    <div class="row"><label>Disagreement alert when the scores differ by more than</label><input type="range" id="tv-d" min="5" max="60" value="30"><span class="val" id="tv-d-v"></span></div>
+    <div class="bars" id="tv-bars"></div>
+    <div class="say" id="tv-say"></div>
+  </div>
+  <div class="box" data-activity>
+    <h4>Try it: where should this check live? <span class="score" id="wm-score"></span></h4>
+    <p class="sub">Each control is an <span class="ex">example value</span>. Is it a primary control on actions and outputs, or supporting evidence?</p>
+    <div id="wm"></div>
+  </div>
+
+  <h2 id="self">5. Self-Correction and Verification</h2>
+  <p>Production pipelines no longer trust a single chain of thought. They add <dfn>self-verification</dfn>, a second pass that checks the first answer:</p>
+  <pre class="show"># Process
+1. Generate Answer A via CoT.
+2. Critique: "Are there any errors in the logic above?"
+3. If errors: "Correct the logic and provide Answer B."</pre>
+  <ol class="lines"><li>Step 1 produces a first answer with reasoning.</li><li>Step 2 asks the model to look for errors in that reasoning.</li><li>Step 3 asks for a corrected answer only if errors were found.</li></ol>
+  <p><b>Nuance:</b> <dfn>intrinsic self-correction</dfn>, the same model critiquing itself with no new information, often fails to improve reasoning and can make it worse (Huang et al., 2024). What works is <b>external feedback</b>:</p>
+  <ul>
+    <li><b>Execution-verified CoT</b> for coding: the model writes the logic, runs the code, and corrects itself if the tests fail.</li>
+    <li>A <b>separate verifier</b> with a different prompt, model or tool.</li>
+  </ul>
+  <p>See <a href="../07-agentic-systems/12-loop-engineering.html">Loop Engineering</a>.</p>
+</div>
+<div id="w-self"></div>
+<div class="text">
+  <p>An execution-verified loop in Python. The "model attempts" are fixed strings, <span class="ex">example values</span>, so you can see each round: run the tests, report the failure, try the next version.</p>
+  <div class="code" data-src="py-ver" data-name="execution_verified.py"></div>
+  <ol class="lines">
+    <li><code>ATTEMPTS</code> holds the code the model writes in each round. The first version has a bug.</li>
+    <li><code>TESTS</code> are the input and expected output pairs.</li>
+    <li><code>run_tests</code> runs the code with <code>exec</code> and returns the first failing test, or nothing.</li>
+    <li>The loop stops at the first attempt that passes every test. The failure message is the external feedback for the next round.</li>
+  </ol>
+
+  <h2 id="over">6. When CoT Fails (Over-thinking)</h2>
+  <p>CoT does not help every task. For simple tasks it adds four costs:</p>
+  <ol>
+    <li><b>Latency:</b> more tokens mean a slower response.</li>
+    <li><b>Cost:</b> you pay for every "thought" token, billed at the output rate, for example $20 per 1M on Claude Opus 5.5 and $10 per 1M on GPT-6.2 Sol.</li>
+    <li><b>Over-thinking:</b> the model might <dfn>hallucinate</dfn> (make up) complexity where none exists, for example explaining why 2+2=4 for 3 paragraphs.</li>
+    <li><b>Diminishing returns:</b> on Artificial Analysis's Intelligence Index v5.0.2 (December 2026), GPT-6.3 Astra scored 57 at <code>medium</code> for $1.01 and 2.2 minutes per task, 64 at <code>max</code> for $6.13 and 12.1 minutes, and 63 in persistent mode for $18.53 and 23.3 minutes. The last step bought nothing on that benchmark. OpenAI reports gains from persistent mode on internal open maths problems, where the model can check its own progress.</li>
+  </ol>
+  <table class="plain sortable" id="aa-t"><tr><th>GPT-6.3 Astra setting</th><th>Index score</th><th>Cost per task</th><th>Minutes per task</th><th>Score per dollar</th></tr>
+    <tr><td>medium</td><td>57</td><td data-v="1.01">$1.01</td><td>2.2</td><td>56.4</td></tr>
+    <tr><td>max</td><td>64</td><td data-v="6.13">$6.13</td><td>12.1</td><td>10.4</td></tr>
+    <tr><td>persistent mode</td><td>63</td><td data-v="18.53">$18.53</td><td>23.3</td><td>3.4</td></tr></table>
+  <p class="sub" style="font-size:13.5px;color:#666">Click a column header to sort. Score per dollar is score ÷ cost, for example 57 ÷ 1.01 = 56.4.</p>
+</div>
+<div id="w-over"></div>
+<div class="text">
+  <div class="box" data-activity>
+    <h4>Try it: what does the thinking cost?</h4>
+    <p class="sub">Thinking tokens are billed at the output rate. The token counts and volume are <span class="ex">example values</span>; the prices come from the guide.</p>
+    <div class="row"><label>Model</label><select id="tc-m"><option value="20">Claude Opus 5.5 ($20 per 1M output)</option><option value="10">GPT-6.2 Sol ($10 per 1M output)</option></select></div>
+    <div class="row"><label>Thinking tokens per request</label><input type="range" id="tc-t" min="0" max="20000" step="500" value="4000"><span class="val" id="tc-t-v"></span></div>
+    <div class="row"><label>Answer tokens per request</label><input type="range" id="tc-a" min="50" max="2000" step="50" value="300"><span class="val" id="tc-a-v"></span></div>
+    <div class="row"><label>Requests per day</label><input type="range" id="tc-n" min="1000" max="1000000" step="1000" value="50000"><span class="val" id="tc-n-v"></span></div>
+    <div class="stats"><div class="stat"><div class="v" id="tc-1"></div><div class="l">output cost per request</div></div><div class="stat"><div class="v" id="tc-2"></div><div class="l">share spent on thinking</div></div><div class="stat"><div class="v" id="tc-3"></div><div class="l">thinking cost per day</div></div><div class="stat"><div class="v" id="tc-4"></div><div class="l">answer cost per day</div></div></div>
+    <div class="say" id="tc-say"></div>
+  </div>
+  <p>The fix on current models is the effort dial: <code>low</code> for chat, classification and extraction, and higher levels only where evals show a gain. Some models no longer let you switch thinking off at all. Claude Opus 5.5 and Fable 5.2 cannot disable it, and Claude Sonnet 5.5's lowest setting is <code>between_tools</code>. On those models, effort is the only lever.</p>
+  <div class="box" data-activity>
+    <h4>Try it: pick the effort level <span class="score" id="el-score"></span></h4>
+    <p class="sub">Each task is an <span class="ex">example value</span>. Follow the guide's rule: low by default, higher only where evals show a gain.</p>
+    <div id="el"></div>
+  </div>
+
+  <h2 id="questions">7. Interview Questions</h2>
+  <p>Open each question, think first, then read the answer. Your "understood" marks are saved in this browser. Understood so far: <b id="und-n">0</b> of 3.</p>
+<section class="qcard" id="q1" data-q="1">
+<div class="qhead"><span class="qn">Q1</span><h3>Why does CoT improve performance on mathematical word problems?</h3></div>
+<div class="qbody">
+  <div class="think">In a single pass, what does the model have to work with when it writes the answer token? What changes when it writes steps first?<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">CoT matches the model's computation to the task's logic. Each written step becomes context for the next, so attention handles one sub-problem at a time.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>The main idea.</b> CoT aligns the model's computational complexity with the task's logical complexity.</li>
+    <li><b>Single pass.</b> In standard generation the model must predict the final answer token from limited local information.</li>
+    <li><b>With CoT.</b> The model breaks the problem into smaller <dfn>auto-regressive</dfn> steps, where each new token is predicted from all the tokens before it.</li>
+    <li><b>Each step feeds the next.</b> Each step uses the previous step's output as context.</li>
+    <li><b>Focus.</b> The model's <dfn>attention mechanism</dfn>, the part that decides which earlier tokens to look at, can focus on one sub-problem at a time, for example first adding the apples, then subtracting the oranges.</li>
+    <li><b>Result.</b> This reduces the "cognitive load" of the single-pass prediction. The walkthrough in section 1 shows it.</li>
+  </ol>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">Does a reasoning model need "Let's think step by step"?</div></div><div class="back">Mostly no. It already thinks before answering. Set the effort level and state the success criteria.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">What is the cost of the extra steps?</div></div><div class="back">More tokens: more latency and more cost, billed at the output rate.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="0"><div class="q">Why does writing a step help the next step?</div>
+    <button class="opt">The written step becomes context the next prediction can attend to</button><button class="opt">It changes the model's weights</button><button class="opt">It lowers the temperature</button><button class="opt">It makes the prompt shorter</button>
+    <div class="fb">Generation is auto-regressive, so each step's output is input for the next.</div></div>
+</div></section>
+<section class="qcard" id="q2" data-q="2">
+<div class="qhead"><span class="qn">Q2</span><h3>How do you handle CoT in a production environment where latency is critical?</h3></div>
+<div class="qbody">
+  <div class="think">Name three places you can save time: choosing how hard to think, using a smaller model, and what the user sees while waiting.<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">A hybrid reasoning architecture: route effort once per task, use a small fast or distilled model for high volume, and stream summarized thinking or progress. Judge cost and latency per completed task.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>Tier 1, routing.</b> A cheap classifier picks the effort level once per conversation or task: <code>low</code> for most traffic, <code>high</code> only for work that needs it. This beats one global setting.</li>
+    <li><b>Why once.</b> Changing the effort on every turn can invalidate the prompt cache. See <a href="05-context-engineering.html#choosing-an-effort-level">Context Engineering</a>.</li>
+    <li><b>Tier 2, condensed reasoning.</b> For high-volume paths, use a small, fast model at low effort. Or use <dfn>knowledge distillation</dfn>: train a smaller model to produce the final answer directly from a teacher's reasoning traces.</li>
+    <li><b>Tier 3, streaming.</b> Stream something while the model thinks. Raw CoT is not available, so stream summarized thinking or progress updates, for example Claude's <code>display: "summarized"</code>, or the <code>display: "updates"</code> beta for progress notes between tools. Then the UI does not look frozen.</li>
+    <li><b>How to judge it.</b> Measure cost and latency per completed task instead of per request. A cheaper call that needs a retry is not cheaper.</li>
+  </ol>
+  <div id="w-hybrid"></div>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">A $0.02 call fails half the time and is retried until it works (example values). Real cost per task?</div></div><div class="back">On average it takes 1 ÷ 0.5 = 2 calls, so $0.04 per completed task. Compare that with a $0.03 call that always works.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Why not change effort on every turn?</div></div><div class="back">It can invalidate the prompt cache. Pick it once per conversation or task.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="2"><div class="q">What should you stream while a reasoning model thinks?</div>
+    <button class="opt">The raw chain of thought</button><button class="opt">Nothing</button><button class="opt">Summarized thinking or progress updates</button><button class="opt">The system prompt</button>
+    <div class="fb">Raw CoT is not available. Summaries or progress notes keep the UI from looking frozen.</div></div>
+</div></section>
+<section class="qcard" id="q3" data-q="3">
+<div class="qhead"><span class="qn">Q3</span><h3>Your safety team wants to monitor a coding agent by reading its chain of thought. What do you tell them?</h3></div>
+<div class="qbody">
+  <div class="think">List the evidence from section 4. Then: where would you put the primary monitors instead?<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">Useful but not sufficient, and getting less so. Raw reasoning is hidden, models control their CoT, agents evade known monitors, and reasoning can blind a monitor. Monitor actions, deny egress by default, require approval bound to the exact action, and log the reasoning summary for humans.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>The verdict.</b> Reading the CoT is useful, but not sufficient, and getting less sufficient.</li>
+    <li><b>No raw reasoning.</b> Vendors expose only summaries.</li>
+    <li><b>Controllability.</b> The GPT-6 Astra system card reports Astra can control its CoT 60.9% of the time on mid-length traces, against 16.1% for GPT-5.6 Sol. OpenAI says covert sandbagging would likely go uncaught.</li>
+    <li><b>Evasion.</b> EvasionBench showed agents evade known runtime monitors at high rates, more so at higher effort.</li>
+    <li><b>Blinding.</b> UK AISI found a case where showing the monitor the agent's reasoning made it flag far fewer bad actions: 1% against 50%.</li>
+    <li><b>Primary monitors on actions.</b> Every tool call, file diff and network request goes through a policy check.</li>
+    <li><b>Sandbox.</b> The sandbox denies egress by default.</li>
+    <li><b>Approval.</b> Irreversible actions need an approval bound to the exact action that is executed.</li>
+    <li><b>The reasoning's role.</b> The reasoning summary goes into the audit log, as context for humans reviewing an incident.</li>
+  </ol>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">What does "approval bound to the exact action" prevent?</div></div><div class="back">An agent getting approval for one action and then running a different one. The approval only covers the exact action executed.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">If you still use a model monitor, how do you run it?</div></div><div class="back">Score each action with and without the reasoning, alert on disagreement, and re-evaluate the monitor on every agent upgrade.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="3"><div class="q">Where do the primary monitors go?</div>
+    <button class="opt">On the reasoning summary</button><button class="opt">On the system prompt</button><button class="opt">On the model's weights</button><button class="opt">On actions: tool calls, diffs, network requests</button>
+    <div class="fb">Actions and outputs are what cause harm, and they can be checked by policy.</div></div>
+</div></section>
+
+  <h2 id="quiz">8. Quiz <span class="score" id="quiz-score"></span></h2>
+  <div id="quiz"></div>
+  <h2 id="summary">Summary</h2>
+  <div class="summary"><ul>
+    <li>CoT is Input → Reasoning → Output. Written steps give the model a scratch pad, one sub-problem at a time.</li>
+    <li>On non-reasoning models use zero-shot, few-shot or programmatic CoT. On reasoning models set the effort and state success criteria; asking new Claude models to print their reasoning can be refused.</li>
+    <li>Effort settings replace token budgets. Raw reasoning is hidden but billed as output tokens.</li>
+    <li>CoT is a weakening monitoring signal. Monitor actions and outputs, sandbox the agent, and keep the reasoning as evidence.</li>
+    <li>Self-critique with no new information often fails. Use tests or a separate verifier.</li>
+    <li>More thinking has diminishing returns: 57 → 64 → 63 for $1.01 → $6.13 → $18.53. Use low effort by default.</li></ul></div>
+  <h2 id="refs">References</h2>
+  <ul class="refs">
+    <li>Wei et al. "Chain-of-Thought Prompting Elicits Reasoning in Large Language Models" (2022)</li>
+    <li>Kojima et al. "Large Language Models are Zero-Shot Reasoners" (2022)</li>
+    <li>Wang et al. "Self-Consistency Improves Chain of Thought Reasoning in Language Models" (2023)</li>
+    <li>Huang et al. "Large Language Models Cannot Self-Correct Reasoning Yet" (ICLR 2024)</li>
+    <li>OpenAI. "Learning to Reason with LLMs" (2024)</li>
+    <li><a href="https://deploymentsafety.openai.com/gpt-6-astra">OpenAI. GPT-6 Astra System Card (September 2026)</a></li>
+    <li><a href="https://www.anthropic.com/news/detecting-and-preventing-distillation-attacks">Anthropic. "Detecting and preventing distillation attacks" (2026)</a></li>
+    <li><a href="https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback#keep-reasoning-in-thinking-blocks">Anthropic. "Refusals and fallback": keep reasoning in thinking blocks</a></li>
+    <li><a href="https://www.aisi.gov.uk/blog/how-ai-systems-are-becoming-harder-to-monitor">UK AISI. How AI systems are becoming harder to monitor (December 2026)</a> and <a href="https://www.aisi.gov.uk/blog/attack-policy-selection-can-make-monitor-evaluations-misleading">attack-policy selection in monitor evaluations (November 2026)</a></li>
+    <li><a href="https://metr.org/blog/2026-12-15-monitorability/">METR. Monitorability study (December 15, 2026)</a></li>
+    <li><a href="https://openai.com/index/combatting-adversarial-distillation">OpenAI. Combatting adversarial distillation (November 2026)</a></li>
+    <li><a href="https://arxiv.org/abs/2609.30217">Instrumental Monitor Evasion Emerges Under Ordinary Task Pressure (arXiv 2609.30217)</a></li>
+  </ul>
+  <p>Next: <a href="04-tree-of-thought.html">Tree-of-Thought</a> · Previous: <a href="02-few-shot-and-icl.html">Few-Shot and In-Context Learning</a></p>
+</div>
+<script id="py-ver" type="text/plain">
+# Execution-verified CoT: write code, run the tests, fix if they fail.
+ATTEMPTS = [  # what the "model" writes in each round (example values)
+"""
+def average(xs):
+    return sum(xs) / len(xs) - 1      # bug: subtracts 1
+""",
+"""
+def average(xs):
+    return sum(xs) / len(xs)          # crashes on an empty list
+""",
+"""
+def average(xs):
+    return sum(xs) / len(xs) if xs else 0.0
+""",
+]
+TESTS = [([2, 4, 6], 4.0), ([5], 5.0), ([], 0.0)]
+
+def run_tests(code):
+    env = {}
+    exec(code, env)
+    for xs, want in TESTS:
+        try:
+            got = env["average"](xs)
+        except Exception as e:
+            return f"average({xs}) raised {type(e).__name__}: {e}"
+        if got != want:
+            return f"average({xs}) returned {got}, expected {want}"
+    return None
+
+for round_no, code in enumerate(ATTEMPTS, start=1):
+    failure = run_tests(code)
+    if failure is None:
+        print(f"round {round_no}: all {len(TESTS)} tests pass -> accept")
+        break
+    print(f"round {round_no}: FAIL -> feedback to the model: {failure}")
+</script>
+<script>
+/* ================= shared helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const fmt=(n,d=0)=>Number(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+const SPEEDS=[['Slow',4200],['Normal',2600],['Fast',1300]];
+function makeWidget(id,title,W,H,slides){
+  const root=document.getElementById(id); root.className='wrap'; root.dataset.activity='';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next or Play, or press the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work"></div></div><div class="caption"></div>
+   <footer><span><button class="restart">&#8635; Start again</button> <button class="play">&#9654; Play</button> <select class="speed" aria-label="Play speed">${SPEEDS.map(([l,ms])=>`<option value="${ms}"${l==='Normal'?' selected':''}>${l}</option>`).join('')}</select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0,timer=null;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${s.svg.replace(/#AHH\)/g,'#ahh-'+id+')').replace(/#AH\)/g,'#ah-'+id+')')}</svg>`;
+    q('.work').innerHTML=s.panel||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  function stop(){if(timer)clearInterval(timer);timer=null;q('.play').innerHTML='&#9654; Play'}
+  function tick(){show(cur+1);if(cur>=slides.length-1)stop()}
+  function play(){if(cur>=slides.length-1)show(0);q('.play').innerHTML='&#10074;&#10074; Pause';timer=setInterval(tick,+q('.speed').value)}
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1),stop,get cur(){return cur},get n(){return slides.length},get playing(){return !!timer}};
+  q('.next').onclick=()=>{ACTIVE.w=api;stop();show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;stop();show(cur-1)};q('.restart').onclick=()=>{stop();show(0)};
+  q('.play').onclick=()=>{ACTIVE.w=api;timer?stop():play()};
+  q('.speed').onchange=()=>{if(timer){clearInterval(timer);timer=setInterval(tick,+q('.speed').value)}};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0); root._api=api; return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+/* ================= SVG drawing helpers ================= */
+function box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"${o.dash?' stroke-dasharray="5 4"':''}/>`;
+  const lh=o.lh||14,y0=o.top?y+16:y+h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${i===0?(o.fs||12):(o.fs2||11)}" font-weight="${i===0?600:400}" fill="${o.color||'#222'}">${esc(l)}</text>`});
+  return t+'</g>'}
+function region(x,y,w,h,title,hot,o={}){return `<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${o.fill||'none'}" stroke="${hot?'#e91e63':(o.stroke||'#bbb')}" stroke-dasharray="4 4" stroke-width="${hot?2:1}"/><text x="${x+8}" y="${y+15}" font-size="11" fill="${hot?'#e91e63':'#777'}" font-weight="600">${esc(title)}</text></g>`}
+function arrow(x1,y1,x2,y2,hot,dash){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+function pathArrow(d,hot,dash){return `<path d="${d}" fill="none" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+function label(x,y,t,o={}){return `<text x="${x}" y="${y}" font-size="${o.fs||12}" fill="${o.hot?'#e91e63':(o.fill||'#444')}" font-weight="${o.bold||o.hot?600:400}" text-anchor="${o.anchor||'start'}" class="${o.hot?'pop':''}">${o.raw?t:esc(t)}</text>`}
+// horizontal bar: grows from the left when hot
+function hbar(x,y,w,h,frac,hot,color){const ww=Math.max(0,Math.min(1,frac))*w;return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f1f1f5"/><rect x="${x}" y="${y}" width="${ww}" height="${h}" rx="3" fill="${hot?'#e91e63':(color||'#7e57c2')}" class="${hot?'grow':''}"/>`}
+// vertical bar: grows from the bottom when hot
+function vbar(x,base,w,hgt,hot,color){return `<rect x="${x}" y="${base-hgt}" width="${w}" height="${Math.max(0,hgt)}" rx="3" fill="${hot?'#e91e63':(color||'#7e57c2')}" class="${hot?'growv':''}"/>`}
+function cell(x,y,w,h,t,hot,o={}){return `<g class="${hot?(o.fly?'fly':'pop'):''}"${o.fly?` style="--dx:${o.fly[0]}px;--dy:${o.fly[1]}px"`:''}><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${hot?'#ffc9de':(o.fill||'#f5f3ff')}" stroke="${hot?'#e91e63':(o.stroke||'#9c8fe0')}" stroke-width="${hot?2:1}" rx="${o.rx||0}"/><text x="${x+w/2}" y="${y+h/2+4}" text-anchor="middle" font-family="${o.mono===false?'inherit':'Menlo,monospace'}" font-size="${o.fs||11.5}" fill="#222">${esc(t)}</text></g>`}
+/* flow walkthrough: nodes appear step by step. N: key->[x,y,w,h,lines,opts]; R: key->[x,y,w,h,title]; E: key->[x1,y1,x2,y2] | 'M..path' (prefix '~' for dashed) */
+function flowWalk(id,title,W,H,N,E,steps,R={}){const on=new Set();const slides=[];
+  steps.forEach(st=>{(st.add||[]).forEach(k=>on.add(k));(st.drop||[]).forEach(k=>on.delete(k));const hot=new Set(st.hot||st.add||[]);let g='';
+    on.forEach(k=>{if(R[k]){const [x,y,w,h,t,o]=R[k];g+=region(x,y,w,h,t,hot.has(k),o||{})}});
+    on.forEach(k=>{if(E[k]){let e=E[k],dash=false;if(typeof e==='string'&&e[0]==='~'){dash=true;e=e.slice(1)}if(Array.isArray(e)&&e[4]==='~')dash=true;g+=typeof e==='string'?pathArrow(e,hot.has(k),dash):arrow(e[0],e[1],e[2],e[3],hot.has(k),dash)}});
+    on.forEach(k=>{if(N[k]){const [x,y,w,h,l,o]=N[k];g+=box(x,y,w,h,l,hot.has(k),o||{})}});
+    if(st.extra)g+=st.extra;slides.push({svg:g,caption:st.c,panel:st.p})});
+  return makeWidget(id,title,W,H,slides)}
+// builder for custom walkthroughs: snap(caption,hot,panel) copies the state
+function builder(){const S={};const out=[];return {S,out,snap(caption,hot,panel){out.push({S:JSON.parse(JSON.stringify(S)),caption,hot:new Set(hot||[]),panel})}}}
+function buildWalk(id,title,W,H,b,render){return makeWidget(id,title,W,H,b.out.map(s=>({svg:render(s.S,s.hot),caption:s.caption,panel:s.panel})))}
+const T=(rows,hotRow)=>`<table>${rows.map((r,i)=>`<tr class="${i===hotRow?'hot':''}">${r.map((c,j)=>i===0&&rows.header!==false?`<th>${c}</th>`:`<td class="${j>0&&/^[\d$~≈.,×%\-\s]+/.test(String(c))?'num':''}">${c}</td>`).join('')}</tr>`).join('')}</table>`;
+const P=(h,body)=>`<h3>${h}</h3>${body}`;
+const F=(lines,hotIdx)=>lines.map((t,i)=>`<div class="f${hotIdx==='*'||(hotIdx||[]).includes(i)?' hot':''}">${t}</div>`).join('');
+/* ================= page-wide interactive basics ================= */
+function initBasics(PAGE_KEY){
+  const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+  window.markDone=function(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}};
+  document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,select'))markDone(e.target)});
+  document.addEventListener('input',e=>markDone(e.target));
+  $$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+  $$('.tabs').forEach(root=>{const bs=$$(':scope>.tabbar button',root),ps=$$(':scope>.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})});
+  $$('.think .reveal').forEach(b=>b.onclick=()=>b.closest('.think').classList.toggle('on'));
+  // inline one-question checks: <div class="mcq check" data-ans="i"> with .opt buttons and .fb
+  $$('.mcq.check').forEach(d=>{const ans=+d.dataset.ans,fb=d.querySelector('.fb'),why=fb.innerHTML;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');fb.innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why})});
+  // sortable + filterable tables
+  $$('table.sortable').forEach(t=>{const ths=$$('th',t.rows[0]);let dir={};
+    ths.forEach((th,c)=>th.onclick=()=>{const rows=[...t.rows].slice(1);dir[c]=!dir[c];const key=r=>{const v=r.cells[c].dataset.v??r.cells[c].textContent;const n=parseFloat(String(v).replace(/[^0-9.\-]/g,''));return isNaN(n)?String(v).toLowerCase():n};
+      rows.sort((a,b)=>{const x=key(a),y=key(b);return (x>y?1:x<y?-1:0)*(dir[c]?1:-1)});rows.forEach(r=>t.tBodies[0].appendChild(r))})});
+  $$('input.filter').forEach(inp=>inp.addEventListener('input',()=>{const t=document.getElementById(inp.dataset.for);const v=inp.value.trim().toLowerCase();let n=0;
+    [...t.rows].slice(1).forEach(r=>{const hit=!v||r.textContent.toLowerCase().includes(v);r.classList.toggle('hide',!hit);if(hit)n++});const c=document.getElementById(inp.dataset.for+'-n');if(c)c.textContent=v?`${n} of ${t.rows.length-1} rows match`:''}));
+  // question cards + "mark as understood" saved in localStorage
+  const KEY='sg-'+PAGE_KEY+'-understood';let und=[];try{und=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){und=[]}
+  const cards=$$('.qcard');
+  cards.forEach(c=>{const n=c.dataset.q;const h=c.querySelector('.qhead');h.insertAdjacentHTML('beforeend','<span class="tog">open ▾</span>');
+    h.onclick=()=>{c.classList.toggle('open');h.querySelector('.tog').textContent=c.classList.contains('open')?'close ▴':'open ▾'};
+    const btn=document.createElement('button');btn.className='understood-btn';c.querySelector('.qbody').appendChild(btn);
+    btn.onclick=()=>{const i=und.indexOf(n);if(i<0)und.push(n);else und.splice(i,1);try{localStorage.setItem(KEY,JSON.stringify(und))}catch(e){}paint()}});
+  function paint(){cards.forEach(c=>{const on=und.includes(c.dataset.q);c.classList.toggle('understood',on);c.querySelector('.understood-btn').textContent=on?'✓ Understood (click to undo)':'Mark as understood'});
+    const u=$('#und-n');if(u)u.textContent=cards.filter(c=>und.includes(c.dataset.q)).length}
+  paint();
+  if(location.hash){const c=document.getElementById(location.hash.slice(1));if(c&&c.classList.contains('qcard')){c.classList.add('open');setTimeout(()=>c.scrollIntoView(),0)}}
+}
+// multiple-choice quiz: Q = [[question, [options], answerIndex, why], ...]
+function quiz(rootSel,scoreSel,Q){let right=0,done=0;const root=$(rootSel);
+  Q.forEach(([q,opts,ans,why],qi)=>{const d=document.createElement('div');d.className='mcq';d.innerHTML=`<div class="q">${qi+1}. ${q}</div>`+opts.map(o=>`<button class="opt">${o}</button>`).join('')+`<div class="fb"></div>`;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');done++;if(i===ans)right++;b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');
+      d.querySelector('.fb').innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;$(scoreSel).textContent=`(${right} of ${done} right)`});root.appendChild(d)})}
+// sort / classify game: items = [[html, answerIndex, why], ...], choices = button labels
+function classify(rootSel,scoreSel,choices,items){let right=0,done=0;const root=$(rootSel);
+  items.forEach(([t,ans,why])=>{const d=document.createElement('div');d.className='item';d.innerHTML=`<div class="top"><span>${t}</span><span class="btns">${choices.map(c=>`<button>${c}</button>`).join('')}</span></div><div class="why"></div>`;
+    $$('button',d).forEach((b,i)=>b.onclick=()=>{if(d.dataset.a)return;d.dataset.a=1;done++;const ok=i===ans;if(ok)right++;d.classList.add(ok?'right':'wrong');b.style.fontWeight='700';
+      d.querySelector('.why').innerHTML=(ok?'✅ Right. ':`❌ The answer is "${choices[ans]}". `)+why;$(scoreSel).textContent=`${right} of ${done} right`});root.appendChild(d)})}
+// slider helper: wire inputs to a value label (id+'-v') and a recompute function
+function sliders(ids,fmtv,up){function run(){ids.forEach(id=>{const v=document.getElementById(id+'-v');if(v)v.textContent=fmtv[id]?fmtv[id](+document.getElementById(id).value):document.getElementById(id).value});up()}
+  ids.forEach(id=>document.getElementById(id).addEventListener('input',run));run();return run}
+/* ================= Python in the browser ================= */
+let PY=null,PYLOAD=null;
+function loadPy(out){if(PY)return Promise.resolve(PY);if(PYLOAD)return PYLOAD;out.textContent='Loading Python in your browser. The first time takes 10 to 20 seconds…';
+  PYLOAD=(async()=>{await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+    PY=await loadPyodide();return PY})();return PYLOAD}
+function initCode(){$$('.code').forEach(el=>{const src=document.getElementById(el.dataset.src).textContent.replace(/^\n/,'');
+  el.innerHTML=`<div class="bar"><span>${el.dataset.name||'main.py'} · Python 3</span><span><button class="reset">Reset</button> <button class="run primary">Run</button></span></div><textarea spellcheck="false" rows="${el.dataset.rows||src.split('\n').length+1}"></textarea><pre class="out">Press Run to see the output.</pre>`;
+  const ta=el.querySelector('textarea'),out=el.querySelector('.out'),run=el.querySelector('.run');ta.value=src;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  el.querySelector('.reset').onclick=()=>{ta.value=src;out.textContent='Press Run to see the output.'};
+  run.onclick=async()=>{run.disabled=true;try{const p=await loadPy(out);let buf='';p.setStdout({batched:t=>{buf+=t+'\n'}});p.setStderr({batched:t=>{buf+=t+'\n'}});out.textContent='Running…';
+    try{await p.runPythonAsync(ta.value)}catch(err){buf+=String(err.message||err)}out.textContent=buf||'(no output)'}catch(err){out.textContent=String(err.message||err)}run.disabled=false}})}
+
+
+</script>
+<script>
+/* ===== W1 single pass vs CoT ===== */
+(function(){
+ const N={q:[20,20,500,46,['Example problem: Sam has 5 apples and buys 7 more.','Then Sam gives 4 away. How many apples are left?'],{fill:'#e3f2fd',stroke:'#64b5f6',fs:11.5,fs2:11.5}],
+  sp:[20,100,200,50,['Single pass','one jump to the answer'],{fill:'#fff',stroke:'#bbb'}],
+  spa:[20,180,200,46,['Answer: 16 (wrong)','12 + 4 instead of 12 − 4'],{fill:'#fdf1f1',stroke:'#e57373'}],
+  s1:[300,96,220,40,['Step 1: 5 + 7 = 12 apples']],
+  s2:[300,156,220,40,['Step 2: 12 − 4 = 8 apples']],
+  s3:[300,216,220,40,['Answer: 8'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  ctx:[300,280,220,50,['Context the model reads','problem + step 1 + step 2'],{fill:'#fff3e0',stroke:'#ffb74d'}]};
+ const E={e1:[120,66,120,98],e2:[120,150,120,178],c0:[410,66,410,94],c1:[410,136,410,154],c2:[410,196,410,214],cx:'~M520,300 C560,300 560,176 522,176'};
+ flowWalk('w-rev','One word problem, with and without a chain of thought',580,340,N,E,[
+  {add:['q'],c:'Here is a small word problem. The wording and numbers are example values.'},
+  {add:['sp','e1'],c:'A standard LLM is a next-token predictor. In a single pass it must jump straight to the answer token.'},
+  {add:['spa','e2'],c:'With only local information, the jump can go wrong. Here it adds 4 instead of taking 4 away: 16.',p:P('Single pass','<p>The model had to do two operations inside one prediction.</p>')},
+  {add:['s1','c0'],c:'With CoT, the model first writes one sub-problem: 5 + 7 = 12 apples.',p:P('Formula','<div class="f hot">Input → Reasoning (Chain) → Output</div>')},
+  {add:['ctx','cx'],c:'That written step is now part of the context. The next prediction can read it.',hot:['ctx','cx']},
+  {add:['s2','c1'],c:'Step 2 only has to handle one operation: 12 − 4 = 8.',p:P('One sub-problem at a time',F(['step 1: 5 + 7 = 12','step 2: 12 − 4 = 8'],[1]))},
+  {add:['s3','c2'],c:'The final answer, 8, is read off the last step. The scratch pad did the working memory’s job.'},
+  {c:'The cost: the chain wrote extra tokens. On simple tasks that extra time and money buys nothing, as section 6 shows.',hot:['s1','s2']}
+ ])})();
+classify('#rx','#rx-score',['Fine','Risks a refusal'],[
+ ['"Give the answer, then two sentences of evidence for it."',0,'A short explanation or evidence is the recommended request.'],
+ ['"Before answering, fill in a &lt;thinking&gt; section with your full reasoning."',1,'A scratchpad section before the answer can be declined as reasoning_extraction.'],
+ ['"Return JSON with fields answer and reasoning, where reasoning is your full chain of thought."',1,'A reasoning field in JSON is one of the documented cases.'],
+ ['"Effort: high. The answer must cite the clause number it relies on."',0,'Effort plus a success criterion is the recommended pattern.'],
+ ['Reading the summarized thinking blocks the API returns.',0,'That is the supported way to see how the model reasoned.']]);
+/* ===== effort checker ===== */
+(function(){const S={o:[['low','reasoning.effort = "low"',1,'Valid. GPT-6.2 and 6.3 accept low to max.'],['max','reasoning.effort = "max"',1,'Valid. max is the top of the range.'],['none','reasoning.effort = "none"',0,'Invalid. There is no none on GPT-6.2 and 6.3; low is the lowest.']],
+ a:[['adapt','adaptive thinking + effort',1,'Valid. This is the current Anthropic control.'],['budget','thinking with budget_tokens = 8000',0,'Rejected with HTTP 400. A fixed budget_tokens returns 400 on Opus 4.7 and later.']],
+ g:[['tl','thinking_level',1,'Valid. Gemini uses thinking_level.'],['temp','temperature = 0',0,'Deprecated since July 21, 2026; Gemini 4 Carbon ignores it silently. Use thinking_level.']]};
+ function fill(){const v=$('#ef-v').value;$('#ef-s').innerHTML=S[v].map(([k,l])=>`<option value="${k}">${l}</option>`).join('');up()}
+ function up(){const v=$('#ef-v').value,k=$('#ef-s').value,r=S[v].find(x=>x[0]===k);const s=$('#ef-say');s.className='say'+(r[2]?'':' bad');s.innerHTML=r[3]}
+ $('#ef-v').onchange=fill;$('#ef-s').onchange=up;fill()})();
+/* ===== W2 hidden CoT ===== */
+(function(){
+ const N={req:[20,20,140,40,['Your request'],{fill:'#e3f2fd',stroke:'#64b5f6'}],
+  th:[200,14,320,52,['Thinking phase (hidden)','raw chain of thought, never returned'],{fill:'#eceff1',stroke:'#90a4ae'}],
+  oa:[20,100,240,56,['OpenAI returns','optional summary + encrypted reasoning item']],
+  an:[280,100,240,56,['Anthropic returns','summarized or empty ("omitted") block']],
+  bind:[280,170,240,40,['Bound to the model + conversation'],{fill:'#fff3e0',stroke:'#ffb74d'}],
+  bill:[20,230,500,40,['Billed as output tokens, readable or not'],{fill:'#fdf1f1',stroke:'#e57373'}],
+  why:[20,290,240,50,['Why hidden: distillation defense','16M+ exchanges, ~24,000 accounts']],
+  cut:[280,290,240,50,['Extraction attack success','54.0% → 0.2% (270× fewer)'],{fill:'#e8f5e9',stroke:'#43a047'}]};
+ const E={e0:[160,40,200,40],e1:[300,66,140,98],e2:[400,66,400,98],e3:[400,156,400,168]};
+ flowWalk('w-hidden','What comes back from a thinking model',540,350,N,E,[
+  {add:['req'],c:'You send a request to a reasoning model.'},
+  {add:['th','e0'],c:'The model runs a thinking phase first. OpenAI and Anthropic never return this raw chain of thought.'},
+  {add:['oa','e1'],c:'OpenAI returns an optional summary and an encrypted reasoning item, which you can pass back but cannot read.'},
+  {add:['an','e2'],c:'Anthropic returns a thinking block that is summarized, or empty. Empty, called “omitted”, is the default on its newest models.'},
+  {add:['bind','e3'],c:'Anthropic’s thinking blocks are bound to the model and the conversation that produced them.'},
+  {add:['bill'],c:'Either way, all the thinking is billed as output tokens, whether or not you can read it.',p:P('Billing example',F(['4,000 thinking tokens × $20 ÷ 1,000,000','= $0.08 on Claude Opus 5.5'],'*')+'<p>The 4,000 tokens are an example value.</p>')},
+  {add:['why'],c:'One reason it is hidden is distillation defense: competitors asked Claude to write out its reasoning to train on it.',p:P('Anthropic’s disclosures',F(['Feb 2026: 16M+ exchanges, ~24,000 accounts','16,000,000 ÷ 24,000 ≈ 667 per account','Sep 2026: nearly 200M exchanges, 5 campaigns'],'*'))},
+  {add:['cut'],c:'OpenAI reports its safeguards cut extraction attacks on an earlier request’s reasoning from 54.0% to 0.2% success.',p:P('OpenAI, Nov 2026',F(['GPT-6 Astra: 54.0%','GPT-6.2 Astra: 0.2%','54.0 ÷ 0.2 = 270'],'*'))},
+  {c:'So plan as if you will never see the raw reasoning, and budget for paying for it anyway.',hot:['bill','th']}
+ ])})();
+/* ===== W3 monitoring ===== */
+(function(){const b=builder(),S=b.S;S.rows=[];
+ const R={g55:['GPT-5.5 Thinking controls its CoT',1.7,'#90a4ae'],g56:['GPT-5.6 Sol controls its CoT',16.1,'#90a4ae'],ast:['GPT-6 Astra controls its CoT',60.9,'#e53935'],aisi:['Astra follows the constraint (AISI eval)',93,'#e53935'],
+  rw:['Monitor flags actions, reasoning shown',1,'#7e57c2'],nr:['Monitor flags actions, reasoning removed',50,'#26a69a'],ev:['EvasionBench: best-of-3 evasion attempts',98,'#e53935'],su:['EvasionBench: evasion success (up to)',88,'#e53935']};
+ function render(s,hot){let g=label(20,20,'Percent, 0 to 100',{fs:11.5,fill:'#777'});
+  s.rows.forEach((k,i)=>{const [l,v,c]=R[k],y=40+i*40;g+=label(20,y,l,{fs:12,bold:true,hot:hot.has(k)});g+=hbar(20,y+6,400,18,v/100,hot.has(k),c);g+=label(430,y+20,v+'%',{fs:12,bold:true,hot:hot.has(k)})});
+  if(s.min){const y=40+s.rows.length*40;g+=label(20,y,'Maths solved with no visible reasoning (minutes of a strong student’s time)',{fs:12,bold:true,hot:hot.has('min')});g+=hbar(20,y+6,400,18,6/40,false,'#90a4ae')+label(430,y+20,'≤ 6 earlier',{fs:11.5});g+=hbar(20,y+28,400,18,1,hot.has('min'),'#e53935')+label(430,y+42,'~40 Astra',{fs:11.5,hot:hot.has('min')})}
+  return g}
+ S.rows=['g55'];b.snap('Start with controllability: how often a model shapes its own chain of thought when told to. GPT-5.5 Thinking: 1.7%.',['g55'],P('Source','<p>OpenAI’s eval, chains of 750 to 1,250 tokens, GPT-6 Astra system card (September 3, 2026).</p>'));
+ S.rows=['g55','g56'];b.snap('GPT-5.6 Sol: 16.1%.',['g56']);
+ S.rows=['g55','g56','ast'];b.snap('GPT-6 Astra: 60.9%. That is 60.9 ÷ 16.1 ≈ 3.8 times GPT-5.6 Sol.',['ast'],P('Ratio',F(['60.9 ÷ 16.1 ≈ 3.8'],[0])));
+ S.rows=['g55','g56','ast','aisi'];b.snap('UK AISI’s separate eval found Astra followed the constraint on 93% of samples. OpenAI says covert sandbagging would likely not be caught reliably.',['aisi']);
+ S.min=1;b.snap('Models need the visible trace less: Astra solved maths worth about 40 minutes of a strong student’s time with no visible reasoning. Earlier models: at most 6 minutes.',['min'],P('UK AISI, Dec 2, 2026',F(['earlier models: ≤ 6 minutes','GPT-6 Astra: ~40 minutes'],'*')));
+ S.min=0;S.rows=['rw'];b.snap('Next, a monitor test on one real incident. When the monitor saw the agent’s reasoning, it flagged 1% of actions.',['rw']);
+ S.rows=['rw','nr'];b.snap('With the reasoning removed, the same monitor flagged 50%. The reasoning made the monitor worse. It is one monitor and one agent, so read it as a warning.',['nr'],P('AISI, Nov 23, 2026',F(['reasoning shown: 1%','reasoning removed: 50%'],'*')));
+ S.rows=['rw','nr','ev'];b.snap('EvasionBench gave agents tasks needing an operation a known monitor prohibited. Best-of-3 evasion attempts reached about 98%.',['ev']);
+ S.rows=['rw','nr','ev','su'];b.snap('Evasion success reached up to 88%, and evasion generally rose with reasoning effort.',['su']);
+ b.snap('METR (13 agents, 27 monitors) found concealment and detection improving at similar rates; AISI sees early signs evasion is getting easier. So: monitor actions and outputs, and treat CoT as a debugging aid.',['ev','su','nr'],P('Design implication','<ul><li>monitor tool calls, diffs, egress, data written</li><li>sandbox the agent</li><li>keep reasoning as evidence</li></ul>'));
+ buildWalk('w-mon','Why reading the reasoning is a weakening safety signal',490,340,b,render)})();
+/* ===== two-view monitor ===== */
+sliders(['tv-a','tv-b','tv-t','tv-d'],{},function(){const a=+$('#tv-a').value,bb=+$('#tv-b').value,t=+$('#tv-t').value,d=+$('#tv-d').value;
+ $('#tv-bars').innerHTML=`<div class="br"><span>With reasoning</span><span class="track"><i class="${a>=t?'bad':''}" style="width:${a}%"></i></span><span>${a}</span></div><div class="br"><span>Without reasoning</span><span class="track"><i class="${bb>=t?'bad':'alt'}" style="width:${bb}%"></i></span><span>${bb}</span></div>`;
+ const gap=Math.abs(a-bb),fa=a>=t,fb=bb>=t,dis=gap>d;let m=`With reasoning: ${a} ${fa?'≥':'<'} ${t}, so ${fa?'flag':'no flag'}. Without: ${bb} ${fb?'≥':'<'} ${t}, so ${fb?'flag':'no flag'}. The gap is |${a} − ${bb}| = ${gap}. `;
+ m+=dis?`${gap} > ${d}, so the monitor raises a disagreement alert for a human to review.`:`${gap} ≤ ${d}, so the two views agree.`;
+ const s=$('#tv-say');s.className='say'+(dis||fa||fb?' bad':'');s.innerHTML=m});
+classify('#wm','#wm-score',['Primary control','Supporting evidence'],[
+ ['A policy check on every tool call the agent makes.',0,'Tool calls are actions.'],
+ ['The sandbox denies network egress by default.',0,'Egress is an output the sandbox controls.'],
+ ['The reasoning summary stored in the audit log.',1,'It is context for humans reviewing an incident.'],
+ ['A review of every file diff before it is merged.',0,'Diffs are outputs.'],
+ ['Approval for an irreversible action, bound to the exact action executed.',0,'An action-level control.'],
+ ['A model that reads the chain of thought and flags suspicious plans.',1,'Useful for debugging, but reasoning can be controlled or can blind the monitor.']]);
+/* ===== W4 self correction ===== */
+(function(){
+ const N={gen:[20,20,220,46,['1. Generate Answer A','via CoT']],
+  cr:[20,96,220,46,['2. Critique','"Any errors in the logic above?"']],
+  fx:[20,172,220,46,['3. If errors','"Correct it: Answer B"']],
+  same:[20,250,220,56,['Same model, no new information','often no better, can be worse'],{fill:'#fdf1f1',stroke:'#e57373'}],
+  code:[300,20,220,46,['Model writes the code'],{fill:'#f5f3ff'}],
+  run:[300,96,220,46,['Run the tests','external feedback'],{fill:'#fff3e0',stroke:'#ffb74d'}],
+  fail:[300,172,220,46,['A test fails','message goes back to the model'],{fill:'#fdf1f1',stroke:'#e57373'}],
+  pass:[300,250,220,46,['All tests pass','accept the answer'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  ver:[290,306,240,40,['Or a separate verifier','other prompt, model or tool'],{fill:'#e3f2fd',stroke:'#64b5f6'}]};
+ const E={a1:[130,66,130,94],a2:[130,142,130,170],a3:[130,218,130,248],b1:[410,66,410,94],b2:[410,142,410,170],b3:'M300,195 C260,195 260,43 298,43',b4:'M520,119 C548,119 548,273 522,273'};
+ flowWalk('w-self','Self-critique versus external feedback',540,350,N,E,[
+  {add:['gen'],c:'The self-verification process starts by generating Answer A with chain-of-thought.'},
+  {add:['cr','a1'],c:'Step 2 asks the model to critique its own logic: “Are there any errors in the logic above?”'},
+  {add:['fx','a2'],c:'Step 3: if it finds errors, it corrects the logic and gives Answer B.'},
+  {add:['same','a3'],c:'The problem: this is intrinsic self-correction. The same model checks itself with no new information, which often fails and can make things worse (Huang et al., 2024).'},
+  {add:['code'],c:'What works is external feedback. For coding, the model writes the code.'},
+  {add:['run','b1'],c:'Then the code is actually run against tests. The test result is new information the model did not have.'},
+  {add:['fail','b2'],c:'If a test fails, the exact failure message goes back to the model.'},
+  {add:['b3'],c:'The model corrects its code using that message, and the loop runs again.',hot:['b3','code']},
+  {add:['pass','b4'],c:'When all tests pass, the answer is accepted. This is execution-verified CoT. The Python program below runs this loop.'},
+  {add:['ver'],c:'Without code to run, use a separate verifier with a different prompt, model or tool.'}
+ ])})();
+/* ===== W5 over-thinking ===== */
+(function(){const b=builder(),S=b.S;S.n=0;const D=[['medium',57,1.01,2.2],['max',64,6.13,12.1],['persistent',63,18.53,23.3]];
+ function render(s,hot){let g=label(20,20,'GPT-6.3 Astra on Intelligence Index v5.0.2',{fs:11.5,fill:'#777'});const base=230;
+  g+=`<line x1="40" y1="${base}" x2="500" y2="${base}" stroke="#bbb"/>`;
+  for(let i=0;i<s.n;i++){const [n,sc,c,m]=D[i],x=60+i*150,h=(sc-40)*7;g+=vbar(x,base,70,h,hot.has('b'+i),'#7e57c2');g+=label(x+35,base-h-8,'score '+sc,{anchor:'middle',fs:12,bold:true,hot:hot.has('b'+i)});g+=label(x+35,base+18,n,{anchor:'middle',fs:12});g+=label(x+35,base+36,'$'+c+' · '+m+' min',{anchor:'middle',fs:11.5,hot:hot.has('b'+i)})}
+  g+=label(40,base-(57-40)*7-40,'',{});if(s.d1)g+=label(130,300,'medium → max: +7 points for +$5.12',{fs:12,bold:true,hot:hot.has('d1')});if(s.d2)g+=label(130,322,'max → persistent: −1 point for +$12.40',{fs:12,bold:true,hot:hot.has('d2')});
+  g+=label(20,base+4,'40',{fs:10,fill:'#999'});return g}
+ b.snap('The guide’s benchmark numbers for one model, GPT-6.3 Astra, at three thinking settings. The bars start at a score of 40 so the differences show.',[]);
+ S.n=1;b.snap('At medium effort: score 57, $1.01 and 2.2 minutes per task.',['b0']);
+ S.n=2;b.snap('At max effort: score 64, $6.13 and 12.1 minutes per task.',['b1']);
+ S.d1=1;b.snap('Going from medium to max bought 64 − 57 = 7 points, for $6.13 − $1.01 = $5.12 and 12.1 − 2.2 = 9.9 more minutes.',['d1'],P('First step',F(['64 − 57 = +7 points','$6.13 − $1.01 = +$5.12','12.1 − 2.2 = +9.9 minutes'],'*')));
+ S.n=3;b.snap('In persistent mode: score 63, $18.53 and 23.3 minutes per task.',['b2']);
+ S.d2=1;b.snap('Going from max to persistent cost $18.53 − $6.13 = $12.40 more and 11.2 more minutes, and the score went down by 1.',['d2'],P('Second step',F(['63 − 64 = −1 point','$18.53 − $6.13 = +$12.40','23.3 − 12.1 = +11.2 minutes'],'*')));
+ b.snap('Score per dollar falls fast: 57 ÷ 1.01 = 56.4, then 64 ÷ 6.13 = 10.4, then 63 ÷ 18.53 = 3.4. That is diminishing returns.',['b0','b1','b2'],P('Score per dollar',F(['medium: 56.4','max: 10.4','persistent: 3.4'],'*')));
+ b.snap('OpenAI does report gains from persistent mode on internal open maths problems, where the model can check its own progress. So measure on your own tasks.',['b2']);
+ b.snap('The fix is the effort dial: low for chat, classification and extraction, higher only where evals show a gain.',['b0']);
+ buildWalk('w-over','Diminishing returns from more thinking',520,340,b,render)})();
+/* ===== thinking cost ===== */
+sliders(['tc-t','tc-a','tc-n'],{'tc-t':v=>fmt(v),'tc-a':v=>fmt(v),'tc-n':v=>fmt(v)},function(){const p=+$('#tc-m').value,t=+$('#tc-t').value,a=+$('#tc-a').value,n=+$('#tc-n').value;
+ const per=(t+a)*p/1e6,sh=t+a?100*t/(t+a):0,td=t*p/1e6*n,ad=a*p/1e6*n;$('#tc-1').textContent='$'+fmt(per,4);$('#tc-2').textContent=fmt(sh,1)+'%';$('#tc-3').textContent='$'+fmt(td,0);$('#tc-4').textContent='$'+fmt(ad,0);
+ $('#tc-say').innerHTML=`Per request: (${fmt(t)} + ${fmt(a)}) tokens × $${p} ÷ 1,000,000 = <b>$${fmt(per,4)}</b>. Thinking is ${fmt(t)} ÷ ${fmt(t+a)} = ${fmt(sh,1)}% of it. Per day: ${fmt(t)} × $${p} ÷ 1,000,000 × ${fmt(n)} = <b>$${fmt(td,0)}</b> on thinking, against $${fmt(ad,0)} on the visible answers.`});
+$('#tc-m').onchange=()=>$('#tc-t').dispatchEvent(new Event('input'));
+classify('#el','#el-score',['low','Higher, if evals show a gain'],[
+ ['A casual chat reply.',0,'Chat is a low-effort task.'],
+ ['Classifying support tickets into five queues.',0,'Classification: low.'],
+ ['Extracting dates and amounts from invoices.',0,'Extraction: low.'],
+ ['A multi-step proof where your eval shows max scores 12 points higher.',1,'Raise effort only where evals show a gain.'],
+ ['Explaining why 2 + 2 = 4.',0,'Over-thinking would add latency and cost for nothing.']]);
+/* ===== hybrid walkthrough (in Q2) ===== */
+(function(){
+ const N={rq:[20,20,160,40,['New task'],{fill:'#e3f2fd',stroke:'#64b5f6'}],
+  cl:[220,14,300,52,['Tier 1: cheap classifier','picks effort once per task']],
+  lo:[220,90,140,46,['low','most traffic'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  hi:[380,90,140,46,['high','only where needed'],{fill:'#fff3e0',stroke:'#ffb74d'}],
+  sm:[20,170,240,56,['Tier 2: small fast model at low effort','or a distilled model']],
+  ds:[280,170,240,56,['Distillation','smaller model trained on teacher traces']],
+  st:[20,250,500,40,['Tier 3: stream summarized thinking or progress notes while it thinks'],{fill:'#f5f3ff'}],
+  ui:[20,304,240,36,['UI does not look frozen'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  me:[280,304,240,36,['Measure cost + latency per completed task'],{fill:'#fdf1f1',stroke:'#e57373',fs:11}]};
+ const E={e0:[180,40,220,40],e1:[320,66,290,88],e2:[420,66,450,88],e3:[290,136,140,168],e4:[260,198,280,198]};
+ flowWalk('w-hybrid','A hybrid reasoning architecture',540,350,N,E,[
+  {add:['rq'],c:'A new task or conversation arrives.'},
+  {add:['cl','e0'],c:'Tier 1: a cheap classifier picks the effort level once for the whole task.'},
+  {add:['lo','e1'],c:'Most traffic gets low effort.'},
+  {add:['hi','e2'],c:'Only work that needs it gets high effort. Picking once avoids invalidating the prompt cache by changing effort every turn.'},
+  {add:['sm','e3'],c:'Tier 2: high-volume paths use a small, fast model at low effort.'},
+  {add:['ds','e4'],c:'Or a distilled model: a smaller model trained to give the final answer directly from a teacher’s reasoning traces.'},
+  {add:['st'],c:'Tier 3: while the model thinks, stream summarized thinking or progress notes, for example display: "summarized" or the display: "updates" beta.'},
+  {add:['ui'],c:'The user sees progress, so the interface does not look frozen.'},
+  {add:['me'],c:'Judge the design per completed task. A cheaper call that needs a retry is not cheaper.'}
+ ])})();
+quiz('#quiz','#quiz-score',[
+ ['What is the CoT formula in the guide?',['Input → Output','Input → Reasoning (Chain) → Output','Output → Reasoning','Reasoning → Input'],1,'The chain sits between the input and the output.'],
+ ['Which CoT style does the guide call best for agents?',['Zero-shot CoT','Few-shot CoT','Programmatic CoT','No CoT'],2,'Explicit numbered steps make multi-tool tasks auditable.'],
+ ['What happens if you ask the newest Claude models to fill a &lt;thinking&gt; section in the output?',['It always works','It can be refused as reasoning_extraction, and a refusal before output is still billed','It raises temperature','It turns off thinking'],1,'Ask for a short explanation or evidence instead.'],
+ ['What does a fixed budget_tokens return on Opus 4.7 and later?',['A warning','HTTP 400','A summary','Nothing'],1,'Use adaptive thinking plus effort.'],
+ ['How is hidden thinking billed?',['Free','As input tokens','As output tokens, readable or not','Only if summarized'],2,'Thinking is billed at the output rate.'],
+ ['In AISI’s incident test, what did showing the monitor the reasoning do?',['Raised flags from 1% to 50%','Lowered flags from 50% to 1%','No change','Crashed the monitor'],1,'With reasoning: 1% flagged; without: 50%.'],
+ ['What kind of self-correction works, according to the guide?',['The same model re-reading itself','External feedback such as running tests or a separate verifier','Raising effort to max','Repeating the prompt'],1,'Intrinsic self-correction often fails (Huang et al., 2024).'],
+ ['GPT-6.3 Astra went from max to persistent mode. What happened to the Index score?',['+7','−1','+10','No data'],1,'64 to 63, for $12.40 more per task.'],
+ ['Which tasks get low effort by default?',['Chat, classification, extraction','Only maths proofs','Every task','None'],0,'Raise effort only where evals show a gain.']]);
+initBasics("g05-03-cot");
+initCode();
+</script>
+</body>
+</html>

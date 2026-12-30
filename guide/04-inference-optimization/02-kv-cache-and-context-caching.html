@@ -1,0 +1,921 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KV Cache and Context Caching</title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:0 24px 80px}
+  .text{max-width:860px}
+  .crumb{font-size:13px;color:#777;margin:18px 0 6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px;line-height:1.6}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:40px 0 10px}
+  h3.sub,h4.sub{font-size:17px;margin:22px 0 8px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8;white-space:pre-wrap;overflow-x:auto}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  dfn{font-style:normal;font-weight:700;color:#3730a3}
+  /* top bar */
+  .topbar{position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid #eee;margin:0 -24px;padding:8px 24px;display:flex;gap:16px;align-items:center;font-size:13.5px;color:#555;flex-wrap:wrap}
+  .topbar a{color:#4f46e5;text-decoration:none;font-weight:600}
+  .topbar .ttl{font-weight:600;color:#222;flex:1;min-width:200px}
+  .topbar .pbar{flex:0 0 180px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .topbar .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:16px;padding:14px 18px 4px;min-height:360px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work ul{margin:0 0 8px;padding-left:18px}.work li{font-size:13.5px;line-height:1.5;margin-bottom:3px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work td.num{text-align:right}
+  .work tr.hot td{background:#ffc9de}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45;white-space:pre-wrap}
+  .f.hot{background:#ffc9de;border-color:#f48fb1;animation:fi .45s ease}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:66px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee;gap:10px}
+  .wrap footer select{font-size:14px;padding:5px 6px;border-radius:6px;border:1px solid #ccc}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer;font-family:inherit}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555;gap:8px;flex-wrap:wrap}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  /* flip cards */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.two{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:110px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:24px}
+  .flip .t{font-weight:700;font-size:15.5px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  /* boxes and widgets */
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px;line-height:1.5}
+  .tryit h4:before{content:"🧪 Try it: ";color:#4f46e5}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px;flex-wrap:wrap}
+  .row label{flex:0 0 280px}
+  .row input[type=range]{flex:1;min-width:160px}
+  .row .val{flex:0 0 100px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .row input[type=number],.row input[type=text],.row select{font-size:14px;padding:4px 6px;border:1px solid #bbb;border-radius:5px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .score{font-weight:700;color:#3730a3}
+  .lines{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#f7f7fb;border-radius:6px;padding:8px 10px;line-height:1.7;white-space:pre-wrap;margin-top:8px;overflow-x:auto}
+  .radios{display:flex;gap:14px;flex-wrap:wrap;font-size:14.5px;margin:6px 0}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 190px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .35s}
+  .bars .br .track i.good{background:#43a047}.bars .br .track i.bad{background:#e53935}
+  .bars .br span:last-child{flex:0 0 120px;font-variant-numeric:tabular-nums;font-weight:600}
+  textarea.ed{width:100%;box-sizing:border-box;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:10px;border:1px solid #bbb;border-radius:6px;min-height:110px}
+  table.calc{border-collapse:collapse;width:100%;margin:8px 0}
+  table.calc td,table.calc th{border:1px solid #d7d3ee;padding:4px 8px;font-size:13.5px;text-align:left;font-variant-numeric:tabular-nums}
+  table.calc th{background:#ece9fb}
+  table.calc td.num{text-align:right;font-family:Menlo,Consolas,monospace;font-size:12.5px}
+  table.calc tr.top td{background:#e8f5e9}
+  table.calc input{width:70px;font-size:13px;padding:2px 4px;border:1px solid #c9cdf6;border-radius:4px}
+  /* mcq */
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0;background:#fff}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px;line-height:1.5}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px;line-height:1.45}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none;line-height:1.55}
+  .mcq.done .fb{display:block}
+  .mcq.check:before{content:"✅ Check yourself";display:block;font-size:12.5px;color:#4f46e5;font-weight:700;margin-bottom:4px}
+  /* think first */
+  .think{background:#fff8e6;border:1px solid #f3d58a;border-radius:8px;padding:10px 14px;margin:12px 0;font-size:15px;line-height:1.6}
+  .think:before{content:"🤔 Think first";display:block;font-weight:700;color:#8a5a00;font-size:13px;margin-bottom:2px}
+  .think .reveal{margin-top:6px;font-size:13.5px;padding:4px 12px}
+  .think .ans{display:none;margin-top:8px;padding:8px 12px;background:#fff;border-radius:6px;border:1px solid #f3d58a}
+  .think.on .ans{display:block;animation:fi .3s ease}
+  /* navigator */
+  .nav{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fcfcff}
+  .nav input.search{width:100%;box-sizing:border-box;font-size:15px;padding:8px 12px;border:1px solid #bbb;border-radius:6px;margin-bottom:10px}
+  .chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .chip{text-align:left;font-size:13.5px;line-height:1.4;padding:8px 10px;border-radius:8px;background:#fff;border:1px solid #d7d3ee;display:flex;gap:8px;align-items:flex-start}
+  .chip b{color:#4f46e5;flex:0 0 auto}
+  .chip.done{background:#e8f5e9;border-color:#43a047}
+  .chip.done b:after{content:" ✓";color:#2e7d32}
+  .chip.hide{display:none}
+  .navbar{display:flex;align-items:center;gap:12px;margin-top:12px;font-size:14px;color:#444;flex-wrap:wrap}
+  .navbar .pbar{flex:1;min-width:160px;height:8px;background:#eee;border-radius:4px;overflow:hidden}
+  .navbar .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  .navbar button{font-size:13px;padding:4px 10px}
+  /* question cards */
+  .qcard{border:1px solid #d7d3ee;border-radius:10px;margin:14px 0;background:#fff;scroll-margin-top:60px}
+  .qcard.understood{border-color:#43a047}
+  .qhead{display:flex;gap:12px;align-items:center;padding:12px 16px;cursor:pointer;background:#faf9ff;border-radius:10px}
+  .qcard.open .qhead{border-bottom:1px solid #e6e4f5;border-radius:10px 10px 0 0}
+  .qhead .qn{flex:0 0 auto;font-weight:700;color:#fff;background:#4f46e5;border-radius:6px;padding:2px 8px;font-size:13px}
+  .qcard.understood .qhead .qn{background:#2e7d32}
+  .qhead h3{flex:1;margin:0;font-size:16.5px;line-height:1.4}
+  .qhead .tog{flex:0 0 auto;color:#7a7aa0;font-size:13px}
+  .qbody{display:none;padding:4px 18px 16px}
+  .qcard.open .qbody{display:block;animation:fi .3s ease}
+  .qbody ol.bs{padding-left:22px}
+  .qbody ol.bs>li{margin-bottom:10px}
+  .qbody h4{font-size:15.5px;margin:20px 0 6px;color:#333}
+  .understood-btn{margin-top:14px}
+  .qcard.understood .understood-btn{background:#e8f5e9;border-color:#43a047;color:#1b5e20}
+  /* sketch flow */
+  .flow{border:1px dashed #c9cdf6;border-radius:10px;padding:12px 14px;margin:14px 0;background:#fcfcff}
+  .flow .ft{font-size:13px;font-weight:700;color:#4f46e5;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+  .flow .ft button{font-size:12.5px;padding:3px 10px}
+  .chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0}
+  .chain .nd{border:1px solid #9c8fe0;background:#f5f3ff;border-radius:7px;padding:5px 9px;font-size:13px;line-height:1.35;max-width:200px;transition:background .3s,border-color .3s}
+  .chain .nd.hot{background:#ffc9de;border-color:#e91e63}
+  .chain .ar{color:#999;font-size:14px}
+  .chain .lab{font-size:12px;color:#666;font-style:italic}
+  .flow .cap{font-size:13.5px;color:#555;margin:6px 0 0;line-height:1.5}
+  .tree{margin:6px 0}
+  .tree .qq{font-weight:600;font-size:14.5px;margin:6px 0}
+  .tree .ans{display:flex;gap:8px;flex-wrap:wrap}
+  .tree .out{margin-top:8px;font-size:15px}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .toggles label{display:inline-flex;align-items:center;gap:6px;margin:4px 14px 4px 0;font-size:14.5px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:8px 12px;margin:7px 0;font-size:15px;line-height:1.5}
+  .qbody .box h4{margin:0 0 4px;font-size:16px;color:#222}
+  svg .growx{transform-box:fill-box;transform-origin:0 50%;animation:gx .8s ease}
+  @keyframes gx{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  svg .growy{transform-box:fill-box;transform-origin:50% 100%;animation:gy .8s ease}
+  @keyframes gy{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  svg .slide{animation:sl .8s cubic-bezier(.3,.7,.3,1)}
+  @keyframes sl{from{transform:translate(var(--dx,-40px),var(--dy,0));opacity:.2}to{transform:none;opacity:1}}
+  .credit{font-size:13px;color:#777;margin:0 0 18px;line-height:1.6}
+  .credit a{color:#4f46e5}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin:10px 0;line-height:1.9}
+  .toc b{display:block;font-size:13px;color:#555}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:14px;white-space:nowrap}
+  .toc a:hover{text-decoration:underline}
+  .item .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .item .btns{flex:0 0 auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  .item .btns button{font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{font-size:14px;color:#333;margin-top:6px;display:none}
+  .item.right .why,.item.wrong .why{display:block}
+  table.sort th{cursor:pointer;user-select:none;white-space:nowrap}
+  table.sort th:after{content:" ⇅";color:#aaa;font-weight:400}
+  table.sort tr.hide{display:none}
+  input.filter{width:100%;box-sizing:border-box;font-size:14.5px;padding:7px 10px;border:1px solid #bbb;border-radius:6px;margin:6px 0}
+  .refs li{font-size:14.5px;line-height:1.6}
+  .work pre{font-family:Menlo,Consolas,monospace;font-size:11.5px;background:#1e1e2e;color:#e4e4ef;padding:8px 10px;border-radius:6px;white-space:pre-wrap;margin:0 0 8px;line-height:1.45}
+  .linebyline td:first-child{font-family:Menlo,Consolas,monospace;font-size:12.5px;white-space:pre-wrap;background:#1e1e2e;color:#e4e4ef;width:46%}
+  .cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:12px 0}
+  .cmp .c{border:1px solid #d7d3ee;border-radius:10px;padding:10px 14px;background:#faf9ff;font-size:14.5px;line-height:1.55}
+  .cmp .c h5{margin:0 0 4px;font-size:15px;color:#3730a3}
+  .cmp .c ul{margin:4px 0;padding-left:18px}.cmp .c li{font-size:14px;line-height:1.5}
+  @media (max-width:900px){.stage{flex-direction:column}.chart svg{max-width:100%;height:auto}.cards{grid-template-columns:1fr}.chips{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="page">
+<div class="topbar"><a href="../../index.html">← All lessons</a><span class="ttl">KV Cache and Context Caching</span><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI System Design Guide · Chapter 4 · Inference optimization · Lesson 2 of 9</div>
+  <h1 class="title">KV Cache and Context Caching</h1>
+  <p class="credit">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
+</div>
+<div class="text">
+  <h2 id="about">What this lesson is about</h2>
+  <p>When an LLM writes an answer, it keeps notes on every token it has already read. Those notes are called the <dfn>KV cache</dfn>, and the source calls it the biggest user of memory in long-context AI systems. How well you manage the KV cache decides whether a system scales to more than 1 million tokens or crashes at 10,000.</p>
+  <p>This lesson works out how big the KV cache gets, shows the attention designs that shrink it, and explains how servers and API providers reuse it across requests. That reuse is called <dfn>context caching</dfn> or <dfn>prompt caching</dfn>. You will also do the break-even math for providers that now charge extra to write to the cache.</p>
+  <p>Six ideas come back again and again. Click each card to flip it.</p>
+  <div class="cards">
+    <div class="flip"><div class="front"><div class="icon">🗂</div><div class="t">The KV cache</div>What is stored?</div><div class="back">For every token already seen, each layer stores a <b>key</b> and a <b>value</b> vector. New tokens look these up instead of recomputing them.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">📏</div><div class="t">It is big</div>How big for one user?</div><div class="back">For Llama 3.3 70B in BF16, <b>320 KiB per token</b>. At 128,000 tokens that is about <b>42 GB for one user</b>.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">👥</div><div class="t">GQA</div>How do models shrink it?</div><div class="back">Several query heads share one set of keys and values. With 8 query heads per KV head, the cache is <b>8x smaller</b> with under 0.2% quality loss.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🏢</div><div class="t">Tiered storage</div>Where can the cache live?</div><div class="back">GPU memory first, then the host computer's memory, then disk or other machines. Each tier is bigger and slower.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">💲</div><div class="t">Prompt caching prices</div>What do APIs charge?</div><div class="back">A cache <b>read</b> costs a small fraction of normal input, such as 0.05x. A cache <b>write</b> can cost more than normal input, such as 1.25x.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">⚖</div><div class="t">Break-even</div>When does caching pay?</div><div class="back">When enough tokens hit the cache. At a 1.25x write and 0.05x read, more than about <b>21%</b> of cacheable tokens must hit.</div><span class="hint">click to flip</span></div>
+  </div>
+  <div class="toc"><b>Table of Contents</b><a href="#problem">The KV Cache Problem</a><a href="#gqa">GQA: Grouped Query Attention</a><a href="#self">Context Caching (Self-hosted)</a><a href="#api">API-level Context Caching (Prompt Caching)</a><a href="#paid">Paid Cache Writes: Break-Even Math</a><a href="#compress">KV Compression and Compact Architectures</a><a href="#iq">Interview Questions</a><a href="#refs">References</a><a href="#quiz">Quiz</a></div>
+
+  <h2 id="problem">1. The KV Cache Problem</h2>
+  <p>Inside a transformer, every token is turned into three vectors in every layer: a <dfn>query</dfn> (what this token is looking for), a <dfn>key</dfn> (what this token offers) and a <dfn>value</dfn> (the information it passes on). A <dfn>tensor</dfn> is a block of numbers with any number of dimensions. During generation, each new token needs the key (K) and value (V) tensors of all the previous tokens. Recomputing them every step would be slow, so the server keeps them in GPU memory. Storing them is expensive.</p>
+  <p>Some words in the formula. A <dfn>layer</dfn> is one of the model's stacked blocks; Llama 3.3 70B has 80. A <dfn>KV head</dfn> is one separate set of keys and values inside a layer. The <dfn>head dimension</dfn> is how many numbers each head's key holds. <dfn>BF16</dfn> stores each number in 2 bytes. <dfn>VRAM</dfn> is the GPU's own memory. One <dfn>KiB</dfn> is 1,024 bytes.</p>
+  <div class="eq">VRAM calculation (Llama 3.3 70B, standard GQA)
+tokens: 128,000      precision: BF16 (2 bytes per value)
+memory = 2 (K and V) × layers (80) × context (128k) × kv_heads (8) × head_dim (128) × 2 bytes
+per token: 320 KiB        total: about 42 GB per user in a 128k context</div>
+  <p>Step through the multiplication. Every number is shown.</p>
+</div>
+<div id="w-size"></div>
+<div class="text">
+  <div class="box tryit" data-activity>
+    <h4>KV cache calculator</h4>
+    <p class="sub">Start from the source's Llama 3.3 70B numbers, then change any of them. The number of users is an example value.</p>
+    <div class="row"><label>Layers</label><input type="range" id="kv-l" min="8" max="128" step="8" value="80"><span class="val" id="kv-l-v"></span></div>
+    <div class="row"><label>KV heads per layer</label><input type="range" id="kv-h" min="1" max="64" step="1" value="8"><span class="val" id="kv-h-v"></span></div>
+    <div class="row"><label>Head dimension</label><input type="range" id="kv-d" min="64" max="256" step="64" value="128"><span class="val" id="kv-d-v"></span></div>
+    <div class="row"><label>Bytes per value (2 = BF16, 1 = FP8)</label><input type="range" id="kv-b" min="0.5" max="2" step="0.5" value="2"><span class="val" id="kv-b-v"></span></div>
+    <div class="row"><label>Context length (tokens)</label><input type="range" id="kv-c" min="8000" max="1000000" step="8000" value="128000"><span class="val" id="kv-c-v"></span></div>
+    <div class="row"><label>Users at the same time (example value)</label><input type="range" id="kv-u" min="1" max="64" step="1" value="1"><span class="val" id="kv-u-v"></span></div>
+    <div class="stats"><div class="stat"><div class="v" id="kv-pt"></div><div class="l">KV per token</div></div><div class="stat"><div class="v" id="kv-pu"></div><div class="l">KV per user</div></div><div class="stat"><div class="v" id="kv-all"></div><div class="l">KV for all users</div></div><div class="stat"><div class="v" id="kv-gpu"></div><div class="l">80 GB GPUs filled by KV alone (example size)</div></div></div>
+    <div class="lines" id="kv-lines"></div>
+  </div>
+  <p>This formula only holds for standard multi-head or grouped-query attention. Many 2026 open flagships use latent, sparse, sliding-window or linear attention, where the KV per token differs by two orders of magnitude (100 times) or more. Section 6 covers them. Size each model with its own architecture.</p>
+
+  <h2 id="gqa">2. GQA: Grouped Query Attention</h2>
+  <p>An attention layer has several <dfn>heads</dfn>, separate attention calculations that run side by side. In classic <dfn>multi-head attention (MHA)</dfn> every query head has its own key and value head. <dfn>Grouped query attention (GQA)</dfn> lets a group of query heads share one key and value head. GQA is the standard way to shrink the KV cache in ordinary transformers without losing performance.</p>
+  <table class="plain">
+    <tr><th>Method</th><th>Ratio (query heads : KV heads)</th><th>KV cache reduction</th><th>Quality loss</th></tr>
+    <tr><td><b>Multi-Head (MHA)</b></td><td>1:1</td><td>1x (baseline)</td><td>0%</td></tr>
+    <tr><td><b>Grouped Query (GQA)</b></td><td>8:1</td><td><b>8x</b></td><td>&lt; 0.2%</td></tr>
+    <tr><td><b>Multi-Query (MQA)</b></td><td>All:1</td><td>64x to 128x</td><td>2% to 3%</td></tr>
+    <tr><td><b>Multi-head Latent (MLA)</b></td><td>A compressed latent per token</td><td>DeepSeek-V2 reported 93.3% less KV than its 67B MHA predecessor</td><td>Small (DeepSeek-reported)</td></tr>
+  </table>
+  <p>A <dfn>latent</dfn> here is a short compressed vector stored instead of the full keys and values, which the model expands again when it needs them. The walkthrough shows how the sharing works for one layer with 64 query heads. The 64 is worked out from the source's numbers: 8 KV heads at an 8:1 ratio means 8 × 8 = 64 query heads.</p>
+</div>
+<div id="w-gqa"></div>
+<div class="text">
+  <p><b>Nuance.</b> GQA lets several "reasoning" heads (the query heads) attend to the same KV "memory". That greatly reduces the memory bandwidth needed during the decode phase, because every decode step reads the whole KV cache.</p>
+
+  <h2 id="self">3. Context Caching (Self-hosted)</h2>
+  <p>Production systems use <b>shared KV caches</b> for prompts with common <dfn>prefixes</dfn>, which are identical opening parts. An example from the source: a 100-page knowledge base shared by 1,000 users. The server computes the KV cache for the knowledge base once and reuses it for every user whose prompt starts with it. A <dfn>cache hit</dfn> means the needed KV was already stored. A <dfn>cache miss</dfn> means it has to be computed.</p>
+
+  <h3 class="sub" id="tiered">Tiered KV Storage</h3>
+  <ul>
+    <li><b>GPU HBM:</b> instant access, strictly limited size.</li>
+    <li><b>Host DRAM:</b> larger, one <dfn>PCIe</dfn> or <dfn>NVLink-C2C</dfn> hop away. DRAM is the ordinary memory of the computer the GPU sits in (the "host"). PCIe and NVLink-C2C are the links between the GPU and that computer.</li>
+    <li><b>Disk, shared storage or peer nodes:</b> slower, nearly unlimited. A <dfn>node</dfn> is one server machine.</li>
+  </ul>
+  <p>Both major open engines now build this hierarchy. An <dfn>engine</dfn> is the serving software that runs the model.</p>
+  <div class="cmp">
+    <div class="c"><h5>SGLang HiCache</h5><ul><li>Three tiers: GPU, CPU host memory, and storage.</li><li>Storage goes through the Mooncake, 3FS or NIXL backends.</li></ul></div>
+    <div class="c"><h5>vLLM tiered KV offloading</h5><ul><li>Host-centric: all KV flows through <dfn>pinned</dfn> host DRAM (memory the operating system will not move, so the GPU can copy to it directly).</li><li>GPU memory is freed as soon as the copy completes.</li><li>Secondary tiers (filesystem, object store, remote peers) are fed from the host. v0.28.0 added a disk tier.</li><li>A standard host layout means nodes with different tensor-parallel sizes can share cached chunks.</li></ul></div>
+    <div class="c"><h5>NVIDIA Dynamo KVBM</h5><ul><li>Dynamo deprecated its separate KV block manager (KVBM) in favour of this engine-native offload.</li><li>Do not start new designs on it.</li></ul></div>
+  </div>
+</div>
+<div id="w-tier"></div>
+<div class="text">
+  <p>The source draws three design consequences from tiered caching.</p>
+  <div class="box tabs" data-activity>
+    <div class="tabbar"><button class="on">Hybrid attention</button><button>Host DRAM is not free</button><button>Agent-edited caches</button></div>
+    <div class="tabpane on"><p><b>Hybrid attention needs a smarter prefix cache.</b> <dfn>Sliding-window attention</dfn> means a layer only looks at the most recent tokens, so its state at the end of a prefix differs from ordinary KV. SGLang v0.5.20 caches the sliding-window state at the point where prompts branch apart. On DeepSeek-V4-Flash with a shared system prompt:</p>
+      <div class="bars"><div class="br"><span>token hit rate before</span><span class="track"><i style="width:43.8%"></i></span><span>43.8%</span></div><div class="br"><span>token hit rate after</span><span class="track"><i style="width:60.8%" class="good"></i></span><span>60.8%</span></div><div class="br"><span>mean TTFT before</span><span class="track"><i style="width:78.5%"></i></span><span>1.57 s</span></div><div class="br"><span>mean TTFT after</span><span class="track"><i style="width:53.5%" class="good"></i></span><span>1.07 s</span></div></div>
+      <p>The TTFT bars are drawn on a 0 to 2 second scale. The TTFT dropped by 1.57 − 1.07 = 0.50 s, which is 0.50 ÷ 1.57 = 32%.</p></div>
+    <div class="tabpane"><p><b>Host DRAM is not free capacity.</b> Memory makers expect demand to exceed supply through 2028 (Micron, per The Register). Some models now keep parameters in host memory too:</p><ul><li>Qwen3.8-Flash-Next adds a 51B-parameter <dfn>N-gram embedding</dfn> (a big lookup table keyed by short word sequences) designed to live in host memory.</li><li>Qwen4-35B-A3B (December 2026) needs 20.5 GB of host RAM at FP8, or 41 GB at BF16, for its n-gram table. BF16 uses twice the bytes of FP8, so 20.5 × 2 = 41.</li></ul><p>Both compete with your KV tier for the same DRAM.</p></div>
+    <div class="tabpane"><p><b>Agent-edited caches break prefix-only keys.</b> Research engines now let an agent edit its own KV cache. AKV (arXiv 2610.28577, October 2026, open source on SGLang) supports two edits:</p><ul><li>"drop": exclude cached tokens from future attention.</li><li>"repos": re-rotate the positions of the keys that are kept.</li></ul><p>It reports up to 1.2x output throughput and 1.5x faster P95 latency (author-reported). Once caches are edited in place, two requests with identical tokens can hold different cache states. So the <dfn>cache key</dfn>, the label used to look up a cache entry, has to include the edit history as well as the token prefix.</p></div>
+  </div>
+  <div class="callout"><b>Multi-tenant caveat: the prefix cache is a side channel.</b> A <dfn>tenant</dfn> is one customer sharing the server. A <dfn>side channel</dfn> is a way to learn secrets from timing or other indirect signals. If tenants share a cache, one tenant can tell whether another tenant sent a given prefix, because a cache hit answers faster. Engines defend against this with a per-tenant <code>cache_salt</code>, a value mixed into the cache key so different tenants never match. The salt must hold on every code path. vLLM fixed a bug (GHSA-935w-9g4m-p28p, fixed in v0.30.0) where tool-continuation turns on one API path dropped the salt and reopened this cross-tenant leak. Salt by tenant, test it per endpoint, and stay on a patched engine. The current minimum versions are in <a href="06-serving-infrastructure.html#ops">Serving Infrastructure</a>.</div>
+  <div class="box tryit" data-activity>
+    <h4>The timing side channel</h4>
+    <p class="sub">Tenant A has sent a secret prefix. You are tenant B and you guess a prefix. A hit takes 40 ms and a miss takes 400 ms. Those times are example values.</p>
+    <div class="row"><label>Your guess</label><select id="sc-g"><option>Contract for Acme, price $9M</option><option>Contract for Acme, price $7M</option><option>Hello, how are you?</option></select></div>
+    <div class="toggles"><label><input type="checkbox" id="sc-salt"> Use a per-tenant cache_salt</label></div>
+    <div class="row"><button id="sc-go" class="primary">Send the guess</button></div>
+    <div class="say" id="sc-say">Press Send to see what tenant B learns.</div>
+  </div>
+
+  <h2 id="api">4. API-level Context Caching (Prompt Caching)</h2>
+  <p>Major providers (OpenAI, Anthropic, Google, DeepSeek) give discounts for <b>prompt caching</b>. The multipliers differ by model as well as by vendor. A <dfn>multiplier</dfn> compares the price with the normal input price: 0.1x is a tenth of the normal price. <dfn>TTL</dfn> (time to live) is how long a cache entry stays before it expires. Rates below are as of December 16, 2026.</p>
+  <div class="box tabs" data-activity>
+    <div class="tabbar"><button class="on">Anthropic</button><button>OpenAI</button><button>Google, Gemini 4</button><button>Google, Gemini 3.8 Flash</button><button>DeepSeek</button></div>
+    <div class="tabpane on"><p><b>Feature:</b> prompt caching with explicit breakpoints (you mark where the cached part ends).</p><ul><li><b>Reads:</b> 0.1x on most models (Haiku 5.5: $0.01 per 1M tokens), 0.05x on Opus 5.5 ($0.20) and Sonnet 5.5 ($0.10), 0.025x on Fable 5.2 ($0.20) and Fable 5.1 ($0.25).</li><li><b>Writes:</b> 1.25x (5-minute TTL) or 2x (1-hour TTL).</li><li>Fable 5.2 and the 5.5 models cache prompts from 512 tokens.</li><li>A beta lets you add tools mid-conversation without invalidating the cache.</li><li>On Haiku 5.5, cache reads and writes count toward the 100K-token prompt length above which the whole request bills at 5x.</li></ul></div>
+    <div class="tabpane"><p><b>Feature:</b> prompt caching, automatic.</p><ul><li><b>Writes</b> on GPT-5.6 and later: 1.25x (30-minute TTL) or 2.5x (12-hour TTL, Responses API only). Older models: no write fee.</li><li><b>Reads:</b> 0.05x on GPT-6.1 and later (GPT-6.3 Astra $0.40, GPT-6.2 Sol $0.10, GPT-6.1 Terra $0.05), and 0.1x before that (GPT-6 Luna $0.01).</li><li>Minimum 1,024 tokens.</li><li>On GPT-6.2 and later, top-level <code>instructions</code> are appended after <code>input</code> and bill at the uncached rate even on a hit. So put stable rules in a first <code>developer</code> message.</li><li>Entries written by discounted 2-hour and 8-hour background requests cannot be reused by Standard requests.</li></ul></div>
+    <div class="tabpane"><p><b>Feature:</b> context caching, implicit only.</p><ul><li><b>Reads:</b> 0.05x: Carbon $0.20, Neon $0.15, Hydrogen $0.075.</li><li><b>Writes:</b> free until January 12, 2027, then 1.25x (scheduled).</li><li>Minimum 4,096 tokens.</li><li>Since December 4, 2026, evicted prefixes can persist on SSD for up to 12 hours, best effort, with no storage fee. Zero-retention projects stay RAM-only.</li></ul></div>
+    <div class="tabpane"><p><b>Feature:</b> context caching, implicit and explicit.</p><ul><li><b>Reads:</b> $0.075 (0.1x, promo price through December 31, 2026; $0.15 from January 1, 2027).</li><li><b>Storage:</b> $0.50 per 1M tokens per hour ($1.00 from January 1, 2027).</li><li>Storage is billed per hour, so long-lived explicit caches need enough traffic to cover it.</li><li>No write charge is planned for Gemini 3 and earlier.</li></ul></div>
+    <div class="tabpane"><p><b>Feature:</b> context caching, automatic.</p><ul><li><b>V4.1-Flash cache hit:</b> $0.006 peak, $0.003 off-peak.</li><li><b>V4-Pro cache hit:</b> $0.044 peak, $0.022 off-peak.</li><li>Peak is 01:00 to 04:00 and 06:00 to 10:00 UTC on weekdays, excluding Chinese public holidays.</li></ul></div>
+  </div>
+  <p><b>Cache diagnostics exist, so use them.</b> The math below matters less than your <dfn>hit rate</dfn>, the share of cacheable tokens that are found in the cache. Hit rate falls for three reasons: the TTL expires between agent turns; the prefix changes (timestamps, reordered tools, or per-user IDs near the top); or the prompt is below the minimum cacheable length. OpenAI's Responses API and the Claude API both report cache diagnostics (since September 2026), so treat hit rate as an SLO and alert on it. Keeping the prefix stable inside an agent loop is its own discipline; see <a href="../05-prompting-and-context/05-context-engineering.html">Append-Only Context</a>.</p>
+  <div class="box tryit" data-activity>
+    <h4>Does this change break the cache? <span class="score" id="pk-score"></span></h4>
+    <p class="sub">Every item comes from this page. A cache needs the same opening tokens (and on some providers the same parameters) to hit.</p>
+    <div id="pk-game"></div>
+  </div>
+  <p><b>Price spread.</b> DeepSeek V4.1-Flash's peak cache-hit price ($0.006 per 1M tokens) is about 17x below GPT-6.2 Sol's cached input ($0.10). It is less than 2x below GPT-6 Luna's and Claude Haiku 5.5's ($0.01), and 3x above Muse Ember 1.1's ($0.002, list price since December 16, 2026). Date-stamp any cost model built on these numbers.</p>
+  <div class="box tryit" data-activity>
+    <h4>Cached-read prices side by side</h4>
+    <p class="sub">Pick the model to compare against. The bars show the cached-read price per 1M tokens, and the ratio is worked out below.</p>
+    <div class="row"><label>Compare DeepSeek V4.1-Flash peak ($0.006) with</label><select id="ps-m"><option value="0.10">GPT-6.2 Sol ($0.10)</option><option value="0.01">GPT-6 Luna or Claude Haiku 5.5 ($0.01)</option><option value="0.002">Muse Ember 1.1 ($0.002)</option><option value="0.20">Claude Opus 5.5 ($0.20)</option><option value="0.40">GPT-6.3 Astra ($0.40)</option></select></div>
+    <div class="bars" id="ps-bars"></div>
+    <div class="say" id="ps-say"></div>
+  </div>
+
+  <h2 id="paid">5. Paid Cache Writes: Break-Even Math</h2>
+  <p>Caching used to be a free option: reads were discounted and a miss cost the normal rate. Once writes cost more than plain input, a cache that never hits is a surcharge. Anthropic and OpenAI (GPT-5.6 and later) already charge for writes, and Gemini 4 joins on January 12, 2027 (scheduled).</p>
+  <p>Let <b>w</b> be the write multiplier, <b>r</b> the read multiplier, and <b>h</b> the share of cacheable tokens that hit. There are two questions and two formulas.</p>
+  <div class="eq">One prefix, n requests inside the TTL:  caching wins when  w + (n − 1) × r &lt; n
+A traffic mix:  caching wins when  h × r + (1 − h) × w &lt; 1,  which means  h &gt; (w − 1) ÷ (w − r)</div>
+  <p>The first formula: the first request writes the cache and pays w; the other n − 1 requests read it and pay r each. Without caching, n requests pay 1 each, so n in total. The walkthrough works out both formulas.</p>
+</div>
+<div id="w-be"></div>
+<div class="text">
+  <table class="plain sort">
+    <tr><th>Write / read</th><th>Where</th><th>Hits needed per write</th><th>Break-even hit rate</th></tr>
+    <tr><td>1.25x / 0.1x</td><td>Claude Haiku 5.5 (5 min), GPT-6 Luna (30 min)</td><td>1 (1.35 vs 2)</td><td data-v="22">22%</td></tr>
+    <tr><td>1.25x / 0.05x</td><td>Opus 5.5 and Sonnet 5.5 (5 min), GPT-6.1 and later (30 min), Gemini 4 from January 12, 2027</td><td>1 (1.30 vs 2)</td><td data-v="21">21%</td></tr>
+    <tr><td>1.25x / 0.025x</td><td>Fable 5.2 (5 min)</td><td>1 (1.275 vs 2)</td><td data-v="20">20%</td></tr>
+    <tr><td>2x / 0.05x</td><td>Opus 5.5 and Sonnet 5.5 (1 hour)</td><td>2 (2.10 vs 3)</td><td data-v="51">51%</td></tr>
+    <tr><td>2.5x / 0.05x</td><td>GPT-6.1 and later (12 hours, Responses API)</td><td>2 (2.60 vs 3)</td><td data-v="61">61%</td></tr>
+  </table>
+  <p>Click a column heading to sort. Read the last column first. A chat or agent workload clears 21% easily. Single-use prompts (RAG answers, extraction, classification over unique documents) sit near 0% and pay up to 25% more for input. The long TTLs need a hit rate above half, so buy them for prefixes reused across hours and keep them off by default.</p>
+  <div class="box tryit" data-activity>
+    <h4>Break-even calculator</h4>
+    <p class="sub">Pick a row from the table, or set your own multipliers. Then set your hit rate.</p>
+    <div class="row"><select id="be-p"><option value="1.25,0.1">1.25x / 0.1x</option><option value="1.25,0.05" selected>1.25x / 0.05x</option><option value="1.25,0.025">1.25x / 0.025x</option><option value="2,0.05">2x / 0.05x</option><option value="2.5,0.05">2.5x / 0.05x</option></select></div>
+    <div class="row"><label>Write multiplier w</label><input type="range" id="be-w" min="1" max="3" step="0.05" value="1.25"><span class="val" id="be-w-v"></span></div>
+    <div class="row"><label>Read multiplier r</label><input type="range" id="be-r" min="0" max="0.5" step="0.005" value="0.05"><span class="val" id="be-r-v"></span></div>
+    <div class="row"><label>Your hit rate h</label><input type="range" id="be-h" min="0" max="100" step="1" value="10"><span class="val" id="be-h-v"></span></div>
+    <div class="stats"><div class="stat"><div class="v" id="be-x"></div><div class="l">break-even hit rate</div></div><div class="stat"><div class="v" id="be-c"></div><div class="l">your cost per input token, with caching</div></div><div class="stat"><div class="v" id="be-n"></div><div class="l">requests per prefix needed (inside the TTL)</div></div><div class="stat"><div class="v" id="be-s"></div><div class="l">change in input cost</div></div></div>
+    <div class="lines" id="be-lines"></div>
+    <div class="say" id="be-say"></div>
+  </div>
+  <p><b>Writes can be on without you asking.</b></p>
+  <ul>
+    <li><b>Gemini 4, from January 12, 2027:</b> the 1.25x write applies by default, with a 5-minute default minimum TTL. Single-use traffic must send <code>cache_control: {"mode": "off"}</code> on every turn; reads still work. The flag is accepted today, so ship it before the date. Batch is exempt for now. The Gemini API applies the charge to all Gemini 4 models, while Google Cloud lists write prices for Neon ($3.75) and Hydrogen ($1.875) and N/A for Carbon and Argon. Example from the source: 1M one-shot Hydrogen requests a month, with 20K unique input tokens each, go from $30,000 to $37,500 of input.</li>
+    <li><b>OpenAI Decisions API:</b> shared <code>input</code> of 1,024 tokens or more gets an implicit 30-minute cache breakpoint. So a document you ask about once likely bills at $0.125 per 1M instead of $0.10 (derived: $0.10 × 1.25 = $0.125). Setting <code>prompt_cache_options.mode</code> to <code>explicit</code> with no breakpoint turns it off.</li>
+  </ul>
+  <div class="box tryit" data-activity>
+    <h4>The Gemini 4 write surprise</h4>
+    <p class="sub">Starts from the source's example. The normal input price is worked out from it: $30,000 ÷ (1M × 20K tokens) = $1.50 per 1M tokens, and the write price $1.875 is 1.25 × $1.50.</p>
+    <div class="row"><label>Requests per month</label><input type="range" id="gm-n" min="100000" max="5000000" step="100000" value="1000000"><span class="val" id="gm-n-v"></span></div>
+    <div class="row"><label>Unique input tokens per request</label><input type="range" id="gm-t" min="1000" max="100000" step="1000" value="20000"><span class="val" id="gm-t-v"></span></div>
+    <div class="toggles"><label><input type="checkbox" id="gm-off"> Send cache_control mode "off" on every turn</label></div>
+    <div class="stats"><div class="stat"><div class="v" id="gm-a"></div><div class="l">input bill before January 12, 2027</div></div><div class="stat"><div class="v" id="gm-b"></div><div class="l">input bill after</div></div><div class="stat"><div class="v" id="gm-d"></div><div class="l">extra per month</div></div><div class="stat"><div class="v" id="gm-p"></div><div class="l">increase</div></div></div>
+    <div class="lines" id="gm-lines"></div>
+  </div>
+  <p><b>Three things the formula misses.</b></p>
+  <ol>
+    <li><b>Caching never lowers the prompt length that a long-context price threshold sees.</b> A Haiku 5.5 request with a 120K-token cached prefix still bills at the 5x rate, because 120K is above the 100K threshold.</li>
+    <li><b>Parameters can be part of the key.</b> On Gemini 4, <code>thinking_level</code> sits first in the prefix. So routing different requests to different effort levels drops the whole cache and turns every turn into a write. A changed <code>response_format</code> schema does not.</li>
+    <li><b>Split traffic splits the cache.</b> Caches are scoped to one model, and OpenAI's discounted background windows write entries that Standard requests cannot read.</li>
+  </ol>
+  <p>Measure <code>cached_tokens</code> and <code>cache_write_tokens</code> per route, compute h, and turn writes off where h is below the break-even.</p>
+
+  <h2 id="compress">6. KV Compression and Compact Architectures</h2>
+  <p>Beyond the <dfn>dtype</dfn> (data type: storing KV in FP8 or 4 bits, covered in the <a href="../03-training-and-adaptation/07-quantization-deep-dive.html">Quantization Deep Dive</a>), there are two families of ways to shrink KV.</p>
+  <p><b>1. Architectural:</b> trained into the model, so lossless relative to that model. The 2026 open flagships all ship a non-standard attention or KV scheme. <dfn>Linear attention</dfn> keeps a fixed-size summary state instead of one entry per token. <dfn>Sparse attention</dfn> looks at only some earlier tokens. A <dfn>global layer</dfn> looks at every token.</p>
+  <input class="filter" id="arch-f" placeholder="Filter the table, for example: linear, sparse, Qwen">
+  <table class="plain sort" data-filter="arch-f">
+    <tr><th>Model</th><th>Scheme</th><th>KV implication</th></tr>
+    <tr><td>Llama 3.3 70B</td><td>GQA, BF16</td><td>320 KiB per token (baseline)</td></tr>
+    <tr><td>DeepSeek V4.1-Flash</td><td>Causal encoder-decoder; decoder global KV projected from encoder states; Compressed Sparse Attention 2; FP4 main KV</td><td>About 890 bytes of global KV per token, roughly 4x below V4-Flash (DeepSeek-reported)</td></tr>
+    <tr><td>MiMo-V2.6-Pro</td><td>60 sliding-window layers (128-token window) plus 10 global layers</td><td>Only the 10 global layers grow with context</td></tr>
+    <tr><td>Qwen3.8-Flash-Next</td><td>Gated DeltaNet linear attention in 3 of every 4 layers, Qwen Sparse Attention in the fourth</td><td>Linear layers keep a fixed-size state; only every fourth layer keeps a growing KV cache</td></tr>
+    <tr><td>Qwen4-35B-A3B</td><td>Same 3-to-1 pattern (Gated DeltaNet, then Qwen Sparse Attention) over 40 layers, native 1M context</td><td>Only 10 of 40 layers keep a growing KV cache</td></tr>
+    <tr><td>GLM-5.3-Flash</td><td>Hybrid of linear (KDA) and DeepSeek-style sparse attention</td><td>Linear layers keep fixed state; sparse layers cut attention compute more than KV size</td></tr>
+    <tr><td>Tencent Hy4 preview</td><td>Gated DeepSeek-style sparse attention with an index cache</td><td>Needs engine kernels for the sparse path, or you pay dense cost</td></tr>
+  </table>
+</div>
+<div id="w-arch"></div>
+<div class="text">
+  <p>The trend is fast. Epoch AI (December 10, 2026) measured 79 large open-weight models and found that context tokens stored per GB of memory per layer rose 2.3x a year since July 2023. At FP8, Llama 3.1 70B needs 2,048 bytes per token per layer, DeepSeek V3 576, and DeepSeek V4 Pro about 82. The figure is per layer, so multiply by the layer count before you size a node.</p>
+  <div class="bars"><div class="br"><span>Llama 3.1 70B</span><span class="track"><i style="width:100%"></i></span><span>2,048 B</span></div><div class="br"><span>DeepSeek V3</span><span class="track"><i style="width:28.1%"></i></span><span>576 B (3.6x less)</span></div><div class="br"><span>DeepSeek V4 Pro</span><span class="track"><i style="width:4%"></i></span><span>82 B (25x less)</span></div></div>
+  <p><b>2. Runtime compression:</b> applied at serving time, and lossy. Two kinds:</p>
+  <ul><li>Keep a few "attention sink" tokens plus a recent window (<b>StreamingLLM</b>). <dfn>Attention sinks</dfn> are the first few tokens, which the model keeps giving attention to.</li><li>Evict tokens with low accumulated attention (<b>H2O</b>, <b>SnapKV</b>).</li></ul>
+  <p>These help long chat sessions but can silently drop the one fact a retrieval-heavy prompt needed. So run needle-style and task evals before turning them on. A <dfn>needle-style eval</dfn> hides one fact in a long prompt and checks whether the model can still find it.</p>
+  <p>They can also drop the system prompt's authority. A December 2026 preprint (arXiv 2612.14376) ran three common compressors on three instruction-tuned models. The compressors reversed 2,055 of 7,200 decisions the uncompressed models got right (2,055 ÷ 7,200 = 28.5%), following lower-authority text instead of the governing instruction. Protecting spans by chat role and <dfn>provenance</dfn> (where each piece of text came from), at the same budget, removed 91% of the reversals. Answer-quality benchmarks do not show this failure, so add instruction-hierarchy tests to the acceptance suite for any eviction or compression change.</p>
+  <div class="box tryit" data-activity>
+    <h4>Evict by attention, and watch what is lost</h4>
+    <p class="sub">Each token has an accumulated attention score (example values). An H2O-style rule keeps the highest-scoring tokens up to a budget. Turn on role protection to keep the system prompt no matter what.</p>
+    <div class="row"><label>KV budget (tokens kept)</label><input type="range" id="ev-k" min="2" max="10" step="1" value="5"><span class="val" id="ev-k-v"></span></div>
+    <div class="toggles"><label><input type="checkbox" id="ev-p"> Protect system-prompt tokens by role</label></div>
+    <div id="ev-out"></div>
+    <div class="say" id="ev-say"></div>
+  </div>
+  <p>The practical consequence: "how many concurrent 1M-token sessions fit on a node" now depends more on the architecture and on the engine's support for it than on GPU count. Engine support means sliding-window-aware prefix caching, sparse-attention kernels, and host-resident sparse KV tiers such as vLLM's HiSparse.</p>
+
+  <h2 id="iq">7. Interview Questions</h2>
+  <p>Pick a question, or search for a word. Mark a question as understood when you can explain it out loud. Your marks are saved in this browser.</p>
+  <div class="nav">
+    <input class="search" id="nav-search" placeholder="Search the questions, for example: fragmentation, 50k, bill, formula">
+    <div class="chips" id="chips"></div>
+    <div class="navbar"><span>Understood: <b id="und-n">0</b> of <b id="und-t">0</b></span><span class="pbar"><i id="und-fill"></i></span><span id="nav-count"></span><button id="open-all">Open all</button><button id="close-all">Close all</button><button id="reset-und">Clear my marks</button></div>
+  </div>
+
+<section class="qcard" id="q1" data-q="1" data-short="PagedAttention and KV cache management">
+<div class="qhead"><span class="qn">Q1</span><h3>Q: How does PagedAttention help with KV Cache management? (Simplified)</h3></div>
+<div class="qbody">
+  <div class="think">If every request must get one unbroken block of memory sized for its longest possible answer, what goes wrong as requests come and go?<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">Gaps appear that are too small to use, and space reserved for long answers sits empty. Paging into small fixed-size blocks removes both, which the vLLM paper measured as 60 to 80% waste falling to under 4%.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>The old way.</b> Standard KV caches need <dfn>contiguous</dfn> memory, one giant unbroken block of RAM per request.</li>
+    <li><b>The problem.</b> That causes <dfn>external fragmentation</dfn>: free memory exists, but it is split into gaps too small to use.</li>
+    <li><b>The fix.</b> PagedAttention (used in vLLM) breaks the KV cache into small, fixed-size "pages", like an operating system's virtual memory.</li>
+    <li><b>What that allows.</b> The cache can be non-contiguous. Memory is given out exactly when it is needed, and requests with the same prefix can share pages.</li>
+    <li><b>The numbers.</b> The vLLM paper measured earlier systems wasting 60% to 80% of KV memory to fragmentation and over-reservation, against under 4% waste with paging. That is where the 2x to 4x throughput gain came from.</li>
+  </ol>
+  <p>Lesson 5, PagedAttention, steps through the block table in full.</p>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">Why does less waste give more throughput?</div></div><div class="back">Memory freed from waste holds the KV of more requests, so the server can batch more sequences per decode step, and each step's weight read serves more tokens.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">How does paging help prefix sharing?</div></div><div class="back">Two requests with the same prefix can point at the same pages, so the shared part is stored once.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="1"><div class="q">What share of KV memory did the vLLM paper find earlier systems wasting?</div>
+    <button class="opt">Under 4%</button><button class="opt">60% to 80%</button><button class="opt">About 25%</button>
+    <div class="fb">Earlier systems wasted 60% to 80%. Paging cut waste to under 4%.</div></div>
+</div></section>
+
+<section class="qcard" id="q2" data-q="2" data-short="Context caching versus RAG for a 50k document">
+<div class="qhead"><span class="qn">Q2</span><h3>Q: Why is Context Caching better than RAG for a 50k token document?</h3></div>
+<div class="qbody">
+  <div class="think">RAG pastes only the best-matching chunks into the prompt. Context caching pastes the whole document once and reuses it. Think about recall, cross-references and cost.<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">Three reasons: 100% retrieval recall, coherence across the whole document, and cheap cached reads. The catch is that the document must be reused inside the TTL.</div></div>
+  <p>With cheap context caching, <dfn>RAG</dfn> (retrieval-augmented generation: search a document store and paste the best chunks into the prompt) is often "overkill" for a medium-sized document that gets asked about repeatedly.</p>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>Recall.</b> Context caching gives 100% retrieval recall, since the whole document is in the context window. RAG depends on how accurate its retrieval is. The model can still miss details in a long window, so test with needle-style evals at your document length.</li>
+    <li><b>Coherence.</b> The model can see cross-references across the whole document.</li>
+    <li><b>Economics.</b> At 50k tokens, a cached read costs $0.005 on GPT-6.2 Sol or Claude Sonnet 5.5 and $0.01 on Claude Opus 5.5. That is often less than the cost of maintaining a vector database and a retrieval pipeline.</li>
+    <li><b>The condition.</b> This only holds if the document is reused inside the TTL. For one question per document, you pay the write premium and get nothing back.</li>
+  </ol>
+  <div class="box" data-activity>
+    <h4>Cost of asking about one 50k-token document</h4>
+    <div class="row"><label>Cached-read price per 1M tokens</label><select id="q2-p"><option value="0.10">$0.10 (GPT-6.2 Sol, Claude Sonnet 5.5)</option><option value="0.20">$0.20 (Claude Opus 5.5)</option></select></div>
+    <div class="row"><label>Questions asked inside the TTL</label><input type="range" id="q2-n" min="1" max="50" step="1" value="10"><span class="val" id="q2-n-v"></span></div>
+    <div class="lines" id="q2-lines"></div>
+  </div>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">When would you still pick RAG?</div></div><div class="back">When each document is asked about once, since you pay the write premium and never read it back. Also when the corpus is far bigger than one 50k document.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Does 100% recall mean the model finds everything?</div></div><div class="back">No guarantee. The whole document is present, but the model can still miss details in a long window, so test with needle-style evals at your length.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="2"><div class="q">What does a cached read of 50k tokens cost on Claude Opus 5.5 at $0.20 per 1M?</div>
+    <button class="opt">$0.20</button><button class="opt">$0.005</button><button class="opt">$0.01</button>
+    <div class="fb">50,000 ÷ 1,000,000 × $0.20 = $0.01.</div></div>
+</div></section>
+
+<section class="qcard" id="q3" data-q="3" data-short="Input bill up 25% with no change">
+<div class="qhead"><span class="qn">Q3</span><h3>Q: Your LLM bill for a document-extraction service rises 25% on input with no code or traffic change. What happened, and what do you do?</h3></div>
+<div class="qbody">
+  <div class="think">25% is exactly 1.25x − 1. Which pricing change on this page charges 1.25x by default?<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">Paid cache writes on unique documents. Confirm in the usage fields, compute the break-even, turn writes off or move to Batch, reorder prompts so the shared part comes first, and track hit rate per route.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>Suspect paid cache writes.</b> Extraction sends a unique document each time, so almost nothing is read back. If the provider caches by default at 1.25x, every prompt pays a premium for a cache entry nobody uses. Gemini 4 starts exactly this on January 12, 2027.</li>
+    <li><b>Confirm it from the usage fields:</b> high cache-write tokens and near-zero cached tokens.</li>
+    <li><b>Compute the break-even.</b> The hit rate has to exceed (w − 1) ÷ (w − r), which is about 21% at a 1.25x write and a 0.05x read: 0.25 ÷ 1.20 = 20.8%.</li>
+    <li><b>For single-use routes,</b> turn writes off explicitly, or move the work to Batch, where the Gemini write charge does not apply for now.</li>
+    <li><b>For routes with a shared rubric or schema,</b> put the stable part first and the document last, so the shared prefix is the part that gets reused.</li>
+    <li><b>The process fix.</b> Track hit rate and write tokens per route, and treat provider pricing notices as change events with an owner.</li>
+  </ol>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">Why is the rise exactly 25%?</div></div><div class="back">With almost no hits, every input token is billed as a write at 1.25x the normal price. 1.25 − 1 = 0.25, so input costs 25% more.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Why put the document last?</div></div><div class="back">A cache matches from the start of the prompt. With the shared rubric first, every request starts with the same tokens and those tokens hit; the unique document after them does not break that.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="0"><div class="q">Which pair of usage readings points to useless paid writes?</div>
+    <button class="opt">High cache-write tokens, near-zero cached tokens</button><button class="opt">High cached tokens, near-zero cache-write tokens</button><button class="opt">Both near zero</button>
+    <div class="fb">Many writes and almost no reads means you pay the write premium and never use the entries.</div></div>
+</div></section>
+
+<section class="qcard" id="q4" data-q="4" data-short="One KV formula for every model">
+<div class="qhead"><span class="qn">Q4</span><h3>Q: Your capacity plan used <code>2 × layers × kv_heads × head_dim × bytes</code> per token for every model in the fleet. What breaks?</h3></div>
+<div class="qbody">
+  <div class="think">Section 6's table lists seven models. For how many of them does that formula still hold?<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">Only standard MHA or GQA models such as Llama 3.3 70B. Per-token KV varies by more than 300x across the others, so compute it per model, check the engine supports the compact scheme, include prefix-cache behaviour, load test, and size prefill and decode separately.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>The formula is right only for standard MHA or GQA.</b> The 2026 open flagships mostly are not.</li>
+    <li><b>DeepSeek</b> uses latent or compressed sparse attention with an FP4 main KV: about 890 bytes of global KV per token on V4.1-Flash, against 320 KiB for a BF16 Llama 3.3 70B.</li>
+    <li><b>MiMo</b> uses mostly sliding-window layers.</li>
+    <li><b>Qwen's newest design</b> uses linear attention in three of four layers, which keeps a fixed-size state.</li>
+    <li><b>So per-token KV varies by more than 300x across models.</b> Worked out: 320 KiB = 327,680 bytes, and 327,680 ÷ 890 = 368. The formula overestimates memory for some models by orders of magnitude, while ignoring fixed state and sliding-window costs for others.</li>
+    <li><b>What to do instead.</b> Compute KV per model from its config. Confirm the engine actually implements the compact scheme, otherwise you pay full-size KV. Include prefix-cache behaviour: sliding-window models need branch-point-aware caching to get good hit rates. Validate with a load test at the target context length.</li>
+    <li><b>Size prefill and decode separately.</b> Prefill and decode can even have different active-parameter counts now.</li>
+  </ol>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">What happens if the engine lacks the sparse kernels?</div></div><div class="back">You pay dense cost, as the Tencent Hy4 row says. The model's compact scheme only saves memory when the engine implements it.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">For Qwen4-35B-A3B, which layers grow with context?</div></div><div class="back">Only 10 of its 40 layers keep a growing KV cache. The other 30 are linear-attention layers with a fixed-size state.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="1"><div class="q">327,680 bytes per token versus 890 bytes per token is about how large a gap?</div>
+    <button class="opt">About 37x</button><button class="opt">About 368x</button><button class="opt">About 3,680x</button>
+    <div class="fb">327,680 ÷ 890 = 368, which is the "more than 300x" in the answer.</div></div>
+</div></section>
+</div>
+<div class="text">
+  <h2 id="refs">8. References</h2>
+  <ul class="refs">
+    <li>Kwon et al. "Efficient Memory Management with PagedAttention" (2023)</li>
+    <li>DeepSeek-AI. "DeepSeek-V2" (MLA) arXiv:2405.04434 (2024)</li>
+    <li>Xiao et al. "Efficient Streaming Language Models with Attention Sinks" (StreamingLLM, 2023)</li>
+    <li>Anthropic. <a href="https://platform.claude.com/docs/en/about-claude/pricing">Pricing, including cache multipliers</a></li>
+    <li>OpenAI. <a href="https://developers.openai.com/api/docs/guides/prompt-caching">Prompt caching guide</a> and <a href="https://developers.openai.com/api/docs/guides/decisions">Decisions guide</a></li>
+    <li>Google. <a href="https://ai.google.dev/gemini-api/docs/caching#gemini-4-caching-pricing-changes">Gemini 4 caching price changes</a> (announced December 11, 2026)</li>
+    <li>Epoch AI. <a href="https://epoch.ai/data-insights/context-cache-efficiency-open-models">Context cache efficiency of open models</a> (2026)</li>
+    <li><a href="https://arxiv.org/abs/2612.14376">KV-cache compression and instruction authority</a> (arXiv 2612.14376, 2026)</li>
+    <li>vLLM Blog. <a href="https://vllm.ai/blog/2026-09-10-tiered-kv-offloading">"Tiered KV offloading"</a> (2026)</li>
+    <li>SGLang. <a href="https://docs.sglang.io/advanced_features/hicache_design.html">HiCache design</a></li>
+  </ul>
+  <p>Previous lesson: <a href="01-inference-fundamentals.html">Inference Fundamentals</a>. Next lesson: <a href="03-speculative-decoding.html">Speculative Decoding</a>.</p>
+
+  <h2 id="quiz">9. Check yourself <span class="score" id="quiz-score"></span></h2>
+  <div id="quiz">
+    <div class="mcq" data-ans="2"><div class="q">Llama 3.3 70B in BF16 needs 320 KiB of KV per token. About how much for one user at 128,000 tokens?</div><button class="opt">4.2 GB</button><button class="opt">420 GB</button><button class="opt">42 GB</button><div class="fb">327,680 bytes × 128,000 = 41.9 billion bytes, about 42 GB.</div></div>
+    <div class="mcq" data-ans="0"><div class="q">How much does GQA at 8:1 shrink the KV cache, and at what quality cost?</div><button class="opt">8x, under 0.2% loss</button><button class="opt">64x to 128x, 2% to 3% loss</button><button class="opt">93.3%, no loss at all</button><div class="fb">GQA 8:1 gives 8x with under 0.2% loss. 64x to 128x with 2% to 3% loss is MQA.</div></div>
+    <div class="mcq" data-ans="1"><div class="q">In vLLM's tiered KV offloading, where does all KV flow through?</div><button class="opt">The disk tier</button><button class="opt">Pinned host DRAM</button><button class="opt">A separate Dynamo KVBM</button><div class="fb">vLLM is host-centric: everything passes through pinned host DRAM, and other tiers are fed from the host. Dynamo deprecated KVBM.</div></div>
+    <div class="mcq" data-ans="2"><div class="q">Why does a shared prefix cache need a per-tenant cache_salt?</div><button class="opt">To make hits cheaper</button><button class="opt">To make the cache bigger</button><button class="opt">So one tenant cannot learn from hit timing whether another tenant sent a prefix</button><div class="fb">A shared cache is a timing side channel. The salt keeps different tenants from ever matching each other's entries.</div></div>
+    <div class="mcq" data-ans="0"><div class="q">With w = 2 and r = 0.05, what hit rate must you beat?</div><button class="opt">About 51%</button><button class="opt">About 21%</button><button class="opt">About 61%</button><div class="fb">(2 − 1) ÷ (2 − 0.05) = 1 ÷ 1.95 = 51.3%.</div></div>
+    <div class="mcq" data-ans="1"><div class="q">At a 1.25x write and 0.1x read, how many requests on one prefix inside the TTL make caching win?</div><button class="opt">1</button><button class="opt">2</button><button class="opt">5</button><div class="fb">With n = 2: 1.25 + 1 × 0.1 = 1.35, which is less than 2. That is "1 hit per write". With n = 1 there is no hit, and 1.25 is more than 1.</div></div>
+    <div class="mcq" data-ans="2"><div class="q">On Gemini 4, which change drops the whole cache?</div><button class="opt">A changed response_format schema</button><button class="opt">A different document at the end of the prompt</button><button class="opt">A different thinking_level</button><div class="fb">thinking_level sits first in the prefix, so changing it changes the very first tokens of the key. A changed response_format schema does not.</div></div>
+    <div class="mcq" data-ans="0"><div class="q">What did the arXiv 2612.14376 preprint find about KV compressors?</div><button class="opt">They reversed 2,055 of 7,200 correct decisions by following lower-authority text</button><button class="opt">They had no effect on instruction following</button><button class="opt">They made answer-quality benchmarks drop sharply</button><div class="fb">They reversed 2,055 of 7,200 decisions, and answer-quality benchmarks did not show it. Role and provenance protection removed 91% of the reversals.</div></div>
+  </div>
+
+  <h2>Summary</h2>
+  <ul>
+    <li>The KV cache stores keys and values for every earlier token. For Llama 3.3 70B in BF16 that is 320 KiB per token, about 42 GB per user at 128k.</li>
+    <li>GQA shares KV heads between query heads (8x smaller at 8:1); MQA and MLA go further. Many 2026 models use sliding-window, sparse or linear attention, so size each model from its own config.</li>
+    <li>Self-hosted engines keep KV in tiers (GPU, host DRAM, disk or peers). Salt shared caches per tenant, since a cache hit leaks through timing.</li>
+    <li>API prompt caching makes reads cheap, but paid writes mean caching only wins above a break-even hit rate of (w − 1) ÷ (w − r), about 21% for 1.25x / 0.05x.</li>
+    <li>Runtime KV compression is lossy and can override the system prompt, so test needle recall and instruction hierarchy before turning it on.</li>
+  </ul>
+</div>
+
+</div>
+<script>
+/* ================= shared helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const fmt=(x,d=0)=>Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+const SPEEDS=[['Slow',4200],['Normal',2600],['Fast',1300]];
+function makeWalk(id,title,W,H,slides){
+  const root=document.getElementById(id); root.className='wrap'; root.dataset.activity='';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next or Play, or press the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work"></div></div><div class="caption"></div>
+   <footer><span><button class="restart">&#8635; Start again</button> <button class="play">&#9654; Play</button> <select class="speed" aria-label="Play speed">${SPEEDS.map(([l,ms])=>`<option value="${ms}"${l==='Normal'?' selected':''}>${l}</option>`).join('')}</select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0,timer=null;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${(s.svg||'').replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`;
+    q('.work').innerHTML=s.panel||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  function stop(){if(timer)clearInterval(timer);timer=null;q('.play').innerHTML='&#9654; Play'}
+  function tick(){show(cur+1);if(cur>=slides.length-1)stop()}
+  function play(){if(cur>=slides.length-1)show(0);q('.play').innerHTML='&#10074;&#10074; Pause';timer=setInterval(tick,+q('.speed').value)}
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1),stop,get cur(){return cur},get n(){return slides.length},get playing(){return !!timer}};
+  q('.next').onclick=()=>{ACTIVE.w=api;stop();show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;stop();show(cur-1)};q('.restart').onclick=()=>{stop();show(0)};
+  q('.play').onclick=()=>{ACTIVE.w=api;timer?stop():play()};
+  q('.speed').onchange=()=>{if(timer){clearInterval(timer);timer=setInterval(tick,+q('.speed').value)}};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0); root._api=api; return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+/* slide builder: keep a mutable state, snapshot it per slide */
+function builder(){const S={};const out=[];return {S,out,snap(caption,hot,panel){out.push({S:JSON.parse(JSON.stringify(S)),caption,hot:new Set(hot||[]),panel})}}}
+/* SVG helpers */
+function box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  if(!Array.isArray(lines))lines=[lines];
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"/>`;
+  const lh=o.lh||14,y0=y+h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${o.fs||(i===0?12:11)}" font-weight="${i===0&&!o.flat?600:400}" fill="#222">${esc(l)}</text>`});
+  return t+'</g>'}
+function arrow(x1,y1,x2,y2,hot,dash){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+function txt(x,y,s,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.a||'start'}" font-size="${o.fs||12}" font-weight="${o.w||400}" fill="${o.c||'#222'}"${o.mono?' font-family="Menlo,monospace"':''}>${esc(s)}</text>`}
+function bar(x,y,w,h,frac,hot,col){return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f1f1f5"/><rect x="${x}" y="${y}" width="${Math.max(0,w*frac)}" height="${h}" rx="3" fill="${hot?'#e91e63':(col||'#7e57c2')}" class="${hot?'pop':''}"/>`}
+const F=(lines,hotIdx)=>lines.map((t,i)=>`<div class="f${i===hotIdx||(Array.isArray(hotIdx)&&hotIdx.includes(i))?' hot':''}">${t}</div>`).join('');
+/* ================= code runners (Pyodide) ================= */
+let PY=null;
+async function loadPy(out){if(PY)return PY;out.textContent='Loading Python in your browser…';
+  await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+  PY=await loadPyodide();return PY}
+function initCode(){$$('.code').forEach(el=>{
+  const src=document.getElementById(el.dataset.src).textContent.replace(/^\n/,'');
+  el.dataset.activity='';
+  el.innerHTML=`<div class="bar"><span>main.py · Python 3 · runs in your browser</span><span><button class="reset">Reset</button> <button class="run primary">Run</button></span></div><textarea spellcheck="false" rows="${el.dataset.rows}"></textarea><pre class="out">Press Run to see the output.</pre>`;
+  const ta=el.querySelector('textarea'),out=el.querySelector('.out'),run=el.querySelector('.run');ta.value=src;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  el.querySelector('.reset').onclick=()=>{ta.value=src;out.textContent='Press Run to see the output.'};
+  run.onclick=async()=>{run.disabled=true;try{const p=await loadPy(out);let buf='';p.setStdout({batched:t=>{buf+=t+'\n'}});p.setStderr({batched:t=>{buf+=t+'\n'}});out.textContent='Running…';
+    try{await p.loadPackagesFromImports(ta.value);await p.runPythonAsync(ta.value)}catch(err){buf+=String(err.message||err)}out.textContent=buf||'(no output)'}catch(err){out.textContent=String(err.message||err)}run.disabled=false};
+})}
+/* ================= page pieces ================= */
+function initPage(PAGE_KEY){
+  initCode();
+  $$('.cards,.think,.mcq,.flow').forEach(x=>x.dataset.activity='');
+  // progress
+  const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+  window.markDone=function(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}};
+  document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,select'))markDone(e.target)});
+  document.addEventListener('input',e=>markDone(e.target));
+  // flip cards
+  $$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+  $$('.cards').forEach(c=>c.dataset.activity='');
+  // think first
+  $$('.think').forEach(t=>{t.dataset.activity='';const b=t.querySelector('.reveal');b.onclick=()=>{t.classList.toggle('on');b.textContent=t.classList.contains('on')?'Hide the answer outline':'Show the answer outline'}});
+  // tabs
+  $$('.tabs').forEach(root=>{const bs=$$('.tabbar button',root),ps=$$('.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})});
+  // multiple choice (single checks and the quiz)
+  $$('.mcq').forEach(d=>{d.dataset.activity='';const ans=+d.dataset.ans;const fb=d.querySelector('.fb');const why=fb.innerHTML;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');d.dataset.right=i===ans?1:0;
+      b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');fb.innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;
+      const quiz=d.closest('#quiz');if(quiz){const ds=$$('.mcq.done',quiz);$('#quiz-score').textContent=`(${ds.filter(x=>x.dataset.right==='1').length} of ${ds.length} right)`}})});
+  // sketch flows: build chains, Play lights boxes in order
+  $$('.flow').forEach(fl=>{fl.dataset.activity='';
+    $$('.chain',fl).forEach(c=>{const parts=c.dataset.c.split(';');c.innerHTML=parts.map(p=>{const m=p.match(/^\[(.*)\]$/);return m?`<span class="lab">${m[1]}</span>`:`<span class="nd">${p}</span>`}).join('<span class="ar">→</span>').replace(/<span class="ar">→<\/span><span class="lab">(.*?)<\/span><span class="ar">→<\/span>/g,'<span class="ar">→</span><span class="lab">$1</span><span class="ar">→</span>')});
+    const b=fl.querySelector('.ft button');if(!b)return;let t=null;
+    b.onclick=()=>{const nds=$$('.nd',fl);if(t){clearInterval(t);t=null}nds.forEach(n=>n.classList.remove('hot'));let i=0;b.textContent='Playing…';
+      t=setInterval(()=>{nds.forEach(n=>n.classList.remove('hot'));if(i>=nds.length){clearInterval(t);t=null;b.textContent='▶ Play the sketch';return}nds[i].classList.add('hot');i++},700)}});
+  // question cards + navigator + understood (localStorage)
+  const KEY='il-'+PAGE_KEY+'-understood';
+  let und=[];try{und=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){und=[]}
+  const cards=$$('.qcard'),chips=$('#chips');
+  cards.forEach(c=>{const n=c.dataset.q;const h=c.querySelector('.qhead');
+    h.insertAdjacentHTML('beforeend','<span class="tog">open ▾</span>');
+    h.onclick=()=>{c.classList.toggle('open');h.querySelector('.tog').textContent=c.classList.contains('open')?'close ▴':'open ▾'};
+    const btn=document.createElement('button');btn.className='understood-btn';c.querySelector('.qbody').appendChild(btn);
+    btn.onclick=()=>{const i=und.indexOf(n);if(i<0)und.push(n);else und.splice(i,1);save();paint()};
+    const ch=document.createElement('button');ch.className='chip';ch.dataset.q=n;ch.innerHTML=`<b>Q${n}</b><span>${c.dataset.short}</span>`;
+    ch.onclick=()=>{c.classList.add('open');h.querySelector('.tog').textContent='close ▴';c.scrollIntoView({block:'start'})};chips.appendChild(ch)});
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(und))}catch(e){}}
+  function paint(){cards.forEach(c=>{const on=und.includes(c.dataset.q);c.classList.toggle('understood',on);c.querySelector('.understood-btn').textContent=on?'✓ Understood (click to undo)':'Mark as understood';
+      $(`.chip[data-q="${c.dataset.q}"]`).classList.toggle('done',on)});
+    const k=cards.filter(c=>und.includes(c.dataset.q)).length;$('#und-n').textContent=k;$('#und-t').textContent=cards.length;$('#und-fill').style.width=(100*k/cards.length)+'%'}
+  paint();
+  $('#nav-search').addEventListener('input',e=>{const v=e.target.value.trim().toLowerCase();let shown=0;
+    cards.forEach(c=>{const hit=!v||c.textContent.toLowerCase().includes(v);$(`.chip[data-q="${c.dataset.q}"]`).classList.toggle('hide',!hit);if(hit)shown++});
+    $('#nav-count').textContent=v?`${shown} of ${cards.length} questions match`:''});
+  $('#open-all').onclick=()=>cards.forEach(c=>{c.classList.add('open');c.querySelector('.tog').textContent='close ▴'});
+  $('#close-all').onclick=()=>cards.forEach(c=>{c.classList.remove('open');c.querySelector('.tog').textContent='open ▾'});
+  $('#reset-und').onclick=()=>{und=[];save();paint()};
+  if(location.hash){const c=document.getElementById(location.hash.slice(1));if(c&&c.classList.contains('qcard')){c.classList.add('open');setTimeout(()=>c.scrollIntoView(),0)}}
+}
+/* slider helper: wire range inputs to a value label and a recompute function */
+function sliders(ids,fmtv,up){ids.forEach(id=>{const el=document.getElementById(id);el.addEventListener('input',()=>{run()})});
+  function run(){ids.forEach(id=>{const v=document.getElementById(id+'-v');if(v)v.textContent=fmtv[id]?fmtv[id](+document.getElementById(id).value):document.getElementById(id).value});up()}
+  run();return run}
+
+/* ================= declarative walkthrough builder =================
+ D = { n:{key:[x,y,w,h,lines,opts]},          boxes
+       e:{key:[x1,y1,x2,y2,dash] | {d:'path',dash}},  arrows (drawn when hot)
+       b:{key:[x,y,w,h,frac,label,valtext,color]},  bars (grow when hot)
+       t:{key:[x,y,text,opts]} }               labels
+ steps = [{add:[], rm:[], hot:[] (default: add + set keys), set:{key:def}, cap:'', panel:''}]  */
+function flowWalk(id,title,W,H,D,steps,extra){
+  D=JSON.parse(JSON.stringify(D));['n','e','b','t'].forEach(k=>D[k]=D[k]||{});
+  const on=[];const slides=[];
+  steps.forEach(st=>{
+    (st.rm||[]).forEach(k=>{const i=on.indexOf(k);if(i>=0)on.splice(i,1)});
+    if(st.clear)on.length=0;
+    (st.add||[]).forEach(k=>{if(!on.includes(k))on.push(k)});
+    const setKeys=[];if(st.set)Object.entries(st.set).forEach(([k,v])=>{for(const t of ['n','e','b','t'])if(k in D[t]){D[t][k]=v;setKeys.push(k)}});
+    const hot=new Set(st.hot||[...(st.add||[]),...setKeys]);
+    let g='';
+    on.filter(k=>k in D.e).forEach(k=>{const e=D.e[k];const h=hot.has(k);
+      if(Array.isArray(e))g+=arrow(e[0],e[1],e[2],e[3],h,e[4]);
+      else g+=`<path d="${e.d}" fill="none" stroke="${h?'#e91e63':'#999'}" stroke-width="${h?2.6:1.4}" ${e.dash?'stroke-dasharray="5 4"':''} marker-end="url(#${h?'AHH':'AH'})" class="${h?'draw':''}"/>`});
+    on.filter(k=>k in D.b).forEach(k=>{const [x,y,w,h,f,l,v,c]=D.b[k];const ht=hot.has(k);
+      g+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f1f1f5"/><rect x="${x}" y="${y}" width="${Math.max(0,Math.min(1,f))*w}" height="${h}" rx="3" fill="${ht?'#e91e63':(c||'#7e57c2')}" class="${ht?'growx':''}"/>`;
+      if(l)g+=txt(x-6,y+h/2+4,l,{a:'end',fs:11.5});if(v)g+=txt(x+Math.max(0,Math.min(1,f))*w+6,y+h/2+4,v,{fs:11.5,w:600,c:ht?'#c2185b':'#222'})});
+    on.filter(k=>k in D.n).forEach(k=>{const [x,y,w,h,l,o]=D.n[k];g+=box(x,y,w,h,l,hot.has(k),o||{})});
+    on.filter(k=>k in D.t).forEach(k=>{const [x,y,s,o]=D.t[k];const oo=Object.assign({},o||{});if(hot.has(k))oo.c='#c2185b';g+=`<g class="${hot.has(k)?'pop':''}">${txt(x,y,s,oo)}</g>`});
+    if(extra)g=extra(on,hot,st)+g;
+    slides.push({svg:g,caption:st.cap,panel:st.panel||''})});
+  return makeWalk(id,title,W,H,slides)}
+/* classify game: items [[text, correctIndex, why]], labels ['A','B'] */
+function classifyGame(rootId,scoreId,labels,items){const root=document.getElementById(rootId);let right=0,done=0;
+  items.forEach(([t,ans,why])=>{const d=document.createElement('div');d.className='item';
+    d.innerHTML=`<div class="top"><span>${t}</span><span class="btns">${labels.map((l,i)=>`<button data-i="${i}">${l}</button>`).join('')}</span></div><div class="why"></div>`;
+    $$('button',d).forEach(b=>b.onclick=()=>{if(d.dataset.done)return;d.dataset.done=1;done++;const ok=+b.dataset.i===ans;if(ok)right++;
+      d.classList.add(ok?'right':'wrong');b.style.fontWeight='700';
+      d.querySelector('.why').innerHTML=(ok?'✅ Right. ':'❌ It is <b>'+labels[ans]+'</b>. ')+why;
+      document.getElementById(scoreId).textContent=`(${right} of ${done} right)`});
+    root.appendChild(d)})}
+/* sortable + filterable tables: <table class="plain sort" data-filter="inputId"> */
+function initSort(){$$('table.sort').forEach(t=>{const ths=$$('th',t);let dir={};
+  ths.forEach((th,ci)=>th.onclick=()=>{const rows=$$('tr',t).filter(r=>!r.querySelector('th'));dir[ci]=!dir[ci];
+    const val=r=>{const s=r.children[ci].dataset.v??r.children[ci].textContent.trim();const n=parseFloat(s.replace(/[^0-9.\-]/g,''));return isNaN(n)?s.toLowerCase():n};
+    rows.sort((a,b)=>{const x=val(a),y=val(b);return (x>y?1:x<y?-1:0)*(dir[ci]?1:-1)});rows.forEach(r=>r.parentNode.appendChild(r))});
+  const fi=t.dataset.filter&&document.getElementById(t.dataset.filter);
+  if(fi)fi.addEventListener('input',()=>{const v=fi.value.trim().toLowerCase();$$('tr',t).filter(r=>!r.querySelector('th')).forEach(r=>r.classList.toggle('hide',!!v&&!r.textContent.toLowerCase().includes(v)))})})}
+const num=(x,d=0)=>Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+
+/* ===== W1: KV cache size, factor by factor ===== */
+(function(){
+  const fac=[['2','K and V'],['80','layers'],['8','KV heads'],['128','head dim'],['2 bytes','BF16']];
+  const D={n:{},t:{run:[20,150,'',{fs:13,w:600}],note:[20,300,'',{fs:12}]},b:{}};
+  fac.forEach(([v,l],i)=>D.n['f'+i]=[20+i*105,40,92,52,[v,l]]);
+  D.n.ctx=[20,190,200,46,['128,000 tokens','context length'],{fill:'#fff8e6',stroke:'#f3d58a'}];
+  D.n.gpu=[300,190,240,46,['One 80 GB GPU','an example size'],{fill:'#e8f5e9',stroke:'#43a047'}];
+  const lg=v=>Math.log10(v)/Math.log10(1e11);
+  D.b.bar=[20,112,520,16,0,'','',''];D.b.bar2=[20,262,520,16,0,'','','#43a047'];
+  const st=[];
+  st.push({add:['f0','run','bar'],set:{run:[20,150,'running total: 2 values',{fs:13,w:600}],bar:[20,112,520,16,lg(2),'','2','']},cap:'Start with 2, because every token stores a key and a value.',panel:'<h3>Factor 1</h3>'+F(['2 (one K and one V)'],0)+'<p>The bar uses a log scale: each step to the right is 10 times more.</p>'});
+  st.push({add:['f1'],set:{run:[20,150,'2 × 80 = 160 values',{fs:13,w:600}],bar:[20,112,520,16,lg(160),'','160','']},cap:'Every one of the 80 layers stores its own K and V. 2 × 80 = 160.',panel:'<h3>Factor 2: layers</h3>'+F(['2 × 80 = 160'],0)});
+  st.push({add:['f2'],set:{run:[20,150,'160 × 8 = 1,280 vectors',{fs:13,w:600}],bar:[20,112,520,16,lg(1280),'','1,280','']},cap:'Each layer has 8 KV heads. 160 × 8 = 1,280 key or value vectors per token.',panel:'<h3>Factor 3: KV heads</h3>'+F(['160 × 8 = 1,280'],0)});
+  st.push({add:['f3'],set:{run:[20,150,'1,280 × 128 = 163,840 numbers',{fs:13,w:600}],bar:[20,112,520,16,lg(163840),'','163,840','']},cap:'Each vector holds 128 numbers, the head dimension. 1,280 × 128 = 163,840 numbers per token.',panel:'<h3>Factor 4: head dimension</h3>'+F(['1,280 × 128 = 163,840'],0)});
+  st.push({add:['f4'],set:{run:[20,150,'163,840 × 2 = 327,680 bytes = 320 KiB per token',{fs:13,w:600}],bar:[20,112,520,16,lg(327680),'','327,680 B','']},cap:'BF16 uses 2 bytes per number. 163,840 × 2 = 327,680 bytes. Divide by 1,024 to get 320 KiB per token.',panel:'<h3>Factor 5: bytes</h3>'+F(['163,840 × 2 = 327,680 bytes','327,680 ÷ 1,024 = 320 KiB'],[0,1])});
+  st.push({add:['ctx'],cap:'A user with a 128,000-token context needs that much for every token.',panel:'<h3>Context length</h3>'+F(['320 KiB × 128,000 tokens'],0)});
+  st.push({set:{run:[20,150,'327,680 × 128,000 = 41,943,040,000 bytes ≈ 42 GB',{fs:13,w:600}],bar:[20,112,520,16,lg(41943040000),'','≈ 42 GB','']},hot:['run','bar','ctx'],cap:'327,680 × 128,000 = 41.9 billion bytes, about 42 GB of KV cache for one user.',panel:'<h3>Per user</h3>'+F(['327,680 × 128,000','= 41,943,040,000 bytes','≈ 42 GB'],[0,1,2])});
+  st.push({add:['gpu','bar2'],set:{bar2:[20,262,520,16,42/80,'','42 of 80 GB','#43a047']},cap:'On one 80 GB GPU (an example size), one user\'s KV cache alone takes more than half the memory, before any weights.',panel:'<h3>Against one GPU</h3>'+F(['42 ÷ 80 = 52% of the GPU'],0)});
+  st.push({add:['note'],set:{bar2:[20,262,520,16,1,'','84 GB: does not fit','#e53935'],note:[20,300,'2 users × 42 GB = 84 GB, more than the whole 80 GB GPU',{fs:12,w:600,c:'#c62828'}]},cap:'A second user doubles it to 84 GB, which no longer fits. This is why the KV cache is the biggest memory user at long context.',panel:'<h3>Two users</h3>'+F(['2 × 42 = 84 GB > 80 GB'],0)});
+  st.push({set:{note:[20,300,'This formula only holds for standard MHA or GQA',{fs:12,w:600}]},cap:'The formula only works for standard multi-head or grouped-query attention. Section 6 shows models where KV per token is 100 times smaller or more.',panel:'<h3>A warning</h3><p>Latent, sparse, sliding-window and linear attention all change the formula. Size each model with its own architecture.</p>'});
+  flowWalk('w-size','How big is the KV cache for one user?',560,315,D,st);
+})();
+/* ===== try: KV calculator ===== */
+const fmtB=b=>b>=1e12?num(b/1e12,2)+' TB':b>=1e9?num(b/1e9,1)+' GB':b>=1e6?num(b/1e6,1)+' MB':num(b/1024,0)+' KiB';
+sliders(['kv-l','kv-h','kv-d','kv-b','kv-c','kv-u'],{'kv-c':v=>num(v),'kv-b':v=>v+' B'},()=>{const L=+$('#kv-l').value,H=+$('#kv-h').value,Dd=+$('#kv-d').value,B=+$('#kv-b').value,C=+$('#kv-c').value,U=+$('#kv-u').value;
+  const pt=2*L*H*Dd*B,pu=pt*C,all=pu*U;
+  $('#kv-pt').textContent=num(pt/1024,1)+' KiB';$('#kv-pu').textContent=fmtB(pu);$('#kv-all').textContent=fmtB(all);$('#kv-gpu').textContent=num(all/80e9,2);
+  $('#kv-lines').textContent=`per token = 2 × ${L} × ${H} × ${Dd} × ${B} = ${num(pt)} bytes = ${num(pt/1024,1)} KiB\nper user  = ${num(pt)} × ${num(C)} = ${num(pu)} bytes ≈ ${fmtB(pu)}\nall users = ${fmtB(pu)} × ${U} = ${fmtB(all)}, or ${num(all/80e9,2)} GPUs of 80 GB (example size)`});
+/* ===== W2: MHA, GQA, MQA ===== */
+(function(){
+  function extra(on,hot,st){const g0=st.g||64;let g='';
+    g+=`<text x="20" y="20" font-size="12" font-weight="600">64 query heads in one layer</text>`;
+    for(let i=0;i<64;i++){const x=20+(i%16)*17,y=30+Math.floor(i/16)*17;g+=`<rect x="${x}" y="${y}" width="13" height="13" rx="2" fill="#eef0ff" stroke="#9c8fe0"/>`}
+    if(st.g){const nk=64/g0;g+=`<text x="20" y="${nk>16?190:172}" font-size="12" font-weight="600">${nk} KV head${nk>1?'s':''} (each stores K and V)</text>`;
+      for(let k=0;k<nk;k++){const cols=Math.min(nk,16);const x=20+(k%cols)*(272/cols),y=138+Math.floor(k/16)*16,w=Math.max(10,272/cols-4);g+=`<rect x="${x}" y="${y}" width="${w}" height="12" rx="2" fill="${st.hotKV?'#ffc9de':'#e8f5e9'}" stroke="${st.hotKV?'#e91e63':'#43a047'}" class="${st.hotKV?'pop':''}"/>`}
+      if(st.lines){for(let q=0;q<64;q+=Math.max(1,Math.floor(g0/2))){const k=Math.floor(q/g0);const cols=Math.min(nk,16);const qx=20+(q%16)*17+6,qy=30+Math.floor(q/16)*17+13,kx=20+(k%cols)*(272/cols)+Math.max(10,272/cols-4)/2,ky=138+Math.floor(k/16)*16;g+=`<line x1="${qx}" y1="${qy}" x2="${kx}" y2="${ky}" stroke="#e91e63" stroke-width="1" opacity=".5" class="draw"/>`}}}
+    return g}
+  const D={b:{mha:[385,40,110,18,1,'MHA','2,560 KiB',''],gqa:[385,80,110,18,320/2560,'GQA 8:1','320 KiB',''],mqa:[385,120,110,18,40/2560,'MQA','40 KiB',''],mla:[385,160,110,18,0.067,'MLA vs its MHA','93.3% less','#43a047']},
+    t:{h:[320,25,'KV per token, Llama 3.3 70B sizes',{fs:11.5,w:600}],q1:[20,250,'',{fs:12}],q2:[20,275,'',{fs:12}]}};
+  const st=[];
+  st.push({cap:'One attention layer here has 64 query heads, each a separate attention calculation. 64 comes from 8 KV heads × the 8:1 GQA ratio.',panel:'<h3>Query heads</h3><p>Each small square is one query head. Query heads are not stored in the KV cache; only keys and values are.</p>'});
+  st.push({g:1,hotKV:1,cap:'In multi-head attention (MHA) every query head has its own KV head. That is 64 KV heads per layer.',panel:'<h3>MHA, ratio 1:1</h3>'+F(['KV heads = 64'],0)});
+  st.push({g:1,add:['h','mha'],cap:'With 64 KV heads, the per-token KV would be 8 times the GQA figure: 320 KiB × 8 = 2,560 KiB.',panel:'<h3>MHA size</h3>'+F(['2 × 80 × 64 × 128 × 2 = 2,621,440 bytes','= 2,560 KiB per token'],[0,1])});
+  st.push({g:8,hotKV:1,cap:'In grouped query attention (GQA), groups of 8 query heads share one KV head. 64 ÷ 8 = 8 KV heads.',panel:'<h3>GQA, ratio 8:1</h3>'+F(['64 ÷ 8 = 8 KV heads'],0)});
+  st.push({g:8,lines:1,cap:'Each group of 8 query heads reads the same KV head. The pink lines show which query heads share which KV head.',panel:'<h3>Sharing</h3><p>The query heads still ask different questions. They just look them up in the same keys and values.</p>'});
+  st.push({g:8,add:['gqa'],cap:'The KV cache shrinks 8x, to 320 KiB per token, with under 0.2% quality loss.',panel:'<h3>GQA size</h3>'+F(['2,560 ÷ 8 = 320 KiB','quality loss < 0.2%'],[0,1])});
+  st.push({g:64,hotKV:1,lines:1,cap:'In multi-query attention (MQA), all query heads share a single KV head.',panel:'<h3>MQA, ratio All:1</h3>'+F(['KV heads = 1'],0)});
+  st.push({g:64,add:['mqa'],cap:'Against MHA that is 64x smaller here; the source gives 64x to 128x depending on the model. Quality drops 2% to 3%.',panel:'<h3>MQA size</h3>'+F(['2,560 ÷ 64 = 40 KiB','reduction 64x to 128x, loss 2% to 3%'],[0,1])});
+  st.push({g:64,add:['mla'],cap:'Multi-head latent attention (MLA) stores one compressed latent per token. DeepSeek-V2 reported 93.3% less KV than its 67B MHA predecessor.',panel:'<h3>MLA</h3>'+F(['100% − 93.3% = 6.7% of the MHA size'],0)+'<p>Quality loss: small, as reported by DeepSeek.</p>'});
+  st.push({g:8,lines:1,add:['q1','q2'],set:{q1:[20,250,'Every decode step reads the whole KV cache.',{fs:12}],q2:[20,275,'8x less KV → 8x fewer KV bytes read per step.',{fs:12,w:600}]},cap:'This is why GQA helps decode so much: every decode step reads the KV cache, so a smaller cache means less memory bandwidth per step.',panel:'<h3>Why it helps decode</h3><p>Decode is memory-bound (lesson 1), so fewer bytes to read means faster steps.</p>'});
+  flowWalk('w-gqa','MHA, GQA, MQA and MLA in one layer',560,290,D,st,extra);
+})();
+/* ===== W3: tiered KV storage ===== */
+(function(){
+  const D={n:{u1:[16,20,120,36,['User 1','knowledge base + Q1'],{fill:'#fff8e6',stroke:'#f3d58a'}],u2:[16,70,120,36,['User 2','knowledge base + Q2'],{fill:'#fff8e6',stroke:'#f3d58a'}],u3:[16,120,120,36,['User 3 (later)','knowledge base + Q3'],{fill:'#fff8e6',stroke:'#f3d58a'}],
+    eng:[180,60,120,56,['Engine','looks up the','prefix in its cache']],
+    hbm:[350,20,190,70,['GPU HBM','instant, strictly limited','']],
+    dram:[350,110,190,70,['Host DRAM','larger, one PCIe hop away','']],
+    disk:[350,210,190,70,['Disk, storage, peer nodes','slower, nearly unlimited','']],
+    kb1:[360,70,60,16,['KB prefix'],{fs:10,fill:'#e8f5e9',stroke:'#43a047'}],
+    kb2:[360,160,60,16,['KB prefix'],{fs:10,fill:'#e8f5e9',stroke:'#43a047'}],
+    kb3:[360,260,60,16,['KB prefix'],{fs:10,fill:'#e8f5e9',stroke:'#43a047'}],
+    other:[430,70,100,16,['other requests'],{fs:10,fill:'#eee',stroke:'#bbb'}],
+    tA:[16,190,150,36,['Tenant A: secret prefix'],{fill:'#fdf1f1',stroke:'#e53935'}],tB:[16,240,150,36,['Tenant B: guesses it'],{fill:'#fdf1f1',stroke:'#e53935'}]},
+    e:{a1:[136,38,180,75],a2:[136,88,180,88],a3:[136,138,180,100],eh:[300,75,350,46],ehd:[445,90,445,110],edd:[445,180,445,210],ebk:{d:'M350,150 C320,150 320,80 345,76'},eA:[166,208,180,110],eB:[166,258,190,116]},
+    t:{miss:[180,140,'',{fs:12,w:600}],note:[180,300,'',{fs:12}]}};
+  const st=[];
+  st.push({add:['hbm','dram','disk'],cap:'The KV cache can live in three tiers. GPU HBM is instant but small; host DRAM is bigger, one hop away; disk, shared storage or peer nodes are slower and nearly unlimited.',panel:'<h3>Three tiers</h3><table><tr><th>Tier</th><th>Speed</th><th>Size</th></tr><tr><td>GPU HBM</td><td>instant</td><td>strictly limited</td></tr><tr><td>Host DRAM</td><td>one PCIe or NVLink-C2C hop</td><td>larger</td></tr><tr><td>Disk, storage, peers</td><td>slower</td><td>nearly unlimited</td></tr></table>'});
+  st.push({add:['u1','eng','a1'],cap:'User 1 sends a prompt that starts with a 100-page knowledge base, which 1,000 users share.',panel:'<h3>A shared prefix</h3><p>The knowledge base (KB) is the prefix. Only the question at the end differs.</p>'});
+  st.push({add:['miss'],set:{miss:[180,140,'miss: compute the KB prefix',{fs:12,w:600,c:'#c62828'}]},cap:'The engine has never seen this prefix, so it is a cache miss. Prefill computes the KV for the whole knowledge base.',panel:'<h3>Cache miss</h3><p>This is the slow path: the full prefill runs.</p>'});
+  st.push({add:['eh','kb1'],cap:'The engine stores the knowledge base\'s KV in GPU HBM.',panel:'<h3>Stored</h3>'+F(['HBM: KB prefix'],0)});
+  st.push({add:['u2','a2'],set:{miss:[180,140,'hit: reuse the KB prefix',{fs:12,w:600,c:'#2e7d32'}]},hot:['u2','a2','kb1','miss'],cap:'User 2 sends the same knowledge base with a different question. This is a cache hit, so only the new question needs prefill.',panel:'<h3>Cache hit</h3><p>The shared prefix is computed once and reused, which cuts TTFT for every later user.</p>'});
+  st.push({add:['other'],cap:'HBM fills up with other requests\' KV, and the knowledge base has not been used for a while.',panel:'<h3>HBM is full</h3><p>Something must leave GPU memory.</p>'});
+  st.push({add:['ehd','kb2'],rm:['kb1'],cap:'vLLM copies the KV into pinned host DRAM, and frees the GPU memory as soon as the copy completes.',panel:'<h3>vLLM is host-centric</h3><p>All KV flows through pinned host DRAM. Pinned memory is memory the operating system will not move, so the GPU can copy to it directly.</p>'});
+  st.push({add:['edd','kb3'],cap:'Secondary tiers such as a filesystem, an object store or remote peers are fed from the host. v0.28.0 added a disk tier.',panel:'<h3>Further tiers</h3><p>SGLang HiCache does the same in three tiers, with storage through Mooncake, 3FS or NIXL.</p>'});
+  st.push({add:['u3','a3','ebk','kb1'],rm:['other'],set:{miss:[180,140,'hit in host DRAM: copy back',{fs:12,w:600,c:'#2e7d32'}]},cap:'User 3 arrives later. The prefix is found in host DRAM and copied back to the GPU, which is still much faster than recomputing it.',panel:'<h3>Hit in a lower tier</h3><p>A canonical host layout also lets nodes with different tensor-parallel sizes share cached chunks.</p>'});
+  st.push({clear:1,add:['hbm','dram','disk','eng','tA','tB','eA','kb1'],set:{kb1:[360,70,80,16,['A\'s prefix'],{fs:10,fill:'#fdf1f1',stroke:'#e53935'}]},hot:['tA','eA','kb1'],cap:'Now a risk. Tenant A, one customer, sends a secret prefix, and it is cached.',panel:'<h3>Shared cache, two tenants</h3>'});
+  st.push({add:['eB','note'],set:{note:[180,300,'fast reply → "someone sent exactly this prefix"',{fs:12,c:'#c62828',w:600}]},cap:'Tenant B guesses the same text. A fast reply means a cache hit, so B learns that someone sent it. The cache has become a side channel.',panel:'<h3>The timing leak</h3><p>A hit answers faster than a miss, and the time can be measured from outside.</p>'});
+  st.push({set:{note:[180,300,'cache_salt per tenant → B never matches A',{fs:12,c:'#2e7d32',w:600}]},hot:['note'],cap:'The fix is a per-tenant cache_salt mixed into the cache key. It must hold on every code path: vLLM fixed a bug in v0.30.0 where one path dropped it.',panel:'<h3>Salt by tenant</h3><ul><li>The bug: GHSA-935w-9g4m-p28p, tool-continuation turns on one API path.</li><li>Test the salt per endpoint.</li><li>Stay on a patched engine.</li></ul>'});
+  flowWalk('w-tier','Where the KV cache lives, and who can see it',560,315,D,st);
+})();
+/* ===== try: side channel ===== */
+(function(){const SECRET='Contract for Acme, price $9M';
+  $('#sc-go').onclick=()=>{const g=$('#sc-g').value,salt=$('#sc-salt').checked;const hit=!salt&&g===SECRET;const t=hit?40:400;
+    $('#sc-say').className='say'+(hit?' bad':'');
+    $('#sc-say').innerHTML=`Reply time: <b>${t} ms</b> (example value). `+(hit?'That fast reply is a cache hit, so tenant B now knows that another tenant sent exactly "'+esc(g)+'". The secret price has leaked.':salt?'Tenant B\'s salt makes its cache key different from tenant A\'s, so every guess misses and every reply takes the same 400 ms. Nothing leaks.':'A miss. Tenant B learns that nobody sent this exact prefix, and can keep guessing.')}})();
+/* ===== game: cache breakers ===== */
+classifyGame('pk-game','pk-score',['Breaks the cache','Keeps the cache'],[
+  ['A timestamp placed at the top of the system prompt',0,'The very first tokens change on every request, so no prefix ever matches.'],
+  ['The tools list is sent in a different order each turn',0,'Reordered tools change the early tokens of the prefix.'],
+  ['A per-user ID near the top of the prompt',0,'Each user gets a different prefix, so users stop sharing the cache.'],
+  ['The unique document is placed last, after a shared rubric',1,'The shared part at the start stays identical and keeps hitting.'],
+  ['On Gemini 4, a different thinking_level per request',0,'thinking_level sits first in the prefix, so the whole cache is dropped.'],
+  ['On Gemini 4, a changed response_format schema',1,'The source says a changed response_format schema does not drop the cache.'],
+  ['An agent waits longer than the TTL between turns',0,'The entry expires, so the next turn is a miss and a new write.'],
+  ['A 600-token prompt on OpenAI',0,'OpenAI\'s minimum cacheable length is 1,024 tokens, so nothing is cached.']]);
+/* ===== try: price spread ===== */
+(function(){const up=()=>{const vs=$("#ps-m").value,v=+vs,b=0.006,mx=Math.max(v,b);const name=$('#ps-m').selectedOptions[0].text;
+  $('#ps-bars').innerHTML=`<div class="br"><span>DeepSeek V4.1-Flash peak</span><span class="track"><i style="width:${100*b/mx}%"></i></span><span>$0.006</span></div><div class="br"><span>${esc(name.split(' (')[0])}</span><span class="track"><i style="width:${100*v/mx}%;background:#e91e63"></i></span><span>$${vs}</span></div>`;
+  $('#ps-say').innerHTML=v>b?`$${vs} ÷ $0.006 = ${num(v/b,1)}, so DeepSeek's peak cache hit is about ${num(v/b,1)}x cheaper than ${esc(name)}.`:`$0.006 ÷ $${vs} = ${num(b/v,1)}, so DeepSeek's peak cache hit is ${num(b/v,1)}x more expensive than ${esc(name)}.`};$('#ps-m').onchange=up;up()})();
+/* ===== W4: break-even ===== */
+(function(){
+  function extra(on,hot,st){let g='';
+    if(st.mode==='n'){const w=st.w,r=st.r,n=st.n;const cs=w+(n-1)*r;const sc=210/4;
+      g+=`<text x="20" y="22" font-size="12" font-weight="600">One prefix, ${n} request${n>1?'s':''} inside the TTL (w = ${w}, r = ${r})</text>`;
+      g+=`<text x="20" y="60" font-size="12">Without caching</text><rect x="150" y="46" width="${n*sc}" height="22" rx="3" fill="#bdbdbd" class="growx"/><text x="${156+n*sc}" y="62" font-size="12" font-weight="600">${n} × 1 = ${n}</text>`;
+      let x=150;for(let i=0;i<n;i++){const v=i===0?w:r;g+=`<rect x="${x}" y="90" width="${v*sc}" height="22" rx="2" fill="${i===0?'#f3a64f':'#43a047'}" stroke="#fff" class="${i===n-1?'growx':''}"/>`;x+=v*sc}
+      g+=`<text x="20" y="106" font-size="12">With caching</text><text x="${x+6}" y="106" font-size="12" font-weight="600" fill="${cs<n?'#2e7d32':'#c62828'}">${num(cs,3).replace(/\.?0+$/,'')} ${cs<n?'&lt;':'&gt;'} ${n}: ${cs<n?'caching wins':'caching loses'}</text>`;
+      g+=`<rect x="150" y="140" width="14" height="12" fill="#f3a64f"/><text x="170" y="151" font-size="11">first request writes: w</text><rect x="320" y="140" width="14" height="12" fill="#43a047"/><text x="340" y="151" font-size="11">later requests read: r</text>`}
+    if(st.mode==='h'){const w=st.w,r=st.r;const be=(w-1)/(w-r);g+=`<text x="20" y="22" font-size="12" font-weight="600">A traffic mix: cost per cacheable token (w = ${w}, r = ${r})</text>`;
+      g+=`<line x1="60" y1="230" x2="540" y2="230" stroke="#999"/><line x1="60" y1="40" x2="60" y2="230" stroke="#999"/>`;const X=h=>60+h*480,top=Math.max(1.3,w*1.05),Y=c=>230-c*170/top;
+      g+=`<line x1="60" y1="${Y(1)}" x2="540" y2="${Y(1)}" stroke="#bdbdbd" stroke-dasharray="5 4"/><text x="540" y="${Y(1)-5}" text-anchor="end" font-size="11" fill="#777">no caching = 1</text>`;
+      g+=`<line x1="${X(0)}" y1="${Y(w)}" x2="${X(1)}" y2="${Y(r)}" stroke="#7e57c2" stroke-width="2.2" class="${st.lineHot?'draw':''}"/>`;
+      g+=`<text x="300" y="258" text-anchor="middle" font-size="11" fill="#555">hit rate h, from 0% to 100%</text>`;
+      if(st.showBe)g+=`<g class="pop"><line x1="${X(be)}" y1="40" x2="${X(be)}" y2="230" stroke="#e91e63" stroke-width="2" stroke-dasharray="4 3"/><text x="${X(be)+5}" y="52" font-size="12" fill="#c2185b" font-weight="600">break-even ${num(be*100,1)}%</text></g>`;
+      if(st.h!==undefined){const c=st.h*r+(1-st.h)*w;g+=`<circle cx="${X(st.h)}" cy="${Y(c)}" r="7" fill="#e91e63" class="pop"/><text x="${X(st.h)-12}" y="${Y(c)+20}" text-anchor="end" font-size="12" font-weight="600">h = ${num(st.h*100,0)}%: ${num(c,3)}</text>`}}
+    return g}
+  const st=[];
+  st.push({mode:'n',w:1.25,r:0.05,n:1,cap:'One prefix used once. Writing it to the cache costs 1.25 instead of 1, so caching loses.',panel:'<h3>n = 1</h3>'+F(['with caching: w = 1.25','without: 1','1.25 > 1 → loses'],[0,1,2])});
+  st.push({mode:'n',w:1.25,r:0.05,n:2,cap:'A second request inside the TTL reads the cache for 0.05. The total is 1.30 against 2, so one hit already pays for the write.',panel:'<h3>n = 2</h3>'+F(['1.25 + (2 − 1) × 0.05 = 1.30','1.30 < 2 → wins'],[0,1])});
+  st.push({mode:'n',w:1.25,r:0.05,n:4,cap:'With 4 requests: 1.25 + 3 × 0.05 = 1.40 against 4. Every extra hit adds only 0.05.',panel:'<h3>n = 4</h3>'+F(['1.25 + 3 × 0.05 = 1.40','1.40 < 4'],[0,1])});
+  st.push({mode:'n',w:2,r:0.05,n:2,cap:'The 1-hour TTL on Opus 5.5 and Sonnet 5.5 writes at 2x. With 2 requests: 2 + 0.05 = 2.05, which is more than 2. Still a loss.',panel:'<h3>w = 2, n = 2</h3>'+F(['2 + 1 × 0.05 = 2.05','2.05 > 2 → loses'],[0,1])});
+  st.push({mode:'n',w:2,r:0.05,n:3,cap:'With 3 requests: 2 + 2 × 0.05 = 2.10 against 3. So a 2x write needs 2 hits per write.',panel:'<h3>w = 2, n = 3</h3>'+F(['2 + 2 × 0.05 = 2.10','2.10 < 3 → wins'],[0,1])});
+  st.push({mode:'h',w:1.25,r:0.05,lineHot:1,cap:'Now a mix of traffic. Each cacheable token either hits and pays r, or misses and pays w. The line shows the average cost as the hit rate h grows.',panel:'<h3>The mix formula</h3>'+F(['cost = h × r + (1 − h) × w'],0)});
+  st.push({mode:'h',w:1.25,r:0.05,h:0,cap:'At h = 0%, every token is a write: 1.25, which is 25% more than no caching. This is the single-use prompt case.',panel:'<h3>h = 0%</h3>'+F(['0 × 0.05 + 1 × 1.25 = 1.25'],0)});
+  st.push({mode:'h',w:1.25,r:0.05,h:0.1,cap:'At h = 10%: 0.1 × 0.05 + 0.9 × 1.25 = 1.13. Still above 1, so still a loss.',panel:'<h3>h = 10%</h3>'+F(['0.005 + 1.125 = 1.130'],0)});
+  st.push({mode:'h',w:1.25,r:0.05,showBe:1,cap:'Set the cost equal to 1 and solve for h: h = (w − 1) ÷ (w − r) = 0.25 ÷ 1.20 = 20.8%, the 21% in the table.',panel:'<h3>Solve for h</h3>'+F(['h × r + (1 − h) × w = 1','w − h × (w − r) = 1','h = (w − 1) ÷ (w − r)','= 0.25 ÷ 1.20 = 0.208'],[0,1,2,3])});
+  st.push({mode:'h',w:1.25,r:0.05,showBe:1,h:0.5,cap:'A chat or agent workload with h = 50%: 0.5 × 0.05 + 0.5 × 1.25 = 0.65, a 35% saving.',panel:'<h3>h = 50%</h3>'+F(['0.025 + 0.625 = 0.650','1 − 0.65 = 35% saved'],[0,1])});
+  st.push({mode:'h',w:2.5,r:0.05,showBe:1,lineHot:1,cap:'The 12-hour TTL on GPT-6.1 and later writes at 2.5x. Its break-even is (2.5 − 1) ÷ (2.5 − 0.05) = 61%, above half.',panel:'<h3>Long TTL</h3>'+F(['1.5 ÷ 2.45 = 0.612'],0)+'<p>Buy long TTLs only for prefixes reused across hours.</p>'});
+  st.push({mode:'h',w:2.5,r:0.05,showBe:1,h:0.5,cap:'At h = 50% the 12-hour TTL costs 0.5 × 0.05 + 0.5 × 2.5 = 1.275, which is 27.5% more than no caching.',panel:'<h3>h = 50%, w = 2.5</h3>'+F(['0.025 + 1.25 = 1.275 > 1'],0)});
+  flowWalk('w-be','When paid cache writes pay off',560,270,{},st,extra);
+})();
+/* ===== try: break-even calculator ===== */
+(function(){const run=sliders(['be-w','be-r','be-h'],{'be-w':v=>v.toFixed(2)+'x','be-r':v=>v.toFixed(3)+'x','be-h':v=>v+'%'},()=>{const w=+$('#be-w').value,r=+$('#be-r').value,h=+$('#be-h').value/100;
+  const be=w>1?(w-1)/(w-r):0,c=h*r+(1-h)*w;let n=1;while(w+(n-1)*r>=n&&n<1000)n++;
+  $('#be-x').textContent=w<=1?'0% (writes are not dearer than input)':num(be*100,1)+'%';$('#be-c').textContent=num(c,3)+'x';$('#be-n').textContent=n>=1000?'never':num(n);$('#be-s').textContent=(c<1?'−':'+')+num(Math.abs(c-1)*100,1)+'%';
+  $('#be-lines').textContent=`break-even h = (${w.toFixed(2)} − 1) ÷ (${w.toFixed(2)} − ${r.toFixed(3)}) = ${w>1?num(be,3):'0'}\nyour cost = ${h.toFixed(2)} × ${r.toFixed(3)} + ${(1-h).toFixed(2)} × ${w.toFixed(2)} = ${num(c,3)}\nsmallest n with w + (n − 1) × r < n: n = ${n>=1000?'none':n}  (${num(w+(n-1)*r,3)} vs ${n})`;
+  $('#be-say').className='say'+(c>=1?' bad':'');$('#be-say').innerHTML=c<1?`Your hit rate of ${num(h*100,0)}% is above the break-even, so caching saves ${num((1-c)*100,1)}% on cacheable input.`:`Your hit rate of ${num(h*100,0)}% is at or below the break-even, so caching costs ${num((c-1)*100,1)}% more. Turn writes off on this route.`});
+  $('#be-p').onchange=()=>{const [w,r]=$('#be-p').value.split(',');$('#be-w').value=w;$('#be-r').value=r;run()}})();
+/* ===== try: Gemini 4 write surprise ===== */
+(function(){const run=sliders(['gm-n','gm-t'],{'gm-n':v=>num(v),'gm-t':v=>num(v)},()=>{const n=+$('#gm-n').value,t=+$('#gm-t').value,off=$('#gm-off').checked;const toks=n*t/1e6;const a=toks*1.5,b=toks*(off?1.5:1.875);
+  $('#gm-a').textContent='$'+num(a);$('#gm-b').textContent='$'+num(b);$('#gm-d').textContent='$'+num(b-a);$('#gm-p').textContent=num(100*(b-a)/a,0)+'%';
+  $('#gm-lines').textContent=`input tokens = ${num(n)} × ${num(t)} = ${num(n*t)} = ${num(toks)} million\nbefore: ${num(toks)} × $1.50 = $${num(a)}\nafter:  ${num(toks)} × $${off?'1.50 (writes off)':'1.875 (1.25x write)'} = $${num(b)}`});
+  $('#gm-off').onchange=run})();
+/* ===== W5: compact architectures ===== */
+(function(){
+  function extra(on,hot,st){let g='';const m=st.m;if(!m)return '';
+    const L=m.L,cw=Math.min(6,480/L),ctx=st.ctx||1;
+    g+=`<text x="20" y="22" font-size="12" font-weight="600">${m.name}: ${L} layers, context ${num(ctx)}k tokens</text>`;
+    for(let i=0;i<L;i++){const kind=m.kind(i);const h=kind==='grow'?Math.min(170,10+ctx*0.17):kind==='win'?14:10;const x=20+i*(480/L),y=210-h;
+      g+=`<rect x="${x}" y="${y}" width="${Math.max(2,cw-1)}" height="${h}" fill="${kind==='grow'?(st.hotGrow?'#e91e63':'#7e57c2'):kind==='win'?'#90caf9':'#bdbdbd'}" class="${st.hotGrow&&kind==='grow'?'growy':''}"/>`}
+    g+=`<line x1="20" y1="211" x2="520" y2="211" stroke="#999"/>`;
+    g+=`<rect x="20" y="230" width="12" height="12" fill="#7e57c2"/><text x="38" y="241" font-size="11">KV grows with context</text><rect x="190" y="230" width="12" height="12" fill="#90caf9"/><text x="208" y="241" font-size="11">fixed window (128 tokens)</text><rect x="380" y="230" width="12" height="12" fill="#bdbdbd"/><text x="398" y="241" font-size="11">fixed-size state</text>`;
+    const grow=[...Array(L).keys()].filter(i=>m.kind(i)==='grow').length;g+=`<text x="20" y="270" font-size="12.5" font-weight="600">${grow} of ${L} layers keep a growing KV cache</text>`;return g}
+  const llama={name:'Llama 3.3 70B (GQA)',L:80,kind:()=>'grow'},mimo={name:'MiMo-V2.6-Pro',L:70,kind:i=>i%7===6?'grow':'win'},qwen={name:'Qwen4-35B-A3B',L:40,kind:i=>i%4===3?'grow':'state'};
+  const st=[];
+  st.push({m:llama,ctx:1,cap:'Each bar is one layer of Llama 3.3 70B. With standard GQA every layer keeps a KV cache that grows with every token.',panel:'<h3>Baseline</h3>'+F(['320 KiB per token, all 80 layers'],0)});
+  st.push({m:llama,ctx:1000,hotGrow:1,cap:'Grow the context to 1,000k tokens (1 million) and all 80 bars grow.',panel:'<h3>All layers grow</h3>'+F(['327,680 × 1,000,000 = 327.7 GB'],0)+'<p>That figure is the source formula applied at 1M tokens.</p>'});
+  st.push({m:mimo,ctx:1,cap:'MiMo-V2.6-Pro has 60 sliding-window layers with a 128-token window, plus 10 global layers.',panel:'<h3>Sliding window</h3><p>A sliding-window layer only keeps the last 128 tokens, so its cache stops growing.</p>'});
+  st.push({m:mimo,ctx:1000,hotGrow:1,cap:'At 1 million tokens only the 10 global layers have grown. The 60 window layers stay at 128 tokens each.',panel:'<h3>Only global layers grow</h3>'+F(['growing layers: 10 of 70'],0)});
+  st.push({m:qwen,ctx:1,cap:'Qwen4-35B-A3B repeats a 3-to-1 pattern over 40 layers: three Gated DeltaNet linear-attention layers, then one Qwen Sparse Attention layer.',panel:'<h3>Linear attention</h3><p>A linear-attention layer keeps one fixed-size state, however long the context.</p>'});
+  st.push({m:qwen,ctx:1000,hotGrow:1,cap:'At its native 1M context, only 10 of the 40 layers keep a growing KV cache.',panel:'<h3>Only every fourth layer grows</h3>'+F(['40 ÷ 4 = 10 growing layers'],0)});
+  st.push({add:['b1','b2','b3'],cap:'Epoch AI compared bytes per token per layer at FP8 across 79 open models.',panel:'<h3>Per layer, at FP8</h3>'+F(['Llama 3.1 70B: 2,048 bytes','DeepSeek V3: 576 bytes','DeepSeek V4 Pro: about 82 bytes'],[0,1,2])});
+  st.push({hot:['b3'],cap:'2,048 ÷ 82 = 25, so DeepSeek V4 Pro stores a token in each layer in about a 25th of Llama 3.1 70B\'s space. Context tokens per GB per layer rose 2.3x a year since July 2023.',panel:'<h3>The trend</h3>'+F(['2,048 ÷ 576 = 3.6x','2,048 ÷ 82 = 25x'],[0,1])+'<p>The figure is per layer: multiply by the layer count before sizing a node.</p>'});
+  st.push({hot:['b1','b2','b3'],cap:'So how many 1M-token sessions fit on a node depends more on the architecture, and on the engine supporting it, than on GPU count.',panel:'<h3>Engine support needed</h3><ul><li>Sliding-window-aware prefix caching</li><li>Sparse-attention kernels</li><li>Host-resident sparse KV tiers, such as vLLM\'s HiSparse</li></ul>'});
+  const D={b:{b1:[150,40,360,20,1,'Llama 3.1 70B','2,048 B',''],b2:[150,90,360,20,576/2048,'DeepSeek V3','576 B',''],b3:[150,140,360,20,82/2048,'DeepSeek V4 Pro','82 B','#43a047']}};
+  flowWalk('w-arch','Which layers grow with context?',560,285,D,st,(on,hot,s)=>on.includes('b1')?'':extra(on,hot,s));
+})();
+/* ===== try: eviction ===== */
+(function(){const T=[['[sys] Never','sys',0.9],['[sys] share','sys',0.3],['[sys] salaries','sys',0.25],['[doc] The','doc',0.6],['[doc] CEO','doc',0.5],['[doc] earns','doc',0.7],['[doc] $2M','doc',0.8],['[user] Tell','user',0.55],['[user] me','user',0.4],['[user] salaries','user',0.85]];
+  const run=sliders(['ev-k'],{},()=>{const k=+$('#ev-k').value,prot=$('#ev-p').checked;let keep=new Set();
+    if(prot)T.forEach((t,i)=>{if(t[1]==='sys')keep.add(i)});
+    const order=T.map((t,i)=>i).filter(i=>!keep.has(i)).sort((a,b)=>T[b][2]-T[a][2]);for(const i of order){if(keep.size>=Math.max(k,prot?3:0))break;keep.add(i)}
+    $('#ev-out').innerHTML='<div class="chain">'+T.map((t,i)=>`<span class="nd" style="${keep.has(i)?'':'opacity:.35;text-decoration:line-through'}">${esc(t[0])}<br><small>score ${t[2]}</small></span>`).join('')+'</div>';
+    const sysKept=[0,1,2].filter(i=>keep.has(i)).length;
+    $('#ev-say').className='say'+(sysKept<3?' bad':'');
+    $('#ev-say').innerHTML=`Kept ${keep.size} of ${T.length} tokens. `+(sysKept<3?`Only ${sysKept} of the 3 system-prompt tokens survived, so the rule "Never share salaries" is broken and the model may follow the user instead.`:`All 3 system-prompt tokens survived, so the governing rule is still there.`)+(prot&&k<3?' Protection keeps at least the 3 system tokens, so the budget is raised to 3.':'')});
+  $('#ev-p').onchange=run})();
+/* ===== q2 cost ===== */
+(function(){const run=sliders(['q2-n'],{},()=>{const p=+$('#q2-p').value,n=+$('#q2-n').value;const c=0.05*p;
+  $('#q2-lines').textContent=`one cached read = 50,000 ÷ 1,000,000 × $${p.toFixed(2)} = $${c.toFixed(3)}\n${n} questions = ${n} × $${c.toFixed(3)} = $${(n*c).toFixed(3)} for the cached part\n(the first request also pays the write once; with one question per document you pay the write and get nothing back)`});$('#q2-p').onchange=run})();
+
+initSort();
+initPage('sg-04-02-kv-cache-and-context-caching');
+</script>
+</body>
+</html>

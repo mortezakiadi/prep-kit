@@ -1,0 +1,764 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Speculative Decoding</title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:0 24px 80px}
+  .text{max-width:860px}
+  .crumb{font-size:13px;color:#777;margin:18px 0 6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px;line-height:1.6}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:40px 0 10px}
+  h3.sub,h4.sub{font-size:17px;margin:22px 0 8px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8;white-space:pre-wrap;overflow-x:auto}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  dfn{font-style:normal;font-weight:700;color:#3730a3}
+  /* top bar */
+  .topbar{position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid #eee;margin:0 -24px;padding:8px 24px;display:flex;gap:16px;align-items:center;font-size:13.5px;color:#555;flex-wrap:wrap}
+  .topbar a{color:#4f46e5;text-decoration:none;font-weight:600}
+  .topbar .ttl{font-weight:600;color:#222;flex:1;min-width:200px}
+  .topbar .pbar{flex:0 0 180px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .topbar .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:16px;padding:14px 18px 4px;min-height:360px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work ul{margin:0 0 8px;padding-left:18px}.work li{font-size:13.5px;line-height:1.5;margin-bottom:3px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work td.num{text-align:right}
+  .work tr.hot td{background:#ffc9de}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45;white-space:pre-wrap}
+  .f.hot{background:#ffc9de;border-color:#f48fb1;animation:fi .45s ease}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:66px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee;gap:10px}
+  .wrap footer select{font-size:14px;padding:5px 6px;border-radius:6px;border:1px solid #ccc}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer;font-family:inherit}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555;gap:8px;flex-wrap:wrap}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  /* flip cards */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.two{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:110px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:24px}
+  .flip .t{font-weight:700;font-size:15.5px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  /* boxes and widgets */
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px;line-height:1.5}
+  .tryit h4:before{content:"🧪 Try it: ";color:#4f46e5}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px;flex-wrap:wrap}
+  .row label{flex:0 0 280px}
+  .row input[type=range]{flex:1;min-width:160px}
+  .row .val{flex:0 0 100px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .row input[type=number],.row input[type=text],.row select{font-size:14px;padding:4px 6px;border:1px solid #bbb;border-radius:5px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .score{font-weight:700;color:#3730a3}
+  .lines{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#f7f7fb;border-radius:6px;padding:8px 10px;line-height:1.7;white-space:pre-wrap;margin-top:8px;overflow-x:auto}
+  .radios{display:flex;gap:14px;flex-wrap:wrap;font-size:14.5px;margin:6px 0}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 190px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .35s}
+  .bars .br .track i.good{background:#43a047}.bars .br .track i.bad{background:#e53935}
+  .bars .br span:last-child{flex:0 0 120px;font-variant-numeric:tabular-nums;font-weight:600}
+  textarea.ed{width:100%;box-sizing:border-box;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:10px;border:1px solid #bbb;border-radius:6px;min-height:110px}
+  table.calc{border-collapse:collapse;width:100%;margin:8px 0}
+  table.calc td,table.calc th{border:1px solid #d7d3ee;padding:4px 8px;font-size:13.5px;text-align:left;font-variant-numeric:tabular-nums}
+  table.calc th{background:#ece9fb}
+  table.calc td.num{text-align:right;font-family:Menlo,Consolas,monospace;font-size:12.5px}
+  table.calc tr.top td{background:#e8f5e9}
+  table.calc input{width:70px;font-size:13px;padding:2px 4px;border:1px solid #c9cdf6;border-radius:4px}
+  /* mcq */
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0;background:#fff}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px;line-height:1.5}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px;line-height:1.45}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none;line-height:1.55}
+  .mcq.done .fb{display:block}
+  .mcq.check:before{content:"✅ Check yourself";display:block;font-size:12.5px;color:#4f46e5;font-weight:700;margin-bottom:4px}
+  /* think first */
+  .think{background:#fff8e6;border:1px solid #f3d58a;border-radius:8px;padding:10px 14px;margin:12px 0;font-size:15px;line-height:1.6}
+  .think:before{content:"🤔 Think first";display:block;font-weight:700;color:#8a5a00;font-size:13px;margin-bottom:2px}
+  .think .reveal{margin-top:6px;font-size:13.5px;padding:4px 12px}
+  .think .ans{display:none;margin-top:8px;padding:8px 12px;background:#fff;border-radius:6px;border:1px solid #f3d58a}
+  .think.on .ans{display:block;animation:fi .3s ease}
+  /* navigator */
+  .nav{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fcfcff}
+  .nav input.search{width:100%;box-sizing:border-box;font-size:15px;padding:8px 12px;border:1px solid #bbb;border-radius:6px;margin-bottom:10px}
+  .chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .chip{text-align:left;font-size:13.5px;line-height:1.4;padding:8px 10px;border-radius:8px;background:#fff;border:1px solid #d7d3ee;display:flex;gap:8px;align-items:flex-start}
+  .chip b{color:#4f46e5;flex:0 0 auto}
+  .chip.done{background:#e8f5e9;border-color:#43a047}
+  .chip.done b:after{content:" ✓";color:#2e7d32}
+  .chip.hide{display:none}
+  .navbar{display:flex;align-items:center;gap:12px;margin-top:12px;font-size:14px;color:#444;flex-wrap:wrap}
+  .navbar .pbar{flex:1;min-width:160px;height:8px;background:#eee;border-radius:4px;overflow:hidden}
+  .navbar .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  .navbar button{font-size:13px;padding:4px 10px}
+  /* question cards */
+  .qcard{border:1px solid #d7d3ee;border-radius:10px;margin:14px 0;background:#fff;scroll-margin-top:60px}
+  .qcard.understood{border-color:#43a047}
+  .qhead{display:flex;gap:12px;align-items:center;padding:12px 16px;cursor:pointer;background:#faf9ff;border-radius:10px}
+  .qcard.open .qhead{border-bottom:1px solid #e6e4f5;border-radius:10px 10px 0 0}
+  .qhead .qn{flex:0 0 auto;font-weight:700;color:#fff;background:#4f46e5;border-radius:6px;padding:2px 8px;font-size:13px}
+  .qcard.understood .qhead .qn{background:#2e7d32}
+  .qhead h3{flex:1;margin:0;font-size:16.5px;line-height:1.4}
+  .qhead .tog{flex:0 0 auto;color:#7a7aa0;font-size:13px}
+  .qbody{display:none;padding:4px 18px 16px}
+  .qcard.open .qbody{display:block;animation:fi .3s ease}
+  .qbody ol.bs{padding-left:22px}
+  .qbody ol.bs>li{margin-bottom:10px}
+  .qbody h4{font-size:15.5px;margin:20px 0 6px;color:#333}
+  .understood-btn{margin-top:14px}
+  .qcard.understood .understood-btn{background:#e8f5e9;border-color:#43a047;color:#1b5e20}
+  /* sketch flow */
+  .flow{border:1px dashed #c9cdf6;border-radius:10px;padding:12px 14px;margin:14px 0;background:#fcfcff}
+  .flow .ft{font-size:13px;font-weight:700;color:#4f46e5;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+  .flow .ft button{font-size:12.5px;padding:3px 10px}
+  .chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0}
+  .chain .nd{border:1px solid #9c8fe0;background:#f5f3ff;border-radius:7px;padding:5px 9px;font-size:13px;line-height:1.35;max-width:200px;transition:background .3s,border-color .3s}
+  .chain .nd.hot{background:#ffc9de;border-color:#e91e63}
+  .chain .ar{color:#999;font-size:14px}
+  .chain .lab{font-size:12px;color:#666;font-style:italic}
+  .flow .cap{font-size:13.5px;color:#555;margin:6px 0 0;line-height:1.5}
+  .tree{margin:6px 0}
+  .tree .qq{font-weight:600;font-size:14.5px;margin:6px 0}
+  .tree .ans{display:flex;gap:8px;flex-wrap:wrap}
+  .tree .out{margin-top:8px;font-size:15px}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .toggles label{display:inline-flex;align-items:center;gap:6px;margin:4px 14px 4px 0;font-size:14.5px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:8px 12px;margin:7px 0;font-size:15px;line-height:1.5}
+  .qbody .box h4{margin:0 0 4px;font-size:16px;color:#222}
+  svg .growx{transform-box:fill-box;transform-origin:0 50%;animation:gx .8s ease}
+  @keyframes gx{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  svg .growy{transform-box:fill-box;transform-origin:50% 100%;animation:gy .8s ease}
+  @keyframes gy{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  svg .slide{animation:sl .8s cubic-bezier(.3,.7,.3,1)}
+  @keyframes sl{from{transform:translate(var(--dx,-40px),var(--dy,0));opacity:.2}to{transform:none;opacity:1}}
+  .credit{font-size:13px;color:#777;margin:0 0 18px;line-height:1.6}
+  .credit a{color:#4f46e5}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin:10px 0;line-height:1.9}
+  .toc b{display:block;font-size:13px;color:#555}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:14px;white-space:nowrap}
+  .toc a:hover{text-decoration:underline}
+  .item .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .item .btns{flex:0 0 auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  .item .btns button{font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{font-size:14px;color:#333;margin-top:6px;display:none}
+  .item.right .why,.item.wrong .why{display:block}
+  table.sort th{cursor:pointer;user-select:none;white-space:nowrap}
+  table.sort th:after{content:" ⇅";color:#aaa;font-weight:400}
+  table.sort tr.hide{display:none}
+  input.filter{width:100%;box-sizing:border-box;font-size:14.5px;padding:7px 10px;border:1px solid #bbb;border-radius:6px;margin:6px 0}
+  .refs li{font-size:14.5px;line-height:1.6}
+  .work pre{font-family:Menlo,Consolas,monospace;font-size:11.5px;background:#1e1e2e;color:#e4e4ef;padding:8px 10px;border-radius:6px;white-space:pre-wrap;margin:0 0 8px;line-height:1.45}
+  .linebyline td:first-child{font-family:Menlo,Consolas,monospace;font-size:12.5px;white-space:pre-wrap;background:#1e1e2e;color:#e4e4ef;width:46%}
+  .cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:12px 0}
+  .cmp .c{border:1px solid #d7d3ee;border-radius:10px;padding:10px 14px;background:#faf9ff;font-size:14.5px;line-height:1.55}
+  .cmp .c h5{margin:0 0 4px;font-size:15px;color:#3730a3}
+  .cmp .c ul{margin:4px 0;padding-left:18px}.cmp .c li{font-size:14px;line-height:1.5}
+  @media (max-width:900px){.stage{flex-direction:column}.chart svg{max-width:100%;height:auto}.cards{grid-template-columns:1fr}.chips{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="page">
+<div class="topbar"><a href="../../index.html">← All lessons</a><span class="ttl">Speculative Decoding</span><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI System Design Guide · Chapter 4 · Inference optimization · Lesson 3 of 9</div>
+  <h1 class="title">Speculative Decoding</h1>
+  <p class="credit">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
+</div>
+<div class="text">
+  <h2 id="about">What this lesson is about</h2>
+  <p>Lesson 1 showed that each decode step reads every weight of the model to produce just one token per sequence. <dfn>Speculative decoding</dfn> makes one such step produce several tokens. A cheap method guesses the next few tokens, and the big model checks all the guesses at once.</p>
+  <p>The source calls it a now-standard technique that breaks the memory-bandwidth bottleneck of sequential decoding. A <dfn>forward pass</dfn> is one run of the model over its input. In 2026 the guessing part is more and more often shipped by the model's publisher with the <dfn>checkpoint</dfn> (the saved model weights), instead of being an optional trick added by whoever serves it.</p>
+  <p>Five ideas come back again and again. Click each card to flip it.</p>
+  <div class="cards">
+    <div class="flip"><div class="front"><div class="icon">✏</div><div class="t">Draft</div>Who guesses?</div><div class="back">A cheap <b>drafter</b> proposes K tokens. It can be a small model, extra heads on the big model, or a module shipped with it.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">✅</div><div class="t">Verify</div>Who checks?</div><div class="back">The big <b>target model</b> reads all K guesses in one parallel pass, like a small prefill, and accepts or rejects each one.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🎯</div><div class="t">No quality loss</div>Is the output worse?</div><div class="back">With standard verification the output is provably the target model's. Only the <b>speed</b> changes.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">📏</div><div class="t">Acceptance length</div>What sets the speed?</div><div class="back">The number of guessed tokens accepted per verification step. More accepted tokens per step means more speed.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">⚖</div><div class="t">Load-aware</div>What about busy servers?</div><div class="back">At high load there is no spare compute, so modern engines verify only the guesses most likely to survive.</div><span class="hint">click to flip</span></div>
+  </div>
+  <div class="toc"><b>Table of Contents</b><a href="#core">The Core Concept</a><a href="#dv">Draft-Verify Paradigm</a><a href="#drafters">Drafters in 2026: Heads, MTP, Diffusion, DSpark</a><a href="#ngram">Lookahead, N-gram, and Suffix Decoding</a><a href="#load">Load-Aware Speculation (Adaptive Verification)</a><a href="#iq">Interview Questions</a><a href="#refs">References</a><a href="#quiz">Quiz</a></div>
+
+  <h2 id="core">1. The Core Concept</h2>
+  <p>LLM decoding is memory-bound. A 70B model stored in 2 bytes per weight is 70 billion × 2 = 140 GB. Loading 140 GB of weights to produce a single 2-byte token is inefficient.</p>
+  <p><b>Speculative decoding</b> uses a cheaper method to "guess" the next N tokens. Then it uses the large model to verify them all in a single parallel pass, the way prefill handles a prompt. The weights are read once for all the guesses, so if several guesses are right, one read produces several tokens.</p>
+  <div class="box tryit" data-activity>
+    <h4>Bytes read per token produced</h4>
+    <p class="sub">The 140 GB comes from the source. Move the slider to change how many tokens one read of the weights produces.</p>
+    <div class="row"><label>Tokens produced per read of the weights</label><input type="range" id="br-n" min="1" max="8" step="1" value="1"><span class="val" id="br-n-v"></span></div>
+    <div class="bars" id="br-bars"></div>
+    <div class="say" id="br-say"></div>
+  </div>
+
+  <h2 id="dv">2. Draft-Verify Paradigm</h2>
+  <ol>
+    <li><b>Drafting.</b> A cheap drafter (a small model, extra heads on the target, or a bundled module) proposes K candidate tokens.</li>
+    <li><b>Verification.</b> The large <dfn>target model</dfn>, the model whose answers you actually want, processes all K tokens at once.</li>
+    <li><b>Acceptance.</b> The target model's <dfn>logits</dfn> (its raw score for every possible next token) are used to accept or reject the candidates. If token i is rejected, all tokens after it are discarded.</li>
+  </ol>
+  <p>The walkthrough runs one round with K = 4. The sentence and the guesses are example values.</p>
+</div>
+<div id="w-round"></div>
+<div class="text">
+  <p>Illustrative numbers for the classic setup with a separate draft model:</p>
+  <table class="plain"><tr><th>Model</th><th>Size</th><th>Speed</th><th>Latency per token</th></tr>
+    <tr><td><b>Draft</b></td><td>1B</td><td>Fast</td><td>5 ms</td></tr>
+    <tr><td><b>Target</b></td><td>70B</td><td>Slow</td><td>50 ms</td></tr>
+    <tr><td><b>Speculative</b></td><td>-</td><td><b>Fast</b></td><td><b>15 ms to 25 ms</b></td></tr></table>
+  <p>Where does 15 to 25 ms come from? The walkthrough below works out one round with those latencies. The draft length K = 4 and the accepted counts are example values.</p>
+</div>
+<div id="w-time"></div>
+<div class="text">
+  <p><b>Net result:</b> a 2x to 3x speedup in <dfn>wall-clock time</dfn> (the time a person waiting would measure), with <b>zero loss in quality</b> at low <dfn>concurrency</dfn> (few requests served at once). The guarantee is exact. With standard <dfn>speculative sampling</dfn> the output distribution is provably the target's, and with <dfn>greedy decoding</dfn> (always taking the top-scoring token) the output is identical token for token. What varies is speed, which depends on the <b>acceptance length</b>: accepted tokens per verification step.</p>
+  <div class="box tryit" data-activity>
+    <h4>Speculation simulator</h4>
+    <p class="sub">Each round drafts K tokens at the draft latency, then verifies at the target latency. Each guess is accepted with the chance you set, until the first rejection, which the target replaces with one corrected token. The page runs 2,000 rounds with a fixed random seed. Acceptance chance and K are example values; the latencies start at the source's numbers.</p>
+    <div class="row"><label>Draft latency per token (ms)</label><input type="range" id="sp-d" min="1" max="20" step="1" value="5"><span class="val" id="sp-d-v"></span></div>
+    <div class="row"><label>Target latency per pass (ms)</label><input type="range" id="sp-t" min="20" max="100" step="5" value="50"><span class="val" id="sp-t-v"></span></div>
+    <div class="row"><label>Draft length K</label><input type="range" id="sp-k" min="1" max="10" step="1" value="4"><span class="val" id="sp-k-v"></span></div>
+    <div class="row"><label>Chance each guess is accepted</label><input type="range" id="sp-a" min="0" max="100" step="5" value="70"><span class="val" id="sp-a-v"></span></div>
+    <div class="stats"><div class="stat"><div class="v" id="sp-len"></div><div class="l">tokens per round (measured)</div></div><div class="stat"><div class="v" id="sp-ms"></div><div class="l">ms per token with speculation</div></div><div class="stat"><div class="v" id="sp-off"></div><div class="l">ms per token with it off</div></div><div class="stat"><div class="v" id="sp-x"></div><div class="l">speedup</div></div></div>
+    <div class="say" id="sp-say"></div>
+  </div>
+  <div class="callout"><b>The guarantee holds only for standard verification.</b> Engines now ship opt-in <dfn>lossy</dfn> policies, which give up exact output for speed. vLLM v0.33.0 added FLy in November 2026, reporting 1.04x to 1.31x more decode throughput on MI355X and B300. Treat any non-default verification policy as a model change and rerun your evals.</div>
+
+  <h2 id="drafters">3. Drafters in 2026: Heads, MTP, Diffusion, DSpark</h2>
+  <p>The industry has moved away from separately trained draft models. A separate draft model adds VRAM, a second KV cache, and the pain of matching <dfn>tokenizers</dfn> (the rule that splits text into tokens; drafter and target must split text the same way). The move is toward drafters tied to the target.</p>
+  <p><dfn>Medusa heads</dfn> started that move: extra small output layers on the target model. vLLM first stopped documenting them, then removed Medusa and the MLP speculator outright in v0.33.0 (November 2, 2026), and the methods below replaced them. A config that still sets <code>"method":"medusa"</code> fails on upgrade, so move it to EAGLE-3 or the model's own MTP module.</p>
+  <p>Two more terms. <dfn>Hidden features</dfn> are the vectors the model passes between its layers. <dfn>Multi-token prediction (MTP)</dfn> means the model is trained to predict several future tokens at once, instead of just the next one. Pick a drafter to read about it.</p>
+  <div class="box tabs" data-activity>
+    <div class="tabbar"><button class="on">EAGLE-3</button><button>Native MTP</button><button>DFlash / DFlash 2</button><button>DSpark</button><button>DFly2</button><button>Separate draft model</button></div>
+    <div class="tabpane on"><p><b>What drafts:</b> a light head fed by the target's hidden features from several layers.</p><p><b>Notes:</b> the paper reports up to 6.5x speedup, and 1.38x throughput at batch 64 in SGLang. It is the common default for open models without native MTP.</p></div>
+    <div class="tabpane"><p><b>What drafts:</b> multi-token-prediction heads trained with the model (DeepSeek-V3 onward).</p><p><b>Notes:</b> shipped built in by MiMo-V2.6, Qwen3.8-Flash-Next (a 4B MTP module) and Qwen4-35B-A3B (a 2B MTP module, weights updated December 7, 2026).</p></div>
+    <div class="tabpane"><p><b>What drafts:</b> a small <dfn>block-diffusion</dfn> model that proposes a whole block of tokens in parallel (lesson 8 explains diffusion models).</p><p><b>Notes:</b> DFlash 2 (Inco AI, August 18, 2026) reports 2.7x to 3.4x throughput on Qwen3.8-27B (vendor-reported). It was merged into SGLang, vLLM and llama.cpp between August 19 and 27.</p></div>
+    <div class="tabpane"><p><b>What drafts:</b> DeepSeek's speculative module, shipped inside the checkpoint.</p><ul><li>First V4-Flash-DSpark and V4-Pro-DSpark (June 27, 2026), then V4-Flash-0731, V4-Pro-0813 and V4.1-Flash, all MIT-licensed.</li><li>Confirm the module on the dated build you deploy, since December 14's build 1214 replaced 1017.</li><li>Other DSpark drafts exist for Kimi K3 (RadixArk) and MiniMax-M3 (NVIDIA).</li><li>Publishers ship their own drafters for Nemotron 3.5 (NVIDIA) and LFM2.5 (Liquid).</li></ul></div>
+    <div class="tabpane"><p><b>What drafts:</b> a drafter Tencent ships with its Hy4 and Hy4-flash weights (November 2026).</p><p><b>Notes:</b> read the Hy license before commercial hosting.</p></div>
+    <div class="tabpane"><p><b>What drafts:</b> a smaller model from the same family.</p><p><b>Notes:</b> still useful when nothing above exists. PARD (parallel draft) variants cut drafting latency.</p></div>
+  </div>
+  <div class="box tryit" data-activity>
+    <h4>Name the drafter <span class="score" id="dr-score"></span></h4>
+    <p class="sub">Each description comes from the table above.</p>
+    <div id="dr-game"></div>
+  </div>
+  <p>Two consequences for system design:</p>
+  <ul>
+    <li><b>Self-host estimates should assume the publisher's drafter is on.</b> Enabling DSpark on vLLM is one flag: <code>--speculative-config '{"method":"dspark","num_speculative_tokens":7}'</code>. RadixArk's 2.25B Kimi-K3-DSpark draft reports acceptance lengths around 5.4 to 5.5 on GSM8K and HumanEval (a maths benchmark and a coding benchmark). So a large share of decode steps emit several tokens.</li>
+    <li><b>Eval parity must include the speculative path.</b> Speculative decoding should preserve the output, but kernels, sampling settings and engine bugs might not. Run your evals with speculation on, the way production runs. Industry benchmarks have caught up: MLPerf Inference v6.1 allows speculative decoding in the gpt-oss-120b Interactive scenario.</li>
+  </ul>
+  <div class="box tryit" data-activity>
+    <h4>Upgrade check for a vLLM speculative config</h4>
+    <p class="sub">Pick a method and a vLLM version. The rules come from this section: v0.33.0 removed Medusa and the MLP speculator.</p>
+    <div class="row"><label>"method" in the config</label><select id="up-m"><option>medusa</option><option>mlp_speculator</option><option>eagle3</option><option>mtp</option><option>dspark</option></select></div>
+    <div class="row"><label>vLLM version</label><select id="up-v"><option value="32">v0.32 (before the removal)</option><option value="33" selected>v0.33.0 or later</option></select></div>
+    <div class="say" id="up-say"></div>
+  </div>
+
+  <h2 id="ngram">4. Lookahead, N-gram, and Suffix Decoding</h2>
+  <p>These are <dfn>model-free</dfn> alternatives: no drafter model at all. They find candidate continuations in text the system has already seen. An <dfn>n-gram</dfn> is a run of n tokens in a row.</p>
+  <ul><li><b>Lookahead decoding</b> uses the model's own recent n-grams.</li><li><b>N-gram (prompt lookup) decoding</b> and <b>suffix decoding</b> match against the prompt and earlier outputs.</li></ul>
+  <p><b>Best for:</b> structured data, code edits, RAG answers that quote the context, and highly repetitive technical writing. They cost almost nothing when they miss, which makes them a good default for agent loops that rewrite files.</p>
+</div>
+<div id="w-ngram"></div>
+<div class="text">
+  <div class="box tryit" data-activity>
+    <h4>Prompt lookup, live</h4>
+    <p class="sub">The prompt and the model's output so far are example values; edit either one. The page takes the last 2 words of the output, finds where they last appear in the prompt, and proposes the next 4 words from there as the draft.</p>
+    <div class="row"><label>Prompt</label></div>
+    <textarea class="ed" id="pl-p">def total(items): return sum(item.price for item in items if item.active)</textarea>
+    <div class="row"><label>Output so far</label><input type="text" id="pl-o" value="Fixed version: return sum(item.price for" style="flex:1"></div>
+    <div class="say" id="pl-say"></div>
+  </div>
+
+  <h2 id="load">5. Load-Aware Speculation (Adaptive Verification)</h2>
+  <p>The classic objection: speculation spends spare compute, and at high batch there is none. So a fixed draft length K hurts throughput. The 2026 answer is a per-request, load-aware verification budget.</p>
+  <p><b>vLLM adaptive verification</b> (introduced August 14, 2026 for DSpark) gives every draft slot, meaning one (request, position) pair, a <dfn>survival probability</dfn>. That is the running product of the drafter's confidences up to that position: a token only survives if every token before it also survives. Then vLLM verifies only the global top-B slots. B comes from a step-cost model profiled at startup, so it shrinks when the server is busy.</p>
+  <p>The data shows why a fixed K wastes compute. On DeepSeek-V4-Pro-0813, the first token of a 7-token draft survives over 70% of the time and the last token under 10%. With adaptive verification, vLLM reports that speculation stays beneficial up to concurrency 256 while keeping long-draft gains at low concurrency (vendor-reported).</p>
+</div>
+<div id="w-adapt"></div>
+<div class="text">
+  <div class="box tryit" data-activity>
+    <h4>Choose the slots to verify</h4>
+    <p class="sub">Three requests each drafted 7 tokens with the per-position confidences shown (example values). Set the budget B and the page keeps the B slots with the highest survival probability across all requests.</p>
+    <div class="row"><label>Verification budget B (slots per step)</label><input type="range" id="av-b" min="1" max="21" step="1" value="8"><span class="val" id="av-b-v"></span></div>
+    <div id="av-out"></div>
+    <div class="say" id="av-say"></div>
+  </div>
+  <p>Constraints to know:</p>
+  <ul>
+    <li>At launch it was DSpark-only, required full <dfn>CUDA graphs</dfn> (a recorded sequence of GPU work replayed as one unit), and did not support <dfn>LoRA</dfn> (small add-on fine-tuned weights) or pipeline parallelism. Check feature combinations on your version.</li>
+    <li><b>Combinations are where it breaks.</b> Before v0.34.0, structured output plus speculative decoding on Model Runner V1 padded rejected draft tokens with −1 and crashed the shared engine (GHSA-55m4-88pw-2875, CVSS 7.5, a high severity score). v0.34.0 removed that runner. Load-test speculation together with every decoding feature you expose, never alone.</li>
+    <li>v0.29.0 added per-request acceptance stats in responses (<code>--per-request-spec-decode-metrics</code>). Log them per tenant and per prompt type.</li>
+    <li>v0.30.0 extended adaptive verification under Model Runner V2 to every draft-model speculator (MTP, EAGLE-3, DFlash) through an online acceptance estimator, provided the target's attention backend supports variable-length verification.</li>
+  </ul>
+  <p>Hardware is following the same idea. NVIDIA lists running a Groq 3 LPX rack as an external speculative drafter next to Vera Rubin GPUs as one of its supported serving modes.</p>
+
+  <h2 id="iq">6. Interview Questions</h2>
+  <p>Pick a question, or search for a word. Mark a question as understood when you can explain it out loud. Your marks are saved in this browser.</p>
+  <div class="nav">
+    <input class="search" id="nav-search" placeholder="Search the questions, for example: temperature, EAGLE-3, batch">
+    <div class="chips" id="chips"></div>
+    <div class="navbar"><span>Understood: <b id="und-n">0</b> of <b id="und-t">0</b></span><span class="pbar"><i id="und-fill"></i></span><span id="nav-count"></span><button id="open-all">Open all</button><button id="close-all">Close all</button><button id="reset-und">Clear my marks</button></div>
+  </div>
+
+<section class="qcard" id="q1" data-q="1" data-short="Why it struggles with high-temperature writing">
+<div class="qhead"><span class="qn">Q1</span><h3>Q: Why doesn't Speculative Decoding work well for high-temperature creative writing?</h3></div>
+<div class="qbody">
+  <div class="think"><dfn>Temperature</dfn> controls how adventurous the sampling is: high temperature picks less-likely tokens more often. What does that do to the drafter's chance of guessing right?<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">The distribution gets flatter, guesses are rejected often, and you pay the drafter and the wasted verification for roughly one token per step, which ends up slower than having speculation off.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>Speculation needs good guesses.</b> It relies on the draft model accurately predicting what the target model would say.</li>
+    <li><b>High temperature flattens the distribution.</b> The probability spread over possible next tokens is flatter, and the model is encouraged to pick less-likely tokens.</li>
+    <li><b>So the acceptance rate is very low.</b> The draft model's guesses are frequently rejected.</li>
+    <li><b>A rejection never costs correctness.</b> The verification pass still yields one corrected token.</li>
+    <li><b>But it costs time.</b> At low acceptance you are doing roughly sequential decoding plus the drafter's latency and the wasted verification compute. So you end up slower than with speculation off.</li>
+  </ol>
+  <p>Try it in the simulator in section 2: set the acceptance chance to 10%. With the source's latencies and K = 4, one round costs 4 × 5 + 50 = 70 ms and yields barely more than one token, against 50 ms per token with speculation off.</p>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">What would you do for a creative-writing route?</div></div><div class="back">Disable speculation per route, as the third question's answer recommends for very low-acceptance workloads such as high-temperature generation.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Does a rejected guess ever produce a wrong token?</div></div><div class="back">No. Rejection never costs correctness: the verification pass replaces it with one corrected token from the target.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="2"><div class="q">At very low acceptance, speculation compared with plain decoding is…</div>
+    <button class="opt">Faster, because the drafter is cheap</button><button class="opt">The same speed</button><button class="opt">Slower, because you add drafter latency and wasted verification to roughly one token per step</button>
+    <div class="fb">You still get about one token per target pass, plus the cost of drafting and of verifying rejected guesses.</div></div>
+</div></section>
+
+<section class="qcard" id="q2" data-q="2" data-short="Draft heads versus a separate draft model">
+<div class="qhead"><span class="qn">Q2</span><h3>Q: How do draft heads (Medusa, EAGLE-3, native MTP) differ from a separate draft model?</h3></div>
+<div class="qbody">
+  <div class="think">List what a second, separate model costs you in memory and maintenance. Then think about what a head attached to the target can reuse.<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">A separate model needs its own VRAM, KV cache and matching tokenizer, and drifts when the target changes. Heads reuse the target's forward pass and KV. Today publishers ship the drafter, so use theirs first.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>A separate draft model has four costs.</b> It takes extra VRAM, needs its own KV cache, must share the tokenizer, and drifts out of sync when the target is updated.</li>
+    <li><b>Draft heads attach to the target instead.</b>
+      <ul><li><b>Medusa</b> adds heads that each predict a fixed offset from the final hidden state (head 1 guesses the next token, head 2 the one after, and so on).</li><li><b>EAGLE-3</b> runs a light head on hidden features from several target layers, which gives higher acceptance than Medusa.</li><li><b>Native MTP</b> heads are trained with the model itself, so they match its distribution best.</li></ul></li>
+    <li><b>All of them reuse the target's forward pass and KV,</b> which removes the second-model overhead.</li>
+    <li><b>In 2026 the practical difference is ownership.</b> Publishers such as DeepSeek, Xiaomi and Qwen ship the drafter in the checkpoint.</li>
+    <li><b>So the default order is:</b> use the bundled MTP or DSpark module; fall back to EAGLE-3 or a diffusion drafter; train your own only if neither exists.</li>
+  </ol>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">Why would you not pick Medusa today?</div></div><div class="back">vLLM removed Medusa in v0.33.0, and a config that still sets "method":"medusa" fails on upgrade. EAGLE-3 also gets higher acceptance.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Why do native MTP heads match the target best?</div></div><div class="back">They are trained together with the model itself, so they learn its own distribution.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="0"><div class="q">Which drafter should be your first choice for a DeepSeek V4.1-Flash deployment?</div>
+    <button class="opt">The bundled DSpark module</button><button class="opt">A newly trained separate 1B model</button><button class="opt">Medusa heads</button>
+    <div class="fb">DeepSeek ships DSpark inside the checkpoint. Use the bundled module first.</div></div>
+</div></section>
+
+<section class="qcard" id="q3" data-q="3" data-short="Turn it off at large batch?">
+<div class="qhead"><span class="qn">Q3</span><h3>Q: "Speculative decoding hurts throughput at large batch, so turn it off in production." Do you agree?</h3></div>
+<div class="qbody">
+  <div class="think">The claim was true once. For what kind of draft length was it true, and what changed in 2026?<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">It was true for a fixed draft length. Make the verification budget load-aware instead: verify only the slots most likely to survive. Log acceptance, check feature combinations, and turn it off only per route where acceptance is very low.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>It was true for a static draft length.</b> At high concurrency the GPU is already compute-saturated. Verifying seven speculative tokens per request mostly burns compute on tokens that get rejected, since acceptance falls off sharply with position.</li>
+    <li><b>The current answer is a load-aware budget,</b> instead of turning speculation off.</li>
+    <li><b>How vLLM does it.</b> Adaptive verification scores each draft position by its survival probability and verifies only the globally best slots within a step budget. At low load requests get long drafts. At high load only high-confidence early positions are checked.</li>
+    <li><b>The result.</b> vLLM reports a net benefit up to concurrency 256.</li>
+    <li><b>What I would do.</b> Enable it where the engine supports it, log per-request acceptance, and check feature interactions (at launch it did not support LoRA or pipeline parallelism).</li>
+    <li><b>The exception.</b> For workloads with very low acceptance, such as high-temperature generation, still disable it per route.</li>
+  </ol>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">Why does acceptance fall with position?</div></div><div class="back">A guess only survives if every guess before it survived, so survival is a running product of confidences. On DeepSeek-V4-Pro-0813 the first of 7 tokens survives over 70% of the time and the last under 10%.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">What else must be load-tested with speculation?</div></div><div class="back">Every decoding feature you expose. Structured output plus speculation crashed the shared engine on Model Runner V1 before v0.34.0.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="1"><div class="q">What does vLLM's adaptive verification verify on a busy server?</div>
+    <button class="opt">All 7 drafted tokens for every request</button><button class="opt">Only the globally top-B slots by survival probability</button><button class="opt">Nothing; it turns speculation off</button>
+    <div class="fb">It keeps the B best (request, position) slots across all requests, with B set by a step-cost model.</div></div>
+</div></section>
+</div>
+<div class="text">
+  <h2 id="refs">7. References</h2>
+  <ul class="refs">
+    <li>Leviathan et al. "Fast Inference from Transformers via Speculative Decoding" (2023); Chen et al. "Accelerating Large Language Model Decoding with Speculative Sampling" (2023)</li>
+    <li>Cai et al. "Medusa: Simple LLM Acceleration via Multiple Decoding Heads" (2024)</li>
+    <li>Li et al. "EAGLE-3: Scaling up Inference Acceleration of Large Language Models via Training-Time Test" arXiv:2503.01840 (2025)</li>
+    <li>DeepSeek-AI. "DeepSeek-V3 Technical Report" (multi-token prediction) arXiv:2412.19437</li>
+    <li>"DFlash" (block-diffusion drafter) arXiv:2602.06036; DeepSeek, "DSpark" arXiv:2607.05147</li>
+    <li>Fu et al. "Lookahead Decoding" (2024)</li>
+    <li>vLLM Blog. <a href="https://vllm.ai/blog/2026-08-14-dspark-adaptive-verification">"DSpark and adaptive verification"</a> (2026)</li>
+  </ul>
+  <p>Previous lesson: <a href="02-kv-cache-and-context-caching.html">KV Cache and Context Caching</a>. Next lesson: <a href="04-batching-strategies.html">Batching Strategies</a>.</p>
+
+  <h2 id="quiz">8. Check yourself <span class="score" id="quiz-score"></span></h2>
+  <div id="quiz">
+    <div class="mcq" data-ans="1"><div class="q">The drafter proposes 4 tokens and the target rejects token 2. What happens to tokens 3 and 4?</div><button class="opt">They are verified again next round</button><button class="opt">They are discarded</button><button class="opt">They are kept</button><div class="fb">If token i is rejected, all tokens after it are discarded. The target supplies one corrected token in place of token 2.</div></div>
+    <div class="mcq" data-ans="0"><div class="q">With greedy decoding, how does the speculative output compare with the target's normal output?</div><button class="opt">Identical token for token</button><button class="opt">Close but slightly different</button><button class="opt">Usually shorter</button><div class="fb">Standard verification is exact: identical with greedy decoding, and provably the target's distribution with speculative sampling.</div></div>
+    <div class="mcq" data-ans="2"><div class="q">Draft 5 ms per token, target 50 ms per pass, K = 4, and 2 guesses accepted plus 1 corrected token. Milliseconds per token?</div><button class="opt">12.5</button><button class="opt">50</button><button class="opt">About 23.3</button><div class="fb">4 × 5 + 50 = 70 ms for 3 tokens, and 70 ÷ 3 = 23.3 ms, inside the source's 15 to 25 ms.</div></div>
+    <div class="mcq" data-ans="1"><div class="q">Why did vLLM configs with "method":"medusa" start failing?</div><button class="opt">Medusa became a lossy policy</button><button class="opt">vLLM v0.33.0 removed Medusa and the MLP speculator</button><button class="opt">Medusa needs a separate tokenizer</button><div class="fb">v0.33.0 (November 2, 2026) removed them. Move the config to EAGLE-3 or the model's own MTP module.</div></div>
+    <div class="mcq" data-ans="0"><div class="q">Which method costs almost nothing when it misses and suits agent loops that rewrite files?</div><button class="opt">N-gram (prompt lookup) and suffix decoding</button><button class="opt">A separate 1B draft model</button><button class="opt">A lossy verification policy</button><div class="fb">Model-free methods match against text already seen, so a miss costs very little.</div></div>
+    <div class="mcq" data-ans="2"><div class="q">Confidences of 0.9, 0.8 and 0.5 at draft positions 1, 2 and 3. What is the survival probability of position 3?</div><button class="opt">0.5</button><button class="opt">0.73</button><button class="opt">0.36</button><div class="fb">Survival is the running product: 0.9 × 0.8 × 0.5 = 0.36.</div></div>
+    <div class="mcq" data-ans="1"><div class="q">What should eval runs include, according to the source?</div><button class="opt">Speculation off, to see the "true" model</button><button class="opt">Speculation on, the way production runs</button><button class="opt">Only the drafter on its own</button><div class="fb">Kernels, sampling settings and engine bugs might not preserve output, so evals must cover the speculative path.</div></div>
+    <div class="mcq" data-ans="0"><div class="q">What crashed the shared vLLM engine before v0.34.0?</div><button class="opt">Structured output plus speculative decoding on Model Runner V1</button><button class="opt">Running FLy on B300</button><button class="opt">Logging per-request acceptance</button><div class="fb">Rejected draft tokens were padded with −1 and crashed the engine (GHSA-55m4-88pw-2875, CVSS 7.5).</div></div>
+  </div>
+
+  <h2>Summary</h2>
+  <ul>
+    <li>Speculative decoding drafts K tokens cheaply and verifies them in one target pass, so one read of the weights can produce several tokens.</li>
+    <li>Standard verification gives exactly the target's output. Speed depends on the acceptance length; lossy policies such as FLy are a model change.</li>
+    <li>Drafters are now tied to the target (EAGLE-3, native MTP, DFlash, DSpark, DFly2), and publishers often ship them. vLLM removed Medusa in v0.33.0.</li>
+    <li>Model-free n-gram, lookahead and suffix decoding are nearly free on a miss and suit code edits and quoting.</li>
+    <li>Load-aware verification checks only the slots most likely to survive, which keeps speculation useful up to concurrency 256. Test it together with every decoding feature.</li>
+  </ul>
+</div>
+
+</div>
+<script>
+/* ================= shared helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const fmt=(x,d=0)=>Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+const SPEEDS=[['Slow',4200],['Normal',2600],['Fast',1300]];
+function makeWalk(id,title,W,H,slides){
+  const root=document.getElementById(id); root.className='wrap'; root.dataset.activity='';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next or Play, or press the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work"></div></div><div class="caption"></div>
+   <footer><span><button class="restart">&#8635; Start again</button> <button class="play">&#9654; Play</button> <select class="speed" aria-label="Play speed">${SPEEDS.map(([l,ms])=>`<option value="${ms}"${l==='Normal'?' selected':''}>${l}</option>`).join('')}</select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0,timer=null;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${(s.svg||'').replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`;
+    q('.work').innerHTML=s.panel||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  function stop(){if(timer)clearInterval(timer);timer=null;q('.play').innerHTML='&#9654; Play'}
+  function tick(){show(cur+1);if(cur>=slides.length-1)stop()}
+  function play(){if(cur>=slides.length-1)show(0);q('.play').innerHTML='&#10074;&#10074; Pause';timer=setInterval(tick,+q('.speed').value)}
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1),stop,get cur(){return cur},get n(){return slides.length},get playing(){return !!timer}};
+  q('.next').onclick=()=>{ACTIVE.w=api;stop();show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;stop();show(cur-1)};q('.restart').onclick=()=>{stop();show(0)};
+  q('.play').onclick=()=>{ACTIVE.w=api;timer?stop():play()};
+  q('.speed').onchange=()=>{if(timer){clearInterval(timer);timer=setInterval(tick,+q('.speed').value)}};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0); root._api=api; return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+/* slide builder: keep a mutable state, snapshot it per slide */
+function builder(){const S={};const out=[];return {S,out,snap(caption,hot,panel){out.push({S:JSON.parse(JSON.stringify(S)),caption,hot:new Set(hot||[]),panel})}}}
+/* SVG helpers */
+function box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  if(!Array.isArray(lines))lines=[lines];
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"/>`;
+  const lh=o.lh||14,y0=y+h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${o.fs||(i===0?12:11)}" font-weight="${i===0&&!o.flat?600:400}" fill="#222">${esc(l)}</text>`});
+  return t+'</g>'}
+function arrow(x1,y1,x2,y2,hot,dash){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+function txt(x,y,s,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.a||'start'}" font-size="${o.fs||12}" font-weight="${o.w||400}" fill="${o.c||'#222'}"${o.mono?' font-family="Menlo,monospace"':''}>${esc(s)}</text>`}
+function bar(x,y,w,h,frac,hot,col){return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f1f1f5"/><rect x="${x}" y="${y}" width="${Math.max(0,w*frac)}" height="${h}" rx="3" fill="${hot?'#e91e63':(col||'#7e57c2')}" class="${hot?'pop':''}"/>`}
+const F=(lines,hotIdx)=>lines.map((t,i)=>`<div class="f${i===hotIdx||(Array.isArray(hotIdx)&&hotIdx.includes(i))?' hot':''}">${t}</div>`).join('');
+/* ================= code runners (Pyodide) ================= */
+let PY=null;
+async function loadPy(out){if(PY)return PY;out.textContent='Loading Python in your browser…';
+  await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+  PY=await loadPyodide();return PY}
+function initCode(){$$('.code').forEach(el=>{
+  const src=document.getElementById(el.dataset.src).textContent.replace(/^\n/,'');
+  el.dataset.activity='';
+  el.innerHTML=`<div class="bar"><span>main.py · Python 3 · runs in your browser</span><span><button class="reset">Reset</button> <button class="run primary">Run</button></span></div><textarea spellcheck="false" rows="${el.dataset.rows}"></textarea><pre class="out">Press Run to see the output.</pre>`;
+  const ta=el.querySelector('textarea'),out=el.querySelector('.out'),run=el.querySelector('.run');ta.value=src;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  el.querySelector('.reset').onclick=()=>{ta.value=src;out.textContent='Press Run to see the output.'};
+  run.onclick=async()=>{run.disabled=true;try{const p=await loadPy(out);let buf='';p.setStdout({batched:t=>{buf+=t+'\n'}});p.setStderr({batched:t=>{buf+=t+'\n'}});out.textContent='Running…';
+    try{await p.loadPackagesFromImports(ta.value);await p.runPythonAsync(ta.value)}catch(err){buf+=String(err.message||err)}out.textContent=buf||'(no output)'}catch(err){out.textContent=String(err.message||err)}run.disabled=false};
+})}
+/* ================= page pieces ================= */
+function initPage(PAGE_KEY){
+  initCode();
+  $$('.cards,.think,.mcq,.flow').forEach(x=>x.dataset.activity='');
+  // progress
+  const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+  window.markDone=function(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}};
+  document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,select'))markDone(e.target)});
+  document.addEventListener('input',e=>markDone(e.target));
+  // flip cards
+  $$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+  $$('.cards').forEach(c=>c.dataset.activity='');
+  // think first
+  $$('.think').forEach(t=>{t.dataset.activity='';const b=t.querySelector('.reveal');b.onclick=()=>{t.classList.toggle('on');b.textContent=t.classList.contains('on')?'Hide the answer outline':'Show the answer outline'}});
+  // tabs
+  $$('.tabs').forEach(root=>{const bs=$$('.tabbar button',root),ps=$$('.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})});
+  // multiple choice (single checks and the quiz)
+  $$('.mcq').forEach(d=>{d.dataset.activity='';const ans=+d.dataset.ans;const fb=d.querySelector('.fb');const why=fb.innerHTML;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');d.dataset.right=i===ans?1:0;
+      b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');fb.innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;
+      const quiz=d.closest('#quiz');if(quiz){const ds=$$('.mcq.done',quiz);$('#quiz-score').textContent=`(${ds.filter(x=>x.dataset.right==='1').length} of ${ds.length} right)`}})});
+  // sketch flows: build chains, Play lights boxes in order
+  $$('.flow').forEach(fl=>{fl.dataset.activity='';
+    $$('.chain',fl).forEach(c=>{const parts=c.dataset.c.split(';');c.innerHTML=parts.map(p=>{const m=p.match(/^\[(.*)\]$/);return m?`<span class="lab">${m[1]}</span>`:`<span class="nd">${p}</span>`}).join('<span class="ar">→</span>').replace(/<span class="ar">→<\/span><span class="lab">(.*?)<\/span><span class="ar">→<\/span>/g,'<span class="ar">→</span><span class="lab">$1</span><span class="ar">→</span>')});
+    const b=fl.querySelector('.ft button');if(!b)return;let t=null;
+    b.onclick=()=>{const nds=$$('.nd',fl);if(t){clearInterval(t);t=null}nds.forEach(n=>n.classList.remove('hot'));let i=0;b.textContent='Playing…';
+      t=setInterval(()=>{nds.forEach(n=>n.classList.remove('hot'));if(i>=nds.length){clearInterval(t);t=null;b.textContent='▶ Play the sketch';return}nds[i].classList.add('hot');i++},700)}});
+  // question cards + navigator + understood (localStorage)
+  const KEY='il-'+PAGE_KEY+'-understood';
+  let und=[];try{und=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){und=[]}
+  const cards=$$('.qcard'),chips=$('#chips');
+  cards.forEach(c=>{const n=c.dataset.q;const h=c.querySelector('.qhead');
+    h.insertAdjacentHTML('beforeend','<span class="tog">open ▾</span>');
+    h.onclick=()=>{c.classList.toggle('open');h.querySelector('.tog').textContent=c.classList.contains('open')?'close ▴':'open ▾'};
+    const btn=document.createElement('button');btn.className='understood-btn';c.querySelector('.qbody').appendChild(btn);
+    btn.onclick=()=>{const i=und.indexOf(n);if(i<0)und.push(n);else und.splice(i,1);save();paint()};
+    const ch=document.createElement('button');ch.className='chip';ch.dataset.q=n;ch.innerHTML=`<b>Q${n}</b><span>${c.dataset.short}</span>`;
+    ch.onclick=()=>{c.classList.add('open');h.querySelector('.tog').textContent='close ▴';c.scrollIntoView({block:'start'})};chips.appendChild(ch)});
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(und))}catch(e){}}
+  function paint(){cards.forEach(c=>{const on=und.includes(c.dataset.q);c.classList.toggle('understood',on);c.querySelector('.understood-btn').textContent=on?'✓ Understood (click to undo)':'Mark as understood';
+      $(`.chip[data-q="${c.dataset.q}"]`).classList.toggle('done',on)});
+    const k=cards.filter(c=>und.includes(c.dataset.q)).length;$('#und-n').textContent=k;$('#und-t').textContent=cards.length;$('#und-fill').style.width=(100*k/cards.length)+'%'}
+  paint();
+  $('#nav-search').addEventListener('input',e=>{const v=e.target.value.trim().toLowerCase();let shown=0;
+    cards.forEach(c=>{const hit=!v||c.textContent.toLowerCase().includes(v);$(`.chip[data-q="${c.dataset.q}"]`).classList.toggle('hide',!hit);if(hit)shown++});
+    $('#nav-count').textContent=v?`${shown} of ${cards.length} questions match`:''});
+  $('#open-all').onclick=()=>cards.forEach(c=>{c.classList.add('open');c.querySelector('.tog').textContent='close ▴'});
+  $('#close-all').onclick=()=>cards.forEach(c=>{c.classList.remove('open');c.querySelector('.tog').textContent='open ▾'});
+  $('#reset-und').onclick=()=>{und=[];save();paint()};
+  if(location.hash){const c=document.getElementById(location.hash.slice(1));if(c&&c.classList.contains('qcard')){c.classList.add('open');setTimeout(()=>c.scrollIntoView(),0)}}
+}
+/* slider helper: wire range inputs to a value label and a recompute function */
+function sliders(ids,fmtv,up){ids.forEach(id=>{const el=document.getElementById(id);el.addEventListener('input',()=>{run()})});
+  function run(){ids.forEach(id=>{const v=document.getElementById(id+'-v');if(v)v.textContent=fmtv[id]?fmtv[id](+document.getElementById(id).value):document.getElementById(id).value});up()}
+  run();return run}
+
+/* ================= declarative walkthrough builder =================
+ D = { n:{key:[x,y,w,h,lines,opts]},          boxes
+       e:{key:[x1,y1,x2,y2,dash] | {d:'path',dash}},  arrows (drawn when hot)
+       b:{key:[x,y,w,h,frac,label,valtext,color]},  bars (grow when hot)
+       t:{key:[x,y,text,opts]} }               labels
+ steps = [{add:[], rm:[], hot:[] (default: add + set keys), set:{key:def}, cap:'', panel:''}]  */
+function flowWalk(id,title,W,H,D,steps,extra){
+  D=JSON.parse(JSON.stringify(D));['n','e','b','t'].forEach(k=>D[k]=D[k]||{});
+  const on=[];const slides=[];
+  steps.forEach(st=>{
+    (st.rm||[]).forEach(k=>{const i=on.indexOf(k);if(i>=0)on.splice(i,1)});
+    if(st.clear)on.length=0;
+    (st.add||[]).forEach(k=>{if(!on.includes(k))on.push(k)});
+    const setKeys=[];if(st.set)Object.entries(st.set).forEach(([k,v])=>{for(const t of ['n','e','b','t'])if(k in D[t]){D[t][k]=v;setKeys.push(k)}});
+    const hot=new Set(st.hot||[...(st.add||[]),...setKeys]);
+    let g='';
+    on.filter(k=>k in D.e).forEach(k=>{const e=D.e[k];const h=hot.has(k);
+      if(Array.isArray(e))g+=arrow(e[0],e[1],e[2],e[3],h,e[4]);
+      else g+=`<path d="${e.d}" fill="none" stroke="${h?'#e91e63':'#999'}" stroke-width="${h?2.6:1.4}" ${e.dash?'stroke-dasharray="5 4"':''} marker-end="url(#${h?'AHH':'AH'})" class="${h?'draw':''}"/>`});
+    on.filter(k=>k in D.b).forEach(k=>{const [x,y,w,h,f,l,v,c]=D.b[k];const ht=hot.has(k);
+      g+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f1f1f5"/><rect x="${x}" y="${y}" width="${Math.max(0,Math.min(1,f))*w}" height="${h}" rx="3" fill="${ht?'#e91e63':(c||'#7e57c2')}" class="${ht?'growx':''}"/>`;
+      if(l)g+=txt(x-6,y+h/2+4,l,{a:'end',fs:11.5});if(v)g+=txt(x+Math.max(0,Math.min(1,f))*w+6,y+h/2+4,v,{fs:11.5,w:600,c:ht?'#c2185b':'#222'})});
+    on.filter(k=>k in D.n).forEach(k=>{const [x,y,w,h,l,o]=D.n[k];g+=box(x,y,w,h,l,hot.has(k),o||{})});
+    on.filter(k=>k in D.t).forEach(k=>{const [x,y,s,o]=D.t[k];const oo=Object.assign({},o||{});if(hot.has(k))oo.c='#c2185b';g+=`<g class="${hot.has(k)?'pop':''}">${txt(x,y,s,oo)}</g>`});
+    if(extra)g=extra(on,hot,st)+g;
+    slides.push({svg:g,caption:st.cap,panel:st.panel||''})});
+  return makeWalk(id,title,W,H,slides)}
+/* classify game: items [[text, correctIndex, why]], labels ['A','B'] */
+function classifyGame(rootId,scoreId,labels,items){const root=document.getElementById(rootId);let right=0,done=0;
+  items.forEach(([t,ans,why])=>{const d=document.createElement('div');d.className='item';
+    d.innerHTML=`<div class="top"><span>${t}</span><span class="btns">${labels.map((l,i)=>`<button data-i="${i}">${l}</button>`).join('')}</span></div><div class="why"></div>`;
+    $$('button',d).forEach(b=>b.onclick=()=>{if(d.dataset.done)return;d.dataset.done=1;done++;const ok=+b.dataset.i===ans;if(ok)right++;
+      d.classList.add(ok?'right':'wrong');b.style.fontWeight='700';
+      d.querySelector('.why').innerHTML=(ok?'✅ Right. ':'❌ It is <b>'+labels[ans]+'</b>. ')+why;
+      document.getElementById(scoreId).textContent=`(${right} of ${done} right)`});
+    root.appendChild(d)})}
+/* sortable + filterable tables: <table class="plain sort" data-filter="inputId"> */
+function initSort(){$$('table.sort').forEach(t=>{const ths=$$('th',t);let dir={};
+  ths.forEach((th,ci)=>th.onclick=()=>{const rows=$$('tr',t).filter(r=>!r.querySelector('th'));dir[ci]=!dir[ci];
+    const val=r=>{const s=r.children[ci].dataset.v??r.children[ci].textContent.trim();const n=parseFloat(s.replace(/[^0-9.\-]/g,''));return isNaN(n)?s.toLowerCase():n};
+    rows.sort((a,b)=>{const x=val(a),y=val(b);return (x>y?1:x<y?-1:0)*(dir[ci]?1:-1)});rows.forEach(r=>r.parentNode.appendChild(r))});
+  const fi=t.dataset.filter&&document.getElementById(t.dataset.filter);
+  if(fi)fi.addEventListener('input',()=>{const v=fi.value.trim().toLowerCase();$$('tr',t).filter(r=>!r.querySelector('th')).forEach(r=>r.classList.toggle('hide',!!v&&!r.textContent.toLowerCase().includes(v)))})})}
+const num=(x,d=0)=>Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+
+/* ===== try: bytes per token ===== */
+sliders(['br-n'],{},()=>{const n=+$('#br-n').value;const per=140/n;
+  $('#br-bars').innerHTML=`<div class="br"><span>GB read per token</span><span class="track"><i style="width:${100*per/140}%"></i></span><span>${num(per,1)} GB</span></div>`;
+  $('#br-say').innerHTML=`One read of the 140 GB of weights produces ${n} token${n>1?'s':''}, so each token costs 140 ÷ ${n} = ${num(per,1)} GB of memory traffic.`+(n===1?' This is plain decoding.':` That is ${n}x less traffic per token than plain decoding.`)});
+/* ===== W1: one draft-verify round ===== */
+(function(){
+  const ctx=['The','capital','of','France','is'];const dr=['Paris',',','a','city'];
+  const D={n:{drafter:[20,120,150,46,['Drafter','cheap, about 5 ms a token'],{fill:'#fff8e6',stroke:'#f3d58a'}],target:[220,120,180,46,['Target model','one pass, about 50 ms']],fix:[440,238,90,30,['which'],{fill:'#e8f5e9',stroke:'#43a047'}]},
+    e:{ed:[170,143,220,143],ev:[310,166,310,232]},t:{lc:[20,18,'Text so far (example values)',{fs:11,c:'#777'}],ld:[20,195,'Draft tokens',{fs:11,c:'#777'}],res:[20,300,'',{fs:12.5,w:600}],v0:[0,0,''],v1:[0,0,''],v2:[0,0,''],v3:[0,0,'']}};
+  ctx.forEach((c,i)=>D.n['c'+i]=[20+i*80,26,72,30,[c],{fill:'#f5f5f5',stroke:'#bbb'}]);
+  dr.forEach((c,i)=>D.n['d'+i]=[20+i*100,205,88,30,[c],{fill:'#fff8e6',stroke:'#f3d58a'}]);
+  const g=(i,c)=>({fill:c==='ok'?'#e8f5e9':c==='bad'?'#fdf1f1':'#eee',stroke:c==='ok'?'#43a047':c==='bad'?'#e53935':'#bbb'});
+  const st=[];
+  st.push({add:['lc','c0','c1','c2','c3','c4'],cap:'The answer so far ends with "The capital of France is". Now the next few tokens are needed.',panel:'<h3>Start of the round</h3><p>Plain decoding would run the 50 ms target once per token from here.</p>'});
+  st.push({add:['drafter','ld','d0'],cap:'The cheap drafter guesses the next token: "Paris". That takes about 5 ms.',panel:'<h3>Draft 1</h3>'+F(['guess 1: "Paris"   (5 ms)'],0)});
+  st.push({add:['d1'],cap:'It guesses a second token, ",".',panel:'<h3>Draft 2</h3>'+F(['guess 2: ","   (10 ms so far)'],0)});
+  st.push({add:['d2'],cap:'A third guess: "a".',panel:'<h3>Draft 3</h3>'+F(['guess 3: "a"   (15 ms so far)'],0)});
+  st.push({add:['d3'],cap:'A fourth guess: "city". That is K = 4 draft tokens for 4 × 5 = 20 ms.',panel:'<h3>Draft 4</h3>'+F(['guess 4: "city"   (20 ms so far)'],0)});
+  st.push({add:['target','ed','ev'],hot:['target','ed','ev','d0','d1','d2','d3'],cap:'The target model reads the text plus all 4 guesses in one parallel pass, like a small prefill. That takes about 50 ms.',panel:'<h3>Verify</h3>'+F(['one target pass covers all 4 guesses','time so far: 20 + 50 = 70 ms'],[0,1])+'<p>For each position the target computes its own logits, its score for every possible next token.</p>'});
+  st.push({set:{d0:[20,205,88,30,['Paris ✓'],g(0,'ok')]},cap:'Position 1: the target\'s own top choice after "is" is also "Paris". Accepted.',panel:'<h3>Check 1</h3>'+F(['target picks "Paris" = guess "Paris" → accept'],0)});
+  st.push({set:{d1:[120,205,88,30,[', ✓'],g(1,'ok')]},cap:'Position 2: the target also picks ",". Accepted.',panel:'<h3>Check 2</h3>'+F(['target picks "," = guess "," → accept'],0)});
+  st.push({set:{d2:[220,205,88,30,['a ✗'],g(2,'bad')]},cap:'Position 3: the target picks "which", but the guess was "a". Rejected.',panel:'<h3>Check 3</h3>'+F(['target picks "which" ≠ guess "a" → reject'],0)});
+  st.push({set:{d3:[320,205,88,30,['city','discarded'],g(3,'grey')]},cap:'Every guess after a rejection is discarded, so "city" is thrown away without checking.',panel:'<h3>Discard the rest</h3><p>"city" was guessed after "a", so it no longer makes sense.</p>'});
+  st.push({add:['fix'],cap:'The verification pass still yields one corrected token, the target\'s own choice "which". A rejection never costs correctness.',panel:'<h3>Corrected token</h3>'+F(['corrected token: "which"'],0)});
+  st.push({add:['res'],set:{res:[20,300,'This round: 2 accepted + 1 corrected = 3 tokens from one target pass',{fs:12.5,w:600}]},cap:'This round produced 3 tokens, "Paris , which", from one 50 ms target pass. The acceptance length was 2.',panel:'<h3>Result</h3>'+F(['tokens: Paris , which','accepted per verification step: 2'],[0,1])+'<p>The next round drafts again, starting after "which".</p>'});
+  flowWalk('w-round','One draft-and-verify round, K = 4',560,315,D,st);
+})();
+/* ===== W2: where 15 to 25 ms comes from ===== */
+(function(){
+  const S=2.9; // px per ms
+  function extra(on,hot,st){let g='';const x0=110;
+    g+=`<line x1="${x0}" y1="250" x2="${x0+180*S}" y2="250" stroke="#999"/>`;[0,50,100,150].forEach(t=>g+=`<text x="${x0+t*S}" y="266" font-size="10.5" text-anchor="middle" fill="#777">${t} ms</text>`);
+    (st.rows||[]).forEach((r,ri)=>{const y=40+ri*62;g+=`<text x="${x0-8}" y="${y+18}" font-size="11.5" text-anchor="end">${r.l}</text>`;let x=x0;
+      r.seg.forEach(([ms,c,lab],si)=>{const h=r.hot&&si===r.seg.length-1;g+=`<rect x="${x}" y="${y}" width="${ms*S-1}" height="26" rx="3" fill="${h?'#e91e63':c}" class="${h?'growx':''}"/>`;if(lab&&ms*S>22)g+=`<text x="${x+ms*S/2}" y="${y+17}" font-size="10.5" text-anchor="middle" fill="#fff">${lab}</text>`;x+=ms*S});
+      if(r.note)g+=`<text x="${x0}" y="${y+42}" font-size="11.5" fill="#444">${r.note}</text>`});return g}
+  const T=['#7e57c2','target'],Dd=['#f3a64f','d'];
+  const plain={l:'Plain decoding',seg:[[50,...T],[50,...T],[50,...T]],note:'3 tokens in 150 ms → 50 ms per token'};
+  const st=[];
+  st.push({rows:[{l:'Plain decoding',seg:[[50,...T]],hot:1,note:'1 token in 50 ms'}],cap:'Plain decoding runs the 70B target once per token, 50 ms each.',panel:'<h3>Plain decoding</h3>'+F(['1 target pass = 50 ms = 1 token'],0)});
+  st.push({rows:[plain],cap:'Three tokens take 3 × 50 = 150 ms.',panel:'<h3>Three tokens</h3>'+F(['3 × 50 = 150 ms','150 ÷ 3 = 50 ms per token'],[0,1])});
+  st.push({rows:[plain,{l:'Speculative',seg:[[5,...Dd]],hot:1}],cap:'With speculation, the 1B drafter first guesses one token in 5 ms.',panel:'<h3>Draft</h3>'+F(['draft token 1: 5 ms'],0)});
+  st.push({rows:[plain,{l:'Speculative',seg:[[5,...Dd],[5,...Dd],[5,...Dd],[5,...Dd]],hot:1,note:'4 guesses in 4 × 5 = 20 ms'}],cap:'It guesses K = 4 tokens in 4 × 5 = 20 ms.',panel:'<h3>Draft K = 4</h3>'+F(['4 × 5 = 20 ms'],0)});
+  st.push({rows:[plain,{l:'Speculative',seg:[[5,...Dd],[5,...Dd],[5,...Dd],[5,...Dd],[50,...T]],hot:1,note:'one round = 20 + 50 = 70 ms'}],cap:'Then the target verifies all 4 guesses in one 50 ms pass. One round takes 70 ms.',panel:'<h3>Verify</h3>'+F(['20 + 50 = 70 ms per round'],0)});
+  st.push({rows:[plain,{l:'2 accepted',seg:[[5,...Dd],[5,...Dd],[5,...Dd],[5,...Dd],[50,...T]],hot:1,note:'2 accepted + 1 corrected = 3 tokens → 70 ÷ 3 = 23.3 ms per token'}],cap:'If 2 guesses are accepted and the target adds 1 corrected token, the round gives 3 tokens: 70 ÷ 3 = 23.3 ms each.',panel:'<h3>A typical round</h3>'+F(['70 ÷ 3 = 23.3 ms per token','50 ÷ 23.3 = 2.1x faster'],[0,1])});
+  st.push({rows:[plain,{l:'4 accepted',seg:[[5,...Dd],[5,...Dd],[5,...Dd],[5,...Dd],[50,...T]],hot:1,note:'4 accepted → 70 ÷ 4 = 17.5 ms per token'}],cap:'If all 4 guesses are accepted, the round gives at least 4 tokens: 70 ÷ 4 = 17.5 ms each.',panel:'<h3>A good round</h3>'+F(['70 ÷ 4 = 17.5 ms per token','50 ÷ 17.5 = 2.9x faster'],[0,1])});
+  st.push({rows:[plain,{l:'2 accepted',seg:[[70,'#bdbdbd','23.3 ms each']],note:'23.3 ms'},{l:'4 accepted',seg:[[70,'#bdbdbd','17.5 ms each']],hot:1,note:'17.5 ms'}],cap:'These worked examples land between 17.5 and 23.3 ms per token, inside the source\'s illustrative 15 to 25 ms.',panel:'<h3>Matches the table</h3>'+F(['speculative: 15 ms to 25 ms per token','speedup: about 2x to 3x'],[0,1])});
+  st.push({rows:[plain,{l:'0 accepted',seg:[[5,...Dd],[5,...Dd],[5,...Dd],[5,...Dd],[50,...T]],hot:1,note:'0 accepted + 1 corrected = 1 token in 70 ms: slower than 50'}],cap:'If every guess is rejected, the round still costs 70 ms and gives only the 1 corrected token. That is slower than plain decoding.',panel:'<h3>A bad round</h3>'+F(['70 ms for 1 token','70 > 50 → slower'],[0,1])+'<p>This is the high-temperature problem in question 1.</p>'});
+  st.push({rows:[plain,{l:'Speculative',seg:[[5,...Dd],[5,...Dd],[5,...Dd],[5,...Dd],[50,...T]],note:'speed depends on the acceptance length'}],cap:'So the speed depends on the acceptance length, the accepted tokens per verification step. The output is the target\'s in every case.',panel:'<h3>Takeaway</h3><p>Quality is fixed by standard verification. Only the speed moves.</p>'});
+  flowWalk('w-time','Where 15 to 25 ms per token comes from',560,280,{},st,extra);
+})();
+/* ===== try: speculation simulator ===== */
+sliders(['sp-d','sp-t','sp-k','sp-a'],{'sp-d':v=>v+' ms','sp-t':v=>v+' ms','sp-a':v=>v+'%'},()=>{const d=+$('#sp-d').value,t=+$('#sp-t').value,k=+$('#sp-k').value,a=+$('#sp-a').value/100;
+  let s=12345;const rnd=()=>{s=(s*16807)%2147483647;return s/2147483647};let tok=0;const R=2000;
+  for(let r=0;r<R;r++){let acc=0;while(acc<k&&rnd()<a)acc++;tok+=acc+(acc<k?1:0)}
+  const len=tok/R,ms=(k*d+t)/len;$('#sp-len').textContent=num(len,2);$('#sp-ms').textContent=num(ms,1);$('#sp-off').textContent=t;$('#sp-x').textContent=num(t/ms,2)+'x';
+  $('#sp-say').className='say'+(ms>t?' bad':'');
+  $('#sp-say').innerHTML=`One round costs ${k} × ${d} + ${t} = ${k*d+t} ms and produced ${num(len,2)} tokens on average, so each token took ${k*d+t} ÷ ${num(len,2)} = ${num(ms,1)} ms against ${t} ms with speculation off. `+(ms>t?'Speculation is slower here: the guesses are rejected too often to pay for the drafting.':`That is ${num(t/ms,2)}x faster.`)});
+/* ===== game: drafters ===== */
+classifyGame('dr-game','dr-score',['EAGLE-3','Native MTP','DFlash','DSpark','Separate'],[
+  ['A light head fed by the target\'s hidden features from several layers',0,'That is EAGLE-3, the common default for open models without native MTP.'],
+  ['Heads trained together with the model, from DeepSeek-V3 onward',1,'Native MTP heads are trained with the model.'],
+  ['A small block-diffusion model that proposes a whole block in parallel',2,'DFlash, and DFlash 2 from Inco AI.'],
+  ['DeepSeek\'s module shipped inside the checkpoint, turned on with one vLLM flag',3,'DSpark.'],
+  ['A smaller model from the same family, still useful when nothing else exists',4,'A separate draft model; PARD variants cut its drafting latency.'],
+  ['Qwen4-35B-A3B\'s built-in 2B module',1,'Qwen4-35B-A3B ships a 2B MTP module.'],
+  ['Reported 2.7x to 3.4x throughput on Qwen3.8-27B',2,'DFlash 2 (vendor-reported).']]);
+/* ===== try: upgrade check ===== */
+(function(){const up=()=>{const m=$('#up-m').value,v=+$('#up-v').value;const removed=(m==='medusa'||m==='mlp_speculator');const bad=removed&&v>=33;
+  $('#up-say').className='say'+(bad?' bad':'');
+  $('#up-say').innerHTML=bad?`This config fails on upgrade: v0.33.0 removed ${m==='medusa'?'Medusa':'the MLP speculator'}. Move it to EAGLE-3 or the model's own MTP module.`:removed?`It still runs on v0.32, but it will fail when you upgrade to v0.33.0 or later. Plan the move to EAGLE-3 or the model's own MTP module now.`:`"${m}" is one of the methods that replaced Medusa, so the upgrade does not break it.`};$('#up-m').onchange=up;$('#up-v').onchange=up;up()})();
+/* ===== W3: prompt lookup ===== */
+(function(){
+  const P=['def','total(items):','return','sum(item.price','for','item','in','items','if','item.active)'];
+  const D={n:{},t:{lp:[20,18,'Prompt (example values)',{fs:11,c:'#777'}],lo:[20,150,'Output so far',{fs:11,c:'#777'}],res:[20,300,'',{fs:12.5,w:600}]}};
+  P.forEach((p,i)=>D.n['p'+i]=[20+(i%5)*108,26+Math.floor(i/5)*44,100,32,[p],{fs:11}]);
+  const O=['Fixed','version:','return','sum(item.price'];O.forEach((p,i)=>D.n['o'+i]=[20+i*108,158,100,32,[p],{fs:11,fill:'#e8f5e9',stroke:'#43a047'}]);
+  ['for','item','in','items'].forEach((p,i)=>D.n['g'+i]=[20+i*108,230,100,32,[p],{fs:11,fill:'#fff8e6',stroke:'#f3d58a'}]);
+  D.t.lg=[20,222,'Draft copied from the prompt',{fs:11,c:'#777'}];
+  const hi=(k,i,lab)=>({[k]:[20+(i%5)*108,26+Math.floor(i/5)*44,100,32,[lab],{fs:11,fill:'#ffc9de',stroke:'#e91e63'}]});
+  const st=[];
+  st.push({add:['lp',...P.map((_,i)=>'p'+i)],cap:'The prompt contains some code. The model is asked to rewrite it, so its answer will quote much of this text.',panel:'<h3>The prompt</h3><p>Repeated text is exactly where model-free drafting works best.</p>'});
+  st.push({add:['lo','o0','o1','o2','o3'],cap:'The model has written "Fixed version: return sum(item.price" so far.',panel:'<h3>Output so far</h3>'+F(['… return sum(item.price'],0)});
+  st.push({hot:['o2','o3'],cap:'Prompt lookup takes the last 2 output tokens, "return sum(item.price", as the search key.',panel:'<h3>The search key</h3>'+F(['key = last 2 tokens: return  sum(item.price'],0)});
+  st.push({set:Object.assign({},hi('p2',2,'return'),hi('p3',3,'sum(item.price')),cap:'It finds the same two tokens in the prompt, at positions 3 and 4.',panel:'<h3>A match</h3>'+F(['match at prompt positions 3 and 4'],0)+'<p>Finding it is a plain text search. No model runs.</p>'});
+  st.push({add:['lg','g0','g1','g2','g3'],set:Object.assign({},hi('p4',4,'for'),hi('p5',5,'item'),hi('p6',6,'in'),hi('p7',7,'items')),hot:['g0','g1','g2','g3','p4','p5','p6','p7'],cap:'The 4 tokens that follow the match in the prompt become the draft: "for item in items".',panel:'<h3>Draft</h3>'+F(['draft = for  item  in  items'],0)});
+  st.push({set:{g0:[20,230,100,32,['for ✓'],{fs:11,fill:'#e8f5e9',stroke:'#43a047'}],g1:[128,230,100,32,['item ✓'],{fs:11,fill:'#e8f5e9',stroke:'#43a047'}],g2:[236,230,100,32,['in ✓'],{fs:11,fill:'#e8f5e9',stroke:'#43a047'}],g3:[344,230,100,32,['items ✓'],{fs:11,fill:'#e8f5e9',stroke:'#43a047'}]},cap:'The target verifies the draft in one pass. The answer quotes the prompt here, so all 4 are accepted.',panel:'<h3>Verify</h3>'+F(['4 of 4 accepted'],0)});
+  st.push({add:['res'],set:{res:[20,300,'4 tokens from one target pass, with no drafter model',{fs:12.5,w:600}]},cap:'Four tokens came from one target pass, and drafting cost only a text search.',panel:'<h3>Why it is cheap</h3><p>No second model, no second KV cache, no extra VRAM.</p>'});
+  st.push({set:{res:[20,300,'No match → no draft → plain decoding for this step',{fs:12.5,w:600}]},hot:['res'],cap:'When the last tokens appear nowhere in the prompt or earlier output, there is no draft, and the step is plain decoding. A miss costs almost nothing.',panel:'<h3>A miss</h3><p>That near-zero cost on a miss is why the source calls these a good default for agent loops that rewrite files.</p>'});
+  st.push({hot:['res'],cap:'Lookahead decoding uses the model\'s own recent n-grams instead; suffix decoding matches against the prompt and earlier outputs, like this example.',panel:'<h3>Three model-free methods</h3><ul><li>Lookahead: the model\'s own recent n-grams.</li><li>N-gram (prompt lookup): the prompt.</li><li>Suffix decoding: the prompt and prior outputs.</li></ul>'});
+  flowWalk('w-ngram','Prompt lookup: drafting by copying',560,315,D,st);
+})();
+/* ===== try: prompt lookup ===== */
+(function(){const up=()=>{const P=$('#pl-p').value.trim().split(/\s+/),O=$('#pl-o').value.trim().split(/\s+/);
+  if(O.length<2){$('#pl-say').textContent='Type at least two words of output.';return}
+  const k=O.slice(-2);let at=-1;for(let i=P.length-2;i>=0;i--)if(P[i]===k[0]&&P[i+1]===k[1]){at=i;break}
+  $('#pl-say').className='say'+(at<0?' bad':'');
+  if(at<0){$('#pl-say').innerHTML=`The key "${esc(k.join(' '))}" does not appear in the prompt, so there is no draft. This step falls back to plain decoding, and the lookup cost almost nothing.`;return}
+  const d=P.slice(at+2,at+6);$('#pl-say').innerHTML=d.length?`The key "${esc(k.join(' '))}" appears at prompt word ${at+1}. The draft is the next ${d.length} word${d.length>1?'s':''}: <b>${esc(d.join(' '))}</b>. The target checks them in one pass.`:`The key "${esc(k.join(' '))}" is at the very end of the prompt, so nothing follows it and there is no draft.`};
+  $('#pl-p').addEventListener('input',up);$('#pl-o').addEventListener('input',up);up()})();
+/* ===== W4: adaptive verification ===== */
+const AVC=[['Code edit',[0.95,0.95,0.9,0.9,0.85,0.85,0.8]],['Chat',[0.8,0.7,0.6,0.6,0.5,0.5,0.4]],['Creative',[0.5,0.4,0.3,0.3,0.2,0.2,0.2]]];
+const AVS=AVC.map(([n,c])=>{let p=1;return c.map(x=>p*=x)});
+(function(){
+  function extra(on,hot,st){let g='';const x0=110,cw=62;
+    for(let j=0;j<7;j++)g+=`<text x="${x0+j*cw+cw/2-2}" y="22" font-size="11" text-anchor="middle" fill="#777">pos ${j+1}</text>`;
+    AVC.forEach(([nm,c],r)=>{const y=32+r*72;g+=`<text x="${x0-8}" y="${y+18}" font-size="11.5" text-anchor="end">${nm}</text><text x="${x0-8}" y="${y+50}" font-size="10" text-anchor="end" fill="#777">survival</text>`;
+      c.forEach((v,j)=>{const show=st.conf;const sv=(st.surv||[])[r]>j;const pick=st.pick&&st.pick.has(r+','+j);const h=st.hc&&st.hc.has(r+','+j);
+        if(show)g+=`<rect x="${x0+j*cw}" y="${y}" width="${cw-4}" height="26" rx="3" fill="#f5f3ff" stroke="#9c8fe0"/><text x="${x0+j*cw+cw/2-2}" y="${y+17}" font-size="11.5" text-anchor="middle" font-family="Menlo,monospace">${v.toFixed(2)}</text>`;
+        if(sv){const s=AVS[r][j];g+=`<g class="${h?'pop':''}"><rect x="${x0+j*cw}" y="${y+32}" width="${cw-4}" height="26" rx="3" fill="${pick?'#c8e6c9':h?'#ffc9de':`rgba(124,58,237,${(0.08+0.6*s).toFixed(2)})`}" stroke="${pick?'#2e7d32':h?'#e91e63':'#9c8fe0'}" stroke-width="${pick||h?2:1}"/><text x="${x0+j*cw+cw/2-2}" y="${y+49}" font-size="11.5" text-anchor="middle" font-family="Menlo,monospace">${s.toFixed(2)}</text></g>`}})});
+    if(st.msg)g+=`<text x="20" y="262" font-size="12.5" font-weight="600" fill="#333">${st.msg}</text>`;return g}
+  const prod=(r,j)=>AVC[r][1].slice(0,j+1).map(x=>x.toFixed(2)).join(' × ');
+  const top=B=>{const all=[];AVS.forEach((row,r)=>row.forEach((s,j)=>all.push([s,r,j])));all.sort((a,b)=>b[0]-a[0]);return new Set(all.slice(0,B).map(x=>x[1]+','+x[2]))};
+  const st=[];
+  st.push({conf:1,cap:'Three requests each drafted 7 tokens. Each cell is the drafter\'s confidence in that token, given that the tokens before it are right. These are example values.',panel:'<h3>Drafter confidences</h3><p>A code edit is easy to guess. Creative writing is hard to guess.</p>'});
+  st.push({conf:1,surv:[1,0,0],hc:new Set(['0,0']),cap:'A token only survives verification if every token before it survives. The survival probability of position 1 is just its confidence, 0.95.',panel:'<h3>Survival, position 1</h3>'+F(['code edit, pos 1: 0.95'],0)});
+  st.push({conf:1,surv:[3,0,0],hc:new Set(['0,1','0,2']),cap:'Positions 2 and 3 multiply in the earlier confidences: 0.95 × 0.95 = 0.90, then × 0.90 = 0.81.',panel:'<h3>Running product</h3>'+F([prod(0,1)+' = '+AVS[0][1].toFixed(4),prod(0,2)+' = '+AVS[0][2].toFixed(4)],[0,1])});
+  st.push({conf:1,surv:[7,0,0],hc:new Set(['0,3','0,4','0,5','0,6']),cap:'By position 7 the code edit\'s survival is down to '+AVS[0][6].toFixed(2)+', even though every confidence was 0.80 or more.',panel:'<h3>Code edit, all 7</h3>'+F([prod(0,6)+' = '+AVS[0][6].toFixed(4)],0)});
+  st.push({conf:1,surv:[7,7,0],hc:new Set([0,1,2,3,4,5,6].map(j=>'1,'+j)),cap:'For the chat request the product falls faster: position 7 survives only '+AVS[1][6].toFixed(3)+' of the time.',panel:'<h3>Chat</h3>'+F([prod(1,6)+' = '+AVS[1][6].toFixed(4)],0)});
+  st.push({conf:1,surv:[7,7,7],hc:new Set([0,1,2,3,4,5,6].map(j=>'2,'+j)),cap:'For creative writing, position 3 is already down to '+AVS[2][2].toFixed(2)+'. Verifying positions 4 to 7 would mostly burn compute.',panel:'<h3>Creative</h3>'+F([prod(2,2)+' = '+AVS[2][2].toFixed(4)],0)});
+  st.push({conf:1,surv:[7,7,7],msg:'Real data, DeepSeek-V4-Pro-0813: position 1 survives over 70%, position 7 under 10%',cap:'The source\'s real numbers show the same fall: on DeepSeek-V4-Pro-0813, the first of 7 draft tokens survives over 70% of the time and the last under 10%.',panel:'<h3>Why fixed K wastes compute</h3><p>A fixed K = 7 verifies all 21 slots here, including many that will almost surely be rejected.</p>'});
+  const t8=top(8);st.push({conf:1,surv:[7,7,7],pick:t8,msg:'Budget B = 8: verify the 8 best slots across all requests',cap:'vLLM\'s adaptive verification ranks all 21 slots together and verifies only the top B. With B = 8, the green slots are checked.',panel:'<h3>Top 8 slots</h3><p>The code edit keeps 6 slots and the chat request 2. The creative request gets none, because its best slot (0.50) ranks ninth.</p>'});
+  const t4=top(4);st.push({conf:1,surv:[7,7,7],pick:t4,msg:'Busy server, B = 4: only the most likely early slots',cap:'On a busy server the step-cost model gives a smaller budget, say B = 4. Only the most likely slots are verified, so little compute is wasted.',panel:'<h3>High load</h3><p>B comes from a step-cost model profiled at startup.</p>'});
+  const t21=top(21);st.push({conf:1,surv:[7,7,7],pick:t21,msg:'Quiet server, B = 21: every slot is verified',cap:'On a quiet server there is spare compute, so B can cover every slot and long drafts keep their gains.',panel:'<h3>Low load</h3><p>vLLM reports speculation staying beneficial up to concurrency 256 this way (vendor-reported).</p>'});
+  flowWalk('w-adapt','Adaptive verification: which draft slots get checked',560,275,{},st,extra);
+})();
+/* ===== try: budget ===== */
+sliders(['av-b'],{},()=>{const B=+$('#av-b').value;const all=[];AVS.forEach((row,r)=>row.forEach((s,j)=>all.push([s,r,j])));all.sort((a,b)=>b[0]-a[0]);const pick=new Set(all.slice(0,B).map(x=>x[1]+','+x[2]));
+  let h='<table class="calc"><tr><th>Request</th>'+[1,2,3,4,5,6,7].map(j=>`<th>pos ${j}</th>`).join('')+'<th>slots</th><th>expected accepted</th></tr>';let tot=0;
+  AVC.forEach(([nm],r)=>{let n=0,e=0;h+=`<tr><td>${nm}</td>`+AVS[r].map((s,j)=>{const p=pick.has(r+','+j);if(p){n++;e+=s}return `<td class="num" style="${p?'background:#c8e6c9;font-weight:700':''}">${s.toFixed(3)}</td>`}).join('')+`<td class="num">${n}</td><td class="num">${e.toFixed(2)}</td></tr>`;tot+=e});
+  $('#av-out').innerHTML=h+'</table>';
+  $('#av-say').innerHTML=`Verifying ${B} slot${B>1?'s':''} gives ${tot.toFixed(2)} accepted tokens expected, which is ${(tot/B).toFixed(2)} per verified slot. The expected count adds up the survival probabilities of the chosen slots. A bigger budget adds slots that are less and less likely to survive.`});
+
+initSort();
+initPage('sg-04-03-speculative-decoding');
+</script>
+</body>
+</html>

@@ -1,0 +1,875 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OCR and Layout Analysis</title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:0 24px 80px}
+  .text{max-width:830px}
+  h1.title{font-size:30px;margin:18px 0 6px;line-height:1.25}
+  .source{font-size:13px;color:#777;margin:0 0 16px}
+  .source a{color:#4f46e5}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  h2{font-size:22px;margin:44px 0 10px;scroll-margin-top:50px}
+  h3.sub{font-size:17.5px;margin:26px 0 8px;scroll-margin-top:50px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  dfn{font-style:normal;font-weight:700;color:#3730a3}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8;overflow-x:auto}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .callout b{color:#8a5a00}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  .ex{font-size:12px;font-weight:700;color:#8a5a00;background:#fff3cd;border-radius:3px;padding:0 5px;white-space:nowrap}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  table.sortable th{cursor:pointer;user-select:none}
+  table.sortable th:after{content:" ⇅";color:#999;font-size:12px}
+  table.sortable tr.hide{display:none}
+  input.filter{width:100%;box-sizing:border-box;font-size:14.5px;padding:7px 10px;border:1px solid #bbb;border-radius:6px;margin:6px 0}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  pre.show{font-family:Menlo,Consolas,monospace;font-size:13px;background:#1e1e2e;color:#e4e4ef;padding:10px 14px;border-radius:6px;white-space:pre-wrap;line-height:1.5}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin:10px 0;line-height:1.9}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:16px;white-space:nowrap}
+  .toc b{margin-right:8px}
+  /* top bar */
+  .progress{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eee;padding:8px 24px;margin:0 -24px 8px;font-size:13px;color:#555;display:flex;gap:14px;align-items:center}
+  .progress a{color:#4f46e5;text-decoration:none;font-weight:600;white-space:nowrap}
+  .progress .ptitle{flex:1;font-weight:600;color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .progress .pbar{flex:0 0 200px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .progress .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  .partnav{display:flex;justify-content:space-between;font-size:14px;margin:8px 0}
+  .partnav a{color:#4f46e5}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:18px;padding:14px 20px 4px;min-height:360px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work ul{padding-left:18px;margin:0 0 8px}.work li{font-size:13.5px;line-height:1.5;margin-bottom:3px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums;vertical-align:top}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work td.num{text-align:right;white-space:nowrap}
+  .work tr.hot td{background:#ffc9de}
+  .work pre{font-family:Menlo,Consolas,monospace;font-size:11.5px;background:#1e1e2e;color:#e4e4ef;padding:8px 10px;border-radius:6px;white-space:pre-wrap;margin:0 0 8px;line-height:1.45}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45}
+  .f.hot{background:#ffc9de;border-color:#f48fb1}
+  .hot{background:#ffc9de;transition:background .4s}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:50px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer;font-family:inherit}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  select.speed{font-size:13.5px;padding:5px 6px;border:1px solid #ccc;border-radius:6px;margin-left:4px}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  svg .grow{transform-box:fill-box;transform-origin:left center;animation:gw .8s ease}
+  @keyframes gw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  svg .growv{transform-box:fill-box;transform-origin:center bottom;animation:gv .8s ease}
+  @keyframes gv{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  svg .fly{animation:fl .8s ease}
+  @keyframes fl{from{transform:translate(var(--dx),var(--dy));opacity:.3}to{transform:none;opacity:1}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  ol.lines{font-size:15px;padding-left:22px}ol.lines li{font-size:15px;line-height:1.6}
+  /* interactive pieces */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.two{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:110px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:26px}
+  .flip .t{font-weight:700;font-size:15.5px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px;line-height:1.5}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px}
+  .row label{flex:0 0 300px}
+  .row input[type=range]{flex:1}
+  .row input[type=number]{width:110px;font-size:14px;padding:4px 6px;border:1px solid #bbb;border-radius:5px}
+  .row select{font-size:14px;padding:4px 6px}
+  .row .val{flex:0 0 120px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.6;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:9px 12px;margin:7px 0;font-size:15px}
+  .item .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .item .btns{flex:0 0 auto;text-align:right}
+  .item .btns button{margin:2px 0 2px 6px;font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{font-size:14px;color:#333;margin-top:6px;display:none;line-height:1.5}
+  .item.right .why,.item.wrong .why{display:block}
+  .score{font-weight:700;color:#3730a3}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button{font-size:14px}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane p,.tabpane li{font-size:15px}
+  .tabpane ul{margin:6px 0;padding-left:20px}
+  .meter{height:18px;background:#eee;border-radius:9px;overflow:hidden;margin:10px 0 4px;position:relative}
+  .meter i{display:block;height:100%;background:#7e57c2;transition:width .3s}
+  .meter.over i{background:#e53935}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 230px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .35s}
+  .bars .br .track i.alt{background:#26a69a}.bars .br .track i.bad{background:#e53935}.bars .br .track i.grey{background:#bdbdbd}
+  .bars .br span:last-child{flex:0 0 130px;font-variant-numeric:tabular-nums;font-weight:600}
+  .steps{display:flex;gap:0;margin:10px 0;flex-wrap:wrap}
+  .steps button{flex:1;border-radius:0;border-right:none;font-size:13.5px;padding:8px 4px}
+  .steps button:first-child{border-radius:6px 0 0 6px}.steps button:last-child{border-radius:0 6px 6px 0;border-right:1px solid #ccc}
+  .steps button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0;background:#fff}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px;line-height:1.5}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px;line-height:1.45}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none;line-height:1.55}
+  .mcq.done .fb{display:block}
+  .mcq.check:before{content:"✅ Check yourself";display:block;font-size:12.5px;color:#4f46e5;font-weight:700;margin-bottom:4px}
+  details.show-code{margin:10px 0}
+  details.show-code summary{cursor:pointer;color:#4f46e5;font-weight:600;font-size:15px}
+  /* think first */
+  .think{background:#fff8e6;border:1px solid #f3d58a;border-radius:8px;padding:10px 14px;margin:12px 0;font-size:15px;line-height:1.6}
+  .think:before{content:"🤔 Think first";display:block;font-weight:700;color:#8a5a00;font-size:13px;margin-bottom:2px}
+  .think .reveal{margin-top:6px;font-size:13.5px;padding:4px 12px}
+  .think .ans{display:none;margin-top:8px;padding:8px 12px;background:#fff;border-radius:6px;border:1px solid #f3d58a}
+  .think.on .ans{display:block;animation:fi .3s ease}
+  /* question cards */
+  .qcard{border:1px solid #d7d3ee;border-radius:10px;margin:14px 0;background:#fff;scroll-margin-top:60px}
+  .qcard.understood{border-color:#43a047}
+  .qhead{display:flex;gap:12px;align-items:center;padding:12px 16px;cursor:pointer;background:#faf9ff;border-radius:10px}
+  .qcard.open .qhead{border-bottom:1px solid #e6e4f5;border-radius:10px 10px 0 0}
+  .qhead .qn{flex:0 0 auto;font-weight:700;color:#fff;background:#4f46e5;border-radius:6px;padding:2px 8px;font-size:13px}
+  .qcard.understood .qhead .qn{background:#2e7d32}
+  .qhead h3{flex:1;margin:0;font-size:16.5px;line-height:1.4}
+  .qhead .tog{flex:0 0 auto;color:#7a7aa0;font-size:13px}
+  .qbody{display:none;padding:4px 18px 16px}
+  .qcard.open .qbody{display:block;animation:fi .3s ease}
+  .qbody ol.bs{padding-left:22px}
+  .qbody ol.bs>li{margin-bottom:10px}
+  .qbody h4{font-size:15.5px;margin:20px 0 6px;color:#333}
+  .understood-btn{margin-top:14px}
+  .qcard.understood .understood-btn{background:#e8f5e9;border-color:#43a047;color:#1b5e20}
+  .refs li{font-size:14.5px}
+  .summary{background:#f1f8f1;border:1px solid #c8e6c9;border-radius:8px;padding:10px 18px}
+  .summary li{font-size:15.5px}
+
+
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="progress"><a href="../../index.html">&#8592; All lessons</a><span class="ptitle">OCR and Layout Analysis</span><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+  <div class="text">
+  <h1 class="title">OCR and Layout Analysis</h1>
+  <p class="source">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
+  <p class="lede"><dfn>Document parsing</dfn> means turning a PDF or scanned page into text and structure a program can use: headings, paragraphs, tables and the order to read them in. It used to be a two-way choice between classic <dfn>OCR</dfn> engines (optical character recognition, software that reads letters off an image) and large frontier models that can see images. A middle tier now sits between them: <b>specialist document-parsing VLMs</b>, small vision-language models trained to turn pages into structure. They return Markdown, tables, bounding boxes and reading order at a fraction of the frontier cost per page. So the design question has moved from "which model reads best?" to "which tier does each page need, and what does a page cost at my volume?"</p>
+  <p>Click each card to see its main idea.</p>
+  <div class="cards" data-activity>
+    <div class="flip"><div class="front"><div class="icon">🪜</div><div class="t">Three tiers</div>Which are they?</div><div class="back">Classic OCR engines, document-parsing VLMs, and frontier VLMs.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🧱</div><div class="t">Ask for blocks</div>What should a parser return for RAG?</div><div class="back">Typed blocks with page number, bounding box and reading-order index.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔀</div><div class="t">Route per page</div>Why not one model?</div><div class="back">Most pages are easy. Send each page to the cheapest tier that passes validation; escalate only failures.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🎭</div><div class="t">Failure modes differ</div>Which one is dangerous?</div><div class="back">OCR misreads letters. VLMs can write fluent, plausible text that is not on the page.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🛡️</div><div class="t">Parsers are attack surface</div>Why sandbox them?</div><div class="back">Untrusted files run through LibreOffice, decoders and VLM servers. 2026 had real exploits via folder, engine and node.</div><span class="hint">click to flip</span></div>
+  </div>
+  <div class="toc"><b>On this page:</b>
+    <a href="#toc">Table of Contents</a> <a href="#tiers">The Three Tiers</a> <a href="#vlm">Vision-LLM Layout Extraction</a> <a href="#route">Tiered Parsing and Block-Level Locators</a> <a href="#order">Reading Order and Logical Structure</a> <a href="#scans">Low-Quality Scans and Handwriting</a> <a href="#cost">Cost and Latency Tradeoffs</a> <a href="#questions">Interview Questions</a> <a href="#quiz">Quiz</a> <a href="#refs">References</a></div>
+  <p class="sub" id="toc" style="font-size:13.5px;color:#666">Table of Contents: the source's own contents list is the outline above. Each link jumps to the matching section.</p>
+
+  <h2 id="tiers">1. The Three Tiers: OCR Engines, Parsing VLMs, Frontier VLMs</h2>
+  <p>A <dfn>VLM</dfn> (vision-language model) is a model that takes images as well as text. A <dfn>bounding box</dfn> is the rectangle on the page where a piece of text sits. <dfn>Reading order</dfn> is the sequence a person would read the page's parts in. Pick a feature to compare the three tiers.</p>
+  <div class="tabs" data-activity>
+    <div class="tabbar"><button class="on">Who is in each tier</button><button>Primary mechanism</button><button>Reading order</button><button>Geometry</button><button>Tables</button><button>Failure mode</button><button>Cost driver</button></div>
+    <div class="tabpane on"><ul><li><b>Classic OCR engines:</b> Tesseract, AWS Textract, Azure AI Document Intelligence, Google Document AI.</li><li><b>Document-parsing VLMs:</b> Cohere Parse, Mistral OCR 4.1, MinerU, PaddleOCR-VL, Nemotron 3.5 Parse, DeepSeek-OCR 2.</li><li><b>Frontier VLMs:</b> Claude Opus 5.5 / Sonnet 5.5, GPT-6.2 Sol, Gemini 4 Hydrogen; the fast-tier Gemini 3.8 Flash as the cheap fallback.</li></ul></div>
+    <div class="tabpane"><ul><li><b>OCR:</b> character recognition plus layout rules or models.</li><li><b>Parsing VLM:</b> a small VLM trained to transcribe pages into structure.</li><li><b>Frontier VLM:</b> general understanding of <dfn>visual tokens</dfn> (pieces of the image turned into model inputs).</li></ul></div>
+    <div class="tabpane"><ul><li><b>OCR:</b> simple; breaks on complex layouts.</li><li><b>Parsing VLM:</b> predicted explicitly.</li><li><b>Frontier VLM:</b> implicit; usually right, but not auditable.</li></ul></div>
+    <div class="tabpane"><ul><li><b>OCR:</b> per-word boxes with a confidence score.</li><li><b>Parsing VLM:</b> per-block boxes (text, table, figure) with reading order.</li><li><b>Frontier VLM:</b> not a per-word audit layer.</li></ul></div>
+    <div class="tabpane"><ul><li><b>OCR:</b> separate table APIs; weak on merged cells.</li><li><b>Parsing VLM:</b> inline HTML or Markdown.</li><li><b>Frontier VLM:</b> Markdown or HTML on request.</li></ul></div>
+    <div class="tabpane"><ul><li><b>OCR:</b> misreads characters; does not invent text.</li><li><b>Parsing VLM:</b> can <dfn>hallucinate</dfn> (produce text that is not there) on degraded pages.</li><li><b>Frontier VLM:</b> can produce fluent, plausible, wrong text.</li></ul></div>
+    <div class="tabpane"><ul><li><b>OCR:</b> CPU time or a per-page API fee.</li><li><b>Parsing VLM:</b> pages per second per GPU, or about $0.23 to $4 per 1,000 pages via API.</li><li><b>Frontier VLM:</b> tokens: roughly $4 (Gemini 3.8 Flash, intro price) to $23 (Claude Opus 5.5) per 1,000 pages at December 2026 list prices.</li></ul></div>
+  </div>
+  <h3 class="sub" id="gap">How big is the quality gap?</h3>
+  <p>ParseBench is a document-parsing benchmark that Cohere ran for its own launch (vendor-run, August 2026). The walkthrough below builds its averages bar by bar.</p>
+  <ul>
+    <li>The top frontier models lead Cohere Parse by about five points: 84.4 − 79.2 = 5.2.</li>
+    <li>Classic OCR services trail both by twenty-plus: 79.2 − 57.3 = 21.9 for Google Document AI, and 79.2 − 53.3 = 25.9 for AWS Textract.</li>
+    <li>That last gap most likely reflects what a parsing benchmark rewards (tables, reading order, structured output) more than raw character accuracy. So do not read it as "Textract cannot read".</li>
+  </ul>
+</div>
+<div id="w-bench"></div>
+<div class="text">
+  <h3 class="sub" id="fast">Parsing VLMs moved fast in 2026</h3>
+  <p>Most parsing VLMs have <dfn>open weights</dfn> (you can download and run them). Cohere Parse is API or single-tenant only, and Mistral OCR is closed weights. The scores below come from different benchmarks and different runners, so do not compare them across rows. Filter or sort the table.</p>
+  <input class="filter" data-for="rel-t" placeholder="Filter, for example: Apache or API">
+  <span id="rel-t-n" style="font-size:13px;color:#666"></span>
+  <table class="plain sortable" id="rel-t">
+    <tr><th>Model</th><th>Released</th><th>Notes</th></tr>
+    <tr><td><b>DeepSeek-OCR 2</b></td><td data-v="20260127">January 27, 2026</td><td>Apache 2.0.</td></tr>
+    <tr><td><b>PaddleOCR-VL 1.8</b></td><td data-v="20261203">December 3, 2026</td><td>Default model in PaddleOCR 3.8.0; 97.44% on OmniDocBench v1.6 (vendor-reported). Earlier versions were Apache 2.0; confirm on the 1.8 card. Its serving images use vLLM 0.19.0, far below the security floor, so isolate them (see section 3).</td></tr>
+    <tr><td><b>Chandra OCR 2</b></td><td data-v="20260318">March 18, 2026</td><td>85.8 on olmOCR-Bench. Code Apache 2.0, but weights under Datalab's modified OpenRAIL-M: free for research, personal use and startups under $2M funding or revenue, and not for use that competes with Datalab's API; otherwise a paid licence.</td></tr>
+    <tr><td><b>Surya OCR 2</b></td><td data-v="20260527">May 27, 2026</td><td>Code Apache 2.0; weights under a modified OpenRAIL-M: free for research, personal use and startups under $5M funding or revenue; otherwise a paid licence.</td></tr>
+    <tr><td><b>NVIDIA Nemotron Parse 2.0</b></td><td data-v="20260803">August 3, 2026</td><td>Under 1B parameters; layout classes, bounding boxes, reading order, chart-to-table; OpenMDW-1.1; superseded by Nemotron 3.5 Parse.</td></tr>
+    <tr><td><b>NVIDIA Nemotron 3.5 Parse</b></td><td data-v="20261017">October 17, 2026</td><td>About 0.631B parameters including a multi-token-prediction head; OpenMDW-1.1; optional 89.3M DFlash2 speculative drafter (November 4). NVIDIA reports ParseBench 72.74 single pass, 74.92 double and 75.20 triple, against 63.91 for Nemotron Parse 2.0 (NVIDIA-run, with a different runner and scale from Cohere's ParseBench numbers). Pass count is now a cost and accuracy dial.</td></tr>
+    <tr><td><b>Mistral OCR 4.1</b> (<code>mistral-ocr-4-1</code>)</td><td data-v="20260716">July 16, 2026 (GA August 31)</td><td>Closed weights; API at $4 per 1,000 pages ($0.40 cached). <code>mistral-ocr-latest</code> points to it. Mistral deprecated OCR 4.0 on September 29 and retired it the next day, so pin the versioned ID instead of the alias.</td></tr>
+    <tr><td><b>Cohere Parse</b> (<code>parse-v5.0</code>)</td><td data-v="20260827">August 27, 2026</td><td>Closed weights; 2.3B-parameter VLM; API at $1.50 per 1,000 pages; Markdown with HTML tables, or ordered blocks with bounding boxes.</td></tr>
+    <tr><td><b>jina-ocr-v1</b></td><td data-v="20260914">September 14, 2026</td><td>Built on DeepSeek-OCR (3.4B total, about 570M active, a <dfn>MoE</dfn> or mixture-of-experts model that uses only part of its weights per token); 91.14 on OmniDocBench v1.6, 83.4 on olmOCR-Bench. <b>CC BY-NC 4.0, so not for commercial use without a licence.</b></td></tr>
+    <tr><td><b>MinerU 4.x</b></td><td data-v="20260916">4.0 on September 16, 2026; 4.4.0 on December 8 (4.4.6 is current)</td><td>Toolkit with quality tiers and an agent-oriented CLI (section 3). MinerU Open Source License (Apache 2.0 plus terms): commercial use allowed, a separate licence above 100M monthly active users or $20M monthly revenue, and online services must credit MinerU. 4.4 splits long pages by default.</td></tr>
+    <tr><td><b>DeepSeek file parsing and OCR API</b></td><td data-v="20261113">November 13, 2026</td><td>API at $0.225 per 1,000 pages, the cheapest managed rate on this page. Clear data residency before sending documents to it.</td></tr>
+  </table>
+  <p><b>Check the licence before the benchmark.</b> A parser you cannot ship is not a candidate, and "open weights" covers everything from Apache 2.0 to non-commercial to revenue-capped terms that a growing company can outgrow.</p>
+  <div class="box" data-activity>
+    <h4>Try it: can your company ship this parser?</h4>
+    <p class="sub">Describe your company; the tool applies the licence terms from the table. The company figures are <span class="ex">example values</span>. This is a reading of the guide's summary. It is not legal advice.</p>
+    <div class="row"><label>Commercial use?</label><select id="lc-c"><option value="1">Yes, a commercial product</option><option value="0">No, research or personal</option></select></div>
+    <div class="row"><label>Funding or revenue ($M)</label><input type="range" id="lc-r" min="0" max="50" step="0.5" value="3"><span class="val" id="lc-r-v"></span></div>
+    <div class="row"><label>Monthly active users (M)</label><input type="range" id="lc-u" min="0" max="200" value="5"><span class="val" id="lc-u-v"></span></div>
+    <div class="row"><label>Product competes with Datalab’s API?</label><select id="lc-d"><option value="0">No</option><option value="1">Yes</option></select></div>
+    <div id="lc-out"></div>
+  </div>
+
+  <h2 id="vlm">2. Vision-LLM Layout Extraction</h2>
+  <p>The baseline workflow is still <b>screenshot-to-Markdown</b>:</p>
+  <ol>
+    <li><b>Rasterize:</b> convert PDF pages to images. <dfn>Rasterize</dfn> means draw the page as pixels. Pages with a usable native text layer (text stored in the PDF itself) may not need this at all.</li>
+    <li><b>Visual prompting:</b> ask the model to "Transcribe the following page into GitHub-flavored Markdown, preserving tables and headers."</li>
+    <li><b>Structured recovery:</b> use the model's sense of where things sit on the page to rebuild the logical hierarchy.</li>
+  </ol>
+  <p><b>For RAG, ask for blocks as well as Markdown.</b> A list of typed blocks (heading, paragraph, table, figure, caption) with page number, bounding box and reading-order index lets you chunk on real boundaries, keep tables atomic (never split), and cite a region of a page instead of a whole document. Parsing VLMs return this natively: Cohere Parse's <code>blocks</code> output, and Nemotron Parse 2.0's layout classes and boxes. With a frontier VLM you must request it with structured outputs and validate it.</p>
+</div>
+<div id="w-blocks"></div>
+<div class="text">
+  <div class="box" data-activity>
+    <h4>Try it: chunk on block boundaries</h4>
+    <p class="sub">A parsed page as typed blocks. Set a chunk size and compare chunking the flat Markdown by length with chunking the blocks. Block chunking never splits the table. The page and sizes are <span class="ex">example values</span>.</p>
+    <div class="row"><label>Chunk size (words)</label><input type="range" id="ck-n" min="10" max="60" value="25"><span class="val" id="ck-n-v"></span></div>
+    <div class="two"><div><b>Flat Markdown, cut every N words</b><div id="ck-a" style="font-size:12.5px"></div></div><div><b>Blocks, packed up to N words, tables kept whole</b><div id="ck-b" style="font-size:12.5px"></div></div></div>
+    <div class="say" id="ck-say"></div>
+  </div>
+
+  <h2 id="route">3. Tiered Parsing and Block-Level Locators</h2>
+  <p>Most pages in a real corpus are easy. Paying frontier-VLM prices for a <dfn>born-digital</dfn> PDF (one made by software, with a clean text layer) is waste. So route each page to the cheapest tier that passes validation.</p>
+  <p>MinerU 4.0 (September 16, 2026) builds this into the tool. It replaces backend selection with four quality tiers:</p>
+  <ul>
+    <li><b>flash:</b> no models; native PDF text and digital documents.</li>
+    <li><b>basic:</b> small OCR, formula and table models; runs on CPU.</li>
+    <li><b>standard:</b> small models plus a VLM; the default.</li>
+    <li><b>advanced:</b> more inference for hard documents.</li>
+  </ul>
+  <p>It also parses DOCX, PPTX, XLSX, EPUB, OFD, HTML and CSV natively, without converting to PDF. The guide's routing flowchart is built step by step below.</p>
+</div>
+<div id="w-route"></div>
+<div class="text">
+  <div class="box" data-activity>
+    <h4>Try it: route a corpus and price it</h4>
+    <p class="sub">Set the mix of pages in your corpus and the validation failure rate per tier. Failed pages escalate to a frontier VLM. Prices per 1,000 pages: text extraction taken as $0 (no models), small CPU models and the parsing VLM taken as the self-hosted figure of about $0.36, frontier Sonnet 5.5 / GPT-6.2 Sol at about $11. The mix and failure rates are <span class="ex">example values</span>.</p>
+    <div class="row"><label>Pages</label><input type="range" id="rt-n" min="1000" max="5000000" step="1000" value="1000000"><span class="val" id="rt-n-v"></span></div>
+    <div class="row"><label>Native text, simple layout (%)</label><input type="range" id="rt-a" min="0" max="100" value="60"><span class="val" id="rt-a-v"></span></div>
+    <div class="row"><label>Simple scans (%)</label><input type="range" id="rt-b" min="0" max="100" value="25"><span class="val" id="rt-b-v"></span></div>
+    <div class="row"><label>Validation failure rate (%)</label><input type="range" id="rt-f" min="0" max="30" value="5"><span class="val" id="rt-f-v"></span></div>
+    <div class="stats"><div class="stat"><div class="v" id="rt-1"></div><div class="l">complex pages</div></div><div class="stat"><div class="v" id="rt-2"></div><div class="l">escalated to frontier</div></div><div class="stat"><div class="v" id="rt-3"></div><div class="l">routed cost</div></div><div class="stat"><div class="v" id="rt-4"></div><div class="l">frontier for every page</div></div></div>
+    <div class="say" id="rt-say"></div>
+  </div>
+  <h3 class="sub" id="loc">Locators make citations verifiable</h3>
+  <ul>
+    <li>MinerU 4.0's <code>mineru</code> CLI (parse, read, find, search, watch) returns stable <dfn>locators</dfn>, addresses for one block, such as <code>doc:{id}/tier:{tier}/page:{page}/block:{block}</code>.</li>
+    <li>It reads long documents progressively: the first 10 pages plus a continuation request. So an agent can cite a block, and a reviewer can open exactly that region.</li>
+    <li>Parsing is local unless <code>--remote</code> is passed.</li>
+    <li>Docling followed the same direction with pluggable VLM backends: NVIDIA Nemotron Parse 2.0 in v2.128.0 (September 16), MinerU 2.5 Pro in v2.130.0 (September 22), and Nemotron 3.5 Parse in v2.141.0 (October 20). Run Docling 2.154.0 or later for the security fixes below.</li>
+    <li><b>Store the parser name, version and tier on every block.</b> Docling changed its reading-order algorithm in v2.132.0 (October 1, 2026). A parser upgrade can reorder text and move chunk boundaries, which silently changes retrieval. Re-parse a sample and diff before upgrading in production.</li>
+  </ul>
+  <div class="box" data-activity>
+    <h4>Try it: build and read a locator</h4>
+    <p class="sub">Fill in the parts; the tool builds the locator in MinerU's format and parses it back, the way a reviewer's tool would open the region. The IDs are <span class="ex">example values</span>.</p>
+    <div class="row"><label>Document ID</label><input type="text" id="lo-d" value="contract-2291" style="width:180px;padding:4px 6px"></div>
+    <div class="row"><label>Tier</label><select id="lo-t"><option>flash</option><option>basic</option><option selected>standard</option><option>advanced</option></select></div>
+    <div class="row"><label>Page</label><input type="number" id="lo-p" value="14" min="1" style="width:80px"></div>
+    <div class="row"><label>Block</label><input type="number" id="lo-b" value="3" min="0" style="width:80px"></div>
+    <div class="say" id="lo-say" style="font-family:Menlo,monospace;font-size:12.5px"></div>
+  </div>
+  <h3 class="sub" id="attack">Parser workers are an attack surface</h3>
+  <p>Untrusted office files and PDFs run through LibreOffice, image decoders and VLM preprocessors, so sandbox the workers like any code that handles hostile input. Three 2026 cases show three different ways in.</p>
+  <ul>
+    <li><b>The input folder.</b> Docling's CLI loaded a <code>.env</code> file (a settings file) from the working or parent folder, so an untrusted folder could run a program (GHSA-73f3-fm24-hwwp, high, versions 2.103.0 up to 2.154.0). Version 2.154.0 (November 26, 2026) fixes it. 2.151.1 and 2.154.0 also close a run of <dfn>parser bombs</dfn> (small files built to explode in size or time when parsed) and a path that sent embedded EPS pictures to Ghostscript. 2.159.0 (December 14) is current.</li>
+    <li><b>The bundled engine.</b> PaddleOCR-VL 1.8's serving images ship vLLM 0.19.0, and MinerU 4.4.0 pins vLLM <code>&gt;=0.29.0,&lt;0.31.0</code>. The vLLM security floor is 0.35.0, so upgrading the parser does not give you a patched engine. Keep these services off any network untrusted clients can reach, and cap page count and image size in front of them.</li>
+    <li><b>The node.</b> Reducto's self-hosted release v1.12.21 (October 29, 2026) fixed this one. On nodes where pods can reach the cloud <dfn>instance metadata service</dfn> (an internal address, 169.254.169.254, that hands out the machine's credentials) through IMDSv1, or IMDSv2 with a hop limit of 2, LibreOffice parsing of an untrusted document could reach the node's instance role. The fix is to set the IMDSv2 hop limit to 1, or block 169.254.169.254 from the namespace.</li>
+  </ul>
+  <p>Run parser pods with no metadata access, no node role, and <dfn>egress</dfn> (outbound network traffic) limited to where results go. Floors for the rest of the stack are in <a href="../12-security-and-access/03-patching-and-secure-defaults.html">Patching the AI Stack</a>.</p>
+</div>
+<div id="w-attack"></div>
+<div class="text">
+  <div class="box" data-activity>
+    <h4>Try it: is this parser deployment safe? <span class="score" id="ps-score"></span></h4>
+    <p class="sub">Each set-up is an <span class="ex">example value</span>.</p>
+    <div id="ps"></div>
+  </div>
+
+  <h2 id="order">4. Reading Order and Logical Structure</h2>
+  <div class="callout"><b>Important.</b> A common failure in naive RAG is breaking a paragraph across a column. Vision models avoid this by "seeing" the column <dfn>gutter</dfn> (the blank strip between columns) and sequencing the text correctly, unlike rule-based parsers that might read straight across both columns.</div>
+  <p>Parsing VLMs predict reading order as an explicit output, which you can check. For example, flag pages where the predicted order jumps between columns more than once. Frontier VLMs usually get it right but give you nothing to audit. So for multi-column legal and scientific documents, prefer a parser that emits an order index.</p>
+</div>
+<div id="w-order"></div>
+<div class="text">
+  <div class="box" data-activity>
+    <h4>Try it: audit a predicted reading order</h4>
+    <p class="sub">A two-column page has six blocks: L1, L2, L3 in the left column and R1, R2, R3 in the right. Click the blocks in the order a parser predicted. The tool counts how often the order jumps between columns and applies the guide's check: more than one jump gets flagged. The page is an <span class="ex">example value</span>.</p>
+    <div id="ro-blocks" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;max-width:420px;margin:8px 0"></div>
+    <div class="row"><button id="ro-reset">Clear order</button> <button id="ro-good">Load a correct order</button> <button id="ro-bad">Load a straight-across order</button></div>
+    <div class="say" id="ro-say"></div>
+  </div>
+
+  <h2 id="scans">5. Handling Low-Quality Scans and Handwriting</h2>
+  <p>Modern vision models cope far better than character-level OCR with:</p>
+  <ul>
+    <li><b>Skew and rotation:</b> usually handled without a <dfn>deskew</dfn> pass (straightening the image first), though a cheap deskew still helps small parsing models.</li>
+    <li><b>Bleed-through:</b> semantic context helps the model ignore text showing through from the back of the page.</li>
+    <li><b>Handwritten annotations:</b> can be extracted into a separate <code>annotations</code> field.</li>
+  </ul>
+  <p><b>Coping well still leaves room for errors.</b> On degraded pages the dangerous failure is a fluent, plausible transcription of text that is not there. For high-stakes fields (amounts, dates, IDs), run a classic OCR pass as a cross-check, and flag tokens the VLM produced that OCR cannot find on the page. Route low-confidence handwriting to human review rather than trusting any single model.</p>
+</div>
+<div id="w-cross"></div>
+<div class="text">
+  <div class="box" data-activity>
+    <h4>Try it: cross-check the VLM against OCR</h4>
+    <p class="sub">Edit what each pass read from the same invoice. The tool flags every number or ID the VLM produced that the OCR pass cannot find on the page. Both texts are <span class="ex">example values</span>.</p>
+    <div class="row"><label>OCR pass</label><input type="text" id="xc-o" value="Invoice INV-4471 Date 2026-11-03 Total 1,284.50 EUR" style="flex:1;font-size:13.5px;padding:5px 8px;border:1px solid #bbb;border-radius:5px"></div>
+    <div class="row"><label>VLM transcription</label><input type="text" id="xc-v" value="Invoice INV-4471, dated 2026-11-08, total 1,284.50 EUR, PO 99812" style="flex:1;font-size:13.5px;padding:5px 8px;border:1px solid #bbb;border-radius:5px"></div>
+    <div class="say" id="xc-say"></div>
+  </div>
+
+  <h2 id="cost">6. Cost and Latency Tradeoffs</h2>
+  <p>Frontier rows assume about 1.7K input tokens (page image plus prompt) and 800 output tokens per page at December 16, 2026 list prices, before reasoning tokens. <dfn>Batch APIs</dfn> (send many requests to run later at a discount) halve them. Image token counts differ by model and resolution, so measure your own pages before trusting any row.</p>
+  <table class="plain sortable" id="cost-t">
+    <tr><th>Option</th><th>Use case</th><th>Throughput</th><th>Cost (1K pages)</th></tr>
+    <tr><td><b>Self-hosted parsing VLM</b> (MinerU, PaddleOCR-VL, Nemotron 3.5 Parse, DeepSeek-OCR 2)</td><td>PII-sensitive, on-prem, high volume</td><td>Varies by model; for scale, jina-ocr-v1 reports 2.57 pages/s on one A100 at concurrency 32 (vendor-reported)</td><td data-v="0.36">GPU $/hr ÷ (pages/s × 3.6); about $0.36 at $3.20/GPU-hr (Silicon Data H100 index, December 15, 2026) and 2.5 pages/s, at full utilization</td></tr>
+    <tr><td><b>Cohere Parse API</b></td><td>Managed specialist parser</td><td>4.5 pages/s per GPU; 36 pages/s per 8×H100 node (vendor-reported)</td><td data-v="1.5">$1.50</td></tr>
+    <tr><td><b>Mistral OCR 4.1 API</b></td><td>Managed specialist parser</td><td>Not published</td><td data-v="4">$4 ($0.40 cached)</td></tr>
+    <tr><td><b>DeepSeek OCR API</b></td><td>Lowest managed price, where residency allows</td><td>Not published</td><td data-v="0.225">$0.225</td></tr>
+    <tr><td><b>GPT-6 Luna / Claude Haiku 5.5</b></td><td>Cheap general-purpose trial; check tables and invented text first</td><td>Measure it</td><td data-v="0.6">~$0.6</td></tr>
+    <tr><td><b>Gemini 3.8 Flash</b></td><td>High-volume frontier fallback</td><td>1–2 s / page</td><td data-v="4">~$4 at the intro price; ~$9 from January 1, 2027, the same as Gemini 4 Hydrogen</td></tr>
+    <tr><td><b>Claude Sonnet 5.5 / GPT-6.2 Sol</b></td><td>Hard pages, legal precision</td><td>3–5 s / page</td><td data-v="11">~$11</td></tr>
+    <tr><td><b>Claude Opus 5.5</b></td><td>Hardest pages only</td><td>3–5 s / page</td><td data-v="23">~$23</td></tr>
+  </table>
+  <p>Where does the self-hosted formula come from? A GPU running at 2.5 pages per second handles 2.5 × 3,600 = 9,000 pages an hour, which is 9 thousand-page units. So the cost per 1,000 pages is $3.20 ÷ 9 = $0.36. The "× 3.6" in the formula is 3,600 seconds ÷ 1,000 pages.</p>
+  <p>Cohere also sells single-tenant deployment (Model Vault). It says this cuts inference cost 23% against the API at 50% GPU utilization, and up to 61% at full utilization (vendor-reported). The utilization caveat applies to every self-hosted row: a GPU pool sized for peak ingestion and idle the rest of the day costs several times the full-utilization number.</p>
+  <div class="box" data-activity>
+    <h4>Try it: the self-hosted cost formula, with utilization</h4>
+    <p class="sub">The defaults are the guide's figures ($3.20 per GPU-hour, 2.5 pages per second). Utilization is the share of paid GPU time spent parsing; at 50% you pay for twice the hours.</p>
+    <div class="row"><label>GPU price ($/hour)</label><input type="number" id="sh-g" value="3.20" step="0.1" min="0"></div>
+    <div class="row"><label>Pages per second per GPU</label><input type="range" id="sh-p" min="0.5" max="10" step="0.05" value="2.5"><span class="val" id="sh-p-v"></span></div>
+    <div class="row"><label>Utilization (%)</label><input type="range" id="sh-u" min="5" max="100" value="100"><span class="val" id="sh-u-v"></span></div>
+    <div class="row"><label>Pages per month</label><input type="range" id="sh-n" min="10000" max="10000000" step="10000" value="5000000"><span class="val" id="sh-n-v"></span></div>
+    <div class="stats"><div class="stat"><div class="v" id="sh-1"></div><div class="l">per 1,000 pages</div></div><div class="stat"><div class="v" id="sh-2"></div><div class="l">GPU-hours paid</div></div><div class="stat"><div class="v" id="sh-3"></div><div class="l">per month</div></div><div class="stat"><div class="v" id="sh-4"></div><div class="l">Cohere Parse API, same pages</div></div></div>
+    <div class="say" id="sh-say"></div>
+  </div>
+  <p>The Python below recomputes the guide's 5M-page comparison from interview question 3 (the Luna price is $0.10 / $0.50 per 1M input/output tokens, from that answer). You can change any number and run it again.</p>
+  <div class="code" data-src="py-cost" data-name="parse_costs.py"></div>
+
+  <h2 id="questions">7. Interview Questions</h2>
+  <p>Open each question, think first, then read the answer. Your "understood" marks are saved in this browser. Understood so far: <b id="und-n">0</b> of 3.</p>
+<section class="qcard" id="q1" data-q="1">
+<div class="qhead"><span class="qn">Q1</span><h3>Why would you still use AWS Textract or Azure AI Document Intelligence when vision LLMs exist?</h3></div>
+<div class="qbody">
+  <div class="think">What does an OCR service give you that a VLM does not, and how does it fail differently? Is there one old argument that no longer holds?<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">Three reasons survive: word-level geometry with confidence; a failure mode that misreads but does not invent (so it can check the VLM); and procurement or compliance. One does not: "OCR is better at structure" (Textract 53.3, Document AI 57.3 vs about 78–84). So go hybrid: OCR for words and geometry, VLM for structure, cross-check between them.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>Three reasons survive, and one does not.</b></li>
+    <li><b>Word-level geometry with confidence scores.</b> Redaction tools, form-field mapping and human review screens need a box and a confidence for every word. Parsing VLMs now give block-level boxes and reading order, so the "only OCR gives you boxes" argument has narrowed to word-level work.</li>
+    <li><b>Failure mode.</b> OCR misreads characters, but it does not invent fluent text. For compliance workloads, use OCR output as a check on the VLM: any VLM token that OCR cannot find on the page gets flagged.</li>
+    <li><b>Procurement and compliance.</b> A managed, certified service inside the existing cloud contract is sometimes the only thing a regulated buyer can approve quickly.</li>
+    <li><b>What no longer holds:</b> "OCR services are better at structure". On Cohere's vendor-run ParseBench, Textract averaged 53.3 and Google Document AI 57.3, against roughly 78 to 84 for specialist parsers and frontier models.</li>
+    <li><b>So the pattern is hybrid:</b> OCR for words and geometry, a VLM for structure, and a cross-check between them.</li>
+  </ol>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">Which tasks need word-level boxes?</div></div><div class="back">Redaction, form-field mapping and human review screens.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Does Textract’s 53.3 mean it cannot read?</div></div><div class="back">No. ParseBench rewards tables, reading order and structure more than raw character accuracy.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="2"><div class="q">Which argument for OCR services no longer holds?</div>
+    <button class="opt">Word-level geometry</button><button class="opt">It does not invent text</button><button class="opt">OCR services are better at structure</button><button class="opt">Procurement and compliance</button>
+    <div class="fb">On ParseBench they trail parsers and frontier models by twenty-plus points.</div></div>
+</div></section>
+<section class="qcard" id="q2" data-q="2">
+<div class="qhead"><span class="qn">Q2</span><h3>How do you handle a 500-page PDF with vision models efficiently?</h3></div>
+<div class="qbody">
+  <div class="think">Not every page needs the same model, and pages can be processed at the same time. What limits how parallel you can go?<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">A routed, parallel map-reduce. Route: native-text pages skip the VLM, the rest go to a parsing VLM, failures escalate. Map: 50 workers × 10 pages, 10–20 s each instead of 8–17 minutes, if rate limits and payload caps allow. Consolidate: stitch blocks and split tables across pages. Index: store blocks with page, box and locator.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>The pattern:</b> a routed, parallel <dfn>map-reduce</dfn> (split the work into pieces, process them in parallel, then combine the results).</li>
+    <li><b>Route.</b> Pages with a clean native text layer skip the vision model entirely. The rest go to a parsing VLM, and only pages that fail validation escalate to a frontier model.</li>
+    <li><b>Map.</b> Spin up parallel workers (AWS Lambda, Modal, or a GPU pool) that process 10 pages each. With 50 workers at 1–2 seconds per page, each worker finishes in 10–20 seconds. Wall-clock time drops from 8–17 minutes sequential to well under a minute.</li>
+    <li><b>The limits.</b> That only works if the provider's rate limits allow 50 concurrent requests and each request fits the payload cap. Caps differ by platform: Anthropic raised the first-party Claude API's Messages and Token Counting limit from 32 MB to 128 MB on October 28, 2026, while Google-managed Agent Platform limits Claude payloads to 30 MB. A gateway that fails over between them must batch page images to the smallest cap.</li>
+    <li><b>Consolidate.</b> A final pass stitches blocks across page boundaries, repairs tables split over two pages, and checks header continuity.</li>
+    <li><b>Index.</b> Store blocks with page, box and locator metadata, so every chunk can cite its source region.</li>
+  </ol>
+  <div id="w-mapreduce"></div>
+  <div class="box">
+    <h4>Try it: plan the map step</h4>
+    <p class="sub">The defaults are the guide's: 500 pages, 10 pages per worker, 50 workers, 1–2 seconds per page. Page image size is an <span class="ex">example value</span>. The payload caps are the guide's 128 MB (first-party Claude API) and 30 MB (Google-managed Agent Platform).</p>
+    <div class="row"><label>Pages</label><input type="range" id="mr-n" min="50" max="2000" step="50" value="500"><span class="val" id="mr-n-v"></span></div>
+    <div class="row"><label>Pages per worker</label><input type="range" id="mr-k" min="1" max="50" value="10"><span class="val" id="mr-k-v"></span></div>
+    <div class="row"><label>Concurrency allowed by rate limits</label><input type="range" id="mr-c" min="1" max="200" value="50"><span class="val" id="mr-c-v"></span></div>
+    <div class="row"><label>Seconds per page</label><input type="range" id="mr-s" min="1" max="5" step="0.5" value="1.5"><span class="val" id="mr-s-v"></span></div>
+    <div class="row"><label>MB per page image</label><input type="range" id="mr-m" min="0.5" max="10" step="0.5" value="2.5"><span class="val" id="mr-m-v"></span></div>
+    <div class="row"><label>Gateway fails over to</label><select id="mr-g"><option value="128">first-party Claude API only (128 MB)</option><option value="30">both, so the smallest cap: 30 MB</option></select></div>
+    <div class="stats"><div class="stat"><div class="v" id="mr-1"></div><div class="l">workers needed</div></div><div class="stat"><div class="v" id="mr-2"></div><div class="l">sequential time</div></div><div class="stat"><div class="v" id="mr-3"></div><div class="l">parallel wall-clock</div></div><div class="stat"><div class="v" id="mr-4"></div><div class="l">payload per request</div></div></div>
+    <div class="say" id="mr-say"></div>
+  </div>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">What breaks if you skip the consolidate step?</div></div><div class="back">Tables split over two pages stay split, blocks cut at page breaks stay cut, and header continuity is never checked.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Why does failover change batch size?</div></div><div class="back">Each request must fit the smallest payload cap among the platforms it might go to (30 MB rather than 128 MB).</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="1"><div class="q">500 pages at 1–2 s per page, done one at a time, takes about…</div>
+    <button class="opt">10–20 seconds</button><button class="opt">8–17 minutes</button><button class="opt">1 hour</button><button class="opt">2 seconds</button>
+    <div class="fb">500 × 1 s = 500 s ≈ 8.3 min; 500 × 2 s = 1,000 s ≈ 16.7 min.</div></div>
+</div></section>
+<section class="qcard" id="q3" data-q="3">
+<div class="qhead"><span class="qn">Q3</span><h3>You need to parse 5M pages a month for RAG ingestion. Frontier VLM, specialist API, or self-hosted?</h3></div>
+<div class="qbody">
+  <div class="think">Price each option at 5M pages, then ask whether you need to pick only one.<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">Price all, then route. Frontier for everything: about $57K (Sonnet 5.5 / GPT-6.2 Sol) or $21K rising to $43K (Gemini 3.8 Flash). Cheap general model: about $3K. Cohere Parse: $7,500. Self-hosted: about 556 GPU-hours, roughly $1,800 at full utilization, licence permitting. Design: self-host or specialist for the bulk, validate every page, escalate about 5% (250K pages, under $3K) to frontier. Bake off on 500 of your own pages first.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>Price all three, then route instead of picking one.</b></li>
+    <li><b>Frontier VLM for everything:</b> about $57K a month on Claude Sonnet 5.5 or GPT-6.2 Sol at list price (roughly half with a Batch API). Or about $21K on Gemini 3.8 Flash at its intro price, doubling to about $43K when the intro price ends on January 1, 2027. From then Gemini 4 Hydrogen lists at the same price, so test that instead.</li>
+    <li><b>Cheap general model:</b> GPT-6 Luna or Claude Haiku 5.5 at $0.10 / $0.50 per 1M tokens comes to about $3K on the same token assumption: (1,700 × $0.10 + 800 × $0.50) ÷ 1M = $0.00057 per page, × 5M = $2,850. That undercuts most specialist APIs, so it earns a place in the <dfn>bake-off</dfn> (a side-by-side test), but price says nothing about merged cells or invented text.</li>
+    <li><b>Specialist API:</b> 5M pages at Cohere Parse's $1.50 per 1,000 is 5,000 × $1.50 = $7,500 a month.</li>
+    <li><b>Self-hosted parsing VLM:</b> at 2.5 pages per second per GPU, 5M pages is 5,000,000 ÷ 2.5 ÷ 3,600 = about 556 GPU-hours. That is roughly $1,800 a month at the $3.20 per H100-hour Silicon Data index (December 15, 2026, up from $2.97 on November 5), assuming full utilization.</li>
+    <li>Real self-hosted cost is higher once the pool is sized for peak and someone owns it. The licence must also allow commercial use; jina-ocr-v1's CC BY-NC 4.0 does not.</li>
+    <li><b>The design.</b> Self-host or use the specialist API for the bulk, validate every page, and escalate the few percent that fail (charts, handwriting, dense tables) to a frontier model. At 5% escalation that is 250K frontier pages: 250 × $11 = $2,750, under $3K a month.</li>
+    <li><b>Before committing,</b> run 500 of your own pages through each option. The frontier-versus-specialist comparison (ParseBench) is vendor-run, and its five-point frontier advantage may or may not show up on your documents.</li>
+  </ol>
+  <div id="w-5m"></div>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">Why is the self-hosted figure a floor?</div></div><div class="back">It assumes full utilization. A pool sized for peak and idle the rest of the day costs several times more, plus someone has to own it.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">What happens to Gemini 3.8 Flash on January 1, 2027?</div></div><div class="back">The intro price ends: about $21K becomes about $43K, the same list price as Gemini 4 Hydrogen.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="3"><div class="q">At 5% escalation of 5M pages to a frontier model at ~$11 per 1,000, the frontier bill is about…</div>
+    <button class="opt">$57,000</button><button class="opt">$7,500</button><button class="opt">$21,000</button><button class="opt">$2,750</button>
+    <div class="fb">5% × 5M = 250K pages = 250 × $11 = $2,750.</div></div>
+</div></section>
+
+  <h2 id="quiz">8. Quiz <span class="score" id="quiz-score"></span></h2>
+  <div id="quiz"></div>
+  <h2 id="summary">Summary</h2>
+  <div class="summary"><ul>
+    <li>Three tiers: classic OCR (word boxes, does not invent), parsing VLMs (blocks, explicit reading order, cheap), frontier VLMs (best structure on the vendor-run benchmark, costliest, fluent failures).</li>
+    <li>Check the licence before the benchmark: “open weights” ranges from Apache 2.0 to non-commercial and revenue-capped terms.</li>
+    <li>Ask for typed blocks with page, box and reading-order index; route each page to the cheapest tier that validates; store locators and the parser name, version and tier.</li>
+    <li>Sandbox parser workers: patched versions, no metadata access or node role, limited egress, caps on page count and image size.</li>
+    <li>Cross-check high-stakes fields with OCR, send low-confidence handwriting to humans, and price options per 1,000 pages at your own volume and utilization.</li></ul></div>
+  <h2 id="refs">References</h2>
+  <ul class="refs">
+    <li>Cohere. "Introducing Cohere Parse" and changelog (August 2026)</li>
+    <li>Jina AI. "jina-ocr-v1: Faster Document Parsing on Low-Budget GPUs" and model card (September 2026)</li>
+    <li>OpenDataLab. MinerU 4.0 release notes (September 2026) and <a href="https://github.com/opendatalab/MinerU/releases/tag/mineru-4.4.0-released">MinerU 4.4.0</a> (December 2026)</li>
+    <li>NVIDIA. Nemotron Parse 2.0 model card (August 2026) and <a href="https://huggingface.co/nvidia/Nemotron-3.5-Parse">Nemotron 3.5 Parse model card</a> (October 2026)</li>
+    <li><a href="https://docs.mistral.ai/getting-started/changelog">Mistral changelog</a> (OCR 4.1; OCR 4.0 retired September 30, 2026)</li>
+    <li><a href="https://docs.reducto.ai/changelog">Reducto changelog</a> (v1.12.21 security advisory, October 29, 2026)</li>
+    <li>Docling. Release notes, v2.128.0 to v2.159.0 (September to December 2026) and advisory <a href="https://github.com/docling-project/docling/security/advisories/GHSA-73f3-fm24-hwwp">GHSA-73f3-fm24-hwwp</a></li>
+    <li><a href="https://github.com/PaddlePaddle/PaddleOCR/releases/tag/v3.8.0">PaddleOCR 3.8.0 release</a> (PaddleOCR-VL-1.8, December 3, 2026)</li>
+    <li><a href="https://api-docs.deepseek.com/quick_start/pricing/">DeepSeek API pricing</a> (file parsing and OCR)</li>
+    <li>OpenDataLab. OmniDocBench (v1.6)</li>
+    <li>Allen Institute for AI. olmOCR-Bench</li>
+  </ul>
+  <p>Related: <a href="../06-retrieval-systems/12-multimodal-rag.html">Multi-Modal RAG</a> · <a href="../16-case-studies/10-document-intelligence.html">Case Study: Document Intelligence</a></p>
+</div>
+</div>
+<script id="py-cost" type="text/plain">
+PAGES = 5_000_000          # pages per month
+IN_TOK, OUT_TOK = 1700, 800 # per page (guide's assumption)
+
+def per_page_tokens(in_price, out_price):   # prices in $ per 1M tokens
+    return (IN_TOK * in_price + OUT_TOK * out_price) / 1_000_000
+
+options = {}
+options["Sonnet 5.5 / GPT-6.2 Sol (~$11 per 1K pages)"] = PAGES / 1000 * 11
+options["Gemini 3.8 Flash, intro (~$4.2 per 1K)"]      = PAGES / 1000 * 4.2
+options["GPT-6 Luna / Haiku 5.5 ($0.10/$0.50)"]       = PAGES * per_page_tokens(0.10, 0.50)
+options["Cohere Parse ($1.50 per 1K)"]                = PAGES / 1000 * 1.50
+
+gpu_price, pages_per_s = 3.20, 2.5
+gpu_hours = PAGES / pages_per_s / 3600
+options["Self-hosted parsing VLM (full utilization)"] = gpu_hours * gpu_price
+
+for name, cost in options.items():
+    print(f"{name:48s} ${cost:>10,.0f} / month")
+print("(The guide quotes about $57K for Sonnet 5.5 / GPT-6.2 Sol from exact token prices;")
+print(" the rounded ~$11 per 1,000 pages used here gives $55K.)")
+
+print(f"\nSelf-hosted: {PAGES:,} / {pages_per_s} / 3600 = {gpu_hours:,.1f} GPU-hours")
+print(f"Per 1,000 pages: {gpu_price} / ({pages_per_s} x 3.6) = ${gpu_price / (pages_per_s * 3.6):.2f}")
+
+escalate = 0.05
+frontier = PAGES * escalate / 1000 * 11
+print(f"\nRouted design: bulk self-hosted + {escalate:.0%} escalated to frontier")
+print(f"  frontier pages {PAGES * escalate:,.0f} -> ${frontier:,.0f}")
+print(f"  total about ${gpu_hours * gpu_price + frontier:,.0f} / month (before peak sizing and staff)")
+</script>
+<script>
+/* ================= shared helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const fmt=(n,d=0)=>Number(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+const SPEEDS=[['Slow',4200],['Normal',2600],['Fast',1300]];
+function makeWidget(id,title,W,H,slides){
+  const root=document.getElementById(id); root.className='wrap'; root.dataset.activity='';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next or Play, or press the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work"></div></div><div class="caption"></div>
+   <footer><span><button class="restart">&#8635; Start again</button> <button class="play">&#9654; Play</button> <select class="speed" aria-label="Play speed">${SPEEDS.map(([l,ms])=>`<option value="${ms}"${l==='Normal'?' selected':''}>${l}</option>`).join('')}</select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0,timer=null;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${s.svg.replace(/#AHH\)/g,'#ahh-'+id+')').replace(/#AH\)/g,'#ah-'+id+')')}</svg>`;
+    q('.work').innerHTML=s.panel||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  function stop(){if(timer)clearInterval(timer);timer=null;q('.play').innerHTML='&#9654; Play'}
+  function tick(){show(cur+1);if(cur>=slides.length-1)stop()}
+  function play(){if(cur>=slides.length-1)show(0);q('.play').innerHTML='&#10074;&#10074; Pause';timer=setInterval(tick,+q('.speed').value)}
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1),stop,get cur(){return cur},get n(){return slides.length},get playing(){return !!timer}};
+  q('.next').onclick=()=>{ACTIVE.w=api;stop();show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;stop();show(cur-1)};q('.restart').onclick=()=>{stop();show(0)};
+  q('.play').onclick=()=>{ACTIVE.w=api;timer?stop():play()};
+  q('.speed').onchange=()=>{if(timer){clearInterval(timer);timer=setInterval(tick,+q('.speed').value)}};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0); root._api=api; return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+/* ================= SVG drawing helpers ================= */
+function box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"${o.dash?' stroke-dasharray="5 4"':''}/>`;
+  const lh=o.lh||14,y0=o.top?y+16:y+h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${i===0?(o.fs||12):(o.fs2||11)}" font-weight="${i===0?600:400}" fill="${o.color||'#222'}">${esc(l)}</text>`});
+  return t+'</g>'}
+function region(x,y,w,h,title,hot,o={}){return `<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${o.fill||'none'}" stroke="${hot?'#e91e63':(o.stroke||'#bbb')}" stroke-dasharray="4 4" stroke-width="${hot?2:1}"/><text x="${x+8}" y="${y+15}" font-size="11" fill="${hot?'#e91e63':'#777'}" font-weight="600">${esc(title)}</text></g>`}
+function arrow(x1,y1,x2,y2,hot,dash){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+function pathArrow(d,hot,dash){return `<path d="${d}" fill="none" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+function label(x,y,t,o={}){return `<text x="${x}" y="${y}" font-size="${o.fs||12}" fill="${o.hot?'#e91e63':(o.fill||'#444')}" font-weight="${o.bold||o.hot?600:400}" text-anchor="${o.anchor||'start'}" class="${o.hot?'pop':''}">${o.raw?t:esc(t)}</text>`}
+// horizontal bar: grows from the left when hot
+function hbar(x,y,w,h,frac,hot,color){const ww=Math.max(0,Math.min(1,frac))*w;return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f1f1f5"/><rect x="${x}" y="${y}" width="${ww}" height="${h}" rx="3" fill="${hot?'#e91e63':(color||'#7e57c2')}" class="${hot?'grow':''}"/>`}
+// vertical bar: grows from the bottom when hot
+function vbar(x,base,w,hgt,hot,color){return `<rect x="${x}" y="${base-hgt}" width="${w}" height="${Math.max(0,hgt)}" rx="3" fill="${hot?'#e91e63':(color||'#7e57c2')}" class="${hot?'growv':''}"/>`}
+function cell(x,y,w,h,t,hot,o={}){return `<g class="${hot?(o.fly?'fly':'pop'):''}"${o.fly?` style="--dx:${o.fly[0]}px;--dy:${o.fly[1]}px"`:''}><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${hot?'#ffc9de':(o.fill||'#f5f3ff')}" stroke="${hot?'#e91e63':(o.stroke||'#9c8fe0')}" stroke-width="${hot?2:1}" rx="${o.rx||0}"/><text x="${x+w/2}" y="${y+h/2+4}" text-anchor="middle" font-family="${o.mono===false?'inherit':'Menlo,monospace'}" font-size="${o.fs||11.5}" fill="#222">${esc(t)}</text></g>`}
+/* flow walkthrough: nodes appear step by step. N: key->[x,y,w,h,lines,opts]; R: key->[x,y,w,h,title]; E: key->[x1,y1,x2,y2] | 'M..path' (prefix '~' for dashed) */
+function flowWalk(id,title,W,H,N,E,steps,R={}){const on=new Set();const slides=[];
+  steps.forEach(st=>{(st.add||[]).forEach(k=>on.add(k));(st.drop||[]).forEach(k=>on.delete(k));const hot=new Set(st.hot||st.add||[]);let g='';
+    on.forEach(k=>{if(R[k]){const [x,y,w,h,t,o]=R[k];g+=region(x,y,w,h,t,hot.has(k),o||{})}});
+    on.forEach(k=>{if(E[k]){let e=E[k],dash=false;if(typeof e==='string'&&e[0]==='~'){dash=true;e=e.slice(1)}if(Array.isArray(e)&&e[4]==='~')dash=true;g+=typeof e==='string'?pathArrow(e,hot.has(k),dash):arrow(e[0],e[1],e[2],e[3],hot.has(k),dash)}});
+    on.forEach(k=>{if(N[k]){const [x,y,w,h,l,o]=N[k];g+=box(x,y,w,h,l,hot.has(k),o||{})}});
+    if(st.extra)g+=st.extra;slides.push({svg:g,caption:st.c,panel:st.p})});
+  return makeWidget(id,title,W,H,slides)}
+// builder for custom walkthroughs: snap(caption,hot,panel) copies the state
+function builder(){const S={};const out=[];return {S,out,snap(caption,hot,panel){out.push({S:JSON.parse(JSON.stringify(S)),caption,hot:new Set(hot||[]),panel})}}}
+function buildWalk(id,title,W,H,b,render){return makeWidget(id,title,W,H,b.out.map(s=>({svg:render(s.S,s.hot),caption:s.caption,panel:s.panel})))}
+const T=(rows,hotRow)=>`<table>${rows.map((r,i)=>`<tr class="${i===hotRow?'hot':''}">${r.map((c,j)=>i===0&&rows.header!==false?`<th>${c}</th>`:`<td class="${j>0&&/^[\d$~≈.,×%\-\s]+/.test(String(c))?'num':''}">${c}</td>`).join('')}</tr>`).join('')}</table>`;
+const P=(h,body)=>`<h3>${h}</h3>${body}`;
+const F=(lines,hotIdx)=>lines.map((t,i)=>`<div class="f${hotIdx==='*'||(hotIdx||[]).includes(i)?' hot':''}">${t}</div>`).join('');
+/* ================= page-wide interactive basics ================= */
+function initBasics(PAGE_KEY){
+  const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+  window.markDone=function(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}};
+  document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,select'))markDone(e.target)});
+  document.addEventListener('input',e=>markDone(e.target));
+  $$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+  $$('.tabs').forEach(root=>{const bs=$$(':scope>.tabbar button',root),ps=$$(':scope>.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})});
+  $$('.think .reveal').forEach(b=>b.onclick=()=>b.closest('.think').classList.toggle('on'));
+  // inline one-question checks: <div class="mcq check" data-ans="i"> with .opt buttons and .fb
+  $$('.mcq.check').forEach(d=>{const ans=+d.dataset.ans,fb=d.querySelector('.fb'),why=fb.innerHTML;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');fb.innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why})});
+  // sortable + filterable tables
+  $$('table.sortable').forEach(t=>{const ths=$$('th',t.rows[0]);let dir={};
+    ths.forEach((th,c)=>th.onclick=()=>{const rows=[...t.rows].slice(1);dir[c]=!dir[c];const key=r=>{const v=r.cells[c].dataset.v??r.cells[c].textContent;const n=parseFloat(String(v).replace(/[^0-9.\-]/g,''));return isNaN(n)?String(v).toLowerCase():n};
+      rows.sort((a,b)=>{const x=key(a),y=key(b);return (x>y?1:x<y?-1:0)*(dir[c]?1:-1)});rows.forEach(r=>t.tBodies[0].appendChild(r))})});
+  $$('input.filter').forEach(inp=>inp.addEventListener('input',()=>{const t=document.getElementById(inp.dataset.for);const v=inp.value.trim().toLowerCase();let n=0;
+    [...t.rows].slice(1).forEach(r=>{const hit=!v||r.textContent.toLowerCase().includes(v);r.classList.toggle('hide',!hit);if(hit)n++});const c=document.getElementById(inp.dataset.for+'-n');if(c)c.textContent=v?`${n} of ${t.rows.length-1} rows match`:''}));
+  // question cards + "mark as understood" saved in localStorage
+  const KEY='sg-'+PAGE_KEY+'-understood';let und=[];try{und=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){und=[]}
+  const cards=$$('.qcard');
+  cards.forEach(c=>{const n=c.dataset.q;const h=c.querySelector('.qhead');h.insertAdjacentHTML('beforeend','<span class="tog">open ▾</span>');
+    h.onclick=()=>{c.classList.toggle('open');h.querySelector('.tog').textContent=c.classList.contains('open')?'close ▴':'open ▾'};
+    const btn=document.createElement('button');btn.className='understood-btn';c.querySelector('.qbody').appendChild(btn);
+    btn.onclick=()=>{const i=und.indexOf(n);if(i<0)und.push(n);else und.splice(i,1);try{localStorage.setItem(KEY,JSON.stringify(und))}catch(e){}paint()}});
+  function paint(){cards.forEach(c=>{const on=und.includes(c.dataset.q);c.classList.toggle('understood',on);c.querySelector('.understood-btn').textContent=on?'✓ Understood (click to undo)':'Mark as understood'});
+    const u=$('#und-n');if(u)u.textContent=cards.filter(c=>und.includes(c.dataset.q)).length}
+  paint();
+  if(location.hash){const c=document.getElementById(location.hash.slice(1));if(c&&c.classList.contains('qcard')){c.classList.add('open');setTimeout(()=>c.scrollIntoView(),0)}}
+}
+// multiple-choice quiz: Q = [[question, [options], answerIndex, why], ...]
+function quiz(rootSel,scoreSel,Q){let right=0,done=0;const root=$(rootSel);
+  Q.forEach(([q,opts,ans,why],qi)=>{const d=document.createElement('div');d.className='mcq';d.innerHTML=`<div class="q">${qi+1}. ${q}</div>`+opts.map(o=>`<button class="opt">${o}</button>`).join('')+`<div class="fb"></div>`;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');done++;if(i===ans)right++;b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');
+      d.querySelector('.fb').innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;$(scoreSel).textContent=`(${right} of ${done} right)`});root.appendChild(d)})}
+// sort / classify game: items = [[html, answerIndex, why], ...], choices = button labels
+function classify(rootSel,scoreSel,choices,items){let right=0,done=0;const root=$(rootSel);
+  items.forEach(([t,ans,why])=>{const d=document.createElement('div');d.className='item';d.innerHTML=`<div class="top"><span>${t}</span><span class="btns">${choices.map(c=>`<button>${c}</button>`).join('')}</span></div><div class="why"></div>`;
+    $$('button',d).forEach((b,i)=>b.onclick=()=>{if(d.dataset.a)return;d.dataset.a=1;done++;const ok=i===ans;if(ok)right++;d.classList.add(ok?'right':'wrong');b.style.fontWeight='700';
+      d.querySelector('.why').innerHTML=(ok?'✅ Right. ':`❌ The answer is "${choices[ans]}". `)+why;$(scoreSel).textContent=`${right} of ${done} right`});root.appendChild(d)})}
+// slider helper: wire inputs to a value label (id+'-v') and a recompute function
+function sliders(ids,fmtv,up){function run(){ids.forEach(id=>{const v=document.getElementById(id+'-v');if(v)v.textContent=fmtv[id]?fmtv[id](+document.getElementById(id).value):document.getElementById(id).value});up()}
+  ids.forEach(id=>document.getElementById(id).addEventListener('input',run));run();return run}
+/* ================= Python in the browser ================= */
+let PY=null,PYLOAD=null;
+function loadPy(out){if(PY)return Promise.resolve(PY);if(PYLOAD)return PYLOAD;out.textContent='Loading Python in your browser. The first time takes 10 to 20 seconds…';
+  PYLOAD=(async()=>{await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+    PY=await loadPyodide();return PY})();return PYLOAD}
+function initCode(){$$('.code').forEach(el=>{const src=document.getElementById(el.dataset.src).textContent.replace(/^\n/,'');
+  el.innerHTML=`<div class="bar"><span>${el.dataset.name||'main.py'} · Python 3</span><span><button class="reset">Reset</button> <button class="run primary">Run</button></span></div><textarea spellcheck="false" rows="${el.dataset.rows||src.split('\n').length+1}"></textarea><pre class="out">Press Run to see the output.</pre>`;
+  const ta=el.querySelector('textarea'),out=el.querySelector('.out'),run=el.querySelector('.run');ta.value=src;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  el.querySelector('.reset').onclick=()=>{ta.value=src;out.textContent='Press Run to see the output.'};
+  run.onclick=async()=>{run.disabled=true;try{const p=await loadPy(out);let buf='';p.setStdout({batched:t=>{buf+=t+'\n'}});p.setStderr({batched:t=>{buf+=t+'\n'}});out.textContent='Running…';
+    try{await p.runPythonAsync(ta.value)}catch(err){buf+=String(err.message||err)}out.textContent=buf||'(no output)'}catch(err){out.textContent=String(err.message||err)}run.disabled=false}})}
+
+
+</script>
+<script>
+/* ===== W1 ParseBench ===== */
+(function(){const b=builder(),S=b.S;S.r=[];
+ const R=[['GPT-5.5',84.4,'#7e57c2','f'],['Claude Opus 4.8',84.3,'#7e57c2','f'],['Gemini 3.5 Flash',81.8,'#7e57c2','f'],['Cohere Parse',79.2,'#26a69a','p'],['LlamaParse (cost-effective)',78.3,'#26a69a','p'],['Google Document AI',57.3,'#90a4ae','o'],['AWS Textract',53.3,'#90a4ae','o']];
+ function render(s,hot){let g=label(20,18,'ParseBench average (Cohere-run, August 2026, vendor-run)',{fs:11.5,fill:'#777'});
+  s.r.forEach(i=>{const [n,v,c]=R[i],y=30+i*34;g+=label(20,y+15,n,{fs:12,bold:true,hot:hot.has('r'+i)});g+=hbar(200,y+2,320,18,v/100,hot.has('r'+i),c);g+=label(530,y+16,v.toFixed(1),{fs:12,bold:true,hot:hot.has('r'+i)})});
+  if(s.note)g+=label(20,282,s.note,{fs:12.5,bold:true,hot:hot.has('note')});return g}
+ b.snap('Cohere ran ParseBench, a document-parsing benchmark, for its own launch. Here are its averages, one model at a time.',[]);
+ S.r=[0,1];b.snap('The top frontier models: GPT-5.5 at 84.4 and Claude Opus 4.8 at 84.3.',['r0','r1']);
+ S.r=[0,1,2];b.snap('Gemini 3.5 Flash, a fast frontier tier, scored 81.8.',['r2']);
+ S.r=[0,1,2,3];b.snap('Cohere Parse, the specialist parsing VLM, scored 79.2.',['r3']);
+ S.note='Frontier lead: 84.4 − 79.2 = 5.2 points';b.snap('So the top frontier models lead Cohere Parse by about five points.',['note']);
+ S.note='';S.r=[0,1,2,3,4];b.snap('LlamaParse in cost-effective mode scored 78.3.',['r4']);
+ S.r=[0,1,2,3,4,5];b.snap('Google Document AI, a classic OCR service, scored 57.3: 21.9 points below Cohere Parse.',['r5']);
+ S.r=[0,1,2,3,4,5,6];b.snap('AWS Textract scored 53.3: 25.9 points below Cohere Parse.',['r6']);
+ S.note='Rewards tables, reading order, structure: not “Textract cannot read”';b.snap('The benchmark rewards tables, reading order and structured output more than raw character accuracy. Do not read the gap as “Textract cannot read”.',['note']);
+ S.note='Vendor-run: test on your own pages';b.snap('It is also vendor-run, so test on your own documents before believing any of these gaps.',['note']);
+ buildWalk('w-bench','ParseBench: how big is the quality gap?',580,295,b,render)})();
+/* ===== licence ===== */
+sliders(['lc-r','lc-u'],{'lc-r':v=>'$'+v+'M','lc-u':v=>v+'M'},function(){const c=+$('#lc-c').value,r=+$('#lc-r').value,u=+$('#lc-u').value,d=+$('#lc-d').value;
+ const L=[['DeepSeek-OCR 2 (Apache 2.0)',true,''],['Chandra OCR 2 weights',!c||(r<2&&!d),!c?'research/personal use':d?'competes with Datalab’s API':r<2?'startup under $2M':'over $2M: paid licence'],['Surya OCR 2 weights',!c||r<5,!c?'research/personal use':r<5?'startup under $5M':'over $5M: paid licence'],['jina-ocr-v1 (CC BY-NC 4.0)',!c,!c?'non-commercial use':'commercial use needs a licence'],['MinerU 4.x',!(c&&(u>100||r/12>20)),u>100?'over 100M monthly active users: separate licence':(r/12>20?'over $20M monthly revenue: separate licence':'allowed; online services must credit MinerU')],['Nemotron 3.5 Parse (OpenMDW-1.1)',true,'check the licence text; open']];
+ $('#lc-out').innerHTML=L.map(([n,ok,w])=>`<div style="margin:4px 0;padding:5px 8px;border-left:4px solid ${ok?'#26a69a':'#e53935'};background:${ok?'#f1f8f6':'#fdf1f1'};font-size:13.5px"><b>${n}</b>: ${ok?'✓ usable':'✗ not usable as-is'}${w?' · '+w:''}</div>`).join('')+`<p class="sub" style="font-size:12.5px">MinerU’s $20M is monthly revenue; the slider is funding or revenue, so the tool treats it as annual and divides by 12 (an assumption).</p>`});
+['lc-c','lc-d'].forEach(i=>$('#'+i).addEventListener('change',()=>$('#lc-r').dispatchEvent(new Event('input'))));
+/* ===== W2 blocks ===== */
+(function(){const b=builder(),S=b.S;S.k=0;
+ const B=[['heading',40,20,460,26,'1. Payment terms'],['paragraph',40,54,460,46,'The buyer pays within 30 days…'],['table',40,108,460,70,'Table: fee schedule (3 rows)'],['caption',40,184,460,20,'Table 1: fees by tier'],['figure',40,212,220,60,'Figure: signature block']];
+ function render(s,hot){let g=`<rect x="20" y="10" width="500" height="280" fill="#fff" stroke="#bbb"/>`;
+  if(s.k===0)g+=label(270,150,'PDF page (example)',{anchor:'middle',fs:13,fill:'#999'});
+  if(s.k>=1&&s.k<3)g+=`<rect x="20" y="10" width="500" height="280" fill="#eceff1" class="${s.k===1?'pop':''}"/>`+label(270,150,s.k===1?'Rasterized: the page is now pixels':'Model reads the image',{anchor:'middle',fs:13,bold:true,hot:true});
+  if(s.k>=3){B.slice(0,s.k>=4?5:5).forEach(([t,x,y,w,h,txt],i)=>{const sh=s.k>=4;g+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${sh?'#f5f3ff':'#fafafa'}" stroke="${sh&&hot.has('b')?'#e91e63':'#9c8fe0'}" stroke-dasharray="${sh?'':'3 3'}"/>`+label(x+6,y+15,txt,{fs:11.5});if(sh)g+=label(x+w-4,y+13,`${t} · #${i+1}`,{fs:10,anchor:'end',fill:'#e91e63',bold:true})})}
+  if(s.k===3)g+=box(540,20,90,130,['Markdown','# 1. Payment','The buyer…','| fee | …|'],hot.has('md'),{fill:'#fff3e0',stroke:'#ffb74d',top:true,lh:18,fs2:10});
+  if(s.k>=5)g+=box(540,20,90,180,['Block 3','type: table','page: 4','box: 40,108,','460×70','order: 3'],hot.has('j'),{fill:'#e8f5e9',stroke:'#43a047',top:true,lh:18,fs2:10.5});
+  if(s.note)g+=label(20,310,s.note,{fs:12.5,bold:true,hot:hot.has('note')});return g}
+ b.snap('Start from one PDF page. If it has a usable native text layer, the next step may not be needed at all.',[]);
+ S.k=1;b.snap('Step 1, rasterize: the page is drawn as an image.',[]);
+ S.k=2;b.snap('Step 2, visual prompting: the model is asked to transcribe the page into GitHub-flavored Markdown, keeping tables and headers.',[]);
+ S.k=3;b.snap('Step 3, structured recovery: the model uses where things sit to rebuild the hierarchy. The basic output is Markdown.',['md']);
+ S.k=4;b.snap('For RAG, ask for typed blocks instead: heading, paragraph, table, caption, figure, each with a reading-order number.',['b']);
+ S.k=5;b.snap('Each block carries its page number, bounding box and reading-order index.',['j']);
+ S.note='Chunk on real boundaries; keep the table whole';b.snap('With blocks you chunk on real boundaries and keep tables atomic.',['note']);
+ S.note='Cite “page 4, block 3” instead of the whole document';b.snap('You can cite one region of one page instead of the whole document.',['note','j']);
+ S.note='Parsing VLMs: native · frontier VLMs: request + validate';b.snap('Parsing VLMs return blocks natively (Cohere Parse blocks, Nemotron Parse layout classes). With a frontier VLM, request them with structured outputs and validate.',['note']);
+ buildWalk('w-blocks','Screenshot-to-Markdown, and why blocks are better',640,320,b,render)})();
+(function(){const BL=[['h','Payment terms'],['p','The buyer pays each invoice within thirty days of receipt. Late payments carry interest at the agreed rate.'],['t','| Tier | Fee | Discount | Basic | 10 | 0 | Pro | 25 | 5 | Max | 60 | 10 |'],['c','Table 1: fees by tier'],['p','Disputes are raised in writing within ten days, and the parties meet to resolve them.']];
+ sliders(['ck-n'],{},function(){const n=+$('#ck-n').value;const words=BL.flatMap(([t,x])=>x.split(' ').map(w=>[w,t]));
+  const A=[];for(let i=0;i<words.length;i+=n)A.push(words.slice(i,i+n));
+  const splitT=A.filter(c=>c.some(w=>w[1]==='t')).length;
+  const Bc=[];let cur=[],cn=0;BL.forEach(([t,x])=>{const w=x.split(' ').length;if(cn+w>n&&cur.length){Bc.push(cur);cur=[];cn=0}cur.push([t,x]);cn+=w});if(cur.length)Bc.push(cur);
+  $('#ck-a').innerHTML=A.map((c,i)=>`<div style="margin:3px 0;padding:3px;border:1px solid ${c.some(w=>w[1]==='t')&&splitT>1?'#e53935':'#ccc'};border-radius:4px">${i+1}. ${esc(c.map(w=>w[0]).join(' '))}</div>`).join('');
+  $('#ck-b').innerHTML=Bc.map((c,i)=>`<div style="margin:3px 0;padding:3px;border:1px solid #43a047;border-radius:4px">${i+1}. ${c.map(([t,x])=>`<i>[${t}]</i> ${esc(x)}`).join(' ')}</div>`).join('');
+  const s=$('#ck-say');s.className='say'+(splitT>1?' bad':'');s.innerHTML=`Flat chunking made ${A.length} chunks; the table is spread across <b>${splitT}</b> of them${splitT>1?', so no single chunk holds the whole table':''}. Block chunking made ${Bc.length} chunks, and the table block stays in one chunk even when it is larger than N.`})})();
+/* ===== W3 routing ===== */
+(function(){
+ const N={p:[250,10,140,32,['Page'],{fill:'#fff',stroke:'#bbb'}],
+  t:[200,58,240,44,['Native text layer and','simple layout?'],{fill:'#fff3e0',stroke:'#ffb74d'}],
+  f:[20,128,170,44,['Text extraction,','no models'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  s:[230,128,180,44,['Simple scan or','complex layout?'],{fill:'#fff3e0',stroke:'#ffb74d'}],
+  b:[200,200,180,52,['Small OCR / table /','formula models, CPU'],{fill:'#f5f3ff'}],
+  v:[420,200,210,52,['Parsing VLM: MinerU standard,','Cohere Parse, Nemotron,','PaddleOCR-VL'],{fill:'#e3f2fd',stroke:'#64b5f6',lh:13}],
+  q:[150,282,330,52,['Validation passes? tables parse,','reading order sane, no empty or','garbled blocks'],{fill:'#fff3e0',stroke:'#ffb74d',lh:13}],
+  o:[20,366,280,40,['Blocks + boxes + locators → index'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  x:[340,366,290,40,['Escalate page: advanced or frontier'],{fill:'#fdf1f1',stroke:'#e57373'}]};
+ const E={a:[320,42,320,56],y1:'M200,80 C140,85 110,100 105,126',n1:[320,102,320,126],s1:[290,172,290,198],s2:'M410,150 C500,150 525,170 525,198',f1:'M105,172 C105,250 140,290 148,300',b1:[290,252,300,280],v1:'M525,252 C525,270 500,290 482,300',ok:[220,334,160,364],no:[420,334,480,364],xo:'M340,386 L302,386'};
+ flowWalk('w-route','Route each page to the cheapest tier that passes',650,412,N,E,[
+  {add:['p'],c:'Each page is routed on its own. Most pages in a real corpus are easy.'},
+  {add:['t','a'],c:'First question: does the page have a native text layer and a simple layout?'},
+  {add:['f','y1'],c:'Yes: extract the text directly, no models at all. In MinerU this is the flash tier.'},
+  {add:['s','n1'],c:'No: is it a simple scan or a complex layout?'},
+  {add:['b','s1'],c:'A simple scan goes to small OCR, table and formula models that run on CPU. MinerU calls this basic.'},
+  {add:['v','s2'],c:'A complex layout goes to a parsing VLM: MinerU standard, Cohere Parse, Nemotron Parse or PaddleOCR-VL.'},
+  {add:['q','f1','b1','v1'],c:'Every path ends at validation: do tables parse, is the reading order sane, are there empty or garbled blocks?'},
+  {add:['o','ok'],c:'A page that passes goes on as blocks, boxes and locators to the chunker and index.'},
+  {add:['x','no'],c:'A page that fails escalates to the advanced tier or a frontier VLM.'},
+  {add:['xo'],c:'The escalated result joins the same output. Only the hard pages ever pay frontier prices.'}
+ ])})();
+sliders(['rt-n','rt-a','rt-b','rt-f'],{'rt-n':v=>fmt(v),'rt-a':v=>v+'%','rt-b':v=>v+'%','rt-f':v=>v+'%'},function(){const n=+$('#rt-n').value;let a=+$('#rt-a').value,bb=+$('#rt-b').value;if(a+bb>100)bb=100-a;const f=+$('#rt-f').value/100;const c=100-a-bb;
+ const pa=n*a/100,pb=n*bb/100,pc=n*c/100;const esc2=(pa+pb+pc)*f;const cost=(pb+pc)/1000*0.36+esc2/1000*11;const all=n/1000*11;
+ $('#rt-1').textContent=fmt(pc);$('#rt-2').textContent=fmt(esc2);$('#rt-3').textContent='$'+fmt(cost);$('#rt-4').textContent='$'+fmt(all);
+ $('#rt-say').innerHTML=`${a}% text-layer pages (${fmt(pa)}) cost $0. ${bb}% simple scans and ${c}% complex pages (${fmt(pb+pc)}) × $0.36 per 1,000 = $${fmt((pb+pc)/1000*0.36)}. ${fmt(f*100)}% fail validation and escalate: ${fmt(esc2)} × $11 per 1,000 = $${fmt(esc2/1000*11)}. Routed total <b>$${fmt(cost)}</b>, against <b>$${fmt(all)}</b> for frontier on every page.`+(a+(+$('#rt-b').value)>100?' (Simple scans were capped so the shares add up to 100%.)':'')});
+/* ===== locator ===== */
+(function(){function up(){const d=$('#lo-d').value.trim()||'doc',t=$('#lo-t').value,p=$('#lo-p').value,bk=$('#lo-b').value;const L=`doc:${d}/tier:${t}/page:${p}/block:${bk}`;
+ const m=L.match(/^doc:([^/]+)\/tier:(\w+)\/page:(\d+)\/block:(\d+)$/);
+ $('#lo-say').innerHTML=`locator: <b>${esc(L)}</b><br>`+(m?`parsed back → document ${esc(m[1])}, parsed at tier ${m[2]}, page ${m[3]}, block ${m[4]}. A reviewer opens exactly that region.`:'This locator does not parse: IDs must not contain “/”.')}
+ ['lo-d','lo-p','lo-b'].forEach(i=>$('#'+i).addEventListener('input',up));$('#lo-t').addEventListener('change',up);up()})();
+/* ===== W4 attack ===== */
+(function(){
+ const N={f:[20,30,170,44,['Untrusted file','PDF, DOCX, image'],{fill:'#fff',stroke:'#bbb'}],
+  w:[230,30,180,44,['Parser worker','LibreOffice, decoders, VLM'],{fill:'#f5f3ff'}],
+  a1:[20,110,190,58,['1. Input folder: Docling','CLI loaded .env → runs a','program (fixed 2.154.0)'],{fill:'#fdf1f1',stroke:'#e57373',lh:14}],
+  a2:[225,110,190,58,['2. Bundled engine: vLLM','0.19.0 / <0.31.0, floor','is 0.35.0'],{fill:'#fdf1f1',stroke:'#e57373',lh:14}],
+  a3:[430,110,200,58,['3. Node: pod reaches','169.254.169.254 → node’s','instance role (Reducto)'],{fill:'#fdf1f1',stroke:'#e57373',lh:14}],
+  d1:[20,200,190,58,['Patch Docling ≥ 2.154.0','(2.159.0 current)'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  d2:[225,200,190,58,['Keep off untrusted networks;','cap pages and image size'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  d3:[430,200,200,58,['IMDSv2 hop limit 1 or','block 169.254.169.254'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  s:[90,290,470,40,['Sandbox: no metadata access, no node role, egress only to results'],{fill:'#e3f2fd',stroke:'#64b5f6'}]};
+ const E={e0:[190,52,228,52],e1:[260,74,115,108],e2:[320,74,320,108],e3:[380,74,530,108],g1:[115,168,115,198],g2:[320,168,320,198],g3:[530,168,530,198],h:[325,258,325,288]};
+ flowWalk('w-attack','Three ways into a parser worker, and the fixes',650,340,N,E,[
+  {add:['f'],c:'A parser receives a file nobody has checked: a PDF, an office file or an image.'},
+  {add:['w','e0'],c:'The worker runs it through LibreOffice, image decoders and VLM preprocessors. That is code handling hostile input.'},
+  {add:['a1','e1'],c:'Way in 1, the input folder: Docling’s CLI loaded a .env file from the working or parent folder, so an untrusted folder could run a program.'},
+  {add:['d1','g1'],c:'Fixed in Docling 2.154.0, which also closes parser bombs and an EPS-to-Ghostscript path. 2.159.0 is current.'},
+  {add:['a2','e2'],c:'Way in 2, the bundled engine: PaddleOCR-VL 1.8 ships vLLM 0.19.0 and MinerU 4.4.0 pins vLLM below 0.31.0, under the 0.35.0 floor.'},
+  {add:['d2','g2'],c:'Upgrading the parser does not patch the engine, so keep these services off untrusted networks and cap page count and image size.'},
+  {add:['a3','e3'],c:'Way in 3, the node: where pods could reach the instance metadata service, LibreOffice parsing an untrusted document could reach the node’s instance role.'},
+  {add:['d3','g3'],c:'Reducto v1.12.21 fixed it. The general fix: IMDSv2 hop limit 1, or block 169.254.169.254 from the namespace.'},
+  {add:['s','h'],c:'So run every parser pod with no metadata access, no node role, and egress limited to where results go.'}
+ ])})();
+classify('#ps','#ps-score',['Safe','Unsafe'],[
+ ['Docling 2.159.0 parsing user uploads in a sandboxed pod.',0,'Current version, sandboxed.'],
+ ['Docling 2.120 CLI run inside a folder of files received from customers.',1,'Inside the vulnerable range (2.103.0 up to 2.154.0): a .env in the folder could run a program.'],
+ ['MinerU 4.4.0 with its pinned vLLM, exposed to the public internet.',1,'Its vLLM is below the 0.35.0 floor; keep it off networks untrusted clients reach.'],
+ ['Parser pods on nodes with IMDSv2 hop limit 2.',1,'Pods can reach the metadata service; set hop limit 1 or block 169.254.169.254.'],
+ ['Parser pods with no node role, metadata blocked, egress only to the results bucket.',0,'That is the guide’s pod posture.'],
+ ['PaddleOCR-VL 1.8 behind a gateway that caps page count and image size, on an internal network.',0,'Isolated, with caps in front.']]);
+/* ===== W5 order ===== */
+(function(){const b=builder(),S=b.S;S.seq=[];S.mode='';
+ const P={L1:[40,40],L2:[40,110],L3:[40,180],R1:[300,40],R2:[300,110],R3:[300,180]};
+ function render(s,hot){let g=`<line x1="270" y1="30" x2="270" y2="240" stroke="#ddd" stroke-dasharray="4 4"/>`+label(270,262,'column gutter',{anchor:'middle',fs:11,fill:'#999'});
+  Object.entries(P).forEach(([k,[x,y]])=>{g+=box(x,y,200,50,[k+': '+(k[0]==='L'?'left':'right')+' column text'],hot.has(k),{fill:'#f5f3ff'})});
+  const clip=(ax,ay,bx,by)=>{const dx=bx-ax,dy=by-ay;const f=Math.min(dx?100/Math.abs(dx):1e9,dy?25/Math.abs(dy):1e9);return [ax+dx*f,ay+dy*f]};
+  for(let i=0;i<s.seq.length-1;i++){const A=P[s.seq[i]],C=P[s.seq[i+1]];const ax=A[0]+100,ay=A[1]+25,cx=C[0]+100,cy=C[1]+25;const [x1,y1]=clip(ax,ay,cx,cy),[x2,y2]=clip(cx,cy,ax,ay);g+=arrow(x1,y1,x2,y2,i===s.seq.length-2)}
+  s.seq.forEach((k,i)=>{const [x,y]=P[k];g+=`<circle cx="${x+12}" cy="${y+12}" r="10" fill="#e91e63"/><text x="${x+12}" y="${y+16}" text-anchor="middle" font-size="11" fill="#fff" font-weight="700">${i+1}</text>`});
+  if(s.note)g+=label(20,290,s.note,{fs:12.5,bold:true,hot:hot.has('note')});return g}
+ b.snap('A two-column page: three blocks in each column, with a blank gutter between them. The page is an example value.',[]);
+ S.mode='rule';S.seq=['L1','R1'];b.snap('A rule-based parser reading straight across goes from L1 to R1, jumping the gutter.',['R1']);
+ S.seq=['L1','R1','L2','R2'];b.snap('It keeps zig-zagging: L2, then R2.',['R2']);
+ S.seq=['L1','R1','L2','R2','L3','R3'];S.note='5 jumps across the gutter: paragraphs broken';b.snap('Every paragraph is now broken across the two columns. Chunks built from this text mix unrelated sentences.',['note']);
+ S.note='';S.mode='vlm';S.seq=['L1','L2'];b.snap('A vision model “sees” the gutter and reads down the left column first: L1, then L2.',['L2']);
+ S.seq=['L1','L2','L3','R1'];b.snap('After L3 it moves to the top of the right column. That is one jump, the expected one.',['R1']);
+ S.seq=['L1','L2','L3','R1','R2','R3'];S.note='1 jump: passes the audit';b.snap('A parsing VLM outputs this order as an explicit index, so a check can count the jumps.',['note']);
+ S.note='Rule: flag pages with more than one column jump';b.snap('The guide’s audit: flag pages where the predicted order jumps between columns more than once. Frontier VLMs give no index to audit.',['note']);
+ buildWalk('w-order','Reading order on a two-column page',560,300,b,render)})();
+(function(){let seq=[];const K=['L1','R1','L2','R2','L3','R3'];
+ function draw(){$('#ro-blocks').innerHTML=K.map(k=>{const i=seq.indexOf(k);return `<button class="rob" data-k="${k}" style="padding:14px;${i>=0?'background:#ffc9de;border-color:#e91e63':''}">${k}${i>=0?' → #'+(i+1):''}</button>`}).join('');
+  $$('.rob').forEach(b=>b.onclick=()=>{if(!seq.includes(b.dataset.k))seq.push(b.dataset.k);draw()});
+  let j=0;for(let i=1;i<seq.length;i++)if(seq[i][0]!==seq[i-1][0])j++;const s=$('#ro-say');
+  s.className='say'+(j>1?' bad':'');s.innerHTML=seq.length?`Order: ${seq.join(' → ')}. Column jumps: <b>${j}</b>. `+(j>1?'More than one jump: <b>flag this page</b> for review.':seq.length===6?'At most one jump: the order passes the audit.':'Keep clicking to finish the order.'):'Click the blocks in the order the parser predicted.'}
+ $('#ro-reset').onclick=()=>{seq=[];draw()};$('#ro-good').onclick=()=>{seq=['L1','L2','L3','R1','R2','R3'];draw()};$('#ro-bad').onclick=()=>{seq=['L1','R1','L2','R2','L3','R3'];draw()};draw()})();
+/* ===== W6 cross-check ===== */
+(function(){const b=builder(),S=b.S;S.k=0;
+ const O=['INV-4471','2026-11-03','1,284.50'],V=['INV-4471','2026-11-08','1,284.50','PO 99812'];
+ function render(s,hot){let g=`<rect x="20" y="20" width="260" height="120" fill="#eceff1" stroke="#bbb"/>`+label(150,50,'Degraded scan (example)',{anchor:'middle',fs:12,fill:'#777'})+label(150,80,'INV-4471   2026-11-0?',{anchor:'middle',fs:13,bold:true,fill:'#555'})+label(150,105,'Total 1,284.50',{anchor:'middle',fs:13,bold:true,fill:'#555'});
+  if(s.k>=1){g+=label(310,30,'VLM transcription',{fs:12,bold:true});V.forEach((t,i)=>{const flag=s.k>=4&&!O.includes(t);g+=cell(310+i*80,40,76,30,t,hot.has('v'+i)||flag,{mono:true,fs:10.5,rx:4,fill:flag?'#ffcdd2':'#e3f2fd'})})}
+  if(s.k>=3){g+=label(310,100,'OCR pass',{fs:12,bold:true});O.forEach((t,i)=>{g+=cell(310+i*80,110,76,30,t,hot.has('o'+i),{mono:true,fs:10.5,rx:4,fill:'#f5f5f5'})})}
+  if(s.note)g+=label(20,180,s.note,{fs:12.5,bold:true,hot:hot.has('note')});return g}
+ b.snap('A degraded scan of an invoice. The date’s last digit is smudged. All values are example values.',[]);
+ S.k=1;b.snap('The VLM returns a fluent, complete transcription.',['v0','v1','v2','v3']);
+ S.k=2;b.snap('It reads the date as 2026-11-08 and also adds a purchase order number that is not on the page. That is the dangerous failure: fluent, plausible, wrong.',['v1','v3']);
+ S.k=3;b.snap('For high-stakes fields, run a classic OCR pass on the same page. OCR misreads characters but does not invent text.',['o0','o1','o2']);
+ S.k=4;b.snap('Flag every VLM token the OCR pass cannot find on the page. Here: the date 2026-11-08 and “PO 99812”.',[]);
+ S.note='Flagged fields → human review';b.snap('Flagged amounts, dates and IDs, and any low-confidence handwriting, go to a human instead of trusting one model.',['note']);
+ S.note='Coping with bad scans still leaves errors';b.snap('VLMs cope well with skew, rotation and bleed-through, yet on degraded pages they still make errors.',['note']);
+ S.note='Handwritten notes → a separate annotations field';b.snap('Handwritten annotations can be extracted into a separate annotations field, so they never mix with the printed text.',['note']);
+ buildWalk('w-cross','Cross-checking a VLM with an OCR pass',640,195,b,render)})();
+(function(){function toks(t){return (t.match(/[A-Z]{2,}-?\d+|\d[\d,.\-]*\d|\b[A-Z]{2,}\s?\d+/g)||[]).map(x=>x.replace(/[.,]$/,''))}
+ function up(){const o=$('#xc-o').value,v=$('#xc-v').value;const tv=toks(v);const flag=tv.filter(t=>!o.includes(t));const s=$('#xc-say');s.className='say'+(flag.length?' bad':'');
+  s.innerHTML=`High-stakes tokens in the VLM output: ${tv.map(t=>flag.includes(t)?`<b style="color:#c62828">${esc(t)} ✗</b>`:`${esc(t)} ✓`).join(', ')||'none'}.<br>`+(flag.length?`${flag.length} token(s) not found by OCR on the page → send to human review.`:'Every token the VLM produced also appears in the OCR pass.')}
+ ['xc-o','xc-v'].forEach(i=>$('#'+i).addEventListener('input',up));up()})();
+/* ===== self-hosted ===== */
+sliders(['sh-p','sh-u','sh-n'],{'sh-p':v=>v.toFixed(2),'sh-u':v=>v+'%','sh-n':v=>fmt(v)},function(){const g=+$('#sh-g').value||0,p=+$('#sh-p').value,u=+$('#sh-u').value/100,n=+$('#sh-n').value;
+ const per=g/(p*3.6)/u,hrs=n/p/3600/u,mon=hrs*g,co=n/1000*1.5;
+ $('#sh-1').textContent='$'+fmt(per,2);$('#sh-2').textContent=fmt(hrs,1);$('#sh-3').textContent='$'+fmt(mon);$('#sh-4').textContent='$'+fmt(co);
+ const s=$('#sh-say');s.className='say'+(mon>co?' bad':'');s.innerHTML=`$${g} ÷ (${p} × 3.6) = $${fmt(g/(p*3.6),3)} per 1,000 pages at full use; at ${fmt(u*100)}% utilization that becomes $${fmt(per,3)}. ${fmt(n)} pages ÷ ${p} ÷ 3,600 ÷ ${fmt(u*100)}% = ${fmt(hrs,1)} GPU-hours = <b>$${fmt(mon)}</b> a month, against <b>$${fmt(co)}</b> for Cohere Parse’s API. `+(mon>co?'At this utilization the API is cheaper.':'Self-hosting is cheaper here, before staff time.')});
+$('#sh-g').addEventListener('input',()=>$('#sh-p').dispatchEvent(new Event('input')));
+/* ===== W7 map-reduce ===== */
+(function(){const b=builder(),S=b.S;S.k=0;
+ function render(s,hot){let g='';g+=box(20,20,120,40,['500-page PDF'],hot.has('pdf'),{fill:'#fff',stroke:'#bbb'});
+  if(s.k>=1){g+=box(170,20,160,40,['Route each page'],hot.has('r'),{fill:'#fff3e0',stroke:'#ffb74d'});g+=arrow(140,40,168,40,hot.has('r'))}
+  if(s.k>=2){for(let i=0;i<50;i++){const x=20+(i%25)*24,y=90+Math.floor(i/25)*26;g+=`<rect x="${x}" y="${y}" width="20" height="20" rx="3" fill="${s.k>=3?'#c8e6c9':'#d1c4e9'}" stroke="${hot.has('w')?'#e91e63':'#fff'}" class="${hot.has('w')?'pop':''}"/>`}g+=label(20,160,s.k>=3?'50 workers × 10 pages, done in 10–20 s each':'50 workers, 10 pages each',{fs:12,bold:true,hot:hot.has('w')})}
+  if(s.k>=4){g+=label(20,190,'Sequential: 500 × 1–2 s = 500–1,000 s ≈ 8–17 min',{fs:12,fill:'#777'});g+=hbar(20,198,560,14,1,false,'#90a4ae');g+=label(20,232,'Parallel: 10 pages × 1–2 s = 10–20 s',{fs:12,bold:true,hot:hot.has('t')});g+=hbar(20,240,560,14,20/1000,hot.has('t'),'#26a69a')}
+  if(s.k>=5)g+=box(20,270,280,40,['Rate limit: 50 concurrent? Payload cap?'],hot.has('cap'),{fill:'#fdf1f1',stroke:'#e57373'});
+  if(s.k>=6)g+=box(320,270,280,40,['Consolidate: stitch blocks, fix split tables'],hot.has('c'),{fill:'#e3f2fd',stroke:'#64b5f6'});
+  if(s.k>=7)g+=box(170,322,280,36,['Index blocks with page, box, locator'],hot.has('i'),{fill:'#e8f5e9',stroke:'#43a047'});return g}
+ b.snap('The job: a 500-page PDF.',['pdf']);
+ S.k=1;b.snap('Route first: native-text pages skip the vision model; the rest go to a parsing VLM; validation failures escalate.',['r']);
+ S.k=2;b.snap('Map: split the pages over 50 parallel workers (Lambda, Modal or a GPU pool), 10 pages each.',['w']);
+ S.k=3;b.snap('At 1–2 seconds per page, each worker finishes its 10 pages in 10–20 seconds.',['w']);
+ S.k=4;b.snap('One worker doing all 500 pages would take 500–1,000 seconds, about 8–17 minutes. In parallel it is well under a minute.',['t'],P('Time',F(['500 × 1 s = 500 s ≈ 8.3 min','500 × 2 s = 1,000 s ≈ 16.7 min','10 × 1–2 s = 10–20 s'],'*')));
+ S.k=5;b.snap('Only if the provider allows 50 concurrent requests and each fits the payload cap: 128 MB on the first-party Claude API, 30 MB via Google-managed Agent Platform.',['cap']);
+ S.k=6;b.snap('Consolidate: stitch blocks across page breaks, repair tables split over two pages, check header continuity.',['c']);
+ S.k=7;b.snap('Index: store every block with page, box and locator metadata, so each chunk can cite its source region.',['i']);
+ buildWalk('w-mapreduce','A routed, parallel map-reduce over 500 pages',620,365,b,render)})();
+sliders(['mr-n','mr-k','mr-c','mr-s','mr-m'],{'mr-n':v=>fmt(v),'mr-k':v=>v,'mr-c':v=>v,'mr-s':v=>v+' s','mr-m':v=>v+' MB'},function(){const n=+$('#mr-n').value,k=+$('#mr-k').value,c=+$('#mr-c').value,s=+$('#mr-s').value,m=+$('#mr-m').value,cap=+$('#mr-g').value;
+ const w=Math.ceil(n/k),waves=Math.ceil(w/c),seq=n*s,par=waves*k*s,pay=k*m;
+ $('#mr-1').textContent=fmt(w);$('#mr-2').textContent=fmt(seq/60,1)+' min';$('#mr-3').textContent=fmt(par)+' s';$('#mr-4').textContent=fmt(pay,1)+' MB';
+ const over=pay>cap;const per=Math.floor(cap/m);const el=$('#mr-say');el.className='say'+(over?' bad':'');
+ el.innerHTML=`${fmt(n)} pages ÷ ${k} = ${fmt(w)} workers; with ${c} allowed at once that is ${waves} wave(s) × ${k} pages × ${s} s = <b>${fmt(par)} s</b>, against ${fmt(n)} × ${s} s = ${fmt(seq)} s sequential. Each request carries ${k} × ${m} MB = ${fmt(pay,1)} MB against a ${cap} MB cap. `+(over?`<b>Too big</b>: at most ${per} page(s) fit per request.`:'It fits.')});
+$('#mr-g').addEventListener('change',()=>$('#mr-n').dispatchEvent(new Event('input')));
+/* ===== W8 5M ===== */
+(function(){const b=builder(),S=b.S;S.r=[];
+ const R={fr:['Frontier for all: Sonnet 5.5 / GPT-6.2 Sol',57000,'#e53935'],g2:['Gemini 3.8 Flash after Jan 1, 2027',43000,'#ef9a9a'],gf:['Gemini 3.8 Flash, intro price',21000,'#ef9a9a'],co:['Cohere Parse API',7500,'#26a69a'],lu:['GPT-6 Luna / Haiku 5.5',2850,'#7e57c2'],sh:['Self-hosted parsing VLM (full use)',1778,'#43a047'],rt:['Routed: self-hosted + 5% to frontier',4528,'#43a047']};
+ function render(s,hot){let g=label(20,18,'5M pages per month, $ per month (guide’s figures and arithmetic)',{fs:11.5,fill:'#777'});s.r.forEach((k,i)=>{const [l,v,c]=R[k],y=30+i*38;g+=label(20,y+13,l,{fs:12,bold:true,hot:hot.has(k)});g+=hbar(300,y,240,18,v/57000,hot.has(k),c);g+=label(548,y+14,'$'+fmt(v),{fs:12,bold:true,hot:hot.has(k)})});
+  if(s.note)g+=label(20,310,s.note,{fs:12.5,bold:true,hot:hot.has('note')});return g}
+ b.snap('The task: 5 million pages a month for RAG ingestion. Price every option first.',[]);
+ S.r=['fr'];b.snap('A frontier VLM for every page: about $57K a month on Claude Sonnet 5.5 or GPT-6.2 Sol at list price; roughly half with a Batch API.',['fr']);
+ S.r=['fr','g2','gf'];b.snap('Gemini 3.8 Flash: about $21K at the intro price, doubling to about $43K when it ends on January 1, 2027.',['gf','g2']);
+ S.r=['fr','g2','gf','co'];b.snap('Cohere Parse: 5,000 × $1.50 = $7,500 a month.',['co']);
+ S.r=['fr','g2','gf','co','lu'];b.snap('GPT-6 Luna or Claude Haiku 5.5: (1,700 × $0.10 + 800 × $0.50) ÷ 1M × 5M = $2,850. Cheap, but check merged cells and invented text.',['lu']);
+ S.r=['fr','g2','gf','co','lu','sh'];b.snap('Self-hosted: 5M ÷ 2.5 ÷ 3,600 = 556 GPU-hours × $3.20 = about $1,800, at full utilization and with a licence that allows commercial use.',['sh']);
+ S.r=['fr','g2','gf','co','lu','sh','rt'];b.snap('The design routes: bulk self-hosted, 5% escalated. 250K pages × $11 per 1,000 = $2,750, so about $4.5K in total.',['rt'],P('Routed',F(['5% × 5M = 250,000 pages','250 × $11 = $2,750','$1,778 + $2,750 ≈ $4,528'],'*')));
+ S.note='Then bake off 500 of your own pages';b.snap('Before committing, run 500 of your own pages through each option: ParseBench’s five-point frontier lead is vendor-run.',['note']);
+ buildWalk('w-5m','Pricing 5M pages a month',640,320,b,render)})();
+quiz('#quiz','#quiz-score',[
+ ['Which tier gives per-word boxes with confidence scores?',['Classic OCR engines','Parsing VLMs','Frontier VLMs','None'],0,'Parsing VLMs give per-block boxes; frontier VLMs are not a per-word audit layer.'],
+ ['On ParseBench, how far did the top frontier models lead Cohere Parse?',['About 5 points','About 25 points','About 50 points','They trailed'],0,'84.4 vs 79.2.'],
+ ['Which parser’s licence rules out commercial use without a licence?',['DeepSeek-OCR 2','jina-ocr-v1 (CC BY-NC 4.0)','MinerU','Cohere Parse'],1,'Check the licence before the benchmark.'],
+ ['Why pin mistral-ocr-4-1 instead of mistral-ocr-latest?',['It is cheaper','Mistral retired OCR 4.0 the day after deprecating it, so aliases can move under you','The alias is slower','No reason'],1,'Pin the versioned ID.'],
+ ['What should a parser return for RAG?',['Only plain text','Typed blocks with page, bounding box and reading-order index','A PDF','Embeddings'],1,'So you can chunk on real boundaries and cite regions.'],
+ ['What does MinerU’s flash tier use?',['A frontier VLM','No models: native PDF text','A GPU VLM','Humans'],1,'basic = small CPU models, standard = + VLM, advanced = more inference.'],
+ ['What fixes the Reducto metadata path?',['More RAM','IMDSv2 hop limit 1 or blocking 169.254.169.254','A bigger model','Turning off OCR'],1,'Run parser pods with no metadata access or node role.'],
+ ['What is the self-hosted cost per 1,000 pages at $3.20/GPU-hr and 2.5 pages/s?',['$3.20','About $0.36','$11','$1.50'],1,'3.20 ÷ (2.5 × 3.6) = 0.356, at full utilization.']]);
+initBasics("g08-d01-ocr");
+initCode();
+</script>
+</body>
+</html>

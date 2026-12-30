@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Batching Strategies</title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:0 24px 80px}
+  .text{max-width:860px}
+  .crumb{font-size:13px;color:#777;margin:18px 0 6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px;line-height:1.6}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:40px 0 10px}
+  h3.sub,h4.sub{font-size:17px;margin:22px 0 8px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8;white-space:pre-wrap;overflow-x:auto}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  dfn{font-style:normal;font-weight:700;color:#3730a3}
+  /* top bar */
+  .topbar{position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid #eee;margin:0 -24px;padding:8px 24px;display:flex;gap:16px;align-items:center;font-size:13.5px;color:#555;flex-wrap:wrap}
+  .topbar a{color:#4f46e5;text-decoration:none;font-weight:600}
+  .topbar .ttl{font-weight:600;color:#222;flex:1;min-width:200px}
+  .topbar .pbar{flex:0 0 180px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .topbar .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:16px;padding:14px 18px 4px;min-height:360px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work ul{margin:0 0 8px;padding-left:18px}.work li{font-size:13.5px;line-height:1.5;margin-bottom:3px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work td.num{text-align:right}
+  .work tr.hot td{background:#ffc9de}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45;white-space:pre-wrap}
+  .f.hot{background:#ffc9de;border-color:#f48fb1;animation:fi .45s ease}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:66px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee;gap:10px}
+  .wrap footer select{font-size:14px;padding:5px 6px;border-radius:6px;border:1px solid #ccc}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer;font-family:inherit}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555;gap:8px;flex-wrap:wrap}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  /* flip cards */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.two{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:110px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:24px}
+  .flip .t{font-weight:700;font-size:15.5px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  /* boxes and widgets */
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px;line-height:1.5}
+  .tryit h4:before{content:"🧪 Try it: ";color:#4f46e5}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px;flex-wrap:wrap}
+  .row label{flex:0 0 280px}
+  .row input[type=range]{flex:1;min-width:160px}
+  .row .val{flex:0 0 100px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .row input[type=number],.row input[type=text],.row select{font-size:14px;padding:4px 6px;border:1px solid #bbb;border-radius:5px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .score{font-weight:700;color:#3730a3}
+  .lines{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#f7f7fb;border-radius:6px;padding:8px 10px;line-height:1.7;white-space:pre-wrap;margin-top:8px;overflow-x:auto}
+  .radios{display:flex;gap:14px;flex-wrap:wrap;font-size:14.5px;margin:6px 0}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 190px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .35s}
+  .bars .br .track i.good{background:#43a047}.bars .br .track i.bad{background:#e53935}
+  .bars .br span:last-child{flex:0 0 120px;font-variant-numeric:tabular-nums;font-weight:600}
+  textarea.ed{width:100%;box-sizing:border-box;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:10px;border:1px solid #bbb;border-radius:6px;min-height:110px}
+  table.calc{border-collapse:collapse;width:100%;margin:8px 0}
+  table.calc td,table.calc th{border:1px solid #d7d3ee;padding:4px 8px;font-size:13.5px;text-align:left;font-variant-numeric:tabular-nums}
+  table.calc th{background:#ece9fb}
+  table.calc td.num{text-align:right;font-family:Menlo,Consolas,monospace;font-size:12.5px}
+  table.calc tr.top td{background:#e8f5e9}
+  table.calc input{width:70px;font-size:13px;padding:2px 4px;border:1px solid #c9cdf6;border-radius:4px}
+  /* mcq */
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0;background:#fff}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px;line-height:1.5}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px;line-height:1.45}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none;line-height:1.55}
+  .mcq.done .fb{display:block}
+  .mcq.check:before{content:"✅ Check yourself";display:block;font-size:12.5px;color:#4f46e5;font-weight:700;margin-bottom:4px}
+  /* think first */
+  .think{background:#fff8e6;border:1px solid #f3d58a;border-radius:8px;padding:10px 14px;margin:12px 0;font-size:15px;line-height:1.6}
+  .think:before{content:"🤔 Think first";display:block;font-weight:700;color:#8a5a00;font-size:13px;margin-bottom:2px}
+  .think .reveal{margin-top:6px;font-size:13.5px;padding:4px 12px}
+  .think .ans{display:none;margin-top:8px;padding:8px 12px;background:#fff;border-radius:6px;border:1px solid #f3d58a}
+  .think.on .ans{display:block;animation:fi .3s ease}
+  /* navigator */
+  .nav{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fcfcff}
+  .nav input.search{width:100%;box-sizing:border-box;font-size:15px;padding:8px 12px;border:1px solid #bbb;border-radius:6px;margin-bottom:10px}
+  .chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .chip{text-align:left;font-size:13.5px;line-height:1.4;padding:8px 10px;border-radius:8px;background:#fff;border:1px solid #d7d3ee;display:flex;gap:8px;align-items:flex-start}
+  .chip b{color:#4f46e5;flex:0 0 auto}
+  .chip.done{background:#e8f5e9;border-color:#43a047}
+  .chip.done b:after{content:" ✓";color:#2e7d32}
+  .chip.hide{display:none}
+  .navbar{display:flex;align-items:center;gap:12px;margin-top:12px;font-size:14px;color:#444;flex-wrap:wrap}
+  .navbar .pbar{flex:1;min-width:160px;height:8px;background:#eee;border-radius:4px;overflow:hidden}
+  .navbar .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  .navbar button{font-size:13px;padding:4px 10px}
+  /* question cards */
+  .qcard{border:1px solid #d7d3ee;border-radius:10px;margin:14px 0;background:#fff;scroll-margin-top:60px}
+  .qcard.understood{border-color:#43a047}
+  .qhead{display:flex;gap:12px;align-items:center;padding:12px 16px;cursor:pointer;background:#faf9ff;border-radius:10px}
+  .qcard.open .qhead{border-bottom:1px solid #e6e4f5;border-radius:10px 10px 0 0}
+  .qhead .qn{flex:0 0 auto;font-weight:700;color:#fff;background:#4f46e5;border-radius:6px;padding:2px 8px;font-size:13px}
+  .qcard.understood .qhead .qn{background:#2e7d32}
+  .qhead h3{flex:1;margin:0;font-size:16.5px;line-height:1.4}
+  .qhead .tog{flex:0 0 auto;color:#7a7aa0;font-size:13px}
+  .qbody{display:none;padding:4px 18px 16px}
+  .qcard.open .qbody{display:block;animation:fi .3s ease}
+  .qbody ol.bs{padding-left:22px}
+  .qbody ol.bs>li{margin-bottom:10px}
+  .qbody h4{font-size:15.5px;margin:20px 0 6px;color:#333}
+  .understood-btn{margin-top:14px}
+  .qcard.understood .understood-btn{background:#e8f5e9;border-color:#43a047;color:#1b5e20}
+  /* sketch flow */
+  .flow{border:1px dashed #c9cdf6;border-radius:10px;padding:12px 14px;margin:14px 0;background:#fcfcff}
+  .flow .ft{font-size:13px;font-weight:700;color:#4f46e5;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+  .flow .ft button{font-size:12.5px;padding:3px 10px}
+  .chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0}
+  .chain .nd{border:1px solid #9c8fe0;background:#f5f3ff;border-radius:7px;padding:5px 9px;font-size:13px;line-height:1.35;max-width:200px;transition:background .3s,border-color .3s}
+  .chain .nd.hot{background:#ffc9de;border-color:#e91e63}
+  .chain .ar{color:#999;font-size:14px}
+  .chain .lab{font-size:12px;color:#666;font-style:italic}
+  .flow .cap{font-size:13.5px;color:#555;margin:6px 0 0;line-height:1.5}
+  .tree{margin:6px 0}
+  .tree .qq{font-weight:600;font-size:14.5px;margin:6px 0}
+  .tree .ans{display:flex;gap:8px;flex-wrap:wrap}
+  .tree .out{margin-top:8px;font-size:15px}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .toggles label{display:inline-flex;align-items:center;gap:6px;margin:4px 14px 4px 0;font-size:14.5px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:8px 12px;margin:7px 0;font-size:15px;line-height:1.5}
+  .qbody .box h4{margin:0 0 4px;font-size:16px;color:#222}
+  svg .growx{transform-box:fill-box;transform-origin:0 50%;animation:gx .8s ease}
+  @keyframes gx{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  svg .growy{transform-box:fill-box;transform-origin:50% 100%;animation:gy .8s ease}
+  @keyframes gy{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  svg .slide{animation:sl .8s cubic-bezier(.3,.7,.3,1)}
+  @keyframes sl{from{transform:translate(var(--dx,-40px),var(--dy,0));opacity:.2}to{transform:none;opacity:1}}
+  .credit{font-size:13px;color:#777;margin:0 0 18px;line-height:1.6}
+  .credit a{color:#4f46e5}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin:10px 0;line-height:1.9}
+  .toc b{display:block;font-size:13px;color:#555}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:14px;white-space:nowrap}
+  .toc a:hover{text-decoration:underline}
+  .item .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .item .btns{flex:0 0 auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  .item .btns button{font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{font-size:14px;color:#333;margin-top:6px;display:none}
+  .item.right .why,.item.wrong .why{display:block}
+  table.sort th{cursor:pointer;user-select:none;white-space:nowrap}
+  table.sort th:after{content:" ⇅";color:#aaa;font-weight:400}
+  table.sort tr.hide{display:none}
+  input.filter{width:100%;box-sizing:border-box;font-size:14.5px;padding:7px 10px;border:1px solid #bbb;border-radius:6px;margin:6px 0}
+  .refs li{font-size:14.5px;line-height:1.6}
+  .work pre{font-family:Menlo,Consolas,monospace;font-size:11.5px;background:#1e1e2e;color:#e4e4ef;padding:8px 10px;border-radius:6px;white-space:pre-wrap;margin:0 0 8px;line-height:1.45}
+  .linebyline td:first-child{font-family:Menlo,Consolas,monospace;font-size:12.5px;white-space:pre-wrap;background:#1e1e2e;color:#e4e4ef;width:46%}
+  .cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:12px 0}
+  .cmp .c{border:1px solid #d7d3ee;border-radius:10px;padding:10px 14px;background:#faf9ff;font-size:14.5px;line-height:1.55}
+  .cmp .c h5{margin:0 0 4px;font-size:15px;color:#3730a3}
+  .cmp .c ul{margin:4px 0;padding-left:18px}.cmp .c li{font-size:14px;line-height:1.5}
+  @media (max-width:900px){.stage{flex-direction:column}.chart svg{max-width:100%;height:auto}.cards{grid-template-columns:1fr}.chips{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="page">
+<div class="topbar"><a href="../../index.html">← All lessons</a><span class="ttl">Batching Strategies</span><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI System Design Guide · Chapter 4 · Inference optimization · Lesson 4 of 9</div>
+  <h1 class="title">Batching Strategies</h1>
+  <p class="credit">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
+</div>
+<div class="text">
+  <h2 id="about">What this lesson is about</h2>
+  <p><dfn>Batching</dfn> means serving many requests in the same GPU step, so one read of the weights does work for all of them. The source calls batching the main lever for raising LLM throughput and cutting cost.</p>
+  <p>Serving software has moved from simple request-level batching to scheduling at every single token step. At large scale it even splits prefill and decode onto separate hardware. This lesson walks through each stage of that history, with timelines you can step through and simulators you can run.</p>
+  <p>Five ideas come back again and again. Click each card to flip it.</p>
+  <div class="cards">
+    <div class="flip"><div class="front"><div class="icon">🧱</div><div class="t">Static batching</div>What did classic ML do?</div><div class="back">All requests in a batch start together and end together. Short answers wait for the longest one.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔄</div><div class="t">Continuous batching</div>What changed for LLMs?</div><div class="back">Requests join and leave the batch at <b>every token step</b>. The source reports 4x to 10x the throughput of static batching.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔀</div><div class="t">In-flight batching</div>Can prefill and decode share a step?</div><div class="back">Yes. One prefill uses the idle arithmetic units while 15 decodes use the memory bandwidth.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">✂</div><div class="t">Chunked prefill</div>How do you stop a huge prompt freezing everyone?</div><div class="back">Cut its prefill into chunks and run a decode step for everyone else between chunks.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🏭</div><div class="t">Disaggregation</div>What about separate machines?</div><div class="back">Prefill and decode get their own GPU pools, and the KV cache is copied from one to the other.</div><span class="hint">click to flip</span></div>
+  </div>
+  <div class="toc"><b>Table of Contents</b><a href="#static">Static vs. Dynamic Batching</a><a href="#cont">Continuous Batching (Iteration-level)</a><a href="#ifb">In-Flight Batching (Prefill-Decode Fusion)</a><a href="#chunk">Chunked Prefill</a><a href="#disagg">Disaggregated Prefill and Decode</a><a href="#iq">Interview Questions</a><a href="#refs">References</a><a href="#quiz">Quiz</a></div>
+
+  <h2 id="static">1. Static vs. Dynamic Batching</h2>
+  <p>In traditional ML, such as classification, servers use <b>static batching</b>: all requests in a batch must be the same size and must start and end together. This is inefficient for LLMs, because answers have very different lengths.</p>
+  <p><b>Dynamic batching</b>, as in NVIDIA Triton (a general model server), waits up to a short <dfn>timeout</dfn> (a time limit) to collect requests into a batch. That improves how busy the GPU is, but it still runs each batch to completion as one unit.</p>
+
+  <h2 id="cont">2. Continuous Batching (Iteration-level)</h2>
+  <p><dfn>Continuous batching</dfn>, pioneered by Orca and vLLM, lets new requests join the batch, and finished requests leave it, at the end of every single token generation step. One such step is called an <dfn>iteration</dfn>. Step through the two schedules on the same requests. The request lengths are example values.</p>
+</div>
+<div id="w-cb"></div>
+<div class="text">
+  <table class="plain"><tr><th>Aspect</th><th>Static batching</th><th>Continuous batching</th></tr>
+    <tr><td><b>Join / leave</b></td><td>Only at the start and end</td><td>Any iteration</td></tr>
+    <tr><td><b>GPU utilization</b></td><td>Low (waiting for the longest)</td><td>High (always saturated)</td></tr>
+    <tr><td><b>Throughput</b></td><td>1x</td><td><b>4x to 10x</b></td></tr>
+    <tr><td><b>Latency</b></td><td>Highest for the shortest requests</td><td>Balanced</td></tr></table>
+  <div class="box tryit" data-activity>
+    <h4>Batching simulator</h4>
+    <p class="sub">A queue of 40 requests, with answer lengths drawn at random between the two limits (example values, fixed seed). The GPU has a fixed number of batch slots and does one token per slot per step. The page runs both schedules and counts steps.</p>
+    <div class="row"><label>Batch slots</label><input type="range" id="bs-s" min="2" max="16" step="1" value="4"><span class="val" id="bs-s-v"></span></div>
+    <div class="row"><label>Shortest answer (tokens)</label><input type="range" id="bs-lo" min="1" max="100" step="1" value="5"><span class="val" id="bs-lo-v"></span></div>
+    <div class="row"><label>Longest answer (tokens)</label><input type="range" id="bs-hi" min="100" max="1000" step="50" value="500"><span class="val" id="bs-hi-v"></span></div>
+    <div class="stats"><div class="stat"><div class="v" id="bs-st"></div><div class="l">steps, static</div></div><div class="stat"><div class="v" id="bs-ct"></div><div class="l">steps, continuous</div></div><div class="stat"><div class="v" id="bs-x"></div><div class="l">throughput gain</div></div><div class="stat"><div class="v" id="bs-u"></div><div class="l">slots busy, static vs continuous</div></div></div>
+    <div class="say" id="bs-say"></div>
+  </div>
+  <p><b>Admission control matters as much as batching.</b> <dfn>Admission control</dfn> is deciding which incoming requests to accept at all. A continuous batcher will happily accept work until the queueing delay destroys TTFT for everyone. vLLM v0.29.0 added <code>--max-num-queued-reqs</code> and <code>--max-num-queued-tokens</code>, so the engine can reject excess load early. The <dfn>gateway</dfn> (the front door that routes requests) can treat a rejection as a signal to send the request to another <dfn>replica</dfn> (another copy of the server), instead of building an unbounded queue. llm-d v1.1.0 (December 7, 2026) does the same one layer up, with per-flow queue bounds and a <code>Retry-After</code> response.</p>
+  <div class="box tryit" data-activity>
+    <h4>Queue bound versus TTFT</h4>
+    <p class="sub">Requests arrive faster than one replica can start them for 60 seconds. All rates are example values. Without a bound the queue just grows. With a bound, extra requests are rejected at once and can go to another replica.</p>
+    <div class="row"><label>Arrivals per second</label><input type="range" id="ac-a" min="5" max="40" step="1" value="25"><span class="val" id="ac-a-v"></span></div>
+    <div class="row"><label>Requests the replica can start per second</label><input type="range" id="ac-c" min="5" max="40" step="1" value="20"><span class="val" id="ac-c-v"></span></div>
+    <div class="row"><label>Queue bound (max queued requests)</label><input type="range" id="ac-q" min="0" max="400" step="10" value="40"><span class="val" id="ac-q-v"></span></div>
+    <div class="toggles"><label><input type="checkbox" id="ac-on" checked> Use the queue bound</label></div>
+    <div class="stats"><div class="stat"><div class="v" id="ac-w"></div><div class="l">queue wait for the last accepted request</div></div><div class="stat"><div class="v" id="ac-ql"></div><div class="l">queue length at 60 s</div></div><div class="stat"><div class="v" id="ac-r"></div><div class="l">rejected and sent elsewhere</div></div><div class="stat"><div class="v" id="ac-ok"></div><div class="l">accepted</div></div></div>
+    <div class="say" id="ac-say"></div>
+  </div>
+
+  <h2 id="ifb">3. In-Flight Batching (Prefill-Decode Fusion)</h2>
+  <p>Earlier engines ran either a batch of prefill (heavy on compute) or a batch of decode (heavy on memory), never both. <b>In-flight batching</b> (TensorRT-LLM; vLLM and SGLang do the same through chunked prefill) mixes them in one step. The source's example:</p>
+  <ul><li>1 request is in the prefill phase.</li><li>15 requests are in the decode phase.</li><li><b>Benefit:</b> the prefill request uses the GPU's idle compute cores, while the decode requests use the memory bandwidth.</li></ul>
+</div>
+<div id="w-ifb"></div>
+<div class="text">
+  <h2 id="chunk">4. Chunked Prefill</h2>
+  <p>Very long prompts (1M+ tokens) can hold up a batch for seconds during prefill, which causes <dfn>stalls</dfn>: everyone else's next token is delayed.</p>
+  <p><b>The fix: chunked prefill.</b> Instead of prefilling 128k tokens at once, the engine breaks the prefill into smaller chunks and interleaves them with the ongoing decode steps of other users. This keeps a steady TPOT even when heavy requests arrive.</p>
+  <p>The per-step <dfn>token budget</dfn>, the most tokens one step may process, is the tuning knob. vLLM raised its default <code>max_num_batched_tokens</code> from 8,192 to 16,384 in v0.28.0 (August 2026). That trades slightly higher inter-token latency for better prefill throughput. Lower it if your SLO is limited by ITL.</p>
+</div>
+<div id="w-chunk"></div>
+<div class="text">
+  <div class="box tryit" data-activity>
+    <h4>Token budget versus ITL</h4>
+    <p class="sub">A 128,000-token prompt arrives while 15 users are decoding. The GPU speed is an example value: it processes 64,000 prompt tokens per second, and a decode-only step takes 20 ms. Each step processes one chunk up to the budget plus one decode token for every user.</p>
+    <div class="row"><label>max_num_batched_tokens (budget per step)</label><select id="cp-b"><option value="2048">2,048</option><option value="4096">4,096</option><option value="8192">8,192 (old default)</option><option value="16384" selected>16,384 (v0.28.0 default)</option><option value="32768">32,768</option><option value="128000">128,000 (no chunking)</option></select></div>
+    <div class="stats"><div class="stat"><div class="v" id="cp-n"></div><div class="l">chunks</div></div><div class="stat"><div class="v" id="cp-itl"></div><div class="l">other users' ITL during the prefill</div></div><div class="stat"><div class="v" id="cp-ttft"></div><div class="l">big prompt's prefill time</div></div><div class="stat"><div class="v" id="cp-steps"></div><div class="l">decode tokens each user gets meanwhile</div></div></div>
+    <div class="lines" id="cp-lines"></div>
+    <div class="say" id="cp-say"></div>
+  </div>
+
+  <h2 id="disagg">5. Disaggregated Prefill and Decode</h2>
+  <p>Chunked prefill shares one GPU pool between two phases with opposite bottlenecks. <b>Disaggregated serving</b> gives each phase its own <dfn>pool</dfn> (a group of GPUs), sized separately and even built from different hardware, and moves the KV cache between them. <dfn>RDMA</dfn> (remote direct memory access) and NVLink are fast links that copy memory between machines or GPUs. The source draws the flow as a diagram; the walkthrough builds it one piece at a time.</p>
+</div>
+<div id="w-dis"></div>
+<div class="text">
+  <ul>
+    <li><b>Frame the win as goodput:</b> the request rate that meets both the TTFT and the ITL SLOs, instead of peak throughput. Prefill bursts no longer stall decode, and each pool scales on its own.</li>
+    <li><b>Price the KV transfer.</b> Llama-3.1-70B in BF16 stores 320 KiB per token, so a 10k-token prompt hands decode about 3 GB, roughly 65 ms at 400 Gb/s, added to TTFT. For short prompts the transfer costs more than it saves. That is why NVIDIA Dynamo v1.5 sends short requests straight to decode (conditional disaggregation bypass).</li>
+    <li><b>The plumbing is upstream now.</b> vLLM ships more than a dozen <dfn>KV connectors</dfn> (the code that moves KV between pools): NIXL, LMCache, Mooncake, FlexKV, AMD MoRI-IO, plus a chaining MultiConnector. Tokenization can move to a CPU-only frontend, so GPUs see tokens in and tokens out.</li>
+    <li><b>It goes beyond P/D</b> (prefill/decode). Encoder disaggregation splits multimodal encoders (the parts that read images or audio) out. An experimental vLLM plugin (July 2026) splits attention and FFN/expert layers into separately scaled services for <dfn>MoE</dfn> (mixture-of-experts) models. Hardware vendors pitch cross-chip versions: GPU prefill with SRAM or wafer-scale decode (NVIDIA Rubin plus Groq 3 LPX, AMD Helios plus Cerebras, and AWS Trainium3SR, in limited preview since December 1, 2026), covered in <a href="06-serving-infrastructure.html">Serving Infrastructure</a>.</li>
+  </ul>
+  <div class="box tryit" data-activity>
+    <h4>KV transfer cost and the bypass rule</h4>
+    <p class="sub">Starts at the source's numbers: 320 KiB per token, a 10k-token prompt and a 400 Gb/s link. The prefill saving per request is an example value you can change.</p>
+    <div class="row"><label>KV per token (KiB)</label><input type="range" id="kt-k" min="1" max="640" step="1" value="320"><span class="val" id="kt-k-v"></span></div>
+    <div class="row"><label>Prompt length (tokens)</label><input type="range" id="kt-n" min="100" max="100000" step="100" value="10000"><span class="val" id="kt-n-v"></span></div>
+    <div class="row"><label>Link speed (Gb/s)</label><input type="range" id="kt-l" min="100" max="1600" step="100" value="400"><span class="val" id="kt-l-v"></span></div>
+    <div class="row"><label>TTFT saved by a dedicated prefill pool (ms, example value)</label><input type="range" id="kt-s" min="0" max="500" step="10" value="150"><span class="val" id="kt-s-v"></span></div>
+    <div class="stats"><div class="stat"><div class="v" id="kt-gb"></div><div class="l">KV handed to decode</div></div><div class="stat"><div class="v" id="kt-ms"></div><div class="l">transfer time added to TTFT</div></div><div class="stat"><div class="v" id="kt-net"></div><div class="l">net TTFT change</div></div><div class="stat"><div class="v" id="kt-route"></div><div class="l">route</div></div></div>
+    <div class="lines" id="kt-lines"></div>
+  </div>
+  <div class="box tryit" data-activity>
+    <h4>One pool or two? <span class="score" id="dg-score"></span></h4>
+    <p class="sub">Each scenario comes from this lesson's third interview answer.</p>
+    <div id="dg-game"></div>
+  </div>
+
+  <h2 id="iq">6. Interview Questions</h2>
+  <p>Pick a question, or search for a word. Mark a question as understood when you can explain it out loud. Your marks are saved in this browser.</p>
+  <div class="nav">
+    <input class="search" id="nav-search" placeholder="Search the questions, for example: stall, static, disaggregated">
+    <div class="chips" id="chips"></div>
+    <div class="navbar"><span>Understood: <b id="und-n">0</b> of <b id="und-t">0</b></span><span class="pbar"><i id="und-fill"></i></span><span id="nav-count"></span><button id="open-all">Open all</button><button id="close-all">Close all</button><button id="reset-und">Clear my marks</button></div>
+  </div>
+
+<section class="qcard" id="q1" data-q="1" data-short="Continuous versus static batching">
+<div class="qhead"><span class="qn">Q1</span><h3>Q: Why is Continuous Batching superior to Static Batching for LLMs?</h3></div>
+<div class="qbody">
+  <div class="think">One user asks for 500 tokens and another for 5, in the same static batch. What does the GPU slot of the 5-token user do for the rest of the batch?<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">It sits idle for 495 steps. Continuous batching lets that request leave after its last token and gives the slot to a new request, which maximizes tokens per second.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>The longest-tail problem.</b> Static batching makes every request in a batch wait for the longest generation to finish.</li>
+    <li><b>A worked example.</b> If one user asks for 500 tokens and another for 5, the GPU slot of the 5-token user stays idle for 500 − 5 = 495 cycles.</li>
+    <li><b>The fix.</b> Continuous batching lets the 5-token request exit right after its last token. That frees VRAM and compute slots for a new request from the queue.</li>
+    <li><b>The result.</b> It maximizes tokens per second across the whole hardware cluster.</li>
+  </ol>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">What stops a continuous batcher from accepting too much?</div></div><div class="back">Admission control. vLLM v0.29.0's queue bounds reject excess load early, and the gateway sends it to another replica.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Why is static batching's latency worst for short requests?</div></div><div class="back">They finish their own tokens early but cannot leave until the longest request ends, so they wait the longest compared with their own size.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="1"><div class="q">A 5-token request shares a static batch with a 500-token request. For how many steps is its slot idle?</div>
+    <button class="opt">5</button><button class="opt">495</button><button class="opt">500</button>
+    <div class="fb">It works for 5 steps and then waits 500 − 5 = 495 more.</div></div>
+</div></section>
+
+<section class="qcard" id="q2" data-q="2" data-short="Stalls and chunked prefill">
+<div class="qhead"><span class="qn">Q2</span><h3>Q: What is a "stall" in LLM serving, and how does Chunked Prefill mitigate it?</h3></div>
+<div class="qbody">
+  <div class="think">A huge prompt arrives and its prefill takes 3 seconds. What happens to the users who are halfway through reading a streamed answer?<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">Their next token waits for the whole prefill, so their TPOT spikes. Chunked prefill splits the 3 s into 200 ms chunks and runs one decode round for everyone between chunks.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>What a stall is.</b> A massive new request arrives, and its prefill (which is compute-hungry) takes 2 to 3 seconds.</li>
+    <li><b>Why it hurts others.</b> During that time the GPU is so busy with the prefill that it cannot generate tokens for the existing users in decode. Their TPOT spikes.</li>
+    <li><b>The fix.</b> Chunked prefill breaks the 3-second prefill into small 200 ms chunks. It processes one chunk, then does one round of decoding for everyone else, then returns to the next chunk. 3,000 ms ÷ 200 ms = 15 chunks.</li>
+    <li><b>The result.</b> A consistent, smooth experience for all users.</li>
+  </ol>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">What does chunking cost the big request?</div></div><div class="back">Its prefill is spread out with decode rounds in between, so its own TTFT gets a little longer. The token budget sets that trade-off.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Which knob sets the chunk size in vLLM?</div></div><div class="back">max_num_batched_tokens, the per-step token budget. v0.28.0 raised its default from 8,192 to 16,384. Lower it if your SLO is ITL-bound.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="0"><div class="q">A 3-second prefill is split into 200 ms chunks. How many chunks?</div>
+    <button class="opt">15</button><button class="opt">6</button><button class="opt">200</button>
+    <div class="fb">3,000 ms ÷ 200 ms = 15 chunks, with a decode round between them.</div></div>
+</div></section>
+
+<section class="qcard" id="q3" data-q="3" data-short="When disaggregation beats chunked prefill">
+<div class="qhead"><span class="qn">Q3</span><h3>Q: When does disaggregated prefill/decode beat chunked prefill on one pool?</h3></div>
+<div class="qbody">
+  <div class="think">Disaggregation removes interference but adds a KV copy and a second pool. Which kind of traffic makes the benefit bigger than the cost?<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">Long prompts with tight TTFT and ITL SLOs, at scale. Short-prompt chat at moderate scale is usually fine on one pool with chunked prefill and prefix caching.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>When it wins.</b> When prompts are long and the SLO is tight on both TTFT and inter-token latency.</li>
+    <li><b>Why chunking is not enough there.</b> Chunked prefill still makes decode steps share compute with prefill chunks, so ITL jitters under bursts of long prompts.</li>
+    <li><b>What disaggregation adds.</b> It removes that interference and lets you scale prefill and decode capacity separately, which raises goodput.</li>
+    <li><b>The cost: KV transfer.</b> At about 320 KiB per token for a BF16 70B dense model, a 10k-token prompt moves about 3 GB, roughly 65 ms at 400 Gb/s. So you need a fast interconnect, and you should bypass disaggregation for short prompts.</li>
+    <li><b>The other cost: operations.</b> Two pools, a KV-aware router, and connector failures to handle.</li>
+    <li><b>The verdict.</b> For short-prompt chat at moderate scale, a single pool with chunked prefill and prefix caching is simpler and usually good enough. For long-context agentic traffic at scale, disaggregation usually wins on goodput. Models with compact KV (latent or sparse attention) make the transfer cheaper.</li>
+  </ol>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">How would compact KV change the 65 ms?</div></div><div class="back">The transfer time scales with KV bytes. Try the KV transfer box in section 5: lower the KV per token and the 65 ms shrinks in proportion.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Which Dynamo feature handles short prompts?</div></div><div class="back">Conditional disaggregation bypass in NVIDIA Dynamo v1.5 sends short requests straight to decode.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="2"><div class="q">Why should short prompts skip the prefill pool?</div>
+    <button class="opt">The prefill pool cannot run short prompts</button><button class="opt">Short prompts have no KV cache</button><button class="opt">For short prompts the KV transfer costs more than it saves</button>
+    <div class="fb">The copy adds time to TTFT, and a short prompt saves little prefill time to pay for it.</div></div>
+</div></section>
+</div>
+<div class="text">
+  <h2 id="refs">7. References</h2>
+  <ul class="refs">
+    <li>Yu et al. "Orca: A Distributed Serving System for Transformer-Based Generative Models" (2022)</li>
+    <li>NVIDIA. "TensorRT-LLM: In-Flight Batching" (2023)</li>
+    <li>vLLM Project. "Iteration-Level Scheduling" (2023)</li>
+    <li>Zhong et al. "DistServe: Disaggregating Prefill and Decoding for Goodput-optimized Large Language Model Serving" (2024)</li>
+    <li>vLLM Blog. <a href="https://vllm.ai/blog/2026-09-29-disaggregated-serving-guide">"Disaggregated serving guide"</a> (2026)</li>
+  </ul>
+  <p>Previous lesson: <a href="03-speculative-decoding.html">Speculative Decoding</a>. Next lesson: <a href="05-paged-attention.html">PagedAttention</a>.</p>
+
+  <h2 id="quiz">8. Check yourself <span class="score" id="quiz-score"></span></h2>
+  <div id="quiz">
+    <div class="mcq" data-ans="2"><div class="q">What does dynamic batching (as in NVIDIA Triton) still do that hurts LLMs?</div><button class="opt">It never waits for requests</button><button class="opt">It forces every request to the same size</button><button class="opt">It runs each batch to completion as one unit</button><div class="fb">It waits a short timeout to fill a batch, which helps, but the batch still runs to the end together.</div></div>
+    <div class="mcq" data-ans="0"><div class="q">When can a request join or leave a continuous batch?</div><button class="opt">At the end of any token step</button><button class="opt">Only at the start and end of the batch</button><button class="opt">Only after a timeout</button><div class="fb">Continuous batching schedules at every iteration, one token step.</div></div>
+    <div class="mcq" data-ans="1"><div class="q">What throughput does the source give for continuous batching against static?</div><button class="opt">1.5x to 2x</button><button class="opt">4x to 10x</button><button class="opt">100x</button><div class="fb">The table says 4x to 10x.</div></div>
+    <div class="mcq" data-ans="2"><div class="q">Why add queue bounds such as --max-num-queued-reqs?</div><button class="opt">To make prefill faster</button><button class="opt">To save VRAM</button><button class="opt">So excess load is rejected early and sent to another replica, instead of an unbounded queue destroying TTFT</button><div class="fb">A batcher accepts work until queueing delay ruins TTFT for everyone. Early rejection lets the gateway reroute.</div></div>
+    <div class="mcq" data-ans="0"><div class="q">In the in-flight batching example, what does the 1 prefill request use?</div><button class="opt">The GPU's idle compute cores</button><button class="opt">The memory bandwidth</button><button class="opt">A separate GPU</button><div class="fb">The prefill uses idle compute while the 15 decode requests use memory bandwidth.</div></div>
+    <div class="mcq" data-ans="1"><div class="q">What did raising max_num_batched_tokens from 8,192 to 16,384 trade?</div><button class="opt">Lower ITL for slower prefill</button><button class="opt">Slightly higher ITL for better prefill throughput</button><button class="opt">More VRAM for less compute</button><div class="fb">Bigger chunks make each step longer, so other users' ITL rises a little, while prefill gets done faster.</div></div>
+    <div class="mcq" data-ans="2"><div class="q">327,680 bytes per token × 10,000 tokens over a 400 Gb/s link takes about how long?</div><button class="opt">6.5 ms</button><button class="opt">650 ms</button><button class="opt">65 ms</button><div class="fb">3.28 GB ÷ 50 GB/s (400 Gb/s ÷ 8 bits per byte) = 0.066 s, about 65 ms.</div></div>
+    <div class="mcq" data-ans="0"><div class="q">How should you describe the win from disaggregation?</div><button class="opt">As goodput: requests that meet both TTFT and ITL SLOs</button><button class="opt">As peak throughput</button><button class="opt">As lower KV memory</button><div class="fb">The source says to frame the win as goodput.</div></div>
+  </div>
+
+  <h2>Summary</h2>
+  <ul>
+    <li>Static and dynamic batching run a batch as one unit, so short answers wait for the longest.</li>
+    <li>Continuous batching lets requests join and leave at every token step (4x to 10x throughput), but it needs admission control to keep queueing from wrecking TTFT.</li>
+    <li>In-flight batching mixes prefill and decode in one step, using compute and bandwidth together.</li>
+    <li>Chunked prefill stops long prompts from stalling everyone; the per-step token budget trades ITL for prefill speed.</li>
+    <li>Disaggregation gives prefill and decode their own pools for better goodput, at the price of a KV transfer (about 65 ms for a 10k-token 70B prompt at 400 Gb/s), so short prompts bypass it.</li>
+  </ul>
+</div>
+
+</div>
+<script>
+/* ================= shared helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const fmt=(x,d=0)=>Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+const SPEEDS=[['Slow',4200],['Normal',2600],['Fast',1300]];
+function makeWalk(id,title,W,H,slides){
+  const root=document.getElementById(id); root.className='wrap'; root.dataset.activity='';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next or Play, or press the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work"></div></div><div class="caption"></div>
+   <footer><span><button class="restart">&#8635; Start again</button> <button class="play">&#9654; Play</button> <select class="speed" aria-label="Play speed">${SPEEDS.map(([l,ms])=>`<option value="${ms}"${l==='Normal'?' selected':''}>${l}</option>`).join('')}</select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0,timer=null;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${(s.svg||'').replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`;
+    q('.work').innerHTML=s.panel||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  function stop(){if(timer)clearInterval(timer);timer=null;q('.play').innerHTML='&#9654; Play'}
+  function tick(){show(cur+1);if(cur>=slides.length-1)stop()}
+  function play(){if(cur>=slides.length-1)show(0);q('.play').innerHTML='&#10074;&#10074; Pause';timer=setInterval(tick,+q('.speed').value)}
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1),stop,get cur(){return cur},get n(){return slides.length},get playing(){return !!timer}};
+  q('.next').onclick=()=>{ACTIVE.w=api;stop();show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;stop();show(cur-1)};q('.restart').onclick=()=>{stop();show(0)};
+  q('.play').onclick=()=>{ACTIVE.w=api;timer?stop():play()};
+  q('.speed').onchange=()=>{if(timer){clearInterval(timer);timer=setInterval(tick,+q('.speed').value)}};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0); root._api=api; return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+/* slide builder: keep a mutable state, snapshot it per slide */
+function builder(){const S={};const out=[];return {S,out,snap(caption,hot,panel){out.push({S:JSON.parse(JSON.stringify(S)),caption,hot:new Set(hot||[]),panel})}}}
+/* SVG helpers */
+function box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  if(!Array.isArray(lines))lines=[lines];
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"/>`;
+  const lh=o.lh||14,y0=y+h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${o.fs||(i===0?12:11)}" font-weight="${i===0&&!o.flat?600:400}" fill="#222">${esc(l)}</text>`});
+  return t+'</g>'}
+function arrow(x1,y1,x2,y2,hot,dash){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+function txt(x,y,s,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.a||'start'}" font-size="${o.fs||12}" font-weight="${o.w||400}" fill="${o.c||'#222'}"${o.mono?' font-family="Menlo,monospace"':''}>${esc(s)}</text>`}
+function bar(x,y,w,h,frac,hot,col){return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f1f1f5"/><rect x="${x}" y="${y}" width="${Math.max(0,w*frac)}" height="${h}" rx="3" fill="${hot?'#e91e63':(col||'#7e57c2')}" class="${hot?'pop':''}"/>`}
+const F=(lines,hotIdx)=>lines.map((t,i)=>`<div class="f${i===hotIdx||(Array.isArray(hotIdx)&&hotIdx.includes(i))?' hot':''}">${t}</div>`).join('');
+/* ================= code runners (Pyodide) ================= */
+let PY=null;
+async function loadPy(out){if(PY)return PY;out.textContent='Loading Python in your browser…';
+  await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+  PY=await loadPyodide();return PY}
+function initCode(){$$('.code').forEach(el=>{
+  const src=document.getElementById(el.dataset.src).textContent.replace(/^\n/,'');
+  el.dataset.activity='';
+  el.innerHTML=`<div class="bar"><span>main.py · Python 3 · runs in your browser</span><span><button class="reset">Reset</button> <button class="run primary">Run</button></span></div><textarea spellcheck="false" rows="${el.dataset.rows}"></textarea><pre class="out">Press Run to see the output.</pre>`;
+  const ta=el.querySelector('textarea'),out=el.querySelector('.out'),run=el.querySelector('.run');ta.value=src;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  el.querySelector('.reset').onclick=()=>{ta.value=src;out.textContent='Press Run to see the output.'};
+  run.onclick=async()=>{run.disabled=true;try{const p=await loadPy(out);let buf='';p.setStdout({batched:t=>{buf+=t+'\n'}});p.setStderr({batched:t=>{buf+=t+'\n'}});out.textContent='Running…';
+    try{await p.loadPackagesFromImports(ta.value);await p.runPythonAsync(ta.value)}catch(err){buf+=String(err.message||err)}out.textContent=buf||'(no output)'}catch(err){out.textContent=String(err.message||err)}run.disabled=false};
+})}
+/* ================= page pieces ================= */
+function initPage(PAGE_KEY){
+  initCode();
+  $$('.cards,.think,.mcq,.flow').forEach(x=>x.dataset.activity='');
+  // progress
+  const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+  window.markDone=function(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}};
+  document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,select'))markDone(e.target)});
+  document.addEventListener('input',e=>markDone(e.target));
+  // flip cards
+  $$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+  $$('.cards').forEach(c=>c.dataset.activity='');
+  // think first
+  $$('.think').forEach(t=>{t.dataset.activity='';const b=t.querySelector('.reveal');b.onclick=()=>{t.classList.toggle('on');b.textContent=t.classList.contains('on')?'Hide the answer outline':'Show the answer outline'}});
+  // tabs
+  $$('.tabs').forEach(root=>{const bs=$$('.tabbar button',root),ps=$$('.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})});
+  // multiple choice (single checks and the quiz)
+  $$('.mcq').forEach(d=>{d.dataset.activity='';const ans=+d.dataset.ans;const fb=d.querySelector('.fb');const why=fb.innerHTML;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');d.dataset.right=i===ans?1:0;
+      b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');fb.innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;
+      const quiz=d.closest('#quiz');if(quiz){const ds=$$('.mcq.done',quiz);$('#quiz-score').textContent=`(${ds.filter(x=>x.dataset.right==='1').length} of ${ds.length} right)`}})});
+  // sketch flows: build chains, Play lights boxes in order
+  $$('.flow').forEach(fl=>{fl.dataset.activity='';
+    $$('.chain',fl).forEach(c=>{const parts=c.dataset.c.split(';');c.innerHTML=parts.map(p=>{const m=p.match(/^\[(.*)\]$/);return m?`<span class="lab">${m[1]}</span>`:`<span class="nd">${p}</span>`}).join('<span class="ar">→</span>').replace(/<span class="ar">→<\/span><span class="lab">(.*?)<\/span><span class="ar">→<\/span>/g,'<span class="ar">→</span><span class="lab">$1</span><span class="ar">→</span>')});
+    const b=fl.querySelector('.ft button');if(!b)return;let t=null;
+    b.onclick=()=>{const nds=$$('.nd',fl);if(t){clearInterval(t);t=null}nds.forEach(n=>n.classList.remove('hot'));let i=0;b.textContent='Playing…';
+      t=setInterval(()=>{nds.forEach(n=>n.classList.remove('hot'));if(i>=nds.length){clearInterval(t);t=null;b.textContent='▶ Play the sketch';return}nds[i].classList.add('hot');i++},700)}});
+  // question cards + navigator + understood (localStorage)
+  const KEY='il-'+PAGE_KEY+'-understood';
+  let und=[];try{und=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){und=[]}
+  const cards=$$('.qcard'),chips=$('#chips');
+  cards.forEach(c=>{const n=c.dataset.q;const h=c.querySelector('.qhead');
+    h.insertAdjacentHTML('beforeend','<span class="tog">open ▾</span>');
+    h.onclick=()=>{c.classList.toggle('open');h.querySelector('.tog').textContent=c.classList.contains('open')?'close ▴':'open ▾'};
+    const btn=document.createElement('button');btn.className='understood-btn';c.querySelector('.qbody').appendChild(btn);
+    btn.onclick=()=>{const i=und.indexOf(n);if(i<0)und.push(n);else und.splice(i,1);save();paint()};
+    const ch=document.createElement('button');ch.className='chip';ch.dataset.q=n;ch.innerHTML=`<b>Q${n}</b><span>${c.dataset.short}</span>`;
+    ch.onclick=()=>{c.classList.add('open');h.querySelector('.tog').textContent='close ▴';c.scrollIntoView({block:'start'})};chips.appendChild(ch)});
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(und))}catch(e){}}
+  function paint(){cards.forEach(c=>{const on=und.includes(c.dataset.q);c.classList.toggle('understood',on);c.querySelector('.understood-btn').textContent=on?'✓ Understood (click to undo)':'Mark as understood';
+      $(`.chip[data-q="${c.dataset.q}"]`).classList.toggle('done',on)});
+    const k=cards.filter(c=>und.includes(c.dataset.q)).length;$('#und-n').textContent=k;$('#und-t').textContent=cards.length;$('#und-fill').style.width=(100*k/cards.length)+'%'}
+  paint();
+  $('#nav-search').addEventListener('input',e=>{const v=e.target.value.trim().toLowerCase();let shown=0;
+    cards.forEach(c=>{const hit=!v||c.textContent.toLowerCase().includes(v);$(`.chip[data-q="${c.dataset.q}"]`).classList.toggle('hide',!hit);if(hit)shown++});
+    $('#nav-count').textContent=v?`${shown} of ${cards.length} questions match`:''});
+  $('#open-all').onclick=()=>cards.forEach(c=>{c.classList.add('open');c.querySelector('.tog').textContent='close ▴'});
+  $('#close-all').onclick=()=>cards.forEach(c=>{c.classList.remove('open');c.querySelector('.tog').textContent='open ▾'});
+  $('#reset-und').onclick=()=>{und=[];save();paint()};
+  if(location.hash){const c=document.getElementById(location.hash.slice(1));if(c&&c.classList.contains('qcard')){c.classList.add('open');setTimeout(()=>c.scrollIntoView(),0)}}
+}
+/* slider helper: wire range inputs to a value label and a recompute function */
+function sliders(ids,fmtv,up){ids.forEach(id=>{const el=document.getElementById(id);el.addEventListener('input',()=>{run()})});
+  function run(){ids.forEach(id=>{const v=document.getElementById(id+'-v');if(v)v.textContent=fmtv[id]?fmtv[id](+document.getElementById(id).value):document.getElementById(id).value});up()}
+  run();return run}
+
+/* ================= declarative walkthrough builder =================
+ D = { n:{key:[x,y,w,h,lines,opts]},          boxes
+       e:{key:[x1,y1,x2,y2,dash] | {d:'path',dash}},  arrows (drawn when hot)
+       b:{key:[x,y,w,h,frac,label,valtext,color]},  bars (grow when hot)
+       t:{key:[x,y,text,opts]} }               labels
+ steps = [{add:[], rm:[], hot:[] (default: add + set keys), set:{key:def}, cap:'', panel:''}]  */
+function flowWalk(id,title,W,H,D,steps,extra){
+  D=JSON.parse(JSON.stringify(D));['n','e','b','t'].forEach(k=>D[k]=D[k]||{});
+  const on=[];const slides=[];
+  steps.forEach(st=>{
+    (st.rm||[]).forEach(k=>{const i=on.indexOf(k);if(i>=0)on.splice(i,1)});
+    if(st.clear)on.length=0;
+    (st.add||[]).forEach(k=>{if(!on.includes(k))on.push(k)});
+    const setKeys=[];if(st.set)Object.entries(st.set).forEach(([k,v])=>{for(const t of ['n','e','b','t'])if(k in D[t]){D[t][k]=v;setKeys.push(k)}});
+    const hot=new Set(st.hot||[...(st.add||[]),...setKeys]);
+    let g='';
+    on.filter(k=>k in D.e).forEach(k=>{const e=D.e[k];const h=hot.has(k);
+      if(Array.isArray(e))g+=arrow(e[0],e[1],e[2],e[3],h,e[4]);
+      else g+=`<path d="${e.d}" fill="none" stroke="${h?'#e91e63':'#999'}" stroke-width="${h?2.6:1.4}" ${e.dash?'stroke-dasharray="5 4"':''} marker-end="url(#${h?'AHH':'AH'})" class="${h?'draw':''}"/>`});
+    on.filter(k=>k in D.b).forEach(k=>{const [x,y,w,h,f,l,v,c]=D.b[k];const ht=hot.has(k);
+      g+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f1f1f5"/><rect x="${x}" y="${y}" width="${Math.max(0,Math.min(1,f))*w}" height="${h}" rx="3" fill="${ht?'#e91e63':(c||'#7e57c2')}" class="${ht?'growx':''}"/>`;
+      if(l)g+=txt(x-6,y+h/2+4,l,{a:'end',fs:11.5});if(v)g+=txt(x+Math.max(0,Math.min(1,f))*w+6,y+h/2+4,v,{fs:11.5,w:600,c:ht?'#c2185b':'#222'})});
+    on.filter(k=>k in D.n).forEach(k=>{const [x,y,w,h,l,o]=D.n[k];g+=box(x,y,w,h,l,hot.has(k),o||{})});
+    on.filter(k=>k in D.t).forEach(k=>{const [x,y,s,o]=D.t[k];const oo=Object.assign({},o||{});if(hot.has(k))oo.c='#c2185b';g+=`<g class="${hot.has(k)?'pop':''}">${txt(x,y,s,oo)}</g>`});
+    if(extra)g=extra(on,hot,st)+g;
+    slides.push({svg:g,caption:st.cap,panel:st.panel||''})});
+  return makeWalk(id,title,W,H,slides)}
+/* classify game: items [[text, correctIndex, why]], labels ['A','B'] */
+function classifyGame(rootId,scoreId,labels,items){const root=document.getElementById(rootId);let right=0,done=0;
+  items.forEach(([t,ans,why])=>{const d=document.createElement('div');d.className='item';
+    d.innerHTML=`<div class="top"><span>${t}</span><span class="btns">${labels.map((l,i)=>`<button data-i="${i}">${l}</button>`).join('')}</span></div><div class="why"></div>`;
+    $$('button',d).forEach(b=>b.onclick=()=>{if(d.dataset.done)return;d.dataset.done=1;done++;const ok=+b.dataset.i===ans;if(ok)right++;
+      d.classList.add(ok?'right':'wrong');b.style.fontWeight='700';
+      d.querySelector('.why').innerHTML=(ok?'✅ Right. ':'❌ It is <b>'+labels[ans]+'</b>. ')+why;
+      document.getElementById(scoreId).textContent=`(${right} of ${done} right)`});
+    root.appendChild(d)})}
+/* sortable + filterable tables: <table class="plain sort" data-filter="inputId"> */
+function initSort(){$$('table.sort').forEach(t=>{const ths=$$('th',t);let dir={};
+  ths.forEach((th,ci)=>th.onclick=()=>{const rows=$$('tr',t).filter(r=>!r.querySelector('th'));dir[ci]=!dir[ci];
+    const val=r=>{const s=r.children[ci].dataset.v??r.children[ci].textContent.trim();const n=parseFloat(s.replace(/[^0-9.\-]/g,''));return isNaN(n)?s.toLowerCase():n};
+    rows.sort((a,b)=>{const x=val(a),y=val(b);return (x>y?1:x<y?-1:0)*(dir[ci]?1:-1)});rows.forEach(r=>r.parentNode.appendChild(r))});
+  const fi=t.dataset.filter&&document.getElementById(t.dataset.filter);
+  if(fi)fi.addEventListener('input',()=>{const v=fi.value.trim().toLowerCase();$$('tr',t).filter(r=>!r.querySelector('th')).forEach(r=>r.classList.toggle('hide',!!v&&!r.textContent.toLowerCase().includes(v)))})})}
+const num=(x,d=0)=>Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+
+/* ===== W1: static versus continuous batching ===== */
+(function(){
+  const R=[['A',3],['B',8],['C',2],['D',5],['E',6],['F',1],['G',4],['H',3]];const SL=4;
+  const COL={A:'#7e57c2',B:'#5c6bc0',C:'#26a69a',D:'#f3a64f',E:'#ef5350',F:'#8d6e63',G:'#42a5f5',H:'#9ccc65'};
+  // static schedule
+  const stat=[[],[],[],[]];let t=0;for(let b=0;b<R.length;b+=SL){const grp=R.slice(b,b+SL);const L=Math.max(...grp.map(x=>x[1]));for(let s=0;s<SL;s++){for(let k=0;k<L;k++)stat[s][t+k]=grp[s]&&k<grp[s][1]?grp[s][0]:'idle'}t+=L}const statT=t;
+  // continuous schedule
+  const cont=[[],[],[],[]];const left=[];let q=R.map(x=>[...x]);const slot=Array(SL).fill(null);let ct=0;const events=[];
+  while(q.length||slot.some(x=>x)){const joined=[];for(let s=0;s<SL;s++)if(!slot[s]&&q.length){slot[s]=q.shift();joined.push(slot[s][0])}
+    const left=[];for(let s=0;s<SL;s++){if(slot[s]){cont[s][ct]=slot[s][0];slot[s][1]--;if(slot[s][1]===0){left.push(slot[s][0]);slot[s]=null}}else cont[s][ct]='idle'}
+    events.push([ct,joined,left]);ct++}
+  const contT=ct;
+  function extra(on,hot,st){let g='';const x0=70,cw=31,y0=40,rh=34;const G=st.mode==='s'?stat:cont;const T=st.mode==='s'?statT:contT;const upto=st.t;
+    g+=`<text x="20" y="22" font-size="12" font-weight="600">${st.mode==='s'?'Static batching':'Continuous batching'}: 4 slots, steps 1 to ${T}</text>`;
+    for(let k=0;k<Math.max(statT,contT);k++)g+=`<text x="${x0+k*cw+cw/2}" y="${y0-4}" font-size="9.5" text-anchor="middle" fill="#999">${k+1}</text>`;
+    for(let s=0;s<SL;s++){g+=`<text x="${x0-8}" y="${y0+s*rh+20}" font-size="11" text-anchor="end">slot ${s+1}</text>`;
+      for(let k=0;k<upto&&k<T;k++){const v=G[s][k];const h=k===upto-1;g+=`<rect x="${x0+k*cw}" y="${y0+s*rh}" width="${cw-2}" height="${rh-4}" rx="3" fill="${v==='idle'?'#eee':COL[v]}" stroke="${h?'#e91e63':'none'}" stroke-width="2" class="${h?'pop':''}"/>`+(v!=='idle'?`<text x="${x0+k*cw+cw/2-1}" y="${y0+s*rh+19}" font-size="11" text-anchor="middle" fill="#fff" font-weight="600">${v}</text>`:'')}}
+    let busy=0,all=0;for(let s=0;s<SL;s++)for(let k=0;k<Math.min(upto,T);k++){all++;if(G[s][k]!=='idle')busy++}
+    g+=`<text x="20" y="${y0+SL*rh+26}" font-size="12">Busy slot-steps: ${busy} of ${all}${all?` = ${Math.round(100*busy/all)}%`:''}</text>`;
+    if(st.cmp)g+=`<g class="pop"><text x="20" y="${y0+SL*rh+56}" font-size="12.5" font-weight="600">Static: ${statT} steps.  Continuous: ${contT} steps.  Same 32 tokens of work.</text></g>`;
+    g+=`<text x="20" y="${y0+SL*rh+86}" font-size="11" fill="#777">Requests and lengths (example values): ${R.map(x=>x[0]+'='+x[1]).join(', ')}</text>`;return g}
+  const st=[];
+  st.push({mode:'s',t:0,cap:'Eight requests wait in the queue. Their answer lengths, in tokens, are example values. The GPU has 4 batch slots.',panel:'<h3>The queue</h3>'+F(['A=3  B=8  C=2  D=5','E=6  F=1  G=4  H=3'],[0,1])});
+  st.push({mode:'s',t:1,cap:'Static batching takes A, B, C and D as one batch. Step 1 makes one token for each.',panel:'<h3>Static, step 1</h3><p>All four slots are busy.</p>'});
+  st.push({mode:'s',t:3,cap:'C needed only 2 tokens. From step 3 its slot is idle, but it cannot take a new request until the whole batch ends.',panel:'<h3>Static, step 3</h3><p>Grey means an idle slot.</p>'});
+  st.push({mode:'s',t:8,cap:'The batch only ends when B, the longest, finishes at step 8. A, C and D spent many steps idle.',panel:'<h3>Static, step 8</h3>'+F(['batch 1 lasts max(3, 8, 2, 5) = 8 steps'],0)});
+  st.push({mode:'s',t:statT,cap:'Batch 2 (E, F, G, H) lasts max(6, 1, 4, 3) = 6 steps. Static batching needs 8 + 6 = 14 steps in total.',panel:'<h3>Static total</h3>'+F(['8 + 6 = 14 steps','busy: 32 of 56 slot-steps = 57%'],[0,1])});
+  const evs=events.filter(([k,j,l])=>l.length||j.length).slice(0,8);
+  st.push({mode:'c',t:1,cap:'Continuous batching starts the same way: A, B, C and D in the 4 slots.',panel:'<h3>Continuous, step 1</h3><p>Now a request may leave, and a new one join, after every step.</p>'});
+  evs.forEach(([k,j,l],i)=>{if(k===0)return;st.push({mode:'c',t:k+1,cap:`Step ${k+1}: `+(j.length?`${j.join(' and ')} join${j.length>1?'':'s'} the free slot${j.length>1?'s':''} straight away`:'no slot is free yet, so nobody joins')+(l.length?`, and ${l.join(' and ')} finish${l.length>1?'':'es'} at the end of this step.`:'.'),panel:'<h3>Continuous, step '+(k+1)+'</h3>'+F([`joined: ${j.join(', ')||'none'}`,`left after this step: ${l.join(', ')||'none'}`],[0,1])})});
+  st.push({mode:'c',t:contT,cmp:1,cap:`Continuous batching finishes all 8 requests in ${contT} steps against 14 for static, with the same 32 tokens of work.`,panel:'<h3>Compare</h3>'+F([`static: 14 steps`,`continuous: ${contT} steps`,`throughput gain: 14 ÷ ${contT} = ${num(14/contT,2)}x`],[0,1,2])+'<p>With longer, more varied answers the source reports 4x to 10x.</p>'});
+  flowWalk('w-cb','Static versus continuous batching on the same 8 requests',560,330,{},st,extra);
+})();
+/* ===== try: batching simulator ===== */
+sliders(['bs-s','bs-lo','bs-hi'],{},()=>{const S=+$('#bs-s').value,lo=+$('#bs-lo').value,hi=+$('#bs-hi').value;let sd=99;const rnd=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};
+  const L=[];for(let i=0;i<40;i++)L.push(Math.round(lo+rnd()*(hi-lo)));const work=L.reduce((a,b)=>a+b,0);
+  let st=0;for(let b=0;b<40;b+=S)st+=Math.max(...L.slice(b,b+S));
+  const q=[...L];const slot=Array(S).fill(0);let ct=0;while(q.length||slot.some(x=>x>0)){for(let s=0;s<S;s++)if(slot[s]===0&&q.length)slot[s]=q.shift();for(let s=0;s<S;s++)if(slot[s]>0)slot[s]--;ct++}
+  $('#bs-st').textContent=num(st);$('#bs-ct').textContent=num(ct);$('#bs-x').textContent=num(st/ct,2)+'x';$('#bs-u').textContent=num(100*work/(st*S),0)+'% vs '+num(100*work/(ct*S),0)+'%';
+  $('#bs-say').innerHTML=`The 40 answers add up to ${num(work)} tokens. Static batching runs ${num(Math.ceil(40/S))} batches, each as long as its longest answer, for ${num(st)} steps. Continuous batching refills each slot the moment it frees, for ${num(ct)} steps. That is ${num(st,0)} ÷ ${num(ct,0)} = ${num(st/ct,2)}x the throughput.`});
+/* ===== try: admission control ===== */
+(function(){const run=sliders(['ac-a','ac-c','ac-q'],{},()=>{const a=+$('#ac-a').value,c=+$('#ac-c').value,Q=+$('#ac-q').value,on=$('#ac-on').checked;
+  let q=0,rej=0,acc=0;for(let s=0;s<60;s++){for(let i=0;i<a;i++){if(on&&q>=Q)rej++;else{q++;acc++}}if(s<59)q=Math.max(0,q-c)}
+  const wait=q/c;$('#ac-w').textContent=num(wait,1)+' s';$('#ac-ql').textContent=num(q);$('#ac-r').textContent=num(rej);$('#ac-ok').textContent=num(acc);
+  $('#ac-say').className='say'+(wait>2?' bad':'');
+  $('#ac-say').innerHTML=a<=c?`The replica starts ${c} requests a second and only ${a} arrive, so no queue builds and nothing is rejected.`:`Each second ${a} − ${c} = ${a-c} more requests arrive than the replica can start. `+(on?`The bound stops the queue at ${num(q)}, so a newly accepted request waits about ${num(q)} ÷ ${c} = ${num(wait,1)} s, and the ${num(rej)} rejected requests can go to another replica.`:`Without a bound the queue reaches ${num(q)} after 60 s, so a new request waits ${num(q)} ÷ ${c} = ${num(wait,1)} s before its prefill even starts. That wait lands in everyone's TTFT.`)});$('#ac-on').onchange=run})();
+/* ===== W2: in-flight batching ===== */
+(function(){
+  const D={n:{},b:{cmp:[150,230,330,18,0,'compute in use','',''],bw:[150,262,330,18,0,'bandwidth in use','','']},t:{h:[20,20,'One GPU step (utilization values are example values)',{fs:12,w:600}],l1:[20,300,'',{fs:12.5,w:600}]}};
+  for(let i=0;i<15;i++)D.n['d'+i]=[20+(i%5)*72,40+Math.floor(i/5)*40,64,32,['decode '+(i+1)],{fs:10.5,fill:'#e8f5e9',stroke:'#43a047'}];
+  D.n.p=[390,40,150,112,['prefill','a new prompt,','many tokens at once'],{fill:'#fff8e6',stroke:'#f3d58a'}];
+  const st=[];
+  st.push({add:['h',...[...Array(15).keys()].map(i=>'d'+i)],cap:'Fifteen requests are in the decode phase. Each needs one new token in this step.',panel:'<h3>Decode requests</h3><p>Each reads all the weights and its own KV cache to make one token.</p>'});
+  st.push({add:['cmp','bw'],set:{cmp:[150,230,330,18,0.1,'compute in use','about 10%',''],bw:[150,262,330,18,0.9,'bandwidth in use','about 90%','']},cap:'A decode-only step keeps the memory bandwidth busy, but most arithmetic units sit idle.',panel:'<h3>Decode-only step</h3>'+F(['bandwidth: busy','compute: mostly idle'],[0,1])+'<p>The percentages are example values that show the shape.</p>'});
+  st.push({clear:1,add:['h','p','cmp','bw'],set:{cmp:[150,230,330,18,0.9,'compute in use','about 90%',''],bw:[150,262,330,18,0.2,'bandwidth in use','about 20%','']},cap:'A prefill-only step is the opposite. Many prompt tokens per weight read keep the arithmetic units busy.',panel:'<h3>Prefill-only step</h3>'+F(['compute: busy','bandwidth: spare'],[0,1])});
+  st.push({add:['l1'],set:{l1:[20,300,'Older engines: prefill OR decode in a step, never both',{fs:12.5,w:600}]},cap:'Older engines ran one kind of batch at a time, so each step wasted one of the two resources.',panel:'<h3>The old way</h3><p>Alternate prefill batches and decode batches.</p>'});
+  st.push({add:[...[...Array(15).keys()].map(i=>'d'+i)],set:{l1:[20,300,'In-flight batching: 1 prefill + 15 decodes in one step',{fs:12.5,w:600}]},hot:['p','l1',...[...Array(15).keys()].map(i=>'d'+i)],cap:'In-flight batching puts 1 prefill request and 15 decode requests in the same step.',panel:'<h3>Mix them</h3>'+F(['1 request in prefill','15 requests in decode'],[0,1])});
+  st.push({set:{cmp:[150,230,330,18,0.9,'compute in use','high',''],bw:[150,262,330,18,0.9,'bandwidth in use','high','']},cap:'Now the prefill uses the idle compute cores while the decode requests use the memory bandwidth.',panel:'<h3>Both busy</h3><p>That is the benefit the source names.</p>'});
+  st.push({hot:['p'],cap:'TensorRT-LLM calls this in-flight batching. vLLM and SGLang get the same mix through chunked prefill, the next section.',panel:'<h3>Who does it</h3><ul><li>TensorRT-LLM: in-flight batching</li><li>vLLM and SGLang: chunked prefill</li></ul>'});
+  st.push({set:{l1:[20,300,'But a huge prefill in the mix can still slow every decode',{fs:12.5,w:600,c:'#c62828'}]},hot:['l1'],cap:'One problem is left. If the prefill is huge, the shared step becomes long and every decode user waits. Chunked prefill fixes that.',panel:'<h3>Next problem</h3><p>A 1M-token prompt in one step would stall all 15 users.</p>'});
+  flowWalk('w-ifb','In-flight batching: one prefill and fifteen decodes',560,310,D,st);
+})();
+/* ===== W3: stall and chunked prefill ===== */
+(function(){
+  const S=480/3600,x0=70;
+  function extra(on,hot,st){let g=`<line x1="${x0}" y1="250" x2="${x0+3600*S}" y2="250" stroke="#999"/>`;[0,1000,2000,3000].forEach(t=>g+=`<text x="${x0+t*S}" y="266" font-size="10.5" text-anchor="middle" fill="#777">${t/1000} s</text>`);
+    ['user 1','user 2','user 3'].forEach((u,i)=>g+=`<text x="${x0-8}" y="${70+i*40}" font-size="11" text-anchor="end">${u}</text>`);g+=`<text x="${x0-8}" y="${200}" font-size="11" text-anchor="end">big prompt</text>`;
+    const ev=st.ev||[];let tm=0;ev.forEach(([kind,ms],i)=>{const h=i===ev.length-1&&st.hotLast;
+      if(kind==='d'){for(let u=0;u<3;u++)g+=`<rect x="${x0+tm*S}" y="${58+u*40}" width="${Math.max(2,ms*S-1)}" height="18" fill="${h?'#e91e63':'#43a047'}" class="${h?'pop':''}"/>`}
+      else g+=`<rect x="${x0+tm*S}" y="188" width="${ms*S-1}" height="20" fill="${h?'#e91e63':'#f3a64f'}" class="${h?'growx':''}"/>`;tm+=ms});
+    if(st.gap)g+=`<g class="pop"><line x1="${x0+st.gap[0]*S}" y1="40" x2="${x0+st.gap[1]*S}" y2="40" stroke="#e53935" stroke-width="2"/><text x="${x0+(st.gap[0]+st.gap[1])/2*S}" y="34" font-size="11.5" fill="#c62828" text-anchor="middle">${st.gapL}</text></g>`;
+    return g}
+  const dec=n=>Array(n).fill(['d',25]);
+  const st=[];
+  st.push({ev:dec(8),cap:'Three users are streaming answers. Each green mark is one decode step that gives each of them a token, about every 25 ms (example values).',panel:'<h3>Steady decode</h3>'+F(['ITL ≈ 25 ms (example)'],0)});
+  st.push({ev:[...dec(8),['p',3000]],hotLast:1,cap:'A huge prompt arrives. Without chunking, its prefill runs as one block that takes 3 seconds, inside the source\'s 2 to 3 seconds.',panel:'<h3>One big prefill</h3>'+F(['prefill = 3,000 ms in one step'],0)});
+  st.push({ev:[...dec(8),['p',3000]],gap:[200,3200],gapL:'no tokens for 3 s: a stall',cap:'During those 3 seconds the GPU makes no tokens for the three users. Their TPOT jumps from 25 ms to over 3,000 ms. This is a stall.',panel:'<h3>The stall</h3>'+F(['gap for each user ≈ 3,000 ms','normal gap ≈ 25 ms'],[0,1])});
+  st.push({ev:[...dec(8),['p',3000],...dec(4)],gap:[200,3200],gapL:'no tokens for 3 s: a stall',cap:'Decode only resumes after the whole prefill is done.',panel:'<h3>After the prefill</h3><p>Users saw their answers freeze for 3 seconds.</p>'});
+  const ch=[];for(let i=0;i<15;i++)ch.push(['p',200],['d',25]);
+  st.push({ev:[...dec(8),['p',200]],hotLast:1,cap:'With chunked prefill, the same 3-second prefill is cut into 200 ms chunks. The first chunk runs.',panel:'<h3>Chunk 1</h3>'+F(['3,000 ÷ 200 = 15 chunks'],0)});
+  st.push({ev:[...dec(8),['p',200],['d',25]],hotLast:1,cap:'Then one decode round runs for everyone else, so each user gets a token.',panel:'<h3>Decode between chunks</h3>'+F(['gap for each user ≈ 200 + 25 = 225 ms'],0)});
+  st.push({ev:[...dec(8),['p',200],['d',25],['p',200],['d',25],['p',200],['d',25]],hotLast:1,cap:'Chunk, decode, chunk, decode. The users keep getting tokens every 225 ms instead of waiting 3 seconds.',panel:'<h3>Interleaved</h3>'+F(['3 chunks done','users got 3 tokens meanwhile'],[0,1])});
+  st.push({ev:[...dec(8),...ch],cap:'All 15 chunks are done after 15 × 225 = 3,375 ms. The big prompt\'s prefill took 375 ms longer, and nobody stalled.',panel:'<h3>The trade</h3>'+F(['big prompt: 3,000 → 3,375 ms','others: max gap 3,000 → 225 ms'],[0,1])});
+  st.push({ev:[...dec(8),...ch],cap:'In a real engine the chunk is set by a token budget per step, not by milliseconds. vLLM\'s max_num_batched_tokens default went from 8,192 to 16,384 in v0.28.0.',panel:'<h3>The knob</h3><p>Bigger budget: faster prefill, slightly higher ITL. Smaller budget: steadier ITL. Lower it if your SLO is ITL-bound.</p>'});
+  flowWalk('w-chunk','A stall, and the same prefill in chunks',560,280,{},st,extra);
+})();
+/* ===== try: chunk budget ===== */
+(function(){const up=()=>{const B=+$('#cp-b').value;const chunk=B>=128000?128000:Math.max(1,B-15);const n=Math.ceil(128000/chunk);const step=20+chunk/64;const pre=n*step;
+  $('#cp-n').textContent=num(n);$('#cp-itl').textContent=num(step,0)+' ms';$('#cp-ttft').textContent=num(pre/1000,2)+' s';$('#cp-steps').textContent=num(n);
+  $('#cp-lines').textContent=`prompt tokens per chunk = ${B>=128000?"the whole prompt":num(B)+" − 15 decode tokens"} = ${num(chunk)}\nchunks = 128,000 ÷ ${num(chunk)} → ${num(n)}\nstep time = 20 ms + ${num(chunk)} ÷ 64 tokens per ms = ${num(step,1)} ms\nprefill time = ${num(n)} × ${num(step,1)} = ${num(pre)} ms`;
+  $('#cp-say').className='say'+(step>500?' bad':'');
+  $('#cp-say').innerHTML=step>500?`With one huge step the other 15 users wait ${num(step,0)} ms for a token. That is a stall.`:`The other users get a token every ${num(step,0)} ms while the prompt is prefilled over ${num(pre/1000,2)} s. Halving the budget roughly halves the chunk part of each step.`};$('#cp-b').onchange=up;up()})();
+/* ===== W4: disaggregated serving ===== */
+(function(){
+  const D={n:{r:[16,130,90,40,['Request']],g:[140,130,90,40,['Router']],p:[270,40,160,52,['Prefill pool','compute-bound']],d:[270,200,160,52,['Decode pool']],s:[460,200,90,52,['Streamed','tokens']]},
+    e:{rg:[106,150,140,150],gp:[230,140,270,72],gd:[230,160,270,222],pd:[350,92,350,200],ds:[430,226,460,226]},
+    t:{lp:[160,98,'long prompt',{fs:11,c:'#777'}],ls:[176,212,'short prompt',{fs:11,c:'#777'}],lk:[358,150,'KV transfer over RDMA or NVLink',{fs:11,c:'#777'}],m:[16,300,'',{fs:12.5,w:600}]}};
+  const st=[];
+  st.push({add:['r'],cap:'A request arrives. In disaggregated serving, prefill and decode run on separate GPU pools.',panel:'<h3>Why split</h3><p>The two phases have opposite bottlenecks: compute for prefill, memory bandwidth for decode.</p>'});
+  st.push({add:['g','rg'],cap:'A router looks at the request first and decides where it goes.',panel:'<h3>Router</h3><p>It needs to know the prompt length, and ideally where KV already lives.</p>'});
+  st.push({add:['p','gp','lp'],cap:'A long prompt goes to the prefill pool, which is sized and built for compute-bound work.',panel:'<h3>Prefill pool</h3><p>It can even use different hardware from the decode pool.</p>'});
+  st.push({add:['d','pd','lk'],cap:'When prefill is done, its KV cache is copied to the decode pool over RDMA or NVLink.',panel:'<h3>KV transfer</h3><p>The decode pool needs that KV to generate the answer.</p>'});
+  st.push({add:['s','ds'],cap:'The decode pool generates the answer and streams tokens back to the user.',panel:'<h3>Decode</h3><p>Prefill bursts can no longer stall decode, because they run on other GPUs.</p>'});
+  st.push({add:['m'],set:{m:[16,300,'10,000 tokens × 320 KiB = 3.28 GB of KV to copy',{fs:12.5,w:600}]},hot:['pd','m'],cap:'Price the copy. Llama-3.1-70B in BF16 stores 320 KiB per token, so a 10k-token prompt hands decode about 3 GB.',panel:'<h3>KV size</h3>'+F(['327,680 bytes × 10,000','= 3,276,800,000 bytes ≈ 3.3 GB'],[0,1])});
+  st.push({set:{m:[16,300,'3.28 GB ÷ 50 GB/s = 66 ms added to TTFT',{fs:12.5,w:600}]},hot:['pd','m'],cap:'At 400 Gb/s, which is 400 ÷ 8 = 50 GB/s, the copy takes about 65 ms, and that time is added to TTFT.',panel:'<h3>Transfer time</h3>'+F(['400 Gb/s ÷ 8 = 50 GB/s','3.28 ÷ 50 = 0.066 s ≈ 65 ms'],[0,1])});
+  st.push({add:['gd','ls'],set:{m:[16,300,'Short prompt: skip the prefill pool (Dynamo v1.5 bypass)',{fs:12.5,w:600}]},hot:['gd','ls','m'],cap:'For a short prompt the copy costs more than it saves, so the router sends it straight to decode. NVIDIA Dynamo v1.5 calls this conditional disaggregation bypass.',panel:'<h3>Bypass</h3><p>The decode pool does the short prefill itself.</p>'});
+  st.push({hot:['p','d'],set:{m:[16,300,'Win = goodput: more requests meet both TTFT and ITL SLOs',{fs:12.5,w:600}]},cap:'Frame the win as goodput, the request rate that meets both SLOs, not as peak throughput. Each pool also scales on its own.',panel:'<h3>The win</h3><ul><li>No prefill stalls in decode.</li><li>Scale prefill and decode separately.</li></ul>'});
+  st.push({hot:['pd'],set:{m:[16,300,'Connectors: NIXL, LMCache, Mooncake, FlexKV, MoRI-IO, MultiConnector',{fs:12,w:600}]},cap:'The plumbing is upstream: vLLM ships more than a dozen KV connectors, and tokenization can move to a CPU-only frontend.',panel:'<h3>Plumbing</h3><p>GPUs then only see tokens in and tokens out.</p>'});
+  st.push({hot:['p','d'],set:{m:[16,300,'Next: encoders and attention/FFN split out too, and cross-chip pools',{fs:12,w:600}]},cap:'The idea goes beyond prefill and decode: encoder disaggregation, an attention/FFN split for MoE, and cross-chip pools such as Rubin GPUs with Groq 3 LPX decode.',panel:'<h3>Beyond P/D</h3><ul><li>Encoder disaggregation for multimodal models.</li><li>Experimental vLLM plugin (July 2026): attention and FFN/expert layers as separate services.</li><li>NVIDIA Rubin + Groq 3 LPX, AMD Helios + Cerebras, AWS Trainium3SR.</li></ul>'});
+  flowWalk('w-dis','Disaggregated prefill and decode, built step by step',560,315,D,st);
+})();
+/* ===== try: KV transfer ===== */
+sliders(['kt-k','kt-n','kt-l','kt-s'],{'kt-n':v=>num(v),'kt-l':v=>v+' Gb/s','kt-s':v=>v+' ms'},()=>{const k=+$('#kt-k').value,n=+$('#kt-n').value,l=+$('#kt-l').value,s=+$('#kt-s').value;
+  const bytes=k*1024*n,ms=bytes/(l/8*1e9)*1000,net=ms-s;
+  $('#kt-gb').textContent=num(bytes/1e9,2)+' GB';$('#kt-ms').textContent=num(ms,1)+' ms';$('#kt-net').textContent=(net>0?'+':'−')+num(Math.abs(net),1)+' ms';$('#kt-route').textContent=net>0?'bypass':'prefill pool';
+  $('#kt-lines').textContent=`KV = ${num(k)} KiB × 1,024 × ${num(n)} tokens = ${num(bytes)} bytes = ${num(bytes/1e9,2)} GB\nlink = ${num(l)} Gb/s ÷ 8 = ${num(l/8)} GB/s\ntransfer = ${num(bytes/1e9,3)} ÷ ${num(l/8)} = ${num(ms,1)} ms\nnet TTFT = ${num(ms,1)} − ${s} saved = ${net>0?'+':'−'}${num(Math.abs(net),1)} ms → ${net>0?'the copy costs more than it saves: send it straight to decode':'worth sending through the prefill pool'}`});
+/* ===== game: one pool or two ===== */
+classifyGame('dg-game','dg-score',['One pool + chunked prefill','Disaggregate'],[
+  ['Short-prompt chat at moderate scale',0,'A single pool with chunked prefill and prefix caching is simpler and usually good enough.'],
+  ['Long-context agentic traffic at scale, tight TTFT and ITL SLOs',1,'Disaggregation removes prefill interference and usually wins on goodput.'],
+  ['Bursts of long prompts make ITL jitter on a shared pool',1,'Chunking still shares compute, so separate pools remove the jitter.'],
+  ['A small team that cannot run a KV-aware router and two pools',0,'Disaggregation adds operational surface: two pools, a router and connector failures.'],
+  ['Long prompts at scale on a model with compact (latent or sparse) KV',1,'Compact KV makes the transfer cheaper, which helps disaggregation win.']]);
+
+initSort();
+initPage('sg-04-04-batching-strategies');
+</script>
+</body>
+</html>

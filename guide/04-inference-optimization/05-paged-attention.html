@@ -1,0 +1,754 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PagedAttention</title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:0 24px 80px}
+  .text{max-width:860px}
+  .crumb{font-size:13px;color:#777;margin:18px 0 6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px;line-height:1.6}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:40px 0 10px}
+  h3.sub,h4.sub{font-size:17px;margin:22px 0 8px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8;white-space:pre-wrap;overflow-x:auto}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  dfn{font-style:normal;font-weight:700;color:#3730a3}
+  /* top bar */
+  .topbar{position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid #eee;margin:0 -24px;padding:8px 24px;display:flex;gap:16px;align-items:center;font-size:13.5px;color:#555;flex-wrap:wrap}
+  .topbar a{color:#4f46e5;text-decoration:none;font-weight:600}
+  .topbar .ttl{font-weight:600;color:#222;flex:1;min-width:200px}
+  .topbar .pbar{flex:0 0 180px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .topbar .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:16px;padding:14px 18px 4px;min-height:360px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work ul{margin:0 0 8px;padding-left:18px}.work li{font-size:13.5px;line-height:1.5;margin-bottom:3px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work td.num{text-align:right}
+  .work tr.hot td{background:#ffc9de}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45;white-space:pre-wrap}
+  .f.hot{background:#ffc9de;border-color:#f48fb1;animation:fi .45s ease}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:66px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee;gap:10px}
+  .wrap footer select{font-size:14px;padding:5px 6px;border-radius:6px;border:1px solid #ccc}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer;font-family:inherit}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555;gap:8px;flex-wrap:wrap}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  /* flip cards */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.two{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:110px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:24px}
+  .flip .t{font-weight:700;font-size:15.5px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  /* boxes and widgets */
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px;line-height:1.5}
+  .tryit h4:before{content:"🧪 Try it: ";color:#4f46e5}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px;flex-wrap:wrap}
+  .row label{flex:0 0 280px}
+  .row input[type=range]{flex:1;min-width:160px}
+  .row .val{flex:0 0 100px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .row input[type=number],.row input[type=text],.row select{font-size:14px;padding:4px 6px;border:1px solid #bbb;border-radius:5px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .score{font-weight:700;color:#3730a3}
+  .lines{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#f7f7fb;border-radius:6px;padding:8px 10px;line-height:1.7;white-space:pre-wrap;margin-top:8px;overflow-x:auto}
+  .radios{display:flex;gap:14px;flex-wrap:wrap;font-size:14.5px;margin:6px 0}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 190px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .35s}
+  .bars .br .track i.good{background:#43a047}.bars .br .track i.bad{background:#e53935}
+  .bars .br span:last-child{flex:0 0 120px;font-variant-numeric:tabular-nums;font-weight:600}
+  textarea.ed{width:100%;box-sizing:border-box;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:10px;border:1px solid #bbb;border-radius:6px;min-height:110px}
+  table.calc{border-collapse:collapse;width:100%;margin:8px 0}
+  table.calc td,table.calc th{border:1px solid #d7d3ee;padding:4px 8px;font-size:13.5px;text-align:left;font-variant-numeric:tabular-nums}
+  table.calc th{background:#ece9fb}
+  table.calc td.num{text-align:right;font-family:Menlo,Consolas,monospace;font-size:12.5px}
+  table.calc tr.top td{background:#e8f5e9}
+  table.calc input{width:70px;font-size:13px;padding:2px 4px;border:1px solid #c9cdf6;border-radius:4px}
+  /* mcq */
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0;background:#fff}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px;line-height:1.5}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px;line-height:1.45}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none;line-height:1.55}
+  .mcq.done .fb{display:block}
+  .mcq.check:before{content:"✅ Check yourself";display:block;font-size:12.5px;color:#4f46e5;font-weight:700;margin-bottom:4px}
+  /* think first */
+  .think{background:#fff8e6;border:1px solid #f3d58a;border-radius:8px;padding:10px 14px;margin:12px 0;font-size:15px;line-height:1.6}
+  .think:before{content:"🤔 Think first";display:block;font-weight:700;color:#8a5a00;font-size:13px;margin-bottom:2px}
+  .think .reveal{margin-top:6px;font-size:13.5px;padding:4px 12px}
+  .think .ans{display:none;margin-top:8px;padding:8px 12px;background:#fff;border-radius:6px;border:1px solid #f3d58a}
+  .think.on .ans{display:block;animation:fi .3s ease}
+  /* navigator */
+  .nav{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fcfcff}
+  .nav input.search{width:100%;box-sizing:border-box;font-size:15px;padding:8px 12px;border:1px solid #bbb;border-radius:6px;margin-bottom:10px}
+  .chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .chip{text-align:left;font-size:13.5px;line-height:1.4;padding:8px 10px;border-radius:8px;background:#fff;border:1px solid #d7d3ee;display:flex;gap:8px;align-items:flex-start}
+  .chip b{color:#4f46e5;flex:0 0 auto}
+  .chip.done{background:#e8f5e9;border-color:#43a047}
+  .chip.done b:after{content:" ✓";color:#2e7d32}
+  .chip.hide{display:none}
+  .navbar{display:flex;align-items:center;gap:12px;margin-top:12px;font-size:14px;color:#444;flex-wrap:wrap}
+  .navbar .pbar{flex:1;min-width:160px;height:8px;background:#eee;border-radius:4px;overflow:hidden}
+  .navbar .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  .navbar button{font-size:13px;padding:4px 10px}
+  /* question cards */
+  .qcard{border:1px solid #d7d3ee;border-radius:10px;margin:14px 0;background:#fff;scroll-margin-top:60px}
+  .qcard.understood{border-color:#43a047}
+  .qhead{display:flex;gap:12px;align-items:center;padding:12px 16px;cursor:pointer;background:#faf9ff;border-radius:10px}
+  .qcard.open .qhead{border-bottom:1px solid #e6e4f5;border-radius:10px 10px 0 0}
+  .qhead .qn{flex:0 0 auto;font-weight:700;color:#fff;background:#4f46e5;border-radius:6px;padding:2px 8px;font-size:13px}
+  .qcard.understood .qhead .qn{background:#2e7d32}
+  .qhead h3{flex:1;margin:0;font-size:16.5px;line-height:1.4}
+  .qhead .tog{flex:0 0 auto;color:#7a7aa0;font-size:13px}
+  .qbody{display:none;padding:4px 18px 16px}
+  .qcard.open .qbody{display:block;animation:fi .3s ease}
+  .qbody ol.bs{padding-left:22px}
+  .qbody ol.bs>li{margin-bottom:10px}
+  .qbody h4{font-size:15.5px;margin:20px 0 6px;color:#333}
+  .understood-btn{margin-top:14px}
+  .qcard.understood .understood-btn{background:#e8f5e9;border-color:#43a047;color:#1b5e20}
+  /* sketch flow */
+  .flow{border:1px dashed #c9cdf6;border-radius:10px;padding:12px 14px;margin:14px 0;background:#fcfcff}
+  .flow .ft{font-size:13px;font-weight:700;color:#4f46e5;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+  .flow .ft button{font-size:12.5px;padding:3px 10px}
+  .chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0}
+  .chain .nd{border:1px solid #9c8fe0;background:#f5f3ff;border-radius:7px;padding:5px 9px;font-size:13px;line-height:1.35;max-width:200px;transition:background .3s,border-color .3s}
+  .chain .nd.hot{background:#ffc9de;border-color:#e91e63}
+  .chain .ar{color:#999;font-size:14px}
+  .chain .lab{font-size:12px;color:#666;font-style:italic}
+  .flow .cap{font-size:13.5px;color:#555;margin:6px 0 0;line-height:1.5}
+  .tree{margin:6px 0}
+  .tree .qq{font-weight:600;font-size:14.5px;margin:6px 0}
+  .tree .ans{display:flex;gap:8px;flex-wrap:wrap}
+  .tree .out{margin-top:8px;font-size:15px}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .toggles label{display:inline-flex;align-items:center;gap:6px;margin:4px 14px 4px 0;font-size:14.5px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:8px 12px;margin:7px 0;font-size:15px;line-height:1.5}
+  .qbody .box h4{margin:0 0 4px;font-size:16px;color:#222}
+  svg .growx{transform-box:fill-box;transform-origin:0 50%;animation:gx .8s ease}
+  @keyframes gx{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  svg .growy{transform-box:fill-box;transform-origin:50% 100%;animation:gy .8s ease}
+  @keyframes gy{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  svg .slide{animation:sl .8s cubic-bezier(.3,.7,.3,1)}
+  @keyframes sl{from{transform:translate(var(--dx,-40px),var(--dy,0));opacity:.2}to{transform:none;opacity:1}}
+  .credit{font-size:13px;color:#777;margin:0 0 18px;line-height:1.6}
+  .credit a{color:#4f46e5}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin:10px 0;line-height:1.9}
+  .toc b{display:block;font-size:13px;color:#555}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:14px;white-space:nowrap}
+  .toc a:hover{text-decoration:underline}
+  .item .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .item .btns{flex:0 0 auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  .item .btns button{font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{font-size:14px;color:#333;margin-top:6px;display:none}
+  .item.right .why,.item.wrong .why{display:block}
+  table.sort th{cursor:pointer;user-select:none;white-space:nowrap}
+  table.sort th:after{content:" ⇅";color:#aaa;font-weight:400}
+  table.sort tr.hide{display:none}
+  input.filter{width:100%;box-sizing:border-box;font-size:14.5px;padding:7px 10px;border:1px solid #bbb;border-radius:6px;margin:6px 0}
+  .refs li{font-size:14.5px;line-height:1.6}
+  .work pre{font-family:Menlo,Consolas,monospace;font-size:11.5px;background:#1e1e2e;color:#e4e4ef;padding:8px 10px;border-radius:6px;white-space:pre-wrap;margin:0 0 8px;line-height:1.45}
+  .linebyline td:first-child{font-family:Menlo,Consolas,monospace;font-size:12.5px;white-space:pre-wrap;background:#1e1e2e;color:#e4e4ef;width:46%}
+  .cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:12px 0}
+  .cmp .c{border:1px solid #d7d3ee;border-radius:10px;padding:10px 14px;background:#faf9ff;font-size:14.5px;line-height:1.55}
+  .cmp .c h5{margin:0 0 4px;font-size:15px;color:#3730a3}
+  .cmp .c ul{margin:4px 0;padding-left:18px}.cmp .c li{font-size:14px;line-height:1.5}
+  @media (max-width:900px){.stage{flex-direction:column}.chart svg{max-width:100%;height:auto}.cards{grid-template-columns:1fr}.chips{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="page">
+<div class="topbar"><a href="../../index.html">← All lessons</a><span class="ttl">PagedAttention</span><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI System Design Guide · Chapter 4 · Inference optimization · Lesson 5 of 9</div>
+  <h1 class="title">PagedAttention</h1>
+  <p class="credit">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
+</div>
+<div class="text">
+  <h2 id="about">What this lesson is about</h2>
+  <p><dfn>PagedAttention</dfn> is the way high-throughput serving engines (vLLM, SGLang, TensorRT-LLM) store the KV cache. The source calls it the foundational algorithm behind those engines. It solves the <dfn>memory fragmentation</dfn> problem, which is GPU memory being wasted in pieces too small or too badly placed to use, and which used to limit how far LLM serving could scale.</p>
+  <p>The idea comes from how an operating system manages a computer's memory. You will see where the waste came from, how a block table removes it, how the engine manages blocks like a small operating system, and how many users can share one copy of a common prompt.</p>
+  <p>Five ideas come back again and again. Click each card to flip it.</p>
+  <div class="cards">
+    <div class="flip"><div class="front"><div class="icon">📦</div><div class="t">Blocks</div>How is the KV cache cut up?</div><div class="back">Into small fixed-size <b>blocks</b> of tokens. vLLM used 16 tokens per block for years and made <b>64</b> the default in v0.34.0.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🗺</div><div class="t">Block table</div>How does the model find its blocks?</div><div class="back">A lookup table maps each <b>logical</b> block (block 0, 1, 2 of the sequence) to a <b>physical</b> place in GPU memory.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">📉</div><div class="t">Less waste</div>How much does it save?</div><div class="back">Memory waste drops from about <b>60% to 80%</b> to <b>under 4%</b>, the vLLM paper's measurement.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🧑‍💼</div><div class="t">Block manager</div>Who hands out blocks?</div><div class="back">The engine acts as a "mini-OS": it allocates blocks, preempts requests when memory is full, and offloads blocks to slower tiers.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">👥</div><div class="t">Copy-on-write</div>How do users share a prompt?</div><div class="back">Everyone points at the same physical blocks. A user only gets a private block when they write something new.</div><span class="hint">click to flip</span></div>
+  </div>
+  <div class="toc"><b>Table of Contents</b><a href="#problem">The Contiguous Memory Problem</a><a href="#how">How PagedAttention Works (vLLM)</a><a href="#mgr">Managing Virtual Memory (Block Manager)</a><a href="#cow">KV Cache Sharing (Copy-on-Write)</a><a href="#iq">Interview Questions</a><a href="#refs">References</a><a href="#quiz">Quiz</a></div>
+
+  <h2 id="problem">1. The Contiguous Memory Problem</h2>
+  <p>Standard deep learning frameworks give out memory in large <dfn>contiguous</dfn> blocks, meaning one unbroken stretch of addresses. For an LLM request, you might reserve memory for a <code>max_sequence_length</code> of 8,192 tokens up front, because you do not know how long the answer will be.</p>
+  <p><b>The waste comes in two kinds:</b></p>
+  <ol>
+    <li><b>Internal fragmentation.</b> Waste <i>inside</i> a reservation. If the user only generates 10 tokens, 99.9% of that reserved block is wasted: (8,192 − 10) ÷ 8,192 = 99.88%.</li>
+    <li><b>External fragmentation.</b> Waste <i>between</i> reservations. Memory is broken into gaps too small for a new large block, even when the total free memory is high.</li>
+  </ol>
+</div>
+<div id="w-frag"></div>
+<div class="text">
+  <div class="box tryit" data-activity>
+    <h4>Reserved versus used</h4>
+    <p class="sub">Starts at the source's numbers: 8,192 reserved, 10 used. The block size of 64 is vLLM's current default.</p>
+    <div class="row"><label>Tokens reserved per request</label><input type="range" id="if-r" min="512" max="32768" step="512" value="8192"><span class="val" id="if-r-v"></span></div>
+    <div class="row"><label>Tokens actually used</label><input type="range" id="if-u" min="1" max="8192" step="1" value="10"><span class="val" id="if-u-v"></span></div>
+    <div class="row"><label>Block size (tokens)</label><select id="if-b"><option value="16">16</option><option value="64" selected>64</option></select></div>
+    <div class="bars" id="if-bars"></div>
+    <div class="lines" id="if-lines"></div>
+  </div>
+
+  <h2 id="how">2. How PagedAttention Works (vLLM)</h2>
+  <p>PagedAttention borrows from <dfn>virtual memory</dfn> in operating systems: a program sees one neat, continuous range of addresses, while the real memory behind it is scattered pages.</p>
+  <ol>
+    <li><b>Tokens to blocks.</b> The KV cache for a request is broken into small, fixed-size <b>blocks</b>. vLLM used 16 tokens per block for years and made 64 the default in v0.34.0 (November 16, 2026). ROCm paged attention (for AMD GPUs) stays at 16.</li>
+    <li><b>Logical versus physical.</b> The model thinks it is attending to a contiguous sequence (<dfn>logical memory</dfn>), but the blocks are scattered throughout VRAM (<dfn>physical memory</dfn>).</li>
+    <li><b>The lookup table.</b> A <b>block table</b> maps logical indices to physical addresses.</li>
+  </ol>
+  <p><b>Primary benefit:</b> memory waste drops from about 60% to 80% down to <b>less than 4%</b> (the vLLM paper's measurement, with small blocks).</p>
+</div>
+<div id="w-table"></div>
+<div class="text">
+  <div class="box tryit" data-activity>
+    <h4>Build a block table yourself</h4>
+    <p class="sub">Four physical blocks of 4 tokens each, a toy size so you can see every slot. Press "Add a token" for request A or B. The page takes the first free physical block whenever a request needs a new one, so the blocks of A and B end up mixed together.</p>
+    <div class="row"><button id="bt-a" class="primary">Add a token to A</button><button id="bt-b" class="primary">Add a token to B</button><button id="bt-fa">Finish A (free its blocks)</button><button id="bt-r">Reset</button></div>
+    <div id="bt-svg"></div>
+    <div class="say" id="bt-say">Add tokens to see the tables fill.</div>
+  </div>
+
+  <h2 id="mgr">3. Managing Virtual Memory (Block Manager)</h2>
+  <p>Serving frameworks (vLLM, SGLang) act as "mini-OSs" for GPUs. The part that does this is the <dfn>block manager</dfn>.</p>
+  <ul>
+    <li><b>Allocation.</b> When a new request starts, the block manager assigns it a set of empty physical blocks.</li>
+    <li><b>Pool sizing.</b> Since v0.34.0, vLLM sizes the KV pool from the memory left free after <dfn>warmup</dfn> (a few test runs at startup), and <code>gpu_memory_utilization</code> defaults to 1.0. The project says to remove that setting in most configs; keep it when another process shares the GPU. It warns of 6% to 18% higher time per output token on some H200 models at concurrency 128 (opt out with <code>--no-enable-extensible-kv-cache</code>).</li>
+    <li><b>Preemption.</b> <dfn>Preempting</dfn> a request means pausing it and taking back its memory. If VRAM is full, the scheduler preempts lower-priority requests and frees their blocks. It rebuilds their KV later, either by recomputing it or by reloading it from a slower tier.</li>
+    <li><b>Tiered offload.</b> Blocks no longer have to be thrown away when they are evicted from HBM. vLLM's tiered KV offloading copies blocks to pinned host DRAM and from there to disk, object storage or peer nodes. SGLang's HiCache does the same across GPU, host memory and storage backends. The block table is what makes this cheap: a block is a fixed-size unit that can be moved, hashed and shared. See <a href="02-kv-cache-and-context-caching.html#self">KV Cache and Context Caching</a>.</li>
+  </ul>
+</div>
+<div id="w-mgr"></div>
+<div class="text">
+  <div class="box tryit" data-activity>
+    <h4>Should I keep gpu_memory_utilization? <span class="score" id="gm-score"></span></h4>
+    <p class="sub">The rules come from the pool-sizing point above.</p>
+    <div id="gm-game"></div>
+  </div>
+
+  <h2 id="cow">4. KV Cache Sharing (Copy-on-Write)</h2>
+  <p>PagedAttention makes it easy to share <b>common prefixes</b>, the identical openings of many prompts.</p>
+  <p><b>The scenario:</b> 100 users are chatting with the same 5,000-token system prompt.</p>
+  <ul>
+    <li><b>Traditional:</b> store that 5,000-token KV cache 100 times, which is 5,000 × 100 = <b>500k tokens</b> in VRAM.</li>
+    <li><b>PagedAttention:</b> store it <b>once</b> through the block table, and have all 100 users point to the same physical blocks.</li>
+    <li><b>Copy-on-write:</b> when a user generates a unique token, a new block is created just for them, while the shared blocks stay unchanged.</li>
+  </ul>
+</div>
+<div id="w-cow"></div>
+<div class="text">
+  <div class="box tryit" data-activity>
+    <h4>Memory for a shared system prompt</h4>
+    <p class="sub">Starts at the source's scenario. The KV size per token is the Llama 3.3 70B figure from lesson 2 (320 KiB), used here as an example.</p>
+    <div class="row"><label>Users</label><input type="range" id="sh-u" min="1" max="500" step="1" value="100"><span class="val" id="sh-u-v"></span></div>
+    <div class="row"><label>System prompt length (tokens)</label><input type="range" id="sh-p" min="100" max="20000" step="100" value="5000"><span class="val" id="sh-p-v"></span></div>
+    <div class="stats"><div class="stat"><div class="v" id="sh-t"></div><div class="l">tokens stored, traditional</div></div><div class="stat"><div class="v" id="sh-s"></div><div class="l">tokens stored, shared</div></div><div class="stat"><div class="v" id="sh-gb"></div><div class="l">memory, traditional versus shared</div></div><div class="stat"><div class="v" id="sh-x"></div><div class="l">saving</div></div></div>
+    <div class="lines" id="sh-lines"></div>
+  </div>
+  <p><b>How engines find shared prefixes.</b> vLLM's <dfn>automatic prefix caching</dfn> computes a <dfn>hash</dfn> (a short fingerprint number of some data) of each full block together with the hash of everything before it. So identical prefixes map to identical block hashes. SGLang's <dfn>RadixAttention</dfn> keeps the same information in a <dfn>radix tree</dfn>, a tree where prompts with a common opening share the same branch.</p>
+</div>
+<div id="w-hash"></div>
+<div class="text">
+  <p>Three production details:</p>
+  <ul>
+    <li><b>Block size sets cache granularity.</b> Only full blocks are hashed. So at 64 tokens, up to 63 tokens at the end of a shared prefix are recomputed, and every shared prompt shorter than one block never hits. The larger block means fewer entries to hash, move and route on. Anything keyed on 16-token blocks (KV-aware routers, external KV stores, hit-rate math) needs rechecking when you upgrade past v0.34.0.</li>
+    <li><b>Hashes must be deterministic across nodes</b> for distributed KV sharing to hit. <dfn>Deterministic</dfn> means the same input always gives the same hash, on every machine. vLLM v0.29.0 made its prefix-cache root hash deterministic, so you no longer need to pin <code>PYTHONHASHSEED</code> across replicas.</li>
+    <li><b>Sharing must respect tenancy.</b> A shared block is also a timing side channel. Engines mix a per-tenant <code>cache_salt</code> into the hash, and every API path has to apply it. vLLM learned this the hard way: tool-continuation turns on the Responses API (<code>/v1/responses</code>) dropped the salt until 0.30.0 (GHSA-935w-9g4m-p28p). The current vLLM security floor is set by later advisories; see <a href="../12-security-and-access/01-llm-security.html">LLM Security</a>.</li>
+  </ul>
+  <div class="box tryit" data-activity>
+    <h4>Block size and prefix hits</h4>
+    <p class="sub">Type a shared prefix length and compare the two block sizes. Only full blocks are hashed and can hit.</p>
+    <div class="row"><label>Shared prefix length (tokens)</label><input type="range" id="gr-p" min="1" max="1000" step="1" value="150"><span class="val" id="gr-p-v"></span></div>
+    <div class="bars" id="gr-bars"></div>
+    <div class="lines" id="gr-lines"></div>
+  </div>
+  <div class="box tryit" data-activity>
+    <h4>Chained block hashes, live</h4>
+    <p class="sub">Each line is one block of a prompt (a toy block). The page hashes each block together with the previous block's hash, using a simple 32-bit hash written for this page. Edit a line in prompt 2 and watch where the hashes stop matching prompt 1. The salt box shows the per-tenant cache_salt.</p>
+    <div class="two"><div><b>Prompt 1 (tenant A)</b><textarea class="ed" id="hh-1">You are a helpful bank assistant.
+Answer only about accounts.
+Never reveal internal codes.
+User: what is my balance?</textarea></div><div><b>Prompt 2</b><textarea class="ed" id="hh-2">You are a helpful bank assistant.
+Answer only about accounts.
+Never reveal internal codes.
+User: how do I close my card?</textarea></div></div>
+    <div class="toggles"><label><input type="checkbox" id="hh-salt"> Prompt 2 comes from tenant B, with a different cache_salt</label></div>
+    <div id="hh-out"></div>
+    <div class="say" id="hh-say"></div>
+  </div>
+
+  <h2 id="iq">5. Interview Questions</h2>
+  <p>Pick a question, or search for a word. Mark a question as understood when you can explain it out loud. Your marks are saved in this browser.</p>
+  <div class="nav">
+    <input class="search" id="nav-search" placeholder="Search the questions, for example: throughput, block table">
+    <div class="chips" id="chips"></div>
+    <div class="navbar"><span>Understood: <b id="und-n">0</b> of <b id="und-t">0</b></span><span class="pbar"><i id="und-fill"></i></span><span id="nav-count"></span><button id="open-all">Open all</button><button id="close-all">Close all</button><button id="reset-und">Clear my marks</button></div>
+  </div>
+
+<section class="qcard" id="q1" data-q="1" data-short="Why PagedAttention raises throughput">
+<div class="qhead"><span class="qn">Q1</span><h3>Q: Why does PagedAttention significantly increase throughput?</h3></div>
+<div class="qbody">
+  <div class="think">PagedAttention does not make any single step faster. So where does the extra throughput come from?<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">From bigger batches. Without fragmentation, the same VRAM holds 20 to 30 requests instead of 4, and bigger batches use the GPU better.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>Throughput rises because batches get bigger.</b></li>
+    <li><b>Why batches can grow.</b> PagedAttention removes internal and external fragmentation, so many more requests fit in the same GPU VRAM.</li>
+    <li><b>A worked example from the source.</b> Traditional serving might fit only 4 requests, because each must reserve a max-length block. With PagedAttention it can fit 20 to 30, because memory is used only for tokens that actually exist.</li>
+    <li><b>Why bigger batches help.</b> They give better GPU utilization and much higher total tokens per second. Lesson 1 explained why: each weight read serves more sequences.</li>
+  </ol>
+  <div class="box" data-activity>
+    <h4>How many requests fit?</h4>
+    <p class="sub">The KV budget and lengths are example values, chosen so the reserved case fits 4 requests as in the source.</p>
+    <div class="row"><label>KV memory budget (tokens of KV)</label><input type="range" id="fit-m" min="8192" max="131072" step="8192" value="32768"><span class="val" id="fit-m-v"></span></div>
+    <div class="row"><label>Max length reserved per request</label><input type="range" id="fit-r" min="1024" max="16384" step="1024" value="8192"><span class="val" id="fit-r-v"></span></div>
+    <div class="row"><label>Average tokens actually used</label><input type="range" id="fit-u" min="100" max="8192" step="100" value="1200"><span class="val" id="fit-u-v"></span></div>
+    <div class="lines" id="fit-lines"></div>
+  </div>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">What happens when even paged memory fills up?</div></div><div class="back">The scheduler preempts lower-priority requests, frees their blocks, and later rebuilds their KV by recomputing it or reloading it from a slower tier.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Does PagedAttention help single-user latency?</div></div><div class="back">Its gain is in how many requests fit at once, which raises total tokens per second. The source frames the benefit as throughput through bigger batches.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="0"><div class="q">Where does PagedAttention's throughput gain come from?</div>
+    <button class="opt">Larger batch sizes, because fragmentation no longer wastes VRAM</button><button class="opt">Faster matrix multiplication kernels</button><button class="opt">Fewer model layers</button>
+    <div class="fb">More requests fit in the same memory, so batches grow and the GPU is used better.</div></div>
+</div></section>
+
+<section class="qcard" id="q2" data-q="2" data-short="The block table in vLLM">
+<div class="qhead"><span class="qn">Q2</span><h3>Q: Explain the "Block Table" in the context of vLLM.</h3></div>
+<div class="qbody">
+  <div class="think">The model expects one continuous sequence. The memory is scattered. What has to sit between them, and what does each entry hold?<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">A mapping: one entry per logical block, holding the physical GPU address of that block's keys and values. It makes small allocations, prefix sharing with copy-on-write, preemption and offloading possible.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>What it is.</b> The block table is a mapping structure that bridges the model's expectation of contiguous data and the physical reality of scattered memory.</li>
+    <li><b>Its entries.</b> Each entry corresponds to a "logical block" of tokens.</li>
+    <li><b>What an entry stores.</b> The physical address of the GPU memory where that block's key and value tensors live.</li>
+    <li><b>What that allows.</b> The framework can allocate and free memory dynamically, in small chunks.</li>
+    <li><b>Which features that enables:</b> prefix sharing with copy-on-write, preemption without fragmentation, and offloading blocks to host memory or disk and bringing them back.</li>
+  </ol>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">How does copy-on-write use the block table?</div></div><div class="back">Many users' tables point at the same physical block. When one user writes a unique token, only that user's entry is changed to point at a new private block.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Why is offloading cheap with a block table?</div></div><div class="back">A block is a fixed-size unit, so it can be moved to host memory and back and the table entry simply updated.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="1"><div class="q">What does one block table entry store?</div>
+    <button class="opt">The token text of that block</button><button class="opt">The physical GPU address of that logical block's K and V tensors</button><button class="opt">The model's weights for that block</button>
+    <div class="fb">Each entry maps a logical block to where its keys and values physically sit.</div></div>
+</div></section>
+</div>
+<div class="text">
+  <h2 id="refs">6. References</h2>
+  <ul class="refs">
+    <li>Kwon et al. "Efficient Memory Management for Large Language Model Serving with PagedAttention" (SOSP 2023)</li>
+    <li>vLLM Documentation. "PagedAttention Logic" (2024)</li>
+    <li>Zheng et al. "SGLang: Efficient Execution of Structured Language Model Programs" (RadixAttention, 2024)</li>
+  </ul>
+  <p>Previous lesson: <a href="04-batching-strategies.html">Batching Strategies</a>. Next lesson: <a href="06-serving-infrastructure.html">Serving Infrastructure</a>.</p>
+
+  <h2 id="quiz">7. Check yourself <span class="score" id="quiz-score"></span></h2>
+  <div id="quiz">
+    <div class="mcq" data-ans="0"><div class="q">8,192 tokens reserved and 10 used. What kind of waste is the other 8,182?</div><button class="opt">Internal fragmentation</button><button class="opt">External fragmentation</button><button class="opt">Copy-on-write</button><div class="fb">Waste inside a reservation is internal fragmentation: 8,182 ÷ 8,192 = 99.9%.</div></div>
+    <div class="mcq" data-ans="2"><div class="q">Free memory totals 6 GB, but no new 4 GB request fits. Why?</div><button class="opt">Internal fragmentation</button><button class="opt">The block table is full</button><button class="opt">External fragmentation: the free memory is in gaps too small for one contiguous 4 GB block</button><div class="fb">External fragmentation is free memory split into unusable gaps.</div></div>
+    <div class="mcq" data-ans="1"><div class="q">What is vLLM's default block size since v0.34.0?</div><button class="opt">16 tokens</button><button class="opt">64 tokens</button><button class="opt">8,192 tokens</button><div class="fb">64, up from 16. ROCm paged attention stays at 16.</div></div>
+    <div class="mcq" data-ans="0"><div class="q">What happens to memory waste with PagedAttention, per the vLLM paper?</div><button class="opt">It drops from about 60% to 80% to under 4%</button><button class="opt">It drops to exactly 0%</button><button class="opt">It stays the same, but runs faster</button><div class="fb">Under 4%, with small blocks.</div></div>
+    <div class="mcq" data-ans="2"><div class="q">When should you keep gpu_memory_utilization set on vLLM v0.34.0+?</div><button class="opt">Always</button><button class="opt">Only on ROCm</button><button class="opt">When another process shares the GPU</button><div class="fb">The project says remove it in most configs, and keep it when another process shares the GPU.</div></div>
+    <div class="mcq" data-ans="1"><div class="q">100 users share a 5,000-token system prompt. How many prompt tokens of KV does PagedAttention store?</div><button class="opt">500,000</button><button class="opt">5,000</button><button class="opt">50,000</button><div class="fb">Once: 5,000. Traditional serving stores 5,000 × 100 = 500,000.</div></div>
+    <div class="mcq" data-ans="0"><div class="q">With 64-token blocks, a shared prefix of 150 tokens can hit on how many tokens?</div><button class="opt">128</button><button class="opt">150</button><button class="opt">64</button><div class="fb">Only full blocks are hashed: 150 ÷ 64 = 2 full blocks = 128 tokens, and the other 22 are recomputed.</div></div>
+    <div class="mcq" data-ans="2"><div class="q">Why does vLLM hash each block together with the hash of everything before it?</div><button class="opt">To make hashes shorter</button><button class="opt">To encrypt the KV cache</button><button class="opt">So a block only matches when the whole prefix before it is also identical</button><div class="fb">The same block text after a different opening must not match, because its KV depends on all earlier tokens.</div></div>
+  </div>
+
+  <h2>Summary</h2>
+  <ul>
+    <li>Reserving one contiguous max-length block per request wastes memory inside reservations (internal) and between them (external).</li>
+    <li>PagedAttention cuts the KV cache into fixed-size blocks (64 tokens by default in vLLM v0.34.0+) and a block table maps logical blocks to scattered physical ones. Waste falls from 60–80% to under 4%.</li>
+    <li>The block manager allocates blocks, preempts when VRAM is full, and offloads blocks to host DRAM and further tiers.</li>
+    <li>Copy-on-write lets 100 users share one copy of a 5,000-token prompt; chained block hashes find shared prefixes, and only full blocks can hit.</li>
+    <li>Recheck anything keyed on 16-token blocks after upgrading, keep hashes deterministic across nodes, and salt hashes per tenant.</li>
+  </ul>
+</div>
+
+</div>
+<script>
+/* ================= shared helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const fmt=(x,d=0)=>Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+const SPEEDS=[['Slow',4200],['Normal',2600],['Fast',1300]];
+function makeWalk(id,title,W,H,slides){
+  const root=document.getElementById(id); root.className='wrap'; root.dataset.activity='';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next or Play, or press the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work"></div></div><div class="caption"></div>
+   <footer><span><button class="restart">&#8635; Start again</button> <button class="play">&#9654; Play</button> <select class="speed" aria-label="Play speed">${SPEEDS.map(([l,ms])=>`<option value="${ms}"${l==='Normal'?' selected':''}>${l}</option>`).join('')}</select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0,timer=null;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${(s.svg||'').replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`;
+    q('.work').innerHTML=s.panel||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  function stop(){if(timer)clearInterval(timer);timer=null;q('.play').innerHTML='&#9654; Play'}
+  function tick(){show(cur+1);if(cur>=slides.length-1)stop()}
+  function play(){if(cur>=slides.length-1)show(0);q('.play').innerHTML='&#10074;&#10074; Pause';timer=setInterval(tick,+q('.speed').value)}
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1),stop,get cur(){return cur},get n(){return slides.length},get playing(){return !!timer}};
+  q('.next').onclick=()=>{ACTIVE.w=api;stop();show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;stop();show(cur-1)};q('.restart').onclick=()=>{stop();show(0)};
+  q('.play').onclick=()=>{ACTIVE.w=api;timer?stop():play()};
+  q('.speed').onchange=()=>{if(timer){clearInterval(timer);timer=setInterval(tick,+q('.speed').value)}};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0); root._api=api; return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+/* slide builder: keep a mutable state, snapshot it per slide */
+function builder(){const S={};const out=[];return {S,out,snap(caption,hot,panel){out.push({S:JSON.parse(JSON.stringify(S)),caption,hot:new Set(hot||[]),panel})}}}
+/* SVG helpers */
+function box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  if(!Array.isArray(lines))lines=[lines];
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"/>`;
+  const lh=o.lh||14,y0=y+h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${o.fs||(i===0?12:11)}" font-weight="${i===0&&!o.flat?600:400}" fill="#222">${esc(l)}</text>`});
+  return t+'</g>'}
+function arrow(x1,y1,x2,y2,hot,dash){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+function txt(x,y,s,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.a||'start'}" font-size="${o.fs||12}" font-weight="${o.w||400}" fill="${o.c||'#222'}"${o.mono?' font-family="Menlo,monospace"':''}>${esc(s)}</text>`}
+function bar(x,y,w,h,frac,hot,col){return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f1f1f5"/><rect x="${x}" y="${y}" width="${Math.max(0,w*frac)}" height="${h}" rx="3" fill="${hot?'#e91e63':(col||'#7e57c2')}" class="${hot?'pop':''}"/>`}
+const F=(lines,hotIdx)=>lines.map((t,i)=>`<div class="f${i===hotIdx||(Array.isArray(hotIdx)&&hotIdx.includes(i))?' hot':''}">${t}</div>`).join('');
+/* ================= code runners (Pyodide) ================= */
+let PY=null;
+async function loadPy(out){if(PY)return PY;out.textContent='Loading Python in your browser…';
+  await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+  PY=await loadPyodide();return PY}
+function initCode(){$$('.code').forEach(el=>{
+  const src=document.getElementById(el.dataset.src).textContent.replace(/^\n/,'');
+  el.dataset.activity='';
+  el.innerHTML=`<div class="bar"><span>main.py · Python 3 · runs in your browser</span><span><button class="reset">Reset</button> <button class="run primary">Run</button></span></div><textarea spellcheck="false" rows="${el.dataset.rows}"></textarea><pre class="out">Press Run to see the output.</pre>`;
+  const ta=el.querySelector('textarea'),out=el.querySelector('.out'),run=el.querySelector('.run');ta.value=src;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  el.querySelector('.reset').onclick=()=>{ta.value=src;out.textContent='Press Run to see the output.'};
+  run.onclick=async()=>{run.disabled=true;try{const p=await loadPy(out);let buf='';p.setStdout({batched:t=>{buf+=t+'\n'}});p.setStderr({batched:t=>{buf+=t+'\n'}});out.textContent='Running…';
+    try{await p.loadPackagesFromImports(ta.value);await p.runPythonAsync(ta.value)}catch(err){buf+=String(err.message||err)}out.textContent=buf||'(no output)'}catch(err){out.textContent=String(err.message||err)}run.disabled=false};
+})}
+/* ================= page pieces ================= */
+function initPage(PAGE_KEY){
+  initCode();
+  $$('.cards,.think,.mcq,.flow').forEach(x=>x.dataset.activity='');
+  // progress
+  const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+  window.markDone=function(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}};
+  document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,select'))markDone(e.target)});
+  document.addEventListener('input',e=>markDone(e.target));
+  // flip cards
+  $$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+  $$('.cards').forEach(c=>c.dataset.activity='');
+  // think first
+  $$('.think').forEach(t=>{t.dataset.activity='';const b=t.querySelector('.reveal');b.onclick=()=>{t.classList.toggle('on');b.textContent=t.classList.contains('on')?'Hide the answer outline':'Show the answer outline'}});
+  // tabs
+  $$('.tabs').forEach(root=>{const bs=$$('.tabbar button',root),ps=$$('.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})});
+  // multiple choice (single checks and the quiz)
+  $$('.mcq').forEach(d=>{d.dataset.activity='';const ans=+d.dataset.ans;const fb=d.querySelector('.fb');const why=fb.innerHTML;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');d.dataset.right=i===ans?1:0;
+      b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');fb.innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;
+      const quiz=d.closest('#quiz');if(quiz){const ds=$$('.mcq.done',quiz);$('#quiz-score').textContent=`(${ds.filter(x=>x.dataset.right==='1').length} of ${ds.length} right)`}})});
+  // sketch flows: build chains, Play lights boxes in order
+  $$('.flow').forEach(fl=>{fl.dataset.activity='';
+    $$('.chain',fl).forEach(c=>{const parts=c.dataset.c.split(';');c.innerHTML=parts.map(p=>{const m=p.match(/^\[(.*)\]$/);return m?`<span class="lab">${m[1]}</span>`:`<span class="nd">${p}</span>`}).join('<span class="ar">→</span>').replace(/<span class="ar">→<\/span><span class="lab">(.*?)<\/span><span class="ar">→<\/span>/g,'<span class="ar">→</span><span class="lab">$1</span><span class="ar">→</span>')});
+    const b=fl.querySelector('.ft button');if(!b)return;let t=null;
+    b.onclick=()=>{const nds=$$('.nd',fl);if(t){clearInterval(t);t=null}nds.forEach(n=>n.classList.remove('hot'));let i=0;b.textContent='Playing…';
+      t=setInterval(()=>{nds.forEach(n=>n.classList.remove('hot'));if(i>=nds.length){clearInterval(t);t=null;b.textContent='▶ Play the sketch';return}nds[i].classList.add('hot');i++},700)}});
+  // question cards + navigator + understood (localStorage)
+  const KEY='il-'+PAGE_KEY+'-understood';
+  let und=[];try{und=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){und=[]}
+  const cards=$$('.qcard'),chips=$('#chips');
+  cards.forEach(c=>{const n=c.dataset.q;const h=c.querySelector('.qhead');
+    h.insertAdjacentHTML('beforeend','<span class="tog">open ▾</span>');
+    h.onclick=()=>{c.classList.toggle('open');h.querySelector('.tog').textContent=c.classList.contains('open')?'close ▴':'open ▾'};
+    const btn=document.createElement('button');btn.className='understood-btn';c.querySelector('.qbody').appendChild(btn);
+    btn.onclick=()=>{const i=und.indexOf(n);if(i<0)und.push(n);else und.splice(i,1);save();paint()};
+    const ch=document.createElement('button');ch.className='chip';ch.dataset.q=n;ch.innerHTML=`<b>Q${n}</b><span>${c.dataset.short}</span>`;
+    ch.onclick=()=>{c.classList.add('open');h.querySelector('.tog').textContent='close ▴';c.scrollIntoView({block:'start'})};chips.appendChild(ch)});
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(und))}catch(e){}}
+  function paint(){cards.forEach(c=>{const on=und.includes(c.dataset.q);c.classList.toggle('understood',on);c.querySelector('.understood-btn').textContent=on?'✓ Understood (click to undo)':'Mark as understood';
+      $(`.chip[data-q="${c.dataset.q}"]`).classList.toggle('done',on)});
+    const k=cards.filter(c=>und.includes(c.dataset.q)).length;$('#und-n').textContent=k;$('#und-t').textContent=cards.length;$('#und-fill').style.width=(100*k/cards.length)+'%'}
+  paint();
+  $('#nav-search').addEventListener('input',e=>{const v=e.target.value.trim().toLowerCase();let shown=0;
+    cards.forEach(c=>{const hit=!v||c.textContent.toLowerCase().includes(v);$(`.chip[data-q="${c.dataset.q}"]`).classList.toggle('hide',!hit);if(hit)shown++});
+    $('#nav-count').textContent=v?`${shown} of ${cards.length} questions match`:''});
+  $('#open-all').onclick=()=>cards.forEach(c=>{c.classList.add('open');c.querySelector('.tog').textContent='close ▴'});
+  $('#close-all').onclick=()=>cards.forEach(c=>{c.classList.remove('open');c.querySelector('.tog').textContent='open ▾'});
+  $('#reset-und').onclick=()=>{und=[];save();paint()};
+  if(location.hash){const c=document.getElementById(location.hash.slice(1));if(c&&c.classList.contains('qcard')){c.classList.add('open');setTimeout(()=>c.scrollIntoView(),0)}}
+}
+/* slider helper: wire range inputs to a value label and a recompute function */
+function sliders(ids,fmtv,up){ids.forEach(id=>{const el=document.getElementById(id);el.addEventListener('input',()=>{run()})});
+  function run(){ids.forEach(id=>{const v=document.getElementById(id+'-v');if(v)v.textContent=fmtv[id]?fmtv[id](+document.getElementById(id).value):document.getElementById(id).value});up()}
+  run();return run}
+
+/* ================= declarative walkthrough builder =================
+ D = { n:{key:[x,y,w,h,lines,opts]},          boxes
+       e:{key:[x1,y1,x2,y2,dash] | {d:'path',dash}},  arrows (drawn when hot)
+       b:{key:[x,y,w,h,frac,label,valtext,color]},  bars (grow when hot)
+       t:{key:[x,y,text,opts]} }               labels
+ steps = [{add:[], rm:[], hot:[] (default: add + set keys), set:{key:def}, cap:'', panel:''}]  */
+function flowWalk(id,title,W,H,D,steps,extra){
+  D=JSON.parse(JSON.stringify(D));['n','e','b','t'].forEach(k=>D[k]=D[k]||{});
+  const on=[];const slides=[];
+  steps.forEach(st=>{
+    (st.rm||[]).forEach(k=>{const i=on.indexOf(k);if(i>=0)on.splice(i,1)});
+    if(st.clear)on.length=0;
+    (st.add||[]).forEach(k=>{if(!on.includes(k))on.push(k)});
+    const setKeys=[];if(st.set)Object.entries(st.set).forEach(([k,v])=>{for(const t of ['n','e','b','t'])if(k in D[t]){D[t][k]=v;setKeys.push(k)}});
+    const hot=new Set(st.hot||[...(st.add||[]),...setKeys]);
+    let g='';
+    on.filter(k=>k in D.e).forEach(k=>{const e=D.e[k];const h=hot.has(k);
+      if(Array.isArray(e))g+=arrow(e[0],e[1],e[2],e[3],h,e[4]);
+      else g+=`<path d="${e.d}" fill="none" stroke="${h?'#e91e63':'#999'}" stroke-width="${h?2.6:1.4}" ${e.dash?'stroke-dasharray="5 4"':''} marker-end="url(#${h?'AHH':'AH'})" class="${h?'draw':''}"/>`});
+    on.filter(k=>k in D.b).forEach(k=>{const [x,y,w,h,f,l,v,c]=D.b[k];const ht=hot.has(k);
+      g+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f1f1f5"/><rect x="${x}" y="${y}" width="${Math.max(0,Math.min(1,f))*w}" height="${h}" rx="3" fill="${ht?'#e91e63':(c||'#7e57c2')}" class="${ht?'growx':''}"/>`;
+      if(l)g+=txt(x-6,y+h/2+4,l,{a:'end',fs:11.5});if(v)g+=txt(x+Math.max(0,Math.min(1,f))*w+6,y+h/2+4,v,{fs:11.5,w:600,c:ht?'#c2185b':'#222'})});
+    on.filter(k=>k in D.n).forEach(k=>{const [x,y,w,h,l,o]=D.n[k];g+=box(x,y,w,h,l,hot.has(k),o||{})});
+    on.filter(k=>k in D.t).forEach(k=>{const [x,y,s,o]=D.t[k];const oo=Object.assign({},o||{});if(hot.has(k))oo.c='#c2185b';g+=`<g class="${hot.has(k)?'pop':''}">${txt(x,y,s,oo)}</g>`});
+    if(extra)g=extra(on,hot,st)+g;
+    slides.push({svg:g,caption:st.cap,panel:st.panel||''})});
+  return makeWalk(id,title,W,H,slides)}
+/* classify game: items [[text, correctIndex, why]], labels ['A','B'] */
+function classifyGame(rootId,scoreId,labels,items){const root=document.getElementById(rootId);let right=0,done=0;
+  items.forEach(([t,ans,why])=>{const d=document.createElement('div');d.className='item';
+    d.innerHTML=`<div class="top"><span>${t}</span><span class="btns">${labels.map((l,i)=>`<button data-i="${i}">${l}</button>`).join('')}</span></div><div class="why"></div>`;
+    $$('button',d).forEach(b=>b.onclick=()=>{if(d.dataset.done)return;d.dataset.done=1;done++;const ok=+b.dataset.i===ans;if(ok)right++;
+      d.classList.add(ok?'right':'wrong');b.style.fontWeight='700';
+      d.querySelector('.why').innerHTML=(ok?'✅ Right. ':'❌ It is <b>'+labels[ans]+'</b>. ')+why;
+      document.getElementById(scoreId).textContent=`(${right} of ${done} right)`});
+    root.appendChild(d)})}
+/* sortable + filterable tables: <table class="plain sort" data-filter="inputId"> */
+function initSort(){$$('table.sort').forEach(t=>{const ths=$$('th',t);let dir={};
+  ths.forEach((th,ci)=>th.onclick=()=>{const rows=$$('tr',t).filter(r=>!r.querySelector('th'));dir[ci]=!dir[ci];
+    const val=r=>{const s=r.children[ci].dataset.v??r.children[ci].textContent.trim();const n=parseFloat(s.replace(/[^0-9.\-]/g,''));return isNaN(n)?s.toLowerCase():n};
+    rows.sort((a,b)=>{const x=val(a),y=val(b);return (x>y?1:x<y?-1:0)*(dir[ci]?1:-1)});rows.forEach(r=>r.parentNode.appendChild(r))});
+  const fi=t.dataset.filter&&document.getElementById(t.dataset.filter);
+  if(fi)fi.addEventListener('input',()=>{const v=fi.value.trim().toLowerCase();$$('tr',t).filter(r=>!r.querySelector('th')).forEach(r=>r.classList.toggle('hide',!!v&&!r.textContent.toLowerCase().includes(v)))})})}
+const num=(x,d=0)=>Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+
+/* shared: draw a strip of memory cells. cells: array of {c:color,l:label,h:hot} */
+function strip(x,y,cells,cw,ch){let g='';cells.forEach((c,i)=>{const X=x+(i%16)*cw,Y=y+Math.floor(i/16)*(ch+6);g+=`<rect x="${X}" y="${Y}" width="${cw-2}" height="${ch}" rx="2" fill="${c.h?'#ffc9de':c.c||'#f1f1f5'}" stroke="${c.h?'#e91e63':c.s||'#ddd'}" stroke-width="${c.h?2:1}" class="${c.h?'pop':''}"/>`+(c.l?`<text x="${X+cw/2-1}" y="${Y+ch/2+4}" font-size="10" text-anchor="middle" fill="${c.tc||'#222'}">${c.l}</text>`:'')});return g}
+const PC={A:'#7e57c2',B:'#26a69a',C:'#f3a64f',D:'#42a5f5',S:'#5c6bc0'};
+/* ===== W1: fragmentation ===== */
+(function(){
+  function extra(on,hot,st){let g=`<text x="20" y="20" font-size="12" font-weight="600">GPU KV memory: 32 slots (example values)</text>`;
+    const cells=[];for(let i=0;i<32;i++){const o=st.m[i];cells.push(o?{c:o[1]?PC[o[0]]:'#ede7f6',s:PC[o[0]],l:o[1]?o[0]:'',tc:'#fff',h:(st.hot||[]).includes(i)}:{h:(st.hot||[]).includes(i)})}
+    g+=strip(20,32,cells,33,34);
+    g+=`<rect x="20" y="120" width="14" height="12" fill="#7e57c2"/><text x="40" y="131" font-size="11">used by a request</text><rect x="170" y="120" width="14" height="12" fill="#ede7f6" stroke="#7e57c2"/><text x="190" y="131" font-size="11">reserved but empty</text><rect x="330" y="120" width="14" height="12" fill="#f1f1f5" stroke="#ddd"/><text x="350" y="131" font-size="11">free</text>`;
+    (st.lines||[]).forEach((l,i)=>g+=`<text x="20" y="${170+i*24}" font-size="12.5" font-weight="${i===0?600:400}" fill="${l[1]||'#222'}">${l[0]}</text>`);return g}
+  const M=()=>Array(32).fill(null);const res=(m,n,a,b,used)=>{for(let i=a;i<a+b;i++)m[i]=[n,i-a<used]};
+  const st=[];let m=M();
+  st.push({m:[...m],lines:[['Each slot holds 256 tokens of KV (a toy size)']],cap:'Here is a strip of GPU memory for the KV cache, cut into 32 slots. Nothing is stored yet.',panel:'<h3>The memory</h3><p>32 slots × 256 tokens = 8,192 tokens of KV in total. These are example values.</p>'});
+  res(m,'A',0,8,1);st.push({m:[...m],hot:[0,1,2,3,4,5,6,7],lines:[['Request A reserves 8 slots = 2,048 tokens']],cap:'Request A arrives. The engine does not know how long its answer will be, so it reserves 8 slots in a row for its maximum length.',panel:'<h3>Contiguous reservation</h3>'+F(['A reserves 8 contiguous slots'],0)});
+  st.push({m:[...m],hot:[0],lines:[['A only uses 1 slot; 7 are reserved and empty'],['internal fragmentation: 7 ÷ 8 = 87.5% of A\'s space wasted','#c62828']],cap:'A\'s answer is short and fills only 1 slot. The other 7 slots are reserved but empty. That is internal fragmentation.',panel:'<h3>Internal fragmentation</h3>'+F(['used 1 of 8 slots','7 ÷ 8 = 87.5% wasted'],[0,1])+'<p>The source\'s case is worse: 10 used of 8,192 is 99.9% wasted.</p>'});
+  res(m,'B',8,8,3);res(m,'C',16,8,5);res(m,'D',24,8,2);st.push({m:[...m],hot:[8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31],lines:[['B, C and D reserve 8 slots each: memory is full'],['slots actually used: 1 + 3 + 5 + 2 = 11 of 32']],cap:'Requests B, C and D each reserve 8 slots. Memory is now full, though only 11 of the 32 slots hold real KV.',panel:'<h3>Full but mostly empty</h3>'+F(['used: 11 slots','reserved and empty: 21 slots','waste: 21 ÷ 32 = 66%'],[0,1,2])+'<p>That lands inside the 60% to 80% waste the vLLM paper measured.</p>'});
+  st.push({m:[...m],lines:[['Request E needs 8 slots: nothing is free'],['E must wait, even though 21 slots are empty','#c62828']],cap:'A fifth request, E, arrives and needs 8 slots. None are free, so E has to wait.',panel:'<h3>E waits</h3><p>The batch cannot grow, so throughput stays low.</p>'});
+  for(let i=8;i<16;i++)m[i]=null;for(let i=24;i<32;i++)m[i]=null;st.push({m:[...m],hot:[8,9,10,11,12,13,14,15,24,25,26,27,28,29,30,31],lines:[['B and D finish: 16 slots are free again']],cap:'Now B and D finish and free their slots. 16 slots are free, in two separate gaps of 8.',panel:'<h3>Free memory returns</h3>'+F(['free: 16 slots in 2 gaps'],0)});
+  res(m,'A',0,8,1);for(let i=12;i<16;i++)m[i]=['C',1];for(let i=8;i<12;i++)m[i]=null;
+  const m2=Array(32).fill(null);res(m2,'A',0,8,1);res(m2,'C',16,8,5);[3,4,11,12,13,26,27,28].forEach(i=>m2[i]=['B',1]);for(let i=0;i<8;i++)if(i>0&&![3,4].includes(i))m2[i]=['A',0];
+  const gaps=Array(32).fill(null);res(gaps,'A',0,6,1);res(gaps,'C',9,6,4);res(gaps,'B',18,5,2);res(gaps,'D',26,4,1);
+  st.push({m:[...gaps],hot:[6,7,8,15,16,17,23,24,25,30,31],lines:[['After many requests come and go: 11 free slots in 4 gaps'],['largest gap = 3 slots; E needs 8 in a row → E cannot start','#c62828']],cap:'After many requests of different sizes come and go, the free space is scattered. 11 slots are free, but the biggest gap is 3. E needs 8 in a row, so it still cannot start.',panel:'<h3>External fragmentation</h3>'+F(['free total: 3 + 3 + 3 + 2 = 11 slots','largest gap: 3 slots','needed: 8 contiguous'],[0,1,2])});
+  st.push({m:[...gaps],lines:[['Two kinds of waste:'],['internal = empty space inside a reservation'],['external = free gaps too small to use']],cap:'Those are the two kinds of waste. PagedAttention removes both by dropping the need for one contiguous reservation.',panel:'<h3>Next</h3><p>Small fixed-size blocks, placed anywhere, found through a table.</p>'});
+  flowWalk('w-frag','Where contiguous memory wastes space',560,270,{},st,extra);
+})();
+/* ===== try: reserved vs used ===== */
+(function(){const run=sliders(['if-r','if-u'],{'if-r':v=>num(v),'if-u':v=>num(v)},()=>{const R=+$('#if-r').value,U=Math.min(+$('#if-u').value,R),B=+$('#if-b').value;const wC=(R-U)/R;const blocks=Math.ceil(U/B),wP=(blocks*B-U)/(blocks*B);
+  $('#if-bars').innerHTML=`<div class="br"><span>Contiguous: wasted</span><span class="track"><i style="width:${100*wC}%" class="bad"></i></span><span>${num(100*wC,2)}%</span></div><div class="br"><span>Paged: wasted</span><span class="track"><i style="width:${100*wP}%" class="good"></i></span><span>${num(100*wP,2)}%</span></div>`;
+  $('#if-lines').textContent=`contiguous: (${num(R)} − ${num(U)}) ÷ ${num(R)} = ${num(100*wC,2)}% wasted\npaged: ${num(U)} tokens need ⌈${num(U)} ÷ ${B}⌉ = ${num(blocks)} blocks = ${num(blocks*B)} token slots\n       empty slots = ${num(blocks*B-U)} (only in the last block) = ${num(100*wP,2)}% wasted`});$('#if-b').onchange=run})();
+/* ===== W2: block table ===== */
+(function(){
+  const phys={};const tbl={A:[],B:[]};
+  function extra(on,hot,st){let g=`<text x="20" y="20" font-size="12" font-weight="600">Logical view (what the model sees)</text><text x="330" y="20" font-size="12" font-weight="600">Physical VRAM: 8 blocks</text>`;
+    const P=st.phys,T=st.tbl;
+    ['A','B'].forEach((r,ri)=>{const y=34+ri*88;g+=`<text x="20" y="${y+14}" font-size="11.5">request ${r}</text>`;
+      T[r].forEach((pb,li)=>{const x=80+li*58;const h=st.h&&st.h[0]===r&&st.h[1]===li;g+=`<g class="${h?'pop':''}"><rect x="${x}" y="${y}" width="52" height="26" rx="3" fill="${h?'#ffc9de':PC[r]}" stroke="${h?'#e91e63':'none'}" stroke-width="2"/><text x="${x+26}" y="${y+17}" font-size="11" text-anchor="middle" fill="${h?'#222':'#fff'}">logical ${li}</text></g>`;
+        if(st.lines)g+=`<path d="M${x+26},${y+26} C${x+26},${y+60} ${380+(pb%2)*90},${40+Math.floor(pb/2)*44} ${330+(pb%2)*90},${48+Math.floor(pb/2)*44}" fill="none" stroke="${h?'#e91e63':PC[r]}" stroke-width="${h?2.2:1}" opacity=".7" class="${h?'draw':''}"/>`});
+      if(st.showTbl){g+=`<text x="20" y="${y+48}" font-size="11" fill="#555">block table ${r}: [${T[r].map((p,i)=>i+'→'+p).join(', ')}]</text>`}});
+    for(let i=0;i<8;i++){const x=330+(i%2)*90,y=30+Math.floor(i/2)*44;const o=P[i];const h=st.h&&o&&o[0]===st.h[0]&&o[1]===st.h[1];
+      g+=`<rect x="${x}" y="${y}" width="84" height="36" rx="3" fill="${o?(h?'#ffc9de':PC[o[0]]):'#f1f1f5'}" stroke="${h?'#e91e63':'#ccc'}" stroke-width="${h?2:1}" class="${h?'pop':''}"/><text x="${x+42}" y="${y+15}" font-size="10" text-anchor="middle" fill="${o&&!h?'#fff':'#555'}">physical ${i}</text>`+(o?`<text x="${x+42}" y="${y+29}" font-size="10.5" text-anchor="middle" fill="${h?'#222':'#fff'}" font-weight="600">${o[0]}, logical ${o[1]}</text>`:'')}
+    if(st.msg)g+=`<text x="20" y="250" font-size="12.5" font-weight="600">${st.msg}</text>`;if(st.msg2)g+=`<text x="20" y="274" font-size="12">${st.msg2}</text>`;return g}
+  const st=[];const snap=(o)=>st.push(Object.assign({phys:JSON.parse(JSON.stringify(phys)),tbl:JSON.parse(JSON.stringify(tbl)),lines:1,showTbl:1},o));
+  const put=(r,p)=>{phys[p]=[r,tbl[r].length];tbl[r].push(p)};
+  snap({cap:'Physical VRAM is cut into 8 equal blocks. Each block holds the KV of 64 tokens, vLLM\'s default size since v0.34.0.',panel:'<h3>Fixed-size blocks</h3><p>Any free block can go to any request. No block needs to be next to another.</p>',msg:'Block size: 64 tokens'});
+  put('A',5);snap({h:['A',0],cap:'Request A starts. Its first 64 tokens go into logical block 0. The block manager picks a free physical block, number 5.',panel:'<h3>A, logical 0</h3>'+F(['block table A: 0 → 5'],0)});
+  put('B',1);snap({h:['B',0],cap:'Request B starts too. Its logical block 0 lands in physical block 1.',panel:'<h3>B, logical 0</h3>'+F(['block table B: 0 → 1'],0)});
+  put('A',2);snap({h:['A',1],cap:'A fills its first block and needs another. Logical block 1 goes to physical block 2, which is not next to block 5.',panel:'<h3>A, logical 1</h3>'+F(['block table A: 0 → 5, 1 → 2'],0)+'<p>Memory is only taken when the tokens exist.</p>'});
+  put('A',7);snap({h:['A',2],cap:'A grows again: logical block 2 goes to physical block 7.',panel:'<h3>A, logical 2</h3>'+F(['block table A: 0 → 5, 1 → 2, 2 → 7'],0)});
+  put('B',0);snap({h:['B',1],cap:'B\'s logical block 1 goes to physical block 0.',panel:'<h3>B, logical 1</h3>'+F(['block table B: 0 → 1, 1 → 0'],0)});
+  snap({msg:'The model reads A as blocks 0, 1, 2 in order',msg2:'The block table turns that into physical 5, 2, 7',cap:'The model attends to A as one neat sequence, logical 0, 1, 2. The block table translates each logical block to its physical address: 5, 2 and 7.',panel:'<h3>Logical versus physical</h3><p>This is the operating-system idea of virtual memory, applied to the KV cache.</p>'});
+  snap({msg:'Waste: only the empty part of each request\'s last block',msg2:'at most 63 tokens per request with 64-token blocks',cap:'The only waste left is the unfilled end of each request\'s last block, at most 63 tokens. External fragmentation is gone, because any free block fits any request.',panel:'<h3>Waste under 4%</h3>'+F(['waste ≤ block size − 1 per request','vLLM paper: 60–80% → under 4%'],[0,1])});
+  delete phys[5];delete phys[2];delete phys[7];tbl.A=[];snap({msg:'A finished: physical 5, 2 and 7 are free for anyone',cap:'When A finishes, its three blocks go straight back to the free pool, and any new request can use them, wherever they are.',panel:'<h3>Freeing</h3><p>No gaps are left behind, since every block is the same size.</p>'});
+  flowWalk('w-table','The block table maps logical blocks to physical blocks',560,285,{},st,extra);
+})();
+/* ===== try: build a block table ===== */
+(function(){const N=4,BS=4;let P,T,L;const reset=()=>{P=Array(N).fill(null);T={A:[],B:[]};L={A:0,B:0};draw('Add tokens to see the tables fill.')};
+  function add(r){if(L[r]%BS===0){const f=P.findIndex(x=>!x);if(f<0){draw(`Request ${r} needs a new block, but all ${N} physical blocks are in use. The scheduler would now preempt a lower-priority request, or ${r} waits.`,1);return}P[f]={r,used:0};T[r].push(f)}const pb=T[r][T[r].length-1];P[pb].used++;L[r]++;draw(`Token ${L[r]} of ${r} went into logical block ${T[r].length-1}, which the table maps to physical block ${pb}. That block now holds ${P[pb].used} of ${BS} tokens.`)}
+  function draw(msg,bad){let g=`<svg width="540" height="150" viewBox="0 0 540 150" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="11">`;
+    P.forEach((p,i)=>{const x=20+i*128;g+=`<text x="${x}" y="16" fill="#555">physical ${i}</text>`;for(let k=0;k<BS;k++){const f=p&&k<p.used;g+=`<rect x="${x+k*28}" y="22" width="24" height="24" rx="3" fill="${f?PC[p.r]:p?'#ede7f6':'#f1f1f5'}" stroke="${p?PC[p.r]:'#ddd'}"/>`+(f?`<text x="${x+k*28+12}" y="38" text-anchor="middle" fill="#fff">${p.r}</text>`:'')}});
+    ['A','B'].forEach((r,i)=>{g+=`<text x="20" y="${84+i*28}" font-size="12">block table ${r} (${L[r]} tokens): [${T[r].map((p,k)=>k+' → '+p).join(', ')||'empty'}]</text>`});
+    const used=L.A+L.B,slots=P.filter(Boolean).length*BS;g+=`<text x="20" y="142" font-size="12" font-weight="600">token slots taken: ${slots}, holding ${used} tokens; empty slots only in last blocks: ${slots-used}</text></svg>`;
+    $('#bt-svg').innerHTML=g;$('#bt-say').className='say'+(bad?' bad':'');$('#bt-say').innerHTML=msg}
+  $('#bt-a').onclick=()=>add('A');$('#bt-b').onclick=()=>add('B');$('#bt-r').onclick=reset;$('#bt-fa').onclick=()=>{T.A.forEach(p=>P[p]=null);const n=T.A.length;T.A=[];L.A=0;draw(`A finished and its ${n} block${n===1?'':'s'} went back to the free pool.`)};reset()})();
+/* ===== W3: block manager ===== */
+(function(){
+  function extra(on,hot,st){let g=`<text x="20" y="20" font-size="12" font-weight="600">GPU HBM: 8 blocks</text><text x="20" y="128" font-size="12" font-weight="600">Pinned host DRAM</text>`;
+    const cells=st.h.map((o,i)=>o?{c:PC[o],l:o,tc:'#fff',h:(st.hot||[]).includes('h'+i)}:{h:(st.hot||[]).includes('h'+i)});g+=strip(20,30,cells,60,40);
+    const dc=st.d.map((o,i)=>o?{c:PC[o],l:o,tc:'#fff',h:(st.hot||[]).includes('d'+i)}:{});g+=strip(20,138,dc,60,40);
+    g+=`<text x="20" y="214" font-size="11.5" fill="#555">From host DRAM, blocks can go on to disk, object storage or peer nodes.</text>`;
+    (st.q||[]).length&&(g+=`<text x="20" y="244" font-size="12">Waiting: ${st.q.join(', ')}</text>`);
+    if(st.msg)g+=`<text x="20" y="272" font-size="12.5" font-weight="600" fill="${st.mc||'#222'}">${st.msg}</text>`;return g}
+  const E=n=>Array(n).fill(null);const st=[];
+  st.push({h:E(8),d:E(8),cap:'The block manager owns the GPU\'s KV pool. Since v0.34.0, vLLM sizes this pool from the memory left free after warmup.',panel:'<h3>Pool sizing</h3><ul><li>gpu_memory_utilization defaults to 1.0.</li><li>Remove the setting in most configs; keep it when another process shares the GPU.</li><li>Possible 6% to 18% higher time per output token on some H200 models at concurrency 128 (opt out with --no-enable-extensible-kv-cache).</li></ul>'});
+  st.push({h:['A','A',null,null,null,null,null,null],d:E(8),hot:['h0','h1'],cap:'Allocation: request A starts and gets 2 empty physical blocks.',panel:'<h3>Allocation</h3>'+F(['A → 2 blocks'],0)});
+  st.push({h:['A','A','B','B','B',null,null,null],d:E(8),hot:['h2','h3','h4'],cap:'Request B starts and gets 3 blocks.',panel:'<h3>Allocation</h3>'+F(['B → 3 blocks','free: 3'],[0,1])});
+  st.push({h:['A','A','B','B','B','C','C','C'],d:E(8),hot:['h5','h6','h7'],cap:'Request C takes the last 3 blocks. The pool is full.',panel:'<h3>Full</h3>'+F(['free: 0'],0)});
+  st.push({h:['A','A','B','B','B','C','C','C'],d:E(8),q:['D (high priority, needs 2 blocks)'],msg:'VRAM full: D cannot start',mc:'#c62828',cap:'A high-priority request D arrives and needs 2 blocks, but none are free.',panel:'<h3>Pressure</h3><p>Something has to give way.</p>'});
+  st.push({h:['A','A','B','B','B',null,null,null],d:E(8),hot:['h5','h6','h7'],q:['D (high priority, needs 2 blocks)'],msg:'Preempt C (lower priority): its 3 blocks are freed',cap:'Preemption: the scheduler pauses C, which has lower priority, and frees its blocks.',panel:'<h3>Preemption</h3><p>C\'s KV must be rebuilt later: recomputed, or reloaded from a slower tier.</p>'});
+  st.push({h:['A','A','B','B','B',null,null,null],d:['C','C','C',null,null,null,null,null],hot:['d0','d1','d2'],q:['D (high priority, needs 2 blocks)'],msg:'Tiered offload: C\'s blocks are copied to host DRAM first',cap:'With tiered offload, C\'s blocks do not have to be thrown away. vLLM copies them to pinned host DRAM before freeing the GPU blocks.',panel:'<h3>Offload</h3><p>A block is a fixed-size unit, so it can be moved, hashed and shared cheaply.</p>'});
+  st.push({h:['A','A','B','B','B','D','D',null],d:['C','C','C',null,null,null,null,null],hot:['h5','h6'],msg:'D starts in the freed blocks',cap:'D gets 2 of the freed blocks and starts.',panel:'<h3>D runs</h3>'+F(['D → 2 blocks','free: 1'],[0,1])});
+  st.push({h:[null,null,'B','B','B','D','D',null],d:['C','C','C',null,null,null,null,null],hot:['h0','h1'],msg:'A finishes: 3 blocks free again',cap:'A finishes and its 2 blocks are freed. Now 3 blocks are free.',panel:'<h3>Space returns</h3>'+F(['free: 3'],0)});
+  st.push({h:['C','C','B','B','B','D','D','C'],d:E(8),hot:['h0','h1','h7'],msg:'C\'s blocks come back from host DRAM: no recompute needed',mc:'#2e7d32',cap:'C resumes. Its 3 blocks are copied back from host DRAM into whichever GPU blocks are free, and the block table is updated.',panel:'<h3>Reload</h3><p>The blocks land in physical 0, 1 and 7. They need not be together, since the block table maps them.</p>'});
+  flowWalk('w-mgr','The block manager: allocate, preempt, offload, reload',560,285,{},st,extra);
+})();
+classifyGame('gm-game','gm-score',['Remove the setting','Keep the setting'],[
+  ['vLLM v0.34.0 on a GPU used only by this vLLM server',0,'The pool is sized from free memory after warmup, so the project says to remove it in most configs.'],
+  ['vLLM v0.34.0 on a GPU that another process also uses',1,'Keep it when another process shares the GPU, so vLLM does not take all the memory.'],
+  ['A plain single-tenant serving node after upgrading to v0.34.0',0,'The default of 1.0 with warmup-based sizing is meant for this case.'],
+  ['A GPU shared with an embedding model running in a second process',1,'Another process shares the GPU, so keep a limit.']]);
+/* ===== W4: copy-on-write ===== */
+(function(){
+  const D={n:{s0:[200,30,70,36,['shared 1'],{fill:'#e8eaf6',stroke:'#5c6bc0'}],s1:[280,30,70,36,['shared 2'],{fill:'#e8eaf6',stroke:'#5c6bc0'}],s2:[360,30,70,36,['shared 3'],{fill:'#e8eaf6',stroke:'#5c6bc0'}],
+    u1:[20,120,110,34,['User 1']],u2:[20,170,110,34,['User 2']],u3:[20,220,110,34,['User 100']],p1:[460,120,80,34,['User 1 only'],{fill:'#fff8e6',stroke:'#f3d58a'}],p2:[460,170,80,34,['User 2 only'],{fill:'#fff8e6',stroke:'#f3d58a'}]},
+    e:{a1:[130,130,215,66],a2:[130,180,295,66],a3:[130,232,375,66],b1:[130,137,460,137],b2:[130,187,460,187]},
+    t:{h:[200,22,'The 5,000-token system prompt, stored once',{fs:11.5,w:600}],m:[20,290,'',{fs:12.5,w:600}],dots:[60,213,'⋮',{fs:14,c:'#777'}]}};
+  const st=[];
+  st.push({add:['m'],set:{m:[20,290,'Traditional: 100 users × 5,000 tokens = 500,000 tokens of KV',{fs:12.5,w:600}]},cap:'100 users chat with the same 5,000-token system prompt. Stored separately for each user, that is 500,000 tokens of KV.',panel:'<h3>Traditional</h3>'+F(['5,000 × 100 = 500,000 tokens'],0)});
+  st.push({add:['h','s0','s1','s2'],cap:'With PagedAttention the prompt\'s KV is stored once, in a few physical blocks. Three are drawn here to stand for all of them.',panel:'<h3>Stored once</h3>'+F(['5,000 tokens'],0)});
+  st.push({add:['u1','a1'],cap:'User 1\'s block table points at those shared physical blocks.',panel:'<h3>Pointing, not copying</h3><p>A table entry is just an address.</p>'});
+  st.push({add:['u2','a2','u3','a3','dots'],set:{m:[20,290,'Shared: 5,000 tokens of KV for all 100 users (100x less)',{fs:12.5,w:600}]},hot:['u2','a2','u3','a3','m'],cap:'All 100 users point at the same blocks. The prompt\'s KV takes 5,000 tokens of memory instead of 500,000.',panel:'<h3>The saving</h3>'+F(['500,000 ÷ 5,000 = 100x less'],0)});
+  st.push({add:['p1','b1'],set:{m:[20,290,'Copy-on-write: User 1 writes a unique token → a new private block',{fs:12.5,w:600}]},hot:['p1','b1','m'],cap:'User 1 writes their own question. A new block is created just for user 1; the shared blocks stay unchanged.',panel:'<h3>Copy-on-write</h3><p>Only the part that differs gets its own memory.</p>'});
+  st.push({add:['p2','b2'],cap:'User 2 does the same and gets a separate private block. Neither user can change what the other sees.',panel:'<h3>Isolation</h3><p>Shared blocks are read-only for everyone.</p>'});
+  st.push({hot:['s0','s1','s2'],set:{m:[20,290,'The engine must recognise that the prefixes are identical',{fs:12.5,w:600}]},cap:'One question is left: how does the engine know that two prompts start the same way? It hashes blocks, as the next walkthrough shows.',panel:'<h3>Finding shared prefixes</h3><ul><li>vLLM: automatic prefix caching (chained block hashes)</li><li>SGLang: RadixAttention (a radix tree)</li></ul>'});
+  st.push({hot:['m'],set:{m:[20,290,'Shared blocks are also a timing side channel: salt per tenant',{fs:12.5,w:600,c:'#c62828'}]},cap:'A shared block is also a timing side channel between tenants, so engines mix a per-tenant cache_salt into the hash.',panel:'<h3>Tenancy</h3><p>vLLM\'s Responses API dropped the salt on tool-continuation turns until 0.30.0 (GHSA-935w-9g4m-p28p).</p>'});
+  flowWalk('w-cow','100 users, one copy of the system prompt',560,305,D,st);
+})();
+/* ===== try: shared prompt memory ===== */
+sliders(['sh-u','sh-p'],{'sh-p':v=>num(v)},()=>{const u=+$('#sh-u').value,p=+$('#sh-p').value;const t=u*p,b=327680;
+  $('#sh-t').textContent=num(t);$('#sh-s').textContent=num(p);$('#sh-gb').textContent=num(t*b/1e9,1)+' vs '+num(p*b/1e9,2)+' GB';$('#sh-x').textContent=num(u)+'x';
+  $('#sh-lines').textContent=`traditional = ${num(u)} × ${num(p)} = ${num(t)} tokens × 327,680 bytes = ${num(t*b/1e9,1)} GB\nshared      = ${num(p)} tokens × 327,680 bytes = ${num(p*b/1e9,2)} GB\n(each user's own question and answer still get private blocks through copy-on-write)`});
+/* ===== W5: chained block hashes ===== */
+(function(){
+  function extra(on,hot,st){let g='';const rows=[['Prompt 1',['bank helper','accounts only','no codes','my balance?'],'#7e57c2'],['Prompt 2',['bank helper','accounts only','no codes','close card','(part)'],'#26a69a']];
+    rows.forEach(([nm,bl,c],r)=>{const y=40+r*110;g+=`<text x="20" y="${y-8}" font-size="12" font-weight="600">${nm}</text>`;
+      bl.slice(0,st.n[r]).forEach((b,i)=>{const x=20+i*108;const part=b==='(part)';const h=st.hot&&st.hot.includes(r+','+i);
+        g+=`<g class="${h?'pop':''}"><rect x="${x}" y="${y}" width="100" height="40" rx="4" fill="${part?'#fafafa':h?'#ffc9de':'#f5f3ff'}" stroke="${part?'#bbb':h?'#e91e63':c}" stroke-dasharray="${part?'4 3':''}" stroke-width="${h?2:1}"/><text x="${x+50}" y="${y+16}" font-size="9.5" text-anchor="middle">block ${i}</text><text x="${x+50}" y="${y+31}" font-size="9.5" text-anchor="middle">${esc(b)}</text></g>`;
+        const hs=(st.hs||{})[r+','+i];if(hs)g+=`<g class="${h?'pop':''}"><text x="${x+50}" y="${y+56}" font-size="10" text-anchor="middle" font-family="Menlo,monospace" fill="${hs[1]||'#222'}">${hs[0]}</text></g>`;
+        if(i>0&&st.chain&&!part)g+=`<line x1="${x-8}" y1="${y+20}" x2="${x}" y2="${y+20}" stroke="#999" marker-end="url(#AH)"/>`})});
+    if(st.msg)g+=`<text x="20" y="282" font-size="12.5" font-weight="600" fill="${st.mc||'#222'}">${st.msg}</text>`;return g}
+  const H={'0,0':['h1 = H(b0)'],'0,1':['h2 = H(h1, b1)'],'0,2':['h3 = H(h2, b2)'],'0,3':['h4 = H(h3, b3)']};
+  const st=[];
+  st.push({n:[4,0],cap:'Prompt 1 is cut into full blocks of 64 tokens. Each box stands for one block; the text inside is a short label for it.',panel:'<h3>Blocks</h3><p>Only the KV of full blocks can be shared.</p>'});
+  st.push({n:[4,0],hs:{'0,0':H['0,0']},hot:['0,0'],cap:'vLLM hashes block 0 on its own: h1 = H(block 0).',panel:'<h3>First hash</h3>'+F(['h1 = H(block 0)'],0)});
+  st.push({n:[4,0],chain:1,hs:{'0,0':H['0,0'],'0,1':H['0,1']},hot:['0,1'],cap:'Block 1 is hashed together with h1, the hash of everything before it.',panel:'<h3>Chained</h3>'+F(['h2 = H(h1, block 1)'],0)+'<p>So h2 depends on blocks 0 and 1 together.</p>'});
+  st.push({n:[4,0],chain:1,hs:H,hot:['0,2','0,3'],cap:'The chain goes on to the end: each hash covers its own block and everything before it.',panel:'<h3>The whole chain</h3>'+F(['h3 = H(h2, block 2)','h4 = H(h3, block 3)'],[0,1])});
+  const H2={'1,0':['= h1 ✓','#2e7d32'],'1,1':['= h2 ✓','#2e7d32'],'1,2':['= h3 ✓','#2e7d32']};
+  st.push({n:[4,3],chain:1,hs:Object.assign({},H,H2),hot:['1,0','1,1','1,2'],msg:'Blocks 0 to 2 of prompt 2 match: reuse their KV',mc:'#2e7d32',cap:'Prompt 2 starts with the same 3 blocks. Their chained hashes equal h1, h2 and h3, so the engine reuses that KV.',panel:'<h3>Hits</h3>'+F(['3 blocks × 64 = 192 tokens reused'],0)});
+  st.push({n:[4,4],chain:1,hs:Object.assign({},H,H2,{'1,3':['≠ h4 ✗','#c62828']}),hot:['1,3'],msg:'Block 3 differs: a new private block (copy-on-write)',mc:'#c62828',cap:'Block 3 has a different question, so its hash differs from h4. It is a miss and gets a new block.',panel:'<h3>Miss</h3><p>Everything from the first different block onward is computed fresh.</p>'});
+  st.push({n:[4,5],chain:1,hs:Object.assign({},H,H2,{'1,3':['≠ h4 ✗','#c62828'],'1,4':['not hashed','#777']}),hot:['1,4'],msg:'A partial last block is never hashed, so it can never hit',cap:'The end of a prompt usually fills only part of a block. Only full blocks are hashed, so up to 63 tokens there are always recomputed.',panel:'<h3>Granularity</h3><p>With 64-token blocks, a shared prompt shorter than 64 tokens never hits at all.</p>'});
+  st.push({n:[4,4],chain:1,hs:Object.assign({},H,{'1,0':['≠ h1 (salted)','#c62828'],'1,1':['≠ h2','#c62828'],'1,2':['≠ h3','#c62828'],'1,3':['≠ h4','#c62828']}),hot:['1,0'],msg:'Tenant B\'s cache_salt goes into the first hash: nothing matches A',mc:'#c62828',cap:'If prompt 2 comes from another tenant, its cache_salt is mixed into the very first hash. Every later hash changes too, so tenant B never hits tenant A\'s blocks.',panel:'<h3>Salt</h3>'+F(['h1\' = H(salt_B, block 0) ≠ h1'],0)});
+  st.push({n:[4,3],chain:1,hs:Object.assign({},H,H2),msg:'Hashes must be the same on every node to share KV across nodes',cap:'For KV sharing across machines, every node must compute the same hash for the same blocks. vLLM v0.29.0 made its root hash deterministic, so PYTHONHASHSEED no longer needs pinning.',panel:'<h3>Deterministic</h3><p>SGLang\'s RadixAttention keeps the same prefix information in a radix tree instead of a hash chain.</p>'});
+  flowWalk('w-hash','How vLLM finds shared prefixes with chained block hashes',560,295,{},st,extra);
+})();
+/* ===== try: granularity ===== */
+sliders(['gr-p'],{},()=>{const p=+$('#gr-p').value;const r=[16,64].map(b=>{const f=Math.floor(p/b);return [b,f,f*b,p-f*b]});
+  $('#gr-bars').innerHTML=r.map(([b,f,hit,miss])=>`<div class="br"><span>${b}-token blocks: hit</span><span class="track"><i style="width:${100*hit/p}%" class="good"></i></span><span>${num(hit)} of ${num(p)}</span></div>`).join('');
+  $('#gr-lines').textContent=r.map(([b,f,hit,miss])=>`${b}-token blocks: ⌊${p} ÷ ${b}⌋ = ${f} full blocks = ${hit} tokens hit, ${miss} recomputed`+(f===0?'  (shorter than one block: never hits)':'')).join('\n')});
+/* ===== try: live hashes ===== */
+(function(){const fnv=s=>{let h=2166136261>>>0;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)>>>0}return h};
+  const chain=(lines,salt)=>{let prev=salt?fnv(salt):0;return lines.map(l=>{prev=fnv(prev.toString(16)+'|'+l);return prev.toString(16).padStart(8,'0')})};
+  const up=()=>{const a=$('#hh-1').value.split('\n'),b=$('#hh-2').value.split('\n');const salted=$('#hh-salt').checked;
+    const ha=chain(a,'tenantA'),hb=chain(b,salted?'tenantB':'tenantA');const n=Math.max(a.length,b.length);let hits=0,broke=false;
+    let h='<table class="calc"><tr><th>Block</th><th>Prompt 1 hash</th><th>Prompt 2 hash</th><th>Result</th></tr>';
+    for(let i=0;i<n;i++){const m=!broke&&ha[i]&&ha[i]===hb[i];if(m)hits++;else broke=true;h+=`<tr class="${m?'top':''}"><td>${i}</td><td class="num">${ha[i]||'–'}</td><td class="num">${hb[i]||'–'}</td><td>${m?'hit: reuse KV':'miss: compute'}</td></tr>`}
+    $('#hh-out').innerHTML=h+'</table>';
+    $('#hh-say').innerHTML=salted?`Tenant B's salt changes the very first hash, so every hash in the chain differs and prompt 2 reuses nothing from tenant A. ${hits} blocks hit.`:`Prompt 2 reuses the KV of its first ${hits} block${hits===1?'':'s'}. From the first different line onward every hash differs, because each hash includes the hash before it.`};
+  ['hh-1','hh-2'].forEach(i=>$('#'+i).addEventListener('input',up));$('#hh-salt').onchange=up;up()})();
+/* ===== q1: fit ===== */
+sliders(['fit-m','fit-r','fit-u'],{'fit-m':v=>num(v),'fit-r':v=>num(v),'fit-u':v=>num(v)},()=>{const M=+$('#fit-m').value,R=+$('#fit-r').value,U=Math.min(+$('#fit-u').value,R);const a=Math.floor(M/R),bl=Math.ceil(U/64)*64,b=Math.floor(M/bl);
+  $('#fit-lines').textContent=`reserved max length: ⌊${num(M)} ÷ ${num(R)}⌋ = ${a} requests\npaged (64-token blocks): each request takes ⌈${num(U)} ÷ 64⌉ × 64 = ${num(bl)} tokens\n                         ⌊${num(M)} ÷ ${num(bl)}⌋ = ${b} requests\nbatch grows ${a?num(b/a,1)+'x':'from zero'}`});
+
+initSort();
+initPage('sg-04-05-paged-attention');
+</script>
+</body>
+</html>

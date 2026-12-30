@@ -1,0 +1,1414 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM Internals</title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:0 24px 80px}
+  .text{max-width:860px}
+  .crumb{font-size:13px;color:#777;margin:18px 0 6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px;line-height:1.6}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:44px 0 10px;scroll-margin-top:56px}
+  h3.sub{font-size:17px;margin:24px 0 8px;scroll-margin-top:56px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  a{color:#4f46e5}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8;white-space:pre-wrap;overflow-x:auto}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  table.sortable th{cursor:pointer;user-select:none;white-space:nowrap}
+  table.sortable th:after{content:" ⇅";color:#9c8fe0;font-size:12px}
+  table.sortable th.asc:after{content:" ▲";color:#4f46e5}
+  table.sortable th.desc:after{content:" ▼";color:#4f46e5}
+  table.sortable tr.hide{display:none}
+  input.filter{width:100%;box-sizing:border-box;font-size:14.5px;padding:7px 10px;border:1px solid #bbb;border-radius:6px;margin:6px 0 2px}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  dfn{font-style:normal;font-weight:700;color:#3730a3}
+  /* top bar */
+  .topbar{position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid #eee;margin:0 -24px;padding:8px 24px;display:flex;gap:16px;align-items:center;font-size:13.5px;color:#555;flex-wrap:wrap}
+  .topbar a{color:#4f46e5;text-decoration:none;font-weight:600}
+  .topbar .ttl{font-weight:600;color:#222;flex:1;min-width:200px}
+  .topbar .pbar{flex:0 0 180px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .topbar .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  .outline{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:8px;padding:10px 16px;margin:10px 0 18px;line-height:1.9;columns:2}
+  .outline a{color:#4f46e5;text-decoration:none;display:block;break-inside:avoid}
+  .outline a:hover{text-decoration:underline}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:16px;padding:14px 18px 4px;min-height:220px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work ul{margin:0 0 8px;padding-left:18px}.work li{font-size:13.5px;line-height:1.5;margin-bottom:3px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work tr.hot td{background:#ffc9de}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45;white-space:pre-wrap}
+  .f.hot{background:#ffc9de;border-color:#f48fb1;animation:fi .45s ease}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:66px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee;gap:10px}
+  .wrap footer select{font-size:14px;padding:5px 6px;border-radius:6px;border:1px solid #ccc}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer;font-family:inherit}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  svg .growx{transform-box:fill-box;transform-origin:0 50%;animation:gx .8s ease}
+  @keyframes gx{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  svg .growy{transform-box:fill-box;transform-origin:50% 100%;animation:gy .8s ease}
+  @keyframes gy{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  svg .fly{animation:fly .9s cubic-bezier(.3,.7,.3,1)}
+  @keyframes fly{from{transform:translate(var(--dx),var(--dy));opacity:.35}to{transform:translate(0,0);opacity:1}}
+  /* code */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555;gap:8px;flex-wrap:wrap}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  pre.show{margin:12px 0;background:#1e1e2e;color:#e4e4ef;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:12px 14px;border-radius:8px;overflow-x:auto;white-space:pre}
+  table.expl{border-collapse:collapse;width:100%;margin:10px 0}
+  table.expl td{border:1px solid #e3e3ea;padding:6px 10px;vertical-align:top;font-size:14.5px;line-height:1.5}
+  table.expl td:first-child{font-family:Menlo,Consolas,monospace;font-size:12.5px;white-space:pre;background:#1e1e2e;color:#e4e4ef;width:48%}
+  /* flip cards */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.two{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:110px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:24px}
+  .flip .t{font-weight:700;font-size:15.5px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  /* boxes and widgets */
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px;line-height:1.5}
+  .tryit h4:before{content:"🧪 Try it: ";color:#4f46e5}
+  .game h4:before{content:"🎮 Game: ";color:#4f46e5}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px;flex-wrap:wrap}
+  .row label{flex:0 0 280px}
+  .row input[type=range]{flex:1;min-width:160px}
+  .row .val{flex:0 0 110px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .row input[type=number],.row input[type=text],.row select{font-size:14px;padding:4px 6px;border:1px solid #bbb;border-radius:5px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .score{font-weight:700;color:#3730a3}
+  .lines{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#f7f7fb;border-radius:6px;padding:8px 10px;line-height:1.7;white-space:pre-wrap;margin-top:8px;overflow-x:auto}
+  .radios{display:flex;gap:14px;flex-wrap:wrap;font-size:14.5px;margin:6px 0}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 190px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .35s}
+  .bars .br .track i.good{background:#43a047}.bars .br .track i.bad{background:#e53935}
+  .bars .br span:last-child{flex:0 0 140px;font-variant-numeric:tabular-nums;font-weight:600}
+  table.mx{border-collapse:collapse;display:inline-table;vertical-align:top;margin:2px 8px 6px 0}
+  table.mx td{border:1px solid #d7d3ee;min-width:54px;height:26px;text-align:center;font-family:Menlo,Consolas,monospace;font-size:12.5px;padding:1px 4px;font-variant-numeric:tabular-nums;transition:background .3s}
+  table.mx th{font-size:11.5px;color:#666;font-weight:600;padding:0 6px}
+  table.mx caption{font-size:12.5px;font-weight:600;color:#444;text-align:left;padding-bottom:3px;white-space:nowrap}
+  table.mx input{width:52px;font-family:Menlo,Consolas,monospace;font-size:12.5px;text-align:center;border:1px solid #c9cdf6;border-radius:4px;padding:2px}
+  .mxrow{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:flex-start;margin:6px 0}
+  /* game items */
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:8px 12px;margin:7px 0;font-size:15px;line-height:1.5}
+  .item .btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  .item .btns button{font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{display:none;font-size:14px;color:#444;margin-top:6px}
+  .item.right .why,.item.wrong .why{display:block}
+  /* tabs */
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane p,.tabpane li{font-size:15px}
+  /* mcq */
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0;background:#fff}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px;line-height:1.5}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px;line-height:1.45}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none;line-height:1.55}
+  .mcq.done .fb{display:block}
+  .mcq.check:before{content:"✅ Check yourself";display:block;font-size:12.5px;color:#4f46e5;font-weight:700;margin-bottom:4px}
+  /* think first */
+  .think{background:#fff8e6;border:1px solid #f3d58a;border-radius:8px;padding:10px 14px;margin:12px 0;font-size:15px;line-height:1.6}
+  .think:before{content:"🤔 Think first";display:block;font-weight:700;color:#8a5a00;font-size:13px;margin-bottom:2px}
+  .think .reveal{margin-top:6px;font-size:13.5px;padding:4px 12px}
+  .think .ans{display:none;margin-top:8px;padding:8px 12px;background:#fff;border-radius:6px;border:1px solid #f3d58a}
+  .think.on .ans{display:block;animation:fi .3s ease}
+  /* question cards */
+  .qcard{border:1px solid #d7d3ee;border-radius:10px;margin:16px 0;background:#fff;scroll-margin-top:60px}
+  .qhead{display:flex;gap:12px;align-items:center;padding:12px 16px;background:#faf9ff;border-radius:10px 10px 0 0;border-bottom:1px solid #e6e4f5}
+  .qhead .qn{flex:0 0 auto;font-weight:700;color:#fff;background:#4f46e5;border-radius:6px;padding:2px 8px;font-size:13px}
+  .qhead h3{flex:1;margin:0;font-size:16.5px;line-height:1.4}
+  .qbody{padding:4px 18px 16px}
+  .qbody ol.bs{padding-left:22px}
+  .qbody ol.bs>li{margin-bottom:10px}
+  .qbody h4{font-size:15.5px;margin:20px 0 6px;color:#333}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .ccards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin:12px 0}
+  .ccard{border:1px solid #d7d3ee;border-radius:10px;padding:12px 14px;background:#faf9ff;font-size:14.5px;line-height:1.55}
+  .ccard .h{font-weight:700;font-size:15.5px;color:#3730a3;margin-bottom:4px}
+  .ccard .k{font-size:12.5px;color:#666;text-transform:uppercase;letter-spacing:.03em;margin-top:6px}
+  .summary{background:#f5f3ff;border:1px solid #d7d3ee;border-radius:10px;padding:12px 18px;margin:16px 0}
+  .flow{border:1px dashed #c9cdf6;border-radius:10px;padding:12px 14px;margin:14px 0;background:#fcfcff}
+  .flow .ft{font-size:13px;font-weight:700;color:#4f46e5;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+  .flow .ft button{font-size:12.5px;padding:3px 10px}
+  .chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0}
+  .chain .nd{border:1px solid #9c8fe0;background:#f5f3ff;border-radius:7px;padding:5px 9px;font-size:13px;line-height:1.35;max-width:220px;transition:background .3s,border-color .3s}
+  .chain .nd.hot{background:#ffc9de;border-color:#e91e63}
+  .chain .ar{color:#999;font-size:14px}
+  @media (max-width:900px){.stage{flex-direction:column}.cards{grid-template-columns:1fr 1fr}.outline{columns:1}}
+  .row .radios label{flex:0 0 auto}
+
+</style>
+</head>
+<body>
+<div class="page">
+<div class="topbar"><a href="../../index.html">← All lessons</a><span class="ttl">LLM Internals</span><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI System Design Guide · Chapter 1: Foundations · Lesson 1</div>
+  <h1 class="title">LLM Internals</h1>
+  <p class="source">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
+  <p class="lede">This lesson opens up a large language model and looks at each part inside it. You will see how a transformer reads text, how attention mixes words together, and why some models store far more numbers than they use for each word. Every size and cost is worked out with real numbers, so you can size a model yourself in an interview.</p>
+
+  <h2 id="about">What this chapter is about</h2>
+  <p>A <dfn>large language model (LLM)</dfn> is a program, such as Llama or GPT, that reads text and writes text one small piece at a time. Those small pieces are called <dfn>tokens</dfn>. A token is a word or part of a word.</p>
+  <p>The source calls this chapter the architectural core of modern LLMs. It covers transformers, mixture of experts, the maths of attention, position encodings, grouped-query attention, the KV cache, and the shift towards models built to be cheap to run. Knowing these parts helps you make good design decisions about AI systems.</p>
+  <p>The source points to three other places for more: the Inference Optimization chapter (for the KV cache and PagedAttention), the <a href="../02-model-landscape/01-model-taxonomy.html">Model Taxonomy</a> lesson (for MoE models in production), and the <a href="../root/GLOSSARY.html">Glossary</a> (for the terms MoE, RoPE, ALiBi, GQA and MLA).</p>
+  <p>Six ideas come back again and again on this page. Click each card to flip it.</p>
+  <div class="cards">
+    <div class="flip"><div class="front"><div class="icon">⚡</div><div class="t">Parallel reading</div>Why did transformers replace older models?</div><div class="back">Older models read tokens one after another. A <b>transformer</b> lets every token look at every other token at the same time, so training can run in parallel on many processors.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🎯</div><div class="t">Attention</div>How does a token gather meaning from other tokens?</div><div class="back"><b>Self-attention</b> scores how relevant each token is to each other token, turns the scores into weights that add up to 1, and mixes the tokens' information using those weights.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🧩</div><div class="t">Total versus active</div>Why can a model store 1 trillion numbers but use 42 billion?</div><div class="back">A <b>mixture of experts (MoE)</b> model has many small sub-networks called experts. A router picks a few experts for each token. Memory follows the total. Compute follows only the active experts.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🗄️</div><div class="t">The KV cache</div>What fills GPU memory while a model writes?</div><div class="back">While writing, the model keeps two vectors (a key and a value) for every earlier token in every layer. For Llama 70B that is 320 KiB per token, or about 2.7 GB for one 8,000-token conversation.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">📍</div><div class="t">Position</div>How does the model know word order?</div><div class="back">Attention on its own ignores order. <b>Position encodings</b>, such as RoPE, add order information so that "dog bites man" and "man bites dog" look different.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🐢</div><div class="t">Memory-bound</div>Why is writing one token at a time slow?</div><div class="back">For each new token the GPU must read every weight from memory. For a 70B model the reading takes about 42 ms while the arithmetic takes about 0.14 ms, so the GPU mostly waits for memory.</div><span class="hint">click to flip</span></div>
+  </div>
+  <h3 class="sub" id="s-toc">Table of Contents</h3>
+  <p>The page follows the source's own order. Click any line to jump to it.</p>
+  <div class="outline" id="toc">
+    <a href="#s-rev">1. The Transformer Revolution</a><a href="#s-var">2. Architecture Variants</a><a href="#s-moe">3. Mixture of Experts (MoE)</a><a href="#s-scale">4. Scaling Laws: Training vs. Inference Optimal</a><a href="#s-mm">5. Native Multimodality</a><a href="#s-att">6. Self-Attention Mechanism</a><a href="#s-mha">7. Multi-Head Attention</a><a href="#s-pos">8. Position Encodings</a><a href="#s-ffn">9. Feed-Forward Networks</a><a href="#s-ln">10. Layer Normalization</a><a href="#s-all">11. Putting It All Together</a><a href="#s-num">12. Key Numbers to Know</a><a href="#s-take">13. Key Takeaways</a><a href="#s-iq">14. Interview Questions</a><a href="#s-ref">15. References</a><a href="#quiz">16. Quiz and summary</a>
+  </div>
+
+  <!-- ============ 1 ============ -->
+  <h2 id="s-rev">1. The Transformer Revolution</h2>
+  <p>Before 2017, models that read sequences of tokens were mostly <dfn>recurrent neural networks (RNNs)</dfn>, including a popular kind called <dfn>LSTMs</dfn>. An RNN reads one token, updates a small memory called its <dfn>hidden state</dfn>, then reads the next token. That design caused two problems.</p>
+  <ol>
+    <li><b>Training was slow.</b> Token 4 cannot be processed until token 3 is done, so the work cannot be split across many processors at once. Splitting work so it runs at the same time is called <dfn>parallelization</dfn>.</li>
+    <li><b>Long-range links were hard.</b> For token 100 to use something from token 1, the information had to pass through 99 hidden states in a row, and it faded along the way. A link between far-apart tokens is called a <dfn>long-range dependency</dfn>.</li>
+  </ol>
+  <p>The <dfn>Transformer</dfn> came from the paper "Attention Is All You Need" by Vaswani and others in 2017. It removed the step-by-step reading, called <dfn>recurrence</dfn>, and replaced it with <dfn>self-attention</dfn>, where each token directly looks at every other token. That solved both problems.</p>
+  <p><b>A picture for distributed systems engineers, from the source.</b> Recurrence is like a single-threaded request pipeline where each step waits for the one before it. Self-attention is like a fully connected graph where every node can query every other node in parallel. The walkthrough draws both.</p>
+</div>
+<div id="w-rnn"></div>
+<div class="text">
+  <!-- ============ 2 ============ -->
+  <h2 id="s-var">2. Architecture Variants</h2>
+  <p>The original Transformer had two halves. The <dfn>encoder</dfn> reads the whole input. The <dfn>decoder</dfn> writes output one token at a time. Different models keep different halves. The source lists five variants. Two words are needed for the table. <dfn>Bidirectional</dfn> attention lets each token look both left and right. <dfn>Causal</dfn> attention lets each token look only left, at the tokens before it. <dfn>Cross-attention</dfn> lets the decoder look at the encoder's output.</p>
+  <p>Type in the box to filter the rows, or click a column heading to sort.</p>
+  <input class="filter" placeholder="Filter the variants, for example: 2026, causal, translation">
+  <table class="plain sortable">
+    <tr><th>Architecture</th><th>Attention type</th><th>Examples</th><th>Best for</th></tr>
+    <tr><td>Encoder-only</td><td>Bidirectional</td><td>BERT, RoBERTa</td><td>Classification, NER, embeddings</td></tr>
+    <tr><td>Decoder-only</td><td>Causal (left to right)</td><td>GPT-3, Llama, Qwen, Mistral</td><td>Text generation, chat</td></tr>
+    <tr><td>Encoder-Decoder</td><td>Cross-attention</td><td>T5, BART</td><td>Translation, summarization</td></tr>
+    <tr><td>Causal encoder-decoder (2026)</td><td>Causal; the decoder's keys and values are projected from the encoder's states</td><td>DeepSeek V4.1-Flash</td><td>Long-context serving with a small KV cache</td></tr>
+    <tr><td>Looped decoder (2026)</td><td>Causal; some layers run more than once per token</td><td>GLM-5.4, Inkling 2 Mini, Nanbeige4.3-3B</td><td>More compute per stored parameter; the benefit is contested</td></tr>
+  </table>
+  <p><dfn>NER (named entity recognition)</dfn> means finding names of people, places and companies in text. An <dfn>embedding</dfn> is a list of numbers that stands for a piece of text, so that texts with similar meaning get similar lists.</p>
+
+  <h3 class="sub" id="s-dec">2.1 Decoder-Only (Most LLMs Today)</h3>
+  <p>Most LLMs today are decoder-only. The model is a stack of identical <dfn>decoder blocks</dfn>, repeated N times. Each block has two parts: masked self-attention (each token looks only at earlier tokens) and a feed-forward network (a small calculation applied to each token on its own). After each part comes "Add &amp; Norm": add the part's input back to its output, then normalize the numbers. After the last block, the model turns its result into <dfn>output probabilities</dfn>, one chance for every possible next token.</p>
+</div>
+<div id="w-dec"></div>
+<div class="text">
+  <p><b>Why decoder-only dominates.</b> The source gives three reasons.</p>
+  <ul>
+    <li>It is the simplest architecture.</li>
+    <li>Its <dfn>pre-training objective</dfn>, the task it learns first, is next-token prediction: guess the next token from the ones before. That is the same thing the model does when it writes text.</li>
+    <li>It scales well when you give it more compute.</li>
+  </ul>
+
+  <h3 class="sub" id="s-enc">2.2 Encoder-Only (BERT-style)</h3>
+  <p>Encoder-only models use bidirectional attention, so each token sees all other tokens. They cannot write text one token after another (called <dfn>autoregressive</dfn> generation), but they are very good at understanding tasks.</p>
+  <ul>
+    <li>They are fine-tuned for classification, such as intent detection (what does the user want?) and sentiment (is this review happy or angry?).</li>
+    <li>They are the backbone of many embedding models.</li>
+    <li>They are smaller and faster for specific tasks.</li>
+  </ul>
+
+  <h3 class="sub" id="s-encdec">2.3 Encoder-Decoder (The Return of the Encoder)</h3>
+  <p>Decoder-only models still dominate. But the encoder has come back inside a large text-writing model, instead of as a T5-style translation stack. The public example is <b>DeepSeek V4.1-Flash</b>, released on September 10, 2026, with weights under the MIT licence.</p>
+  <ul>
+    <li>It is a <dfn>causal encoder-decoder</dfn>. Its 40 layers split into a 20-layer causal encoder and a 20-layer decoder.</li>
+    <li>The decoder's global KV cache (the stored keys and values, explained in section 7) is projected from the encoder's final hidden states, instead of being computed in every decoder layer.</li>
+    <li>DeepSeek reports 8B active parameters per token during prefill and 16B during decode. <dfn>Prefill</dfn> is the first phase, where the model reads the whole prompt. <dfn>Decode</dfn> is the second phase, where it writes the answer one token at a time. "8B" means 8 billion.</li>
+    <li>It stores 890 bytes of global KV per token, about one quarter of V4-Flash.</li>
+  </ul>
+  <p><b>Why this matters for system design.</b> Prefill and decode now use different numbers of active parameters, and the KV cache is no longer one stack of keys and values per layer. So the usual shortcuts, "FLOPs = 2 × active parameters" and the textbook KV-cache formula in section 12, need the model card's own numbers. <dfn>FLOPs</dfn> are floating-point operations, the multiplications and additions a processor does. More on the two phases is in the <a href="06-inference-pipeline.html#s-pd">Prefill and Decode Phases</a> section of the Inference Pipeline lesson.</p>
+
+  <h3 class="sub" id="s-loop">2.4 Looped Transformers (Reusing Layers)</h3>
+  <p>A <dfn>looped model</dfn> runs the same block of layers more than once for each token. That adds compute without adding stored parameters. Three releases from November and December 2026 do this. Click each card.</p>
+  <div class="cards">
+    <div class="flip"><div class="front"><div class="t">GLM-5.4 (Z.ai)</div>How does it loop?</div><div class="back">It runs 28 layers of the GLM-5 base model for two passes. As of December 16, 2026 it was available only through an API. Weights were promised with no date.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Inkling 2 Mini</div>Stored, active and effective sizes</div><div class="back">Apache 2.0 licence. It stores 26.4B parameters with 3.4B active. It runs the middle 12 of its 24 layers three times, which gives 5.4B <b>effective</b> active parameters.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Nanbeige4.3-3B</div>A small dense looped model</div><div class="back">Apache 2.0 licence. A dense 4.17B looped model ("dense" means every parameter is used for every token). It scores 15 on the Artificial Analysis Intelligence Index v5.0.2, the highest of any open model under 20B total parameters.</div><span class="hint">click</span></div>
+  </div>
+  <p><b>Sizing a looped model.</b> Memory follows the stored parameters. FLOPs follow the effective active parameters. The KV cache depends on the design: Z.ai says GLM-5.4's second pass costs one extra sliding window of KV instead of a second full cache. A <dfn>sliding window</dfn> keeps keys and values for only the most recent tokens.</p>
+  <p><b>Do not assume looping is a free win.</b> A paper called LoopTitan (arXiv:2611.34821, November 2026) reports that for MoE models at matched budgets, revisiting parameters "buys almost nothing".</p>
+  <div class="box game" data-activity id="g-arch">
+    <h4>Which variant fits?</h4>
+    <p class="sub">Each line describes a job. Pick the variant the source's table recommends for it.</p>
+    <div class="items"></div>
+    <p class="score"></p>
+  </div>
+
+  <!-- ============ 3 ============ -->
+  <h2 id="s-moe">3. Mixture of Experts (MoE)</h2>
+  <p>The source calls MoE the default architecture for open-weight frontier models. <dfn>Open-weight</dfn> means the trained numbers are published so anyone can run the model. The examples are DeepSeek V4 and V4.1, Kimi K3 and K3.1 Pro, GLM-5.3, Qwen4-35B-A3B, MiMo-V2.6, Tencent Hy4, Mistral Large 4, Meta Muse Spark Open, and December 2026's Amazon Ergo. Earlier examples are Llama 4 Maverick and Mixtral.</p>
+  <p>Google's Gemini technical reports and model cards describe sparse MoE transformers. OpenAI and Anthropic do not publish their architectures, so treat any claim about GPT or Claude internals as speculation.</p>
+  <p>A normal transformer layer has one <dfn>feed-forward network (FFN)</dfn>, a small calculation every token goes through. MoE replaces that one dense FFN with many FFNs called <dfn>experts</dfn>, plus a <dfn>router</dfn>. The router is a small network that looks at each token and picks which experts will process it. In the source's diagram, the router picks the top 2 experts, which is called <dfn>top-2 routing</dfn>. The walkthrough follows one token through that diagram. The router scores and expert outputs are example values.</p>
+</div>
+<div id="w-moe"></div>
+<div class="text">
+  <h3 class="sub" id="s-moen">3.1 Key MoE Nuances for System Design:</h3>
+  <p><b>Nuance 1: total versus active parameters.</b> A <dfn>parameter</dfn> is one learned number inside the model. <dfn>Total parameters</dfn> are all the numbers stored. <dfn>Active parameters</dfn> are the ones actually used for one token. The source gives three examples:</p>
+  <table class="plain sortable">
+    <tr><th>Model</th><th>Total parameters</th><th>Active per token</th><th>Active share</th></tr>
+    <tr><td>Xiaomi MiMo-V2.6-Pro (September 2026)</td><td data-v="1020">1.02T</td><td data-v="42">42B</td><td data-v="4.1">42 ÷ 1,020 = 4.1%</td></tr>
+    <tr><td>DeepSeek V4 Pro</td><td data-v="1600">1.6T</td><td data-v="49">49B</td><td data-v="3.1">49 ÷ 1,600 = 3.1%</td></tr>
+    <tr><td>Llama 4 Maverick (128 routed experts plus a shared expert, in alternating MoE layers)</td><td data-v="400">400B</td><td data-v="17">17B</td><td data-v="4.3">17 ÷ 400 = 4.3%</td></tr>
+  </table>
+  <p>"T" means trillion. The last column is our arithmetic. Two limits follow from this split.</p>
+  <ul>
+    <li><b>Memory limit.</b> Every expert must sit in memory somewhere. <dfn>FP8</dfn> stores each parameter in 1 byte, and 4-bit formats store it in half a byte. So 1.02T parameters is 1.02 × 10<sup>12</sup> × 1 byte ≈ 1 TB at FP8, and 1.02 × 10<sup>12</sup> × 0.5 byte = 510 GB, still over 500 GB, at 4 bits. That is before any KV cache. Xiaomi's SGLang recipe (SGLang is a serving program) spreads MiMo-V2.6-Pro across two 8-GPU machines, 16 GPUs in total, with <dfn>16-way tensor parallelism</dfn>, which means each weight matrix is split into 16 slices, one per GPU.</li>
+    <li><b>Compute limit.</b> The FLOPs for each token follow the 42B active parameters. The 1.02T total does not change them.</li>
+    <li><b>The catch at high batch.</b> A <dfn>batch</dfn> is a group of requests processed together in one step. Different tokens go to different experts, so a large batch touches most experts every step, and the saving in memory reading shrinks. So serving an MoE model is a problem of where to place experts and of <dfn>all-to-all communication</dfn> (every GPU sending tokens to every other GPU), called <dfn>expert parallelism</dfn>. Calling it "a smaller model" misses this.</li>
+  </ul>
+  <div class="box tryit" data-activity id="t-moemem">
+    <h4>Memory and compute for an MoE model</h4>
+    <p class="sub">Pick a model from the source or type your own sizes. Weights in memory = total parameters × bytes per parameter. Compute per token = 2 × active parameters (the rule from section 12).</p>
+    <div class="row"><label>Preset</label><select id="mm-pre"><option value="1020,42">MiMo-V2.6-Pro (1.02T / 42B)</option><option value="1600,49">DeepSeek V4 Pro (1.6T / 49B)</option><option value="400,17">Llama 4 Maverick (400B / 17B)</option></select></div>
+    <div class="row"><label>Total parameters (billions)</label><input type="number" id="mm-tot" value="1020" min="1" style="width:110px"></div>
+    <div class="row"><label>Active parameters (billions)</label><input type="number" id="mm-act" value="42" min="0.1" style="width:110px"></div>
+    <div class="row"><label>Number format</label><select id="mm-b"><option value="2">BF16 (2 bytes)</option><option value="1" selected>FP8 (1 byte)</option><option value="0.5">4-bit (0.5 byte)</option></select></div>
+    <div class="stats"><div class="stat"><div class="v" id="mm-gb"></div><div class="l">weights in memory</div></div><div class="stat"><div class="v" id="mm-fl"></div><div class="l">compute per token</div></div><div class="stat"><div class="v" id="mm-dense"></div><div class="l">compute if all parameters were active</div></div><div class="stat"><div class="v" id="mm-ratio"></div><div class="l">compute saved</div></div></div>
+    <div class="lines" id="mm-lines"></div>
+  </div>
+  <div class="box tryit" data-activity id="t-touch">
+    <h4>How many experts does one batch touch?</h4>
+    <p class="sub">This simulates the high-batch catch. Each token picks its top-k experts. In this simulation each token picks at random, which is an example assumption: real routers are not random. Press "Route the batch" to route a fresh batch.</p>
+    <div class="row"><label>Experts in the layer (N)</label><input type="range" id="tc-n" min="8" max="128" step="8" value="128"><span class="val" id="tc-n-v"></span></div>
+    <div class="row"><label>Experts per token (k)</label><input type="range" id="tc-k" min="1" max="8" value="2"><span class="val" id="tc-k-v"></span></div>
+    <div class="row"><label>Tokens in the batch (B)</label><input type="range" id="tc-b" min="0" max="9" value="0"><span class="val" id="tc-b-v"></span></div>
+    <div class="row"><button id="tc-go" class="primary">Route the batch</button></div>
+    <div id="tc-svg"></div>
+    <div class="say" id="tc-say"></div>
+  </div>
+  <p><b>Nuance 2: routing collapse.</b> If the router keeps picking the same expert, the other experts get no training and never learn. That failure is called <dfn>routing collapse</dfn>. Modern models add a <dfn>load balancing loss</dfn> and other <dfn>auxiliary losses</dfn> during training. A loss is a penalty number the training tries to make small, so this one penalizes uneven use of experts.</p>
+  <p><b>Nuance 3: DeepSeek refinements.</b></p>
+  <ul>
+    <li><dfn>Multi-head Latent Attention (MLA)</dfn>, introduced in DeepSeek-V2, stores a small compressed version of the keys and values. <dfn>Auxiliary-loss-free load balancing</dfn>, from DeepSeek-V3, balances experts without the extra penalty. Both became the usual standard for MoE efficiency, and other labs adopted MLA (Kimi K2, Tencent Hy4).</li>
+    <li>DeepSeek itself moved on. V4, previewed in April 2026, uses a mix of Compressed Sparse Attention and Heavily Compressed Attention. DeepSeek says that needs about 10% of V3.2's KV cache and 27% of its per-token FLOPs at 1M tokens.</li>
+    <li>V4.1-Flash (September 2026) adds Compressed Sparse Attention 2 and FP4 KV caching, which stores keys and values in 4 bits. The <a href="03-attention-mechanisms.html#s-hyb">Attention Mechanisms</a> lesson has more.</li>
+  </ul>
+  <p><b>Nuance 4: lookup tables are a third size number.</b> Some 2026 models move memorized <dfn>n-grams</dfn> (short runs of n tokens, such as "New York City") out of the experts and into an embedding table that can live in the host computer's ordinary memory (RAM) instead of the GPU.</p>
+  <ul>
+    <li>Qwen4-35B-A3B (December 2026, Apache 2.0) is 35B total and 3B active, plus a 20B n-gram table. The vLLM recipe lists 39.7 GB of GPU-resident weights at FP8 and 20.5 GB of host memory for the table.</li>
+    <li>Tencent's Hy4-flash counts 64B Engram parameters inside its 220B total. That is 64 ÷ 220 = 29% of its total.</li>
+  </ul>
+  <p>So ask for three numbers: <b>total</b>, <b>active</b>, and <b>off-GPU</b>.</p>
+
+  <!-- ============ 4 ============ -->
+  <h2 id="s-scale">4. Scaling Laws: Training vs. Inference Optimal</h2>
+  <p>A <dfn>scaling law</dfn> is a rule that predicts how good a model gets for a given amount of training. The original <dfn>Chinchilla laws</dfn> (2022) were <b>training-optimal</b>: they find the best model size for a fixed training budget.</p>
+  <p>The industry has now shifted to <b>inference-optimal</b> scaling. <dfn>Inference</dfn> means running the trained model to answer requests.</p>
+  <ul>
+    <li><b>Over-training.</b> Labs train smaller models, such as Llama 3 8B, on huge amounts of data (15T+ tokens), far past the Chinchilla point.</li>
+    <li><b>Why.</b> Serving millions of users costs far more than the one-time training. The source says a 7B model trained for 10 times longer is cheaper to serve than a 70B model trained at the Chinchilla point.</li>
+  </ul>
+  <div class="box tryit" data-activity id="t-serve">
+    <h4>Serving cost of a small and a big model</h4>
+    <p class="sub">Each generated token costs about 2 × parameters FLOPs (the rule in section 12). The token count is an example value you can change.</p>
+    <div class="row"><label>Tokens served per day (billions)</label><input type="range" id="sv-t" min="1" max="1000" value="100"><span class="val" id="sv-t-v"></span></div>
+    <div class="row"><label>Days in service</label><input type="range" id="sv-d" min="1" max="730" value="365"><span class="val" id="sv-d-v"></span></div>
+    <div class="bars" id="sv-bars"></div>
+    <div class="lines" id="sv-lines"></div>
+  </div>
+
+  <!-- ============ 5 ============ -->
+  <h2 id="s-mm">5. Native Multimodality</h2>
+  <p>A <dfn>multimodal</dfn> model handles more than text, such as images, audio and video. Older models used <dfn>vision adapters</dfn>: a frozen CLIP-style <dfn>vision encoder</dfn> (a separate network that turns images into vectors, left unchanged during training) connected to an LLM. Frontier models are now trained <b>natively multimodal</b>, and the 2026 open releases show how far the design has moved. Click each card.</p>
+  <div class="cards">
+    <div class="flip"><div class="front"><div class="t">Shared vocabulary</div></div><div class="back">Visual tokens and text tokens live in the same <b>latent space</b>, which is the space of internal vectors the model works with.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Uniform transformer</div></div><div class="back">The same blocks process both pixels and text.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Encoder-free inputs</div></div><div class="back">Gemma 4 12B "Unified" (June 2026, Apache 2.0) feeds raw image <b>patches</b> (small squares of the picture) and audio waveforms straight into the LLM's embedding space through light linear layers, with no separate vision encoder.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Multimodal by default in open flagships</div></div><div class="back">MiMo-V2.6 takes text, image, video and audio. GLM-5.3-Flash is the first natively multimodal GLM-5 model, built for GUI agents. DeepSeek V4.1-Flash added native image input. Qwen4-35B-A3B takes text, image and video.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Still not universal</div></div><div class="back">Amazon Ergo, the highest-scoring US open-weight model on Artificial Analysis v5.0.2, is text only. A self-hosted stack now has to budget for image and audio tokens as well as text.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Benefit</div></div><div class="back">Better spatial reasoning and better linking between what is seen and what is said (<b>cross-modal grounding</b>) than adapter-based designs.</div><span class="hint">click</span></div>
+  </div>
+
+  <!-- ============ 6 ============ -->
+  <h2 id="s-att">6. Self-Attention Mechanism</h2>
+  <p>Self-attention is the core new idea of the transformer. It lets each token "attend to", meaning gather information from, every other token in the sequence.</p>
+  <h3 class="sub" id="s-intu">6.1 The Intuition</h3>
+  <p>Take the sentence: "The animal didn't cross the street because it was too tired." What does "it" refer to? To understand it, the model must connect "it" to "animal". Self-attention learns such connections by computing a <dfn>relevance score</dfn> between every pair of tokens.</p>
+  <h3 class="sub" id="s-math">6.2 The Math</h3>
+  <p>Each token is stored as a <dfn>vector</dfn>, a list of d numbers. Stack the n token vectors of a sentence as rows and you get a <dfn>matrix</dfn> X with n rows and d columns. The model has three learned weight matrices, W<sub>Q</sub>, W<sub>K</sub> and W<sub>V</sub>. Multiplying X by each one gives three new matrices:</p>
+  <div class="eq">Q = XW_Q   (Query: What am I looking for?)
+K = XW_K   (Key: What do I contain?)
+V = XW_V   (Value: What do I contribute?)
+
+Attention(Q, K, V) = softmax(QK^T / √d_k) × V</div>
+  <p>Here d<sub>k</sub> is the number of values in each query and key. K<sup>T</sup> is the <dfn>transpose</dfn> of K, the same numbers with rows and columns swapped. The four steps, as the source lists them:</p>
+  <ol>
+    <li><b>QK<sup>T</sup></b>: a <dfn>dot product</dfn> multiplies two vectors number by number and adds the results. It measures how similar a query is to a key. Doing it for every pair gives an n × n matrix of scores.</li>
+    <li><b>÷ √d<sub>k</sub></b>: scale the scores down so softmax does not saturate when d<sub>k</sub> is large (section 6.3).</li>
+    <li><b>softmax</b>: turn each row of scores into probabilities that add up to 1. Softmax raises e (about 2.718) to the power of each score and divides each result by their total.</li>
+    <li><b>× V</b>: each token's output is a weighted sum of the value vectors, using the row's weights.</li>
+  </ol>
+  <p>The walkthrough runs all four steps on three tokens with 2 numbers each. Q, K and V are example values chosen so you can check the arithmetic by hand.</p>
+</div>
+<div id="w-att"></div>
+<div class="text">
+  <h3 class="sub" id="s-sqrt">6.3 Why Scale by √d_k?</h3>
+  <p>The source calls this an interview favourite, because the answer shows you understand <dfn>numerical stability</dfn>, which means keeping numbers in a range where the maths behaves well.</p>
+  <p>Without scaling, the typical size of a dot product grows with √d. Suppose each number in q and k is random with a typical size of 1. A dot product adds d such products, so its typical size is √d. For d = 512 that is √512 ≈ 22.6. Big scores push softmax into <dfn>saturated</dfn> regions, where one weight is nearly 1 and the rest are nearly 0. There, small changes in the scores barely change the weights, so the <dfn>gradients</dfn> (the signals training uses to adjust weights) almost vanish.</p>
+  <p>Here is the source's code, with a fixed random seed and some print lines added so you can run it. The extra lines repeat the dot product 2,000 times and measure the typical size, called the <dfn>standard deviation</dfn>.</p>
+  <div class="code" data-src="py-p1_scale" data-name="scale.py"></div>
+  <p>The run prints a spread of about 22.7 for the raw dots, close to √512 = 22.63, and about 1.00 after dividing by √512. The single dot product happens to be −13.25 for this seed. Now try other sizes.</p>
+  <div class="box tryit" data-activity id="t-sqrt">
+    <h4>Softmax with and without scaling</h4>
+    <p class="sub">The page draws random query and key vectors of length d, scores one query against 6 keys, and shows the softmax weights. Press "New random vectors" to draw again.</p>
+    <div class="row"><label>Vector length d</label><input type="range" id="sq-d" min="0" max="10" value="9"><span class="val" id="sq-d-v"></span></div>
+    <div class="radios"><label><input type="checkbox" id="sq-on" checked> Divide scores by √d</label><button id="sq-new">New random vectors</button></div>
+    <div class="stats"><div class="stat"><div class="v" id="sq-sd"></div><div class="l">spread of raw scores (2,000 tries)</div></div><div class="stat"><div class="v" id="sq-rt"></div><div class="l">√d</div></div><div class="stat"><div class="v" id="sq-max"></div><div class="l">largest weight</div></div><div class="stat"><div class="v" id="sq-avg"></div><div class="l">largest weight, average of 300 tries</div></div></div>
+    <div class="bars" id="sq-bars"></div>
+    <div class="say" id="sq-say"></div>
+  </div>
+
+  <h3 class="sub" id="s-cx">6.4 Attention Complexity</h3>
+  <p><dfn>Big-O notation</dfn> such as O(n²) describes how cost grows with input size. O(n²) means doubling n makes the cost four times bigger. The source's table, for a sequence of n tokens with vectors of d numbers:</p>
+  <table class="plain">
+    <tr><th>Operation</th><th>Time complexity</th><th>Space complexity</th></tr>
+    <tr><td>QK<sup>T</sup> computation</td><td>O(n²d)</td><td>O(n²)</td></tr>
+    <tr><td>Softmax</td><td>O(n²)</td><td>O(n²)</td></tr>
+    <tr><td>Weighted sum with V</td><td>O(n²d)</td><td>O(nd)</td></tr>
+  </table>
+  <p>The n² growth limits context length. The <dfn>context window</dfn> is how many tokens the model can read at once. A 100K window means 100,000 × 100,000 = 10,000,000,000, that is 10 billion, attention scores per layer.</p>
+  <div class="box tryit" data-activity id="t-n2">
+    <h4>How fast does n² grow?</h4>
+    <div class="row"><label>Context length n (tokens)</label><input type="range" id="n2-n" min="0" max="7" value="3"><span class="val" id="n2-n-v"></span></div>
+    <div class="row"><label>Store each score in</label><select id="n2-b"><option value="2">2 bytes (BF16)</option><option value="4">4 bytes (FP32)</option></select></div>
+    <div class="stats"><div class="stat"><div class="v" id="n2-s"></div><div class="l">scores per layer per head (n²)</div></div><div class="stat"><div class="v" id="n2-m"></div><div class="l">memory to store them</div></div><div class="stat"><div class="v" id="n2-x"></div><div class="l">times more than at 1K tokens</div></div><div class="stat"><div class="v" id="n2-l"></div><div class="l">growth if cost were linear</div></div></div>
+    <div class="say" id="n2-say"></div>
+  </div>
+
+  <!-- ============ 7 ============ -->
+  <h2 id="s-mha">7. Multi-Head Attention</h2>
+  <p>Modern transformers run several attentions side by side instead of one. Each one is called a <dfn>head</dfn>. Each head has its own query, key and value weights and a small d<sub>k</sub>, such as 64. The heads' outputs are <dfn>concatenated</dfn> (placed side by side into one long vector) and multiplied by one more weight matrix, W<sub>O</sub>, which mixes them.</p>
+  <div class="flow"><div class="ft">The source's diagram, as a sketch <button>▶ Play the sketch</button></div>
+    <div class="chain" data-c="Head 1 (d_k = 64);Head 2 (d_k = 64);Head 3 (d_k = 64);… Head h (d_k = 64);Concatenate;W_O (project)"></div></div>
+  <p><b>Why use several heads?</b></p>
+  <ul>
+    <li>Different heads learn different patterns: syntax (grammar), semantics (meaning) and <dfn>coreference</dfn> (which words refer to the same thing, such as "it" and "animal").</li>
+    <li>It is similar to ensemble methods in machine learning, where several models vote: several views make the result more reliable.</li>
+    <li>The heads can run in parallel.</li>
+  </ul>
+  <p><b>Typical configurations.</b> The model width is the number of heads times the head size:</p>
+  <ul>
+    <li>GPT-3 175B: 96 heads × 128 dimensions = 12,288 total dimension.</li>
+    <li>Llama 2 70B: 64 heads × 128 dimensions = 8,192 total dimension.</li>
+  </ul>
+
+  <h3 class="sub" id="s-gqa">7.1 Grouped Query Attention (GQA)</h3>
+  <p>The source marks this as very important for production systems. While a model writes, it stores the key and value of every earlier token so it does not recompute them. That store is the <dfn>KV cache</dfn>. Standard multi-head attention stores separate keys and values for every head. <dfn>Grouped-query attention (GQA)</dfn> lets a group of query heads share one key head and one value head.</p>
+  <table class="plain">
+    <tr><th>Attention type</th><th>Query heads per K,V head</th><th>KV cache reduction</th><th>Examples</th></tr>
+    <tr><td>Multi-Head (MHA)</td><td>1:1</td><td>Baseline</td><td>GPT-3</td></tr>
+    <tr><td>Grouped-Query (GQA)</td><td>8:1 typical</td><td>About 8 times</td><td>Llama 2 70B, Llama 3, Mistral</td></tr>
+    <tr><td>Multi-Query (MQA)</td><td>All:1</td><td>About n_heads times</td><td>PaLM, Falcon</td></tr>
+  </table>
+  <p><b>Practical impact.</b> For Llama 3 70B (which has the same attention shape as Llama 2 70B) at 8K context with <dfn>BF16</dfn> numbers (2 bytes each):</p>
+  <ul>
+    <li>MHA KV cache, if it had 64 KV heads: about 21 GB per request.</li>
+    <li>GQA KV cache, with its actual 8 KV heads: about 2.7 GB per request.</li>
+  </ul>
+  <p>That directly changes how many requests fit on a GPU at once (the batch size), and so how many tokens per second the GPU serves (its <dfn>throughput</dfn>). The walkthrough works out both numbers.</p>
+</div>
+<div id="w-kv"></div>
+<div class="text">
+  <div class="box tryit" data-activity id="t-kv">
+    <h4>KV cache calculator</h4>
+    <p class="sub">KV bytes per token = 2 (K and V) × layers × KV heads × head size × bytes per number. Start from Llama 3 70B and change any value.</p>
+    <div class="row"><label>Attention type</label><span class="radios" style="margin:0"><label><input type="radio" name="kv-t" value="64"> MHA (64 KV heads)</label><label><input type="radio" name="kv-t" value="8" checked> GQA (8 KV heads)</label><label><input type="radio" name="kv-t" value="1"> MQA (1 KV head)</label></span></div>
+    <div class="row"><label>Layers</label><input type="range" id="kv-l" min="8" max="128" step="8" value="80"><span class="val" id="kv-l-v"></span></div>
+    <div class="row"><label>Head size (head_dim)</label><input type="range" id="kv-h" min="64" max="256" step="64" value="128"><span class="val" id="kv-h-v"></span></div>
+    <div class="row"><label>Bytes per number</label><select id="kv-b"><option value="2">2 (BF16)</option><option value="1">1 (FP8 KV cache)</option></select></div>
+    <div class="row"><label>Context length (tokens)</label><input type="range" id="kv-c" min="0" max="5" value="0"><span class="val" id="kv-c-v"></span></div>
+    <div class="row"><label>GPU memory left for the cache (GB, example value)</label><input type="number" id="kv-g" value="40" min="1" style="width:90px"></div>
+    <div class="stats"><div class="stat"><div class="v" id="kv-pt"></div><div class="l">per token</div></div><div class="stat"><div class="v" id="kv-pr"></div><div class="l">per request</div></div><div class="stat"><div class="v" id="kv-fit"></div><div class="l">requests that fit</div></div><div class="stat"><div class="v" id="kv-vs"></div><div class="l">versus MHA</div></div></div>
+    <div class="lines" id="kv-lines"></div>
+  </div>
+
+  <!-- ============ 8 ============ -->
+  <h2 id="s-pos">8. Position Encodings</h2>
+  <p>Self-attention is <dfn>permutation-invariant</dfn>: if you shuffle the tokens, each token gets the same mix of the others, just in a different order. Without position information, "dog bites man" and "man bites dog" would look the same. A <dfn>position encoding</dfn> adds the order back. The source covers four kinds, one tab each.</p>
+  <div class="box tabs">
+    <div class="tabbar"><button class="on">Sinusoidal</button><button>Learned Absolute</button><button>RoPE</button><button>ALiBi</button></div>
+    <div class="tabpane on">
+      <h3 class="sub" id="s-sin" style="margin-top:4px">8.1 Sinusoidal (Original Transformer)</h3>
+      <p>The original transformer adds a pattern of sine and cosine waves of different speeds to each token's vector. For position pos and value number 2i (even) or 2i+1 (odd) out of d:</p>
+      <div class="eq">PE(pos, 2i)   = sin(pos / 10000^(2i/d))
+PE(pos, 2i+1) = cos(pos / 10000^(2i/d))</div>
+      <ul><li>It is fixed by a formula, so there are no learned parameters.</li><li>In theory it can <dfn>extrapolate</dfn>, meaning work on sequences longer than those seen in training.</li><li>In practice, that extrapolation does not work well.</li></ul>
+      <div class="box tryit" id="t-sin">
+        <h4>Compute a sinusoidal encoding</h4>
+        <div class="row"><label>Position pos</label><input type="range" id="sn-p" min="0" max="100" value="3"><span class="val" id="sn-p-v"></span></div>
+        <div class="row"><label>Vector size d</label><input type="range" id="sn-d" min="4" max="16" step="2" value="8"><span class="val" id="sn-d-v"></span></div>
+        <div id="sn-out"></div>
+        <div class="lines" id="sn-lines"></div>
+      </div>
+    </div>
+    <div class="tabpane">
+      <h3 class="sub" id="s-learn" style="margin-top:4px">8.2 Learned Absolute</h3>
+      <p>Here the model learns a separate vector for each position, just as it learns a vector for each token. In PyTorch (a Python library for neural networks) that is one line:</p>
+      <pre class="show">position_embeddings = nn.Embedding(max_length, d_model)</pre>
+      <table class="expl"><tr><td>nn.Embedding(max_length, d_model)</td><td>Make a table with max_length rows and d_model columns. Row p is the learned vector for position p. It is trained along with the rest of the model.</td></tr></table>
+      <ul><li>It is simple and works well.</li><li>It cannot extrapolate past the training length, because there is no row for position max_length or beyond.</li><li>Most early models used it (GPT-2, BERT).</li></ul>
+    </div>
+    <div class="tabpane">
+      <h3 class="sub" id="s-rope" style="margin-top:4px">8.3 Rotary Position Embedding (RoPE)</h3>
+      <p><dfn>RoPE</dfn> encodes position by rotating the query and key vectors. The numbers are taken in pairs, and each pair is turned like a clock hand by an angle of pos × θ, where θ is a fixed speed.</p>
+      <div class="eq">RoPE(x, pos) = x × cos(pos × θ) + rotate(x) × sin(pos × θ)</div>
+      <p>For a pair [x₁, x₂], rotate(x) is [−x₂, x₁], the same pair turned a quarter turn.</p>
+      <ul><li><b>Relative.</b> The attention score depends only on the distance pos_q − pos_k. Try it below: move both positions by the same amount and the score stays the same.</li><li>It extrapolates better than absolute encodings.</li><li>Used in Llama, Mistral, PaLM, Qwen and DeepSeek.</li><li><b>Context extension.</b> Scaling methods such as Position Interpolation and <dfn>YaRN</dfn> stretch a trained RoPE window. Qwen3.8-Flash-Next has a native window of 262K tokens and reaches 1M with YaRN.</li></ul>
+      <div class="box tryit" id="t-rope">
+        <h4>Rotate a query and a key</h4>
+        <p class="sub">q = [1, 0.5] and k = [0.8, 0.6] are example values, and θ = 0.5 radians is an example speed.</p>
+        <div class="row"><label>Query position pos_q</label><input type="range" id="rp-q" min="0" max="12" value="5"><span class="val" id="rp-q-v"></span></div>
+        <div class="row"><label>Key position pos_k</label><input type="range" id="rp-k" min="0" max="12" value="2"><span class="val" id="rp-k-v"></span></div>
+        <div class="row"><button id="rp-shift">Move both positions by +3</button></div>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start"><div id="rp-svg"></div><div class="lines" id="rp-lines" style="flex:1;min-width:280px"></div></div>
+        <div class="say" id="rp-say"></div>
+      </div>
+    </div>
+    <div class="tabpane">
+      <h3 class="sub" id="s-alibi" style="margin-top:4px">8.4 ALiBi (Attention with Linear Biases)</h3>
+      <p><dfn>ALiBi</dfn> leaves the vectors alone. It subtracts a penalty from each attention score that grows with the distance between the two tokens:</p>
+      <div class="eq">Attention = softmax(QK^T / √d_k − m × distance)</div>
+      <p>Here m is a <dfn>slope</dfn> that is different for each head, and distance is |pos_q − pos_k|, the number of tokens between them.</p>
+      <ul><li>It does not change the embeddings.</li><li>It extrapolates very well.</li><li>Used in BLOOM and MPT.</li></ul>
+      <div class="box tryit" id="t-alibi">
+        <h4>ALiBi on one row of scores</h4>
+        <p class="sub">The token at position 4 looks at positions 0 to 4. The scaled scores are example values. Move the slope m.</p>
+        <div class="row"><label>Slope m</label><input type="range" id="al-m" min="0" max="20" value="5"><span class="val" id="al-m-v"></span></div>
+        <div class="bars" id="al-bars"></div>
+        <div class="lines" id="al-lines"></div>
+      </div>
+    </div>
+  </div>
+  <h3 class="sub" id="s-pcmp">8.5 Position Encoding Comparison</h3>
+  <p>Click a heading to sort. The compute overhead is the extra work each method adds.</p>
+  <table class="plain sortable">
+    <tr><th>Method</th><th>Extrapolation</th><th>Compute overhead</th><th>Modern usage</th></tr>
+    <tr><td>Sinusoidal</td><td data-v="1">Poor</td><td data-v="0">None</td><td data-v="1">Rarely</td></tr>
+    <tr><td>Learned</td><td data-v="0">None</td><td data-v="0.5">Minimal</td><td data-v="0">Legacy</td></tr>
+    <tr><td>RoPE</td><td data-v="2">Good</td><td data-v="5">About 5%</td><td data-v="3">Most LLMs</td></tr>
+    <tr><td>ALiBi</td><td data-v="3">Excellent</td><td data-v="2">About 2%</td><td data-v="2">Some LLMs</td></tr>
+  </table>
+
+  <!-- ============ 9 ============ -->
+  <h2 id="s-ffn">9. Feed-Forward Networks</h2>
+  <p>Each transformer layer has a <dfn>feed-forward network (FFN)</dfn> that processes each position on its own, after attention has mixed the positions. The source's code:</p>
+  <table class="expl">
+    <tr><td>def feed_forward(x):</td><td>x holds one vector of d numbers for each position.</td></tr>
+    <tr><td>    hidden = activation(x @ W1 + b1)  # Expand: d → 4d</td><td>Multiply by W1 (shape d × 4d) and add b1, which makes each vector 4 times longer. Then apply an <dfn>activation function</dfn>, a simple bend such as "replace negatives with 0", which lets the network learn more than straight-line rules.</td></tr>
+    <tr><td>    output = hidden @ W2 + b2         # Contract: 4d → d</td><td>Multiply by W2 (shape 4d × d) to bring each vector back to d numbers.</td></tr>
+    <tr><td>    return output</td><td>One output vector per position, the same shape as x.</td></tr>
+  </table>
+  <ul>
+    <li><b>Position-wise.</b> The same weights are applied to every position.</li>
+    <li><b>Expansion ratio.</b> Usually 4 times, for example 4,096 → 16,384 → 4,096. Check: 4,096 × 4 = 16,384.</li>
+    <li><b>Where the parameters live.</b> The FFN holds about two thirds of each layer's parameters.</li>
+  </ul>
+  <p>This runnable version uses ReLU as the activation and a tiny width of d = 2. The weights and inputs are example values.</p>
+  <div class="code" data-src="py-p1_ffn" data-name="ffn.py"></div>
+  <p>The output shows shapes (3, 2), then (3, 8), then (3, 2), and "True": the first position gives the same answer alone or in the batch, because the FFN never mixes positions.</p>
+
+  <h3 class="sub" id="s-act">9.1 Activation Functions</h3>
+  <table class="plain">
+    <tr><th>Activation</th><th>Formula</th><th>Properties</th><th>Usage</th></tr>
+    <tr><td>ReLU</td><td>max(0, x)</td><td>Simple, sparse (many outputs are exactly 0)</td><td>Original</td></tr>
+    <tr><td>GELU</td><td>x × Φ(x)</td><td>Smooth; used in BERT</td><td>GPT-2, BERT</td></tr>
+    <tr><td>SwiGLU</td><td>Swish(xW) × xV</td><td>State of the art</td><td>Llama, PaLM</td></tr>
+  </table>
+  <p>Φ(x) is the chance that a standard bell-curve random number is below x. <dfn>Swish</dfn>, also called SiLU, is x × 1/(1 + e<sup>−x</sup>). SwiGLU adds a <dfn>gate</dfn>: one branch decides how much of the other branch to let through. The source says the gate improves results at the cost of about 50% more parameters in the FFN.</p>
+  <div class="box tryit" data-activity id="t-act">
+    <h4>Compare the activation curves</h4>
+    <div class="row"><label>Input x</label><input type="range" id="ac-x" min="-40" max="40" value="-10"><span class="val" id="ac-x-v"></span></div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap"><div id="ac-svg"></div><div class="lines" id="ac-lines" style="flex:1;min-width:260px"></div></div>
+  </div>
+
+  <h3 class="sub" id="s-glu">9.2 GLU Variants</h3>
+  <p>The source compares the standard FFN with the SwiGLU FFN in code:</p>
+  <table class="expl">
+    <tr><td># Standard FFN</td><td>Two weight matrices.</td></tr>
+    <tr><td>hidden = gelu(x @ W1)</td><td>Expand and bend with GELU.</td></tr>
+    <tr><td>output = hidden @ W2</td><td>Contract back to d.</td></tr>
+    <tr><td># SwiGLU FFN</td><td>Three weight matrices.</td></tr>
+    <tr><td>gate = silu(x @ W_gate)</td><td>The gate branch: expand and bend with SiLU (Swish).</td></tr>
+    <tr><td>hidden = x @ W_up</td><td>The value branch: expand with no bend.</td></tr>
+    <tr><td>output = (gate * hidden) @ W_down</td><td>Multiply the two branches number by number, so the gate scales each value, then contract.</td></tr>
+  </table>
+  <p>Run both. With the same hidden size of 16, the standard FFN has 4×16 + 16×4 = 128 weights and SwiGLU has 3 × 64 = 192, which is 50% more, as the source says. All weights are random example values.</p>
+  <div class="code" data-src="py-p1_glu" data-name="glu.py"></div>
+
+  <!-- ============ 10 ============ -->
+  <h2 id="s-ln">10. Layer Normalization</h2>
+  <p>As numbers flow through many layers they can drift very large or very small, which makes training unstable. <dfn>Layer normalization</dfn> rescales each token's vector so its numbers have an average of 0 and a spread of 1. Then two learned vectors, γ (gamma, a scale) and β (beta, a shift), adjust the result.</p>
+  <table class="expl">
+    <tr><td>def layer_norm(x, gamma, beta):</td><td>x is one token's vector.</td></tr>
+    <tr><td>    mean = x.mean(dim=-1, keepdim=True)</td><td>The average of the vector's numbers.</td></tr>
+    <tr><td>    var = x.var(dim=-1, keepdim=True)</td><td>The <dfn>variance</dfn>: the average squared distance from that mean.</td></tr>
+    <tr><td>    normalized = (x - mean) / sqrt(var + eps)</td><td>Centre on 0, then divide by the spread. eps is a tiny number that avoids dividing by zero.</td></tr>
+    <tr><td>    return gamma * normalized + beta</td><td>Learned scale and shift.</td></tr>
+  </table>
+  <p>The walkthrough runs LayerNorm and then RMSNorm (section 10.2) on the example vector [2, 4, 6, 8].</p>
+</div>
+<div id="w-ln"></div>
+<div class="text">
+  <h3 class="sub" id="s-prepost">10.1 Pre-LN vs Post-LN</h3>
+  <p>A <dfn>residual connection</dfn> adds a sublayer's input back to its output, so the information can skip past the sublayer. (A <dfn>sublayer</dfn> is attention or the FFN.) The two designs differ in where the normalization sits.</p>
+  <div class="eq">Post-LN (original Transformer): x = LayerNorm(x + Attention(x))   # normalize after the residual
+Pre-LN  (modern LLMs):          x = x + Attention(LayerNorm(x))   # normalize before the sublayer</div>
+  <div class="box tryit" data-activity id="t-prepost">
+    <h4>Follow the skip path</h4>
+    <p class="sub">Switch between the two designs. The pink line is the path that skips the sublayer.</p>
+    <div class="radios"><label><input type="radio" name="pp" value="post"> Post-LN</label><label><input type="radio" name="pp" value="pre" checked> Pre-LN</label></div>
+    <div id="pp-svg"></div>
+    <div class="say" id="pp-say"></div>
+  </div>
+  <table class="plain">
+    <tr><th>Variant</th><th>Training stability</th><th>Final performance</th><th>Usage</th></tr>
+    <tr><td>Post-LN</td><td>Harder</td><td>Slightly better</td><td>Original papers</td></tr>
+    <tr><td>Pre-LN</td><td>Much easier</td><td>Good</td><td>Most modern LLMs</td></tr>
+  </table>
+  <p>Pre-LN is standard because it lets teams train deep models without careful tuning of the <dfn>learning rate</dfn> (how big each training adjustment is).</p>
+
+  <h3 class="sub" id="s-rms">10.2 RMSNorm</h3>
+  <p><dfn>RMSNorm</dfn> is a simpler version that skips the centring on the mean. It divides by the <dfn>root mean square (RMS)</dfn>: square each number, average them, take the square root.</p>
+  <table class="expl">
+    <tr><td>def rms_norm(x, gamma):</td><td>No beta, and no mean.</td></tr>
+    <tr><td>    rms = sqrt(mean(x^2) + eps)</td><td>The root mean square of the vector.</td></tr>
+    <tr><td>    return gamma * (x / rms)</td><td>Divide by it, then apply the learned scale.</td></tr>
+  </table>
+  <p>The source says RMSNorm is about 10 to 15% faster than LayerNorm with similar results. Llama and Mistral use it. Run both functions in numpy (the code uses numpy's spelling, axis and keepdims, where the source uses PyTorch's dim and keepdim):</p>
+  <div class="code" data-src="py-p1_norm" data-name="norm.py"></div>
+  <div class="box tryit" data-activity id="t-norm">
+    <h4>Normalize your own vector</h4>
+    <div class="row"><span>x = [ <input type="number" id="nm-0" value="2" style="width:64px"> , <input type="number" id="nm-1" value="4" style="width:64px"> , <input type="number" id="nm-2" value="6" style="width:64px"> , <input type="number" id="nm-3" value="8" style="width:64px"> ]</span></div>
+    <div class="lines" id="nm-lines"></div>
+  </div>
+
+  <!-- ============ 11 ============ -->
+  <h2 id="s-all">11. Putting It All Together</h2>
+  <p>A complete modern transformer layer, as in the source. It uses RMSNorm, Pre-LN and a SwiGLU FFN.</p>
+  <table class="expl">
+    <tr><td>class TransformerLayer:</td><td>One layer of the stack.</td></tr>
+    <tr><td>    def __init__(self, d_model, n_heads, d_ff):</td><td>d_model is the vector size, n_heads the number of heads, d_ff the FFN's hidden size.</td></tr>
+    <tr><td>        self.attn_norm = RMSNorm(d_model)</td><td>A norm used before attention.</td></tr>
+    <tr><td>        self.attn = MultiHeadAttention(d_model, n_heads)</td><td>The attention sublayer.</td></tr>
+    <tr><td>        self.ff_norm = RMSNorm(d_model)</td><td>A second norm, used before the FFN.</td></tr>
+    <tr><td>        self.ff = SwiGLU_FFN(d_model, d_ff)</td><td>The FFN sublayer.</td></tr>
+    <tr><td>    def forward(self, x, mask=None):</td><td>Run the layer. The mask hides later tokens.</td></tr>
+    <tr><td>        # Pre-norm attention with residual</td><td></td></tr>
+    <tr><td>        h = x + self.attn(self.attn_norm(x), mask)</td><td>Normalize, attend, then add the input back (Pre-LN).</td></tr>
+    <tr><td>        # Pre-norm FFN with residual</td><td></td></tr>
+    <tr><td>        out = h + self.ff(self.ff_norm(h))</td><td>Normalize, run the FFN, add h back.</td></tr>
+    <tr><td>        return out</td><td>The layer's output, the same shape as x.</td></tr>
+  </table>
+  <p><b>The full model:</b> Token IDs → Embedding → [Transformer Layer × N] → Output Norm → LM Head → Logits. A <dfn>token ID</dfn> is the token's number in the vocabulary. The <dfn>LM head</dfn> is a final matrix that turns a vector into one score per vocabulary token. Those raw scores are called <dfn>logits</dfn>. The walkthrough follows one token through.</p>
+</div>
+<div id="w-full"></div>
+<div class="text">
+  <!-- ============ 12 ============ -->
+  <h2 id="s-num">12. Key Numbers to Know</h2>
+  <h3 class="sub" id="s-sizes">12.1 Model Sizes</h3>
+  <p>Click a heading to sort. "Dimension" is the vector size d_model and "FFN Dim" is the FFN's hidden size.</p>
+  <table class="plain sortable">
+    <tr><th>Model</th><th>Parameters</th><th>Layers</th><th>Heads</th><th>Dimension</th><th>FFN Dim</th><th>FFN Dim ÷ Dimension</th></tr>
+    <tr><td>GPT-3</td><td data-v="175">175B</td><td>96</td><td>96</td><td>12,288</td><td>49,152</td><td>4.0</td></tr>
+    <tr><td>Llama 2 70B</td><td data-v="70">70B</td><td>80</td><td>64</td><td>8,192</td><td>28,672</td><td>3.5</td></tr>
+    <tr><td>Llama 2 7B</td><td data-v="7">7B</td><td>32</td><td>32</td><td>4,096</td><td>11,008</td><td>2.7</td></tr>
+    <tr><td>Mistral 7B</td><td data-v="7.01">7B</td><td>32</td><td>32</td><td>4,096</td><td>14,336</td><td>3.5</td></tr>
+  </table>
+  <p>The last column is our arithmetic, for example 28,672 ÷ 8,192 = 3.5. GPT-3 uses the 4 times expansion from section 9. The Llama and Mistral models, which use SwiGLU, have smaller ratios.</p>
+
+  <h3 class="sub" id="s-mem">12.2 Memory Requirements</h3>
+  <p><b>Model weights ≈ bytes per parameter × parameters.</b></p>
+  <ul>
+    <li>70B at BF16 (2 bytes): 70 × 10⁹ × 2 = 140 GB. At FP8 (1 byte): about 70 GB. At FP4 (NVFP4 or MXFP4 formats, including their block scales): about 37 to 40 GB. Half a byte alone would give 35 GB; the extra 2 to 5 GB are the block scales, small extra numbers that each group of weights needs.</li>
+    <li>7B at BF16: 7 × 10⁹ × 2 = 14 GB.</li>
+  </ul>
+  <p><b>KV cache per token</b> (BF16, standard MHA or GQA attention) = 2 (K and V) × layers × KV heads × head size × 2 bytes.</p>
+  <ul>
+    <li>Llama 2 and 3 70B (80 layers, 8 KV heads, head size 128): 2 × 80 × 8 × 128 × 2 = 327,680 bytes = 320 KiB per token. (1 KiB is 1,024 bytes.)</li>
+    <li>At 8K context: 327,680 × 8,192 = 2.68 × 10⁹ bytes, about 2.7 GB per request. At 128K (Llama 3.1): 327,680 × 131,072 ≈ 43 GB.</li>
+    <li>The same shape with full MHA (64 KV heads): 2.6 MB per token, about 21 GB at 8K.</li>
+    <li>MLA, sliding-window, linear-attention hybrids and compressed KV break this formula. DeepSeek V4.1-Flash reports 890 bytes of global KV per token. Its sliding-window KV comes on top, capped at the window length.</li>
+  </ul>
+
+  <h3 class="sub" id="s-comp">12.3 Compute Requirements</h3>
+  <p><b>FLOPs per token, forward pass ≈ 2 × active parameters.</b> (The <dfn>forward pass</dfn> is one run of the model on its input.)</p>
+  <ul>
+    <li>70B dense model: 2 × 70 × 10⁹ = 140 GFLOPs per token (G means billion).</li>
+    <li>Generating 100 tokens: 100 × 140 GFLOPs = 14 TFLOPs (T means trillion).</li>
+  </ul>
+  <p>An <b>H100 SXM</b> GPU does about 989 TFLOPS of dense BF16 maths (TFLOPS means trillion operations per second) and reads its <dfn>HBM</dfn> (the GPU's main memory) at about 3.35 TB/s.</p>
+  <ul>
+    <li>The arithmetic for one token at batch 1 takes 140 × 10⁹ ÷ 989 × 10¹² ≈ 0.14 ms.</li>
+    <li>Reading 140 GB of BF16 weights once takes 140 ÷ 3,350 GB/s ≈ 42 ms.</li>
+    <li>So batch-1 decode is about 42 ÷ 0.14 ≈ 300 times <dfn>memory-bound</dfn>: the GPU spends most of its time waiting for memory. Batching shares each weight read across many requests. In practice a 70B BF16 model spans 2 or more GPUs; the ratio is the point.</li>
+  </ul>
+</div>
+<div id="w-dec1"></div>
+<div class="text">
+  <div class="box tryit" data-activity id="t-batch">
+    <h4>Share one weight read across a batch</h4>
+    <p class="sub">One decode step reads all 140 GB of weights once (about 42 ms) and does 0.14 ms of arithmetic for each request in the batch.</p>
+    <div class="row"><label>Batch size (requests per step)</label><input type="range" id="bt-b" min="0" max="10" value="0"><span class="val" id="bt-b-v"></span></div>
+    <div class="bars" id="bt-bars"></div>
+    <div class="say" id="bt-say"></div>
+  </div>
+
+  <!-- ============ 13 ============ -->
+  <h2 id="s-take">13. Key Takeaways</h2>
+  <ul>
+    <li>The move from RNN to Transformer was mainly about parallel training, which is why GPU scaling laws followed. Quality was only part of it.</li>
+    <li>MoE separates total parameters (memory cost) from active parameters (compute cost). MiMo-V2.6-Pro stores 1.02T parameters but computes with 42B per token. The saving is largest at small batch; at large batch most experts are touched every step.</li>
+    <li>Inference-optimal scaling beats Chinchilla in production: over-train small models, because inference cost outweighs training cost over a model's lifetime.</li>
+    <li>GQA is the baseline KV-cache saving (8 times on Llama 70B). Understand the N:G ratio (query heads to KV heads) before discussing serving cost. 2026 open flagships go further with MLA, sliding-window and linear-attention hybrids and compressed KV, so KV bytes per token now differ by orders of magnitude between models. Size from the model card instead of the textbook formula.</li>
+    <li>Pre-LN with RMSNorm is the modern default. If an interview answer uses Post-LN, the candidate is describing 2018 papers.</li>
+  </ul>
+
+  <!-- ============ 14 ============ -->
+  <h2 id="s-iq">14. Interview Questions</h2>
+  <p>Each card is one interview question from the source. Think first, then read the answer step by step, flip the follow-ups, and check yourself.</p>
+
+  <section class="qcard" id="q1"><div class="qhead"><span class="qn">Q1</span><h3>Explain why transformer attention is O(n²) and what alternatives exist.</h3></div><div class="qbody">
+    <div class="think">If a text gets twice as long, how many more query-key pairs does attention score? Can you name two ways to avoid scoring every pair?<br><button class="reveal">Show the answer outline</button><div class="ans">Twice the tokens means four times the pairs. The source names five alternatives: sparse attention, linear attention, Flash Attention (which saves memory only), state-space models, and hybrids.</div></div>
+    <h4>The answer, step by step</h4>
+    <ol class="bs">
+      <li><b>Pairs.</b> Attention computes a similarity for every pair of tokens. For n tokens, QK<sup>T</sup> is [n, d] × [d, n], which gives n² scores per head, each needing d multiplications.</li>
+      <li><b>Storage.</b> Keeping the attention weights takes n² numbers.</li>
+      <li><b>Sparse attention</b> (Longformer): each token looks at nearby tokens plus a few global ones, which costs O(n).</li>
+      <li><b>Linear attention</b> (Performer): approximates softmax with random features, which costs O(n).</li>
+      <li><b>Flash Attention</b>: still O(n²) compute, but O(n) memory, because it fuses the steps into one GPU program (<dfn>kernel fusion</dfn>) and never stores the full n × n matrix.</li>
+      <li><b>State-space models</b> (Mamba): fully linear, O(n).</li>
+      <li><b>Hybrids, the 2026 production answer.</b> Mix linear-attention or sliding-window layers with a minority of full or sparse attention layers. Qwen3.8-Flash-Next and Qwen4-35B-A3B run <dfn>Gated DeltaNet</dfn> (a linear-attention design) in three of every four layers. MiMo-V2.6-Pro uses 60 sliding-window layers and 10 global ones, so 10 ÷ 70 ≈ 14% of its layers are global.</li>
+      <li><b>The trade-off.</b> n² is needed for full long-range links, but most tasks do not need every pair. Pure linear attention loses precise recall, so production models keep some full or sparse attention layers instead of dropping them all.</li>
+    </ol>
+    <h4>Follow-ups interviewers ask</h4>
+    <div class="cards two">
+      <div class="flip"><div class="front"><div class="t">Flash Attention is still O(n²). Why use it?</div></div><div class="back">Step 5: it cuts memory to O(n) by never storing the n × n matrix. The compute stays O(n²).</div><span class="hint">click</span></div>
+      <div class="flip"><div class="front"><div class="t">Why not make every layer linear?</div></div><div class="back">Step 8: pure linear attention loses precise recall, so production hybrids keep a minority of full or sparse layers.</div><span class="hint">click</span></div>
+    </div>
+    <div class="mcq check" data-ans="1"><div class="q">A context grows from 8K to 32K tokens. By how much do the attention scores per layer grow?</div><button class="opt">4 times</button><button class="opt">16 times</button><button class="opt">2 times</button><button class="opt">They stay the same</button><div class="fb">The length grows 4 times, and n² grows 4 × 4 = 16 times.</div></div>
+  </div></section>
+
+  <section class="qcard" id="q2"><div class="qhead"><span class="qn">Q2</span><h3>What is the KV cache and why does it matter for serving?</h3></div><div class="qbody">
+    <div class="think">When the model writes token 101, has anything about tokens 1 to 100 changed? What could it reuse?<br><button class="reveal">Show the answer outline</button><div class="ans">The keys and values of tokens 1 to 100 do not change, so the model stores and reuses them. That store is the KV cache. It saves compute and costs memory that grows with the length.</div></div>
+    <h4>The answer, step by step</h4>
+    <ol class="bs">
+      <li>During <b>autoregressive generation</b> the model writes one token at a time.</li>
+      <li>Without a cache, it would recompute K and V for all earlier tokens at every step.</li>
+      <li>The <b>KV cache</b> stores K and V for earlier positions. For each new token: (1) compute Q, K and V only for the new position; (2) append the new K and V to the cached ones; (3) compute attention with the full K and V.</li>
+      <li>This cuts the K and V work per new token from O(n) to O(1).</li>
+      <li><b>The cost:</b> memory grows linearly with sequence length. For Llama 70B (GQA, 8 KV heads, BF16) the cache is about 2.7 GB per request at 8K context and about 43 GB at 128K. Without GQA it would be 8 times larger.</li>
+      <li>This limits the batch size and calls for techniques such as <dfn>PagedAttention</dfn> (storing the cache in small fixed-size blocks, like pages of memory), KV quantization (storing the cache in fewer bits; an FP8 KV cache, usually paired with FP4 weights, is the headline 2026 serving setup) and offloading to host memory.</li>
+    </ol>
+    <p>The walkthrough below runs the three cache steps for a 4-token prompt.</p>
+    <div id="w-cache"></div>
+    <h4>Follow-ups interviewers ask</h4>
+    <div class="cards two">
+      <div class="flip"><div class="front"><div class="t">Why is there no "Q cache"?</div></div><div class="back">Step 3: only the newest token's query is needed at each step, while every earlier key and value is needed again.</div><span class="hint">click</span></div>
+      <div class="flip"><div class="front"><div class="t">What limits batch size on a GPU?</div></div><div class="back">Steps 5 and 6: each request's cache takes GBs, so the memory left after the weights caps how many requests fit. Use the KV calculator in section 7.</div><span class="hint">click</span></div>
+    </div>
+    <div class="mcq check" data-ans="2"><div class="q">How much KV cache does a 128K-token request need on Llama 3.1 70B at BF16?</div><button class="opt">About 2.7 GB</button><button class="opt">About 320 KB</button><button class="opt">About 43 GB</button><button class="opt">About 140 GB</button><div class="fb">320 KiB per token × 131,072 tokens = 327,680 × 131,072 ≈ 43 × 10⁹ bytes.</div></div>
+  </div></section>
+
+  <section class="qcard" id="q3"><div class="qhead"><span class="qn">Q3</span><h3>Why do modern LLMs use Pre-LN instead of Post-LN?</h3></div><div class="qbody">
+    <div class="think">In which design does the skip path go straight from the input to the output without passing through a normalization?<br><button class="reveal">Show the answer outline</button><div class="ans">In Pre-LN. Gradients get a clean path, so very deep models train without special care. Post-LN puts the norm on the main path.</div></div>
+    <h4>The answer, step by step</h4>
+    <ol class="bs">
+      <li>Pre-LN puts the normalization before each sublayer instead of after it.</li>
+      <li>That leaves a direct path for gradients through the residual connections.</li>
+      <li>In Post-LN, gradients must pass through the normalization, which can cause instability at the start of training.</li>
+      <li>Post-LN needs learning-rate <dfn>warmup</dfn> (starting training with tiny steps and growing them) and careful initialization of the weights.</li>
+      <li>Pre-LN can train very deep models (100+ layers) without special initialization.</li>
+      <li>The trade-off is slightly lower final performance, but in practice the training stability is worth it.</li>
+    </ol>
+    <h4>Follow-ups interviewers ask</h4>
+    <div class="cards two">
+      <div class="flip"><div class="front"><div class="t">Which design ends with slightly better quality?</div></div><div class="back">Post-LN, per the comparison table in section 10.1. Teams still pick Pre-LN for its stability (step 6).</div><span class="hint">click</span></div>
+      <div class="flip"><div class="front"><div class="t">What do modern models pair Pre-LN with?</div></div><div class="back">RMSNorm, which skips mean centring and is about 10 to 15% faster (section 10.2).</div><span class="hint">click</span></div>
+    </div>
+    <div class="mcq check" data-ans="0"><div class="q">Which line is Pre-LN?</div><button class="opt">x = x + Attention(LayerNorm(x))</button><button class="opt">x = LayerNorm(x + Attention(x))</button><button class="opt">x = LayerNorm(Attention(x))</button><button class="opt">x = Attention(x) + LayerNorm(x)</button><div class="fb">Pre-LN normalizes the input of the sublayer and keeps the plain x on the skip path.</div></div>
+  </div></section>
+
+  <section class="qcard" id="q4"><div class="qhead"><span class="qn">Q4</span><h3>What is the difference between MHA, MQA, and GQA?</h3></div><div class="qbody">
+    <div class="think">Llama 2 70B has 64 query heads. How many key-and-value heads does it keep under MHA, under MQA, and under GQA with 8 groups?<br><button class="reveal">Show the answer outline</button><div class="ans">64 under MHA, 1 under MQA, and 8 under GQA. The KV cache shrinks by the same ratio.</div></div>
+    <h4>The answer, step by step</h4>
+    <ol class="bs">
+      <li>All three are multi-head attention variants. They differ in how K and V heads are shared.</li>
+      <li><b>MHA (Multi-Head Attention):</b> each query head has its own K and V heads, an N:N ratio.</li>
+      <li><b>MQA (Multi-Query Attention):</b> all query heads share one K and V head, an N:1 ratio.</li>
+      <li><b>GQA (Grouped-Query Attention):</b> groups of query heads share K and V heads, an N:G ratio, with G = 8 typical.</li>
+      <li><b>KV cache memory:</b> MHA is full size; MQA is 1/N of it, but quality drops; GQA is G/N of it, the best trade-off.</li>
+      <li>Llama 2 70B uses GQA with 8 KV heads for 64 query heads, cutting the KV cache by 64 ÷ 8 = 8 times with minimal quality loss.</li>
+    </ol>
+    <div class="box tryit" data-activity id="t-heads">
+      <h4>Group the heads</h4>
+      <p class="sub">64 query heads (each square). Choose how many KV heads they share. Squares of one colour share one KV head.</p>
+      <div class="row"><label>KV heads (G)</label><input type="range" id="hg-g" min="0" max="6" value="3"><span class="val" id="hg-g-v"></span></div>
+      <div id="hg-svg"></div>
+      <div class="say" id="hg-say"></div>
+    </div>
+    <h4>Follow-ups interviewers ask</h4>
+    <div class="cards two">
+      <div class="flip"><div class="front"><div class="t">Why not always use MQA, the smallest cache?</div></div><div class="back">Step 5: quality degrades with a single shared K and V head. GQA keeps most of the saving with minimal quality loss.</div><span class="hint">click</span></div>
+      <div class="flip"><div class="front"><div class="t">What does GQA save at 8K context on Llama 70B?</div></div><div class="back">About 21 GB under MHA versus about 2.7 GB under GQA, per request (section 7.1).</div><span class="hint">click</span></div>
+    </div>
+    <div class="mcq check" data-ans="3"><div class="q">A model has 32 query heads and 4 KV heads. What fraction of the MHA cache does it keep?</div><button class="opt">1/32</button><button class="opt">4/8</button><button class="opt">Full size</button><button class="opt">4/32 = 1/8</button><div class="fb">GQA keeps G/N = 4/32 = 1/8 of the MHA cache.</div></div>
+  </div></section>
+
+  <!-- ============ 15 ============ -->
+  <h2 id="s-ref">15. References</h2>
+  <ul>
+    <li>Vaswani et al. "Attention Is All You Need" (2017)</li>
+    <li>Su et al. "RoFormer: Enhanced Transformer with Rotary Position Embedding" (2021)</li>
+    <li>Press et al. "Train Short, Test Long: Attention with Linear Biases" (ALiBi, 2022)</li>
+    <li>Shazeer "GLU Variants Improve Transformer" (2020)</li>
+    <li>Ainslie et al. "GQA: Training Generalized Multi-Query Transformer Models" (2023)</li>
+    <li>Peng et al. "YaRN: Efficient Context Window Extension of Large Language Models" (2023)</li>
+    <li>DeepSeek-AI "DeepSeek-V3 Technical Report" (2024)</li>
+    <li><a href="https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash">DeepSeek-V4.1-Flash model card</a> (2026)</li>
+    <li><a href="https://jalammar.github.io/illustrated-transformer/">Illustrated Transformer</a></li>
+    <li><a href="https://nlp.seas.harvard.edu/2018/04/03/attention.html">The Annotated Transformer</a></li>
+  </ul>
+  <p>Next lesson: <a href="02-tokenization-deep-dive.html">Tokenization Deep Dive</a>.</p>
+
+  <!-- ============ quiz ============ -->
+  <h2 id="quiz">16. Quiz</h2>
+  <p>Eight questions on the whole page. Score: <span class="score" id="quiz-score">0 answered</span></p>
+  <div id="quiz">
+    <div class="mcq" data-ans="1"><div class="q">1. Why did transformers train faster than RNNs?</div><button class="opt">They had fewer parameters</button><button class="opt">Self-attention lets all tokens be processed in parallel instead of one after another</button><button class="opt">They used no matrix multiplications</button><button class="opt">They read only the last token</button><div class="fb">RNNs must finish token t before token t+1. Self-attention removes that chain.</div></div>
+    <div class="mcq" data-ans="2"><div class="q">2. MiMo-V2.6-Pro has 1.02T total and 42B active parameters. What sets its compute per token?</div><button class="opt">The 1.02T total</button><button class="opt">The number of GPUs</button><button class="opt">The 42B active parameters, about 84 GFLOPs per token</button><button class="opt">The size of the KV cache</button><div class="fb">FLOPs per token ≈ 2 × active = 2 × 42B = 84 GFLOPs. Memory follows the total.</div></div>
+    <div class="mcq" data-ans="0"><div class="q">3. Why divide attention scores by √d_k?</div><button class="opt">Dot products grow like √d_k, and big scores saturate softmax and kill gradients</button><button class="opt">To make the scores negative</button><button class="opt">To save memory</button><button class="opt">To encode position</button><div class="fb">Dividing by √d_k brings the typical score back to about 1.</div></div>
+    <div class="mcq" data-ans="3"><div class="q">4. What is the KV cache per token for Llama 3 70B at BF16?</div><button class="opt">2 bytes</button><button class="opt">2.6 MB</button><button class="opt">140 GB</button><button class="opt">2 × 80 × 8 × 128 × 2 = 327,680 bytes, 320 KiB</button><div class="fb">K and V, 80 layers, 8 KV heads, head size 128, 2 bytes each. 2.6 MB would be the MHA figure.</div></div>
+    <div class="mcq" data-ans="1"><div class="q">5. Which position encoding makes the attention score depend only on the distance between two tokens by rotating q and k?</div><button class="opt">Sinusoidal</button><button class="opt">RoPE</button><button class="opt">Learned absolute</button><button class="opt">ALiBi</button><div class="fb">RoPE rotates q and k by angles proportional to their positions, so their dot product depends on pos_q − pos_k. ALiBi also uses distance, but adds a bias instead of rotating.</div></div>
+    <div class="mcq" data-ans="2"><div class="q">6. Where do about two thirds of each layer's parameters live?</div><button class="opt">In the LayerNorm</button><button class="opt">In the position encodings</button><button class="opt">In the feed-forward network</button><button class="opt">In the softmax</button><div class="fb">The FFN expands to about 4d and back, and holds about 2/3 of the layer's parameters.</div></div>
+    <div class="mcq" data-ans="0"><div class="q">7. Batch-1 decode of a 70B BF16 model on an H100 is about 300 times memory-bound. What does that mean?</div><button class="opt">Reading the weights (about 42 ms) takes about 300 times longer than the arithmetic (about 0.14 ms)</button><button class="opt">The model needs 300 GPUs</button><button class="opt">The KV cache is 300 GB</button><button class="opt">Only 1 in 300 tokens is correct</button><div class="fb">140 GB ÷ 3.35 TB/s ≈ 42 ms, against 140 GFLOPs ÷ 989 TFLOPS ≈ 0.14 ms.</div></div>
+    <div class="mcq" data-ans="3"><div class="q">8. Why is "it is just a smaller model" a weak description of MoE serving at high batch?</div><button class="opt">MoE models have no router</button><button class="opt">MoE models use no memory</button><button class="opt">MoE models cannot be batched</button><button class="opt">A large batch touches most experts each step, so serving becomes an expert-placement and all-to-all communication problem</button><div class="fb">Different tokens route to different experts, so the bandwidth saving shrinks as the batch grows.</div></div>
+  </div>
+  <div class="summary">
+    <h3 class="sub" style="margin-top:4px">Summary</h3>
+    <ul>
+      <li>Transformers replaced step-by-step RNNs with self-attention, which made parallel training possible. Most LLMs are decoder-only, and 2026 added causal encoder-decoders and looped decoders.</li>
+      <li>MoE models store many experts but use only a few per token, so ask for total, active and off-GPU sizes.</li>
+      <li>Attention is softmax(QK<sup>T</sup> ÷ √d_k) × V. It costs O(n²), and the scaling keeps softmax from saturating.</li>
+      <li>GQA shares keys and values across groups of heads and shrinks the KV cache 8 times on Llama 70B, from about 21 GB to about 2.7 GB at 8K context.</li>
+      <li>RoPE, Pre-LN, RMSNorm and SwiGLU are the modern defaults. Decode at batch 1 is limited by memory reads, so batching is what makes serving efficient.</li>
+    </ul>
+  </div>
+</div>
+</div>
+<script id="py-p1_scale" type="text/plain">
+import numpy as np
+np.random.seed(0)  # fixed seed so the run is repeatable
+
+# Without scaling (problematic for large d)
+d = 512
+q = np.random.randn(d)
+k = np.random.randn(d)
+dot = np.dot(q, k)  # Expected magnitude: ~√d ≈ 22.6
+
+# With scaling
+scaled_dot = dot / np.sqrt(d)  # Expected magnitude: ~1
+print("one dot product:", round(dot, 2), " scaled:", round(scaled_dot, 3))
+
+# Repeat 2,000 times to see the typical size (standard deviation)
+dots = np.array([np.dot(np.random.randn(d), np.random.randn(d)) for _ in range(2000)])
+print("spread of raw dots:   ", round(dots.std(), 2), " (sqrt(512) =", round(np.sqrt(d), 2), ")")
+print("spread after / sqrt(d):", round((dots / np.sqrt(d)).std(), 3))
+</script>
+<script id="py-p1_ffn" type="text/plain">
+import numpy as np
+
+def activation(x):              # ReLU, the original choice: max(0, x)
+    return np.maximum(0, x)
+
+def feed_forward(x):
+    hidden = activation(x @ W1 + b1)  # Expand: d → 4d
+    output = hidden @ W2 + b2         # Contract: 4d → d
+    return output
+
+d = 2                                     # tiny width so you can read it
+np.random.seed(1)
+W1, b1 = np.random.randn(d, 4 * d), np.zeros(4 * d)   # example weights
+W2, b2 = np.random.randn(4 * d, d), np.zeros(d)
+x = np.array([[1.0, -0.5],                # 3 positions (example values)
+              [0.2,  0.3],
+              [-1.0, 2.0]])
+print("input shape: ", x.shape)
+print("hidden shape:", activation(x @ W1 + b1).shape, "(expanded to 4d = 8)")
+print("output shape:", feed_forward(x).shape)
+print("same weights on every position, so row 1 alone gives the same answer:")
+print(np.allclose(feed_forward(x[:1]), feed_forward(x)[:1]))
+</script>
+<script id="py-p1_glu" type="text/plain">
+import numpy as np
+from math import erf, sqrt
+
+gelu = np.vectorize(lambda v: v * 0.5 * (1 + erf(v / sqrt(2))))   # x × Φ(x)
+silu = lambda v: v / (1 + np.exp(-v))                              # Swish / SiLU
+
+np.random.seed(2)
+d, h = 4, 16                       # example sizes
+x = np.random.randn(1, d)          # one token (example values)
+W1, W2 = np.random.randn(d, h), np.random.randn(h, d)
+W_gate, W_up, W_down = np.random.randn(d, h), np.random.randn(d, h), np.random.randn(h, d)
+
+# Standard FFN
+hidden = gelu(x @ W1)
+output = hidden @ W2
+print("standard FFN output:", output.round(3))
+
+# SwiGLU FFN
+gate = silu(x @ W_gate)
+hidden = x @ W_up
+output = (gate * hidden) @ W_down
+print("SwiGLU FFN output:  ", output.round(3))
+
+print("weight matrices: standard =", W1.size + W2.size, " SwiGLU =", W_gate.size + W_up.size + W_down.size)
+</script>
+<script id="py-p1_norm" type="text/plain">
+import numpy as np
+eps = 1e-5
+
+def layer_norm(x, gamma, beta):
+    mean = x.mean(axis=-1, keepdims=True)
+    var = x.var(axis=-1, keepdims=True)
+    normalized = (x - mean) / np.sqrt(var + eps)
+    return gamma * normalized + beta
+
+def rms_norm(x, gamma):
+    rms = np.sqrt(np.mean(x**2, axis=-1, keepdims=True) + eps)
+    return gamma * (x / rms)
+
+x = np.array([2.0, 4.0, 6.0, 8.0])     # example activations
+gamma, beta = np.ones(4), np.zeros(4)   # start-of-training values
+print("LayerNorm:", layer_norm(x, gamma, beta).round(4))
+print("RMSNorm:  ", rms_norm(x, gamma).round(4))
+print("LayerNorm output mean:", round(layer_norm(x, gamma, beta).mean(), 6))
+</script>
+<script>
+/* ================= shared helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const fmt=(x,d=0)=>Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const r4=x=>(Math.round(x*1e4)/1e4).toFixed(4);
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+const SPEEDS=[['Slow',4200],['Normal',2600],['Fast',1300]];
+function makeWalk(id,title,W,H,slides){
+  const root=document.getElementById(id); root.className='wrap'; root.dataset.activity='';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next or Play, or press the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work"></div></div><div class="caption"></div>
+   <footer><span><button class="restart">&#8635; Start again</button> <button class="play">&#9654; Play</button> <select class="speed" aria-label="Play speed">${SPEEDS.map(([l,ms])=>`<option value="${ms}"${l==='Normal'?' selected':''}>${l}</option>`).join('')}</select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0,timer=null;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  if(!W)q('.chart').style.display='none';
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    if(W)q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${(s.svg||'').replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`;
+    q('.work').innerHTML=s.panel||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  function stop(){if(timer)clearInterval(timer);timer=null;q('.play').innerHTML='&#9654; Play'}
+  function tick(){show(cur+1);if(cur>=slides.length-1)stop()}
+  function play(){if(cur>=slides.length-1)show(0);q('.play').innerHTML='&#10074;&#10074; Pause';timer=setInterval(tick,+q('.speed').value)}
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1),stop,get cur(){return cur},get n(){return slides.length},get playing(){return !!timer}};
+  q('.next').onclick=()=>{ACTIVE.w=api;stop();show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;stop();show(cur-1)};q('.restart').onclick=()=>{stop();show(0)};
+  q('.play').onclick=()=>{ACTIVE.w=api;timer?stop():play()};
+  q('.speed').onchange=()=>{if(timer){clearInterval(timer);timer=setInterval(tick,+q('.speed').value)}};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0); root._api=api; return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+/* scene walk: named drawable items appear step by step; newly added (or listed hot) items are pink and animate in */
+function sceneWalk(id,title,W,H,items,steps){let vis=[];const slides=steps.map(st=>{
+    if(st.reset)vis=[];(st.rm||[]).forEach(k=>vis=vis.filter(x=>x!==k));(st.add||[]).forEach(k=>{if(!vis.includes(k))vis.push(k)});
+    const hot=new Set(st.hot||st.add||[]);
+    return {svg:vis.map(k=>{const f=items[k];if(!f)throw new Error('no item '+k);return f(hot.has(k))}).join(''),caption:st.cap,panel:st.panel||''}});
+  return makeWalk(id,title,W,H,slides)}
+/* SVG helpers */
+function box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  if(!Array.isArray(lines))lines=[lines];
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${o.rx??7}" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"${o.dash?' stroke-dasharray="5 4"':''}/>`;
+  const lh=o.lh||14,y0=y+h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${o.fs||(i===0?12:11)}" font-weight="${i===0&&!o.flat?600:400}" fill="#222"${o.mono?' font-family="Menlo,monospace"':''}>${esc(l)}</text>`});
+  return t+'</g>'}
+function arrow(x1,y1,x2,y2,hot,dash,both){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})"${both?` marker-start="url(#${hot?'AHH':'AH'})"`:''} class="${hot&&!dash?'draw':''}"/>`}
+function path(d,hot,o={}){return `<path d="${d}" fill="none" stroke="${hot?'#e91e63':(o.c||'#999')}" stroke-width="${hot?2.6:(o.sw||1.4)}" ${o.dash?'stroke-dasharray="5 4"':''} ${o.noarrow?'':`marker-end="url(#${hot?'AHH':'AH'})"`} class="${hot&&!o.dash?'draw':''}"/>`}
+function txt(x,y,s,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.a||'start'}" font-size="${o.fs||12}" font-weight="${o.w||400}" fill="${o.c||'#222'}"${o.mono?' font-family="Menlo,monospace"':''}${o.cls?` class="${o.cls}"`:''}>${esc(s)}</text>`}
+function hbar(x,y,w,h,frac,hot,col,lab){return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f1f1f5"/><rect x="${x}" y="${y}" width="${Math.max(0,w*Math.min(1,frac))}" height="${h}" rx="3" fill="${hot?'#e91e63':(col||'#7e57c2')}" class="${hot?'growx':''}"/>${lab?txt(x+Math.min(w,w*frac)+6,y+h/2+4,lab,{fs:11.5,w:600}):''}`}
+function vbar(x,yb,w,hmax,frac,hot,col,lab,top){const h=Math.max(0,hmax*Math.min(1,frac));return `<rect x="${x}" y="${yb-h}" width="${w}" height="${h}" rx="3" fill="${hot?'#e91e63':(col||'#7e57c2')}" class="${hot?'growy':''}"/>${lab?txt(x+w/2,yb+15,lab,{a:'middle',fs:11}):''}${top?txt(x+w/2,yb-h-5,top,{a:'middle',fs:11,w:600}):''}`}
+function cell(x,y,w,h,v,hot,o={}){return `<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${hot?'#ffc9de':(o.fill||'#f5f3ff')}" stroke="${hot?'#e91e63':(o.stroke||'#9c8fe0')}" stroke-width="${hot?2:1}"/><text x="${x+w/2}" y="${y+h/2+4}" text-anchor="middle" font-family="Menlo,monospace" font-size="${o.fs||12}" fill="${o.c||'#222'}">${esc(v)}</text></g>`}
+function grid(x,y,M,o={}){const cw=o.cw||48,ch=o.ch||26;let g='';const hot=o.hot||(()=>false);
+  if(o.label)g+=txt(x,y-(o.cl?20:7),o.label,{w:600,fs:12});
+  if(o.cl)o.cl.forEach((l,c)=>g+=txt(x+c*cw+cw/2,y-5,l,{a:'middle',c:'#777',fs:10.5}));
+  if(o.rl)o.rl.forEach((l,r)=>g+=txt(x-5,y+r*ch+ch/2+4,l,{a:'end',c:'#777',fs:10.5}));
+  M.forEach((row,r)=>row.forEach((v,c)=>{g+=cell(x+c*cw,y+r*ch,cw,ch,v,hot(r,c),(o.fill&&o.fill(r,c,v))||{})}));return g}
+const F=(lines,hotIdx)=>lines.map((t,i)=>`<div class="f${i===hotIdx||(Array.isArray(hotIdx)&&hotIdx.includes(i))||hotIdx==='*'?' hot':''}">${t}</div>`).join('');
+/* ================= code runners (Pyodide) ================= */
+let PY=null,PYLOAD=null;
+function loadPy(out){if(PY)return Promise.resolve(PY);if(PYLOAD)return PYLOAD;out.textContent='Loading Python in your browser. The first time takes 10 to 20 seconds…';
+  PYLOAD=(async()=>{await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+  PY=await loadPyodide();return PY})();return PYLOAD}
+function initCode(){$$('.code').forEach(el=>{
+  const src=document.getElementById(el.dataset.src).textContent.replace(/^\n/,'');
+  el.dataset.activity='';
+  el.innerHTML=`<div class="bar"><span>${el.dataset.name||'main.py'} · Python 3 · runs in your browser</span><span><button class="reset">Reset</button> <button class="run primary">Run</button></span></div><textarea spellcheck="false" rows="${el.dataset.rows||src.split('\n').length}"></textarea><pre class="out">Press Run to see the output.</pre>`;
+  const ta=el.querySelector('textarea'),out=el.querySelector('.out'),run=el.querySelector('.run');ta.value=src;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  el.querySelector('.reset').onclick=()=>{ta.value=src;out.textContent='Press Run to see the output.'};
+  run.onclick=async()=>{run.disabled=true;try{const p=await loadPy(out);let buf='';p.setStdout({batched:t=>{buf+=t+'\n'}});p.setStderr({batched:t=>{buf+=t+'\n'}});out.textContent='Running…';
+    try{await p.loadPackagesFromImports(ta.value);await p.runPythonAsync(ta.value)}catch(err){buf+=String(err.message||err)}out.textContent=buf||'(no output)'}catch(err){out.textContent=String(err.message||err)}run.disabled=false};
+})}
+/* ================= sortable, filterable tables ================= */
+function initTables(){$$('table.sortable').forEach(t=>{const ths=$$('tr:first-child th',t);let col=-1,dir=1;
+  ths.forEach((th,i)=>th.onclick=()=>{dir=col===i?-dir:1;col=i;ths.forEach(h=>h.classList.remove('asc','desc'));th.classList.add(dir>0?'asc':'desc');
+    const rows=$$('tr',t).slice(1);const key=r=>{const c=r.children[i];const s=(c.dataset.v??c.textContent).trim();const n=parseFloat(s.replace(/[,~]/g,''));return isNaN(n)?s.toLowerCase():n};
+    rows.sort((a,b)=>{const x=key(a),y=key(b);return (x>y?1:x<y?-1:0)*dir}).forEach(r=>r.parentNode.appendChild(r));markDone(t)});
+  const f=t.previousElementSibling;if(f&&f.classList.contains('filter'))f.addEventListener('input',()=>{const v=f.value.trim().toLowerCase();$$('tr',t).slice(1).forEach(r=>r.classList.toggle('hide',!!v&&!r.textContent.toLowerCase().includes(v)))})})}
+/* ================= sort-into-groups game ================= */
+function classifyGame(id,cats,items){const root=document.getElementById(id);const list=root.querySelector('.items');let right=0,done=0;
+  list.innerHTML=items.map(([t],i)=>`<div class="item" data-i="${i}"><div>${t}</div><div class="btns">${cats.map((c,j)=>`<button data-j="${j}">${c}</button>`).join('')}</div><div class="why"></div></div>`).join('');
+  const sc=root.querySelector('.score');sc.textContent=`0 of ${items.length} sorted`;
+  $$('.item',list).forEach(it=>{const [_,ans,why]=items[+it.dataset.i];$$('button',it).forEach(b=>b.onclick=()=>{if(it.dataset.done)return;it.dataset.done=1;done++;
+    const ok=+b.dataset.j===ans;if(ok)right++;it.classList.add(ok?'right':'wrong');b.style.fontWeight='700';
+    it.querySelector('.why').innerHTML=(ok?'✅ Right. ':'❌ It belongs in "'+cats[ans]+'". ')+why;sc.textContent=`${right} right out of ${done} sorted (${items.length} in total)`})})}
+/* ================= page pieces ================= */
+function initPage(){
+  initCode();initTables();
+  $$('.cards,.think,.mcq,.flow,.tabs').forEach(x=>x.dataset.activity='');
+  const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+  window.markDone=function(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}};
+  document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,select,th'))markDone(e.target)});
+  document.addEventListener('input',e=>markDone(e.target));
+  $$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+  $$('.think').forEach(t=>{const b=t.querySelector('.reveal');b.onclick=()=>{t.classList.toggle('on');b.textContent=t.classList.contains('on')?'Hide the answer outline':'Show the answer outline'}});
+  $$('.tabs').forEach(root=>{const bs=$$(':scope>.tabbar button',root),ps=$$(':scope>.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})});
+  $$('.mcq').forEach(d=>{const ans=+d.dataset.ans;const fb=d.querySelector('.fb');const why=fb.innerHTML;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');d.dataset.right=i===ans?1:0;
+      b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');fb.innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;
+      const quiz=d.closest('#quiz');if(quiz){const ds=$$('.mcq.done',quiz);$('#quiz-score').textContent=`${ds.filter(x=>x.dataset.right==='1').length} right out of ${ds.length} answered`}})});
+  $$('.flow').forEach(fl=>{$$('.chain',fl).forEach(c=>{c.innerHTML=c.dataset.c.split(';').map(p=>`<span class="nd">${p}</span>`).join('<span class="ar">→</span>')});
+    const b=fl.querySelector('.ft button');if(!b)return;let t=null;
+    b.onclick=()=>{const nds=$$('.nd',fl);if(t){clearInterval(t);t=null}nds.forEach(n=>n.classList.remove('hot'));let i=0;b.textContent='Playing…';
+      t=setInterval(()=>{nds.forEach(n=>n.classList.remove('hot'));if(i>=nds.length){clearInterval(t);t=null;b.textContent='▶ Play the sketch';return}nds[i].classList.add('hot');i++},700)}});
+}
+/* slider helper: wire inputs to value labels and a recompute function */
+function wire(ids,up,fm={}){const run=()=>{ids.forEach(id=>{const v=document.getElementById(id+'-v');if(v){const x=document.getElementById(id).value;v.textContent=fm[id]?fm[id](+x):x}});up()};
+  ids.forEach(id=>{const el=document.getElementById(id);el.addEventListener('input',run);el.addEventListener('change',run)});run();return run}
+
+/* ===== helpers for this page ===== */
+function randn(){let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+function softmax(a){const m=Math.max(...a),e=a.map(x=>Math.exp(x-m)),s=e.reduce((p,q)=>p+q,0);return e.map(x=>x/s)}
+function erf(x){const s=x<0?-1:1;x=Math.abs(x);const t=1/(1+0.3275911*x);const y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);return s*y}
+const gelu=x=>x*0.5*(1+erf(x/Math.SQRT2)), silu=x=>x/(1+Math.exp(-x)), relu=x=>Math.max(0,x);
+const GB=b=>b>=1e12?(b/1e12).toFixed(2)+' TB':b>=1e9?(b/1e9).toFixed(2)+' GB':b>=1e6?(b/1e6).toFixed(2)+' MB':b>=1e3?(b/1e3).toFixed(1)+' KB':fmt(b)+' B';
+
+/* ===== W1: RNN versus transformer ===== */
+(function(){const I={};const xs=[20,140,260,380];
+  I.rl=h=>txt(20,28,'RNN: one token after another',{w:600,c:h?'#e91e63':'#333'});
+  xs.forEach((x,i)=>{I['r'+i]=h=>box(x,42,100,44,['t'+(i+1),'hidden state h'+(i+1)],h);
+    if(i)I['ra'+i]=h=>arrow(xs[i-1]+100,64,x+2,64,h);
+    I['x'+i]=h=>box(x+10,200,80,40,['t'+(i+1)],h,{fill:'#e8f5e9',stroke:'#43a047'})});
+  I.tl=h=>txt(20,160,'Transformer: all tokens at once',{w:600,c:h?'#e91e63':'#333'});
+  const pairs=[[0,1],[0,2],[0,3],[1,2],[1,3],[2,3]];
+  pairs.forEach(([a,b])=>{I['l'+a+b]=h=>{const x1=xs[a]+50,x2=xs[b]+50,dy=24+(b-a)*14;return path(`M${x1},200 Q${(x1+x2)/2},${200-dy-14} ${x2},200`,h,{noarrow:true,c:'#7cb87f'})}});
+  I.l03b=h=>path(`M${xs[0]+50},240 Q${(xs[0]+xs[3])/2+50},290 ${xs[3]+50},240`,h,{noarrow:true});
+  const P=(r,t)=>F([`RNN steps in a row so far: ${r}`,`Transformer steps in a row: ${t}`]);
+  sceneWalk('w-rnn','RNN versus transformer: reading four tokens',520,300,I,[
+    {add:['rl','r0'],cap:'An RNN reads the first token, t1, and stores what it learned in a hidden state, h1.',panel:P(1,'–')},
+    {add:['ra1','r1'],cap:'Only when t1 is finished can the RNN read t2, and it passes h1 along the arrow to build h2.',panel:P(2,'–')},
+    {add:['ra2','r2'],cap:'Token t3 waits for t2 in the same way, so the work cannot be split across processors.',panel:P(3,'–')},
+    {add:['ra3','r3'],cap:'Four tokens take four steps in a row, so a 1,000-token text would take 1,000 steps in a row.',panel:P(4,'–')},
+    {hot:['ra1','ra2','ra3'],cap:'For t4 to use something from t1, the information must pass through h2 and h3 first, and it fades on the way.',panel:F(['Hops from t1 to t4 in the RNN: 3'],0)},
+    {add:['tl','x0','x1','x2','x3'],cap:'A transformer takes all four tokens at the same moment.',panel:P(4,1)},
+    {add:['l01','l02','l03'],cap:'Token t1 looks directly at t2, t3 and t4 through self-attention.',panel:P(4,1)},
+    {add:['l12','l13'],cap:'Token t2 does the same with t3 and t4, at the same time as t1.',panel:P(4,1)},
+    {add:['l23'],cap:'That makes 4 × 3 ÷ 2 = 6 links, every pair of tokens, all computed in one parallel step.',panel:F(['Pairs = n × (n − 1) ÷ 2 = 4 × 3 ÷ 2 = 6'],0)},
+    {add:['l03b'],cap:'Now t4 reaches t1 in a single hop, so a long-range link stays strong.',panel:F(['Hops from t1 to t4 in the transformer: 1'],0)},
+    {hot:['ra1','ra2','ra3','l01','l02','l03','l12','l13','l23'],cap:'The RNN is like a single-threaded pipeline, and the transformer is like a fully connected graph where every node queries every other node in parallel.',panel:P(4,1)}]);
+})();
+
+/* ===== W2: one decoder block ===== */
+(function(){const I={};
+  I.frame=h=>`<rect x="60" y="58" width="300" height="236" rx="10" fill="none" stroke="${h?'#e91e63':'#bbb'}" stroke-dasharray="6 4"/>`+txt(248,76,'Decoder block × N',{fs:11.5,w:600,c:'#666'});
+  I.in=h=>box(95,8,230,34,['Token vectors: "The", "cat", "sat"'],h,{fs:11.5});
+  I.a0=h=>arrow(210,42,210,88,h);
+  I.att=h=>box(100,88,220,44,['Masked self-attention','each token looks only at earlier tokens'],h);
+  I.n1=h=>box(140,150,140,28,['Add & Norm'],h,{fill:'#fff8e6',stroke:'#e0b44c'});
+  I.a1=h=>arrow(210,132,210,150,h);
+  I.s1=h=>path('M120,60 C70,80 70,150 140,164',h,{dash:false});
+  I.ffn=h=>box(100,196,220,44,['Feed-forward network','applied to each token on its own'],h);
+  I.a2=h=>arrow(210,178,210,196,h);
+  I.n2=h=>box(140,256,140,28,['Add & Norm'],h,{fill:'#fff8e6',stroke:'#e0b44c'});
+  I.a3=h=>arrow(210,240,210,256,h);
+  I.s2=h=>path('M100,180 C64,200 64,260 140,270',h);
+  I.loop=h=>path('M360,270 C420,250 420,90 360,80',h,{dash:true})+txt(392,175,'× N',{a:'middle',w:700,c:h?'#e91e63':'#555'});
+  I.a4=h=>arrow(210,284,210,312,h);
+  I.out=h=>box(85,312,250,40,['Output probabilities','on 0.62 · down 0.21 · … (example values)'],h,{fill:'#e8f5e9',stroke:'#43a047'});
+  sceneWalk('w-dec','One decoder block, step by step',440,360,I,[
+    {add:['in'],cap:'Three tokens enter as vectors, one list of numbers per token.',panel:F(['Shape: 3 tokens × d numbers'],0)},
+    {add:['frame'],cap:'They go into a decoder block, which the model repeats N times.',panel:F(['Shape: 3 tokens × d numbers'])},
+    {add:['a0','att'],cap:'Masked self-attention lets each token gather information from itself and the tokens before it.',panel:F(['"The" sees: The','"cat" sees: The, cat','"sat" sees: The, cat, sat'],'*')},
+    {add:['s1','a1','n1'],cap:'Add & Norm adds the block\'s input back to the attention output along the skip path, then normalizes the numbers.',panel:F(['x = Norm(x + Attention(x))'],0)},
+    {add:['a2','ffn'],cap:'The feed-forward network then works on each token\'s vector separately, with the same weights for every token.',panel:F(['x = FFN(x) for each token'],0)},
+    {add:['s2','a3','n2'],cap:'A second Add & Norm adds the input of the feed-forward step back and normalizes again.',panel:F(['x = Norm(x + FFN(x))'],0)},
+    {add:['loop'],cap:'The result goes into the next identical block, N times in total, for example 32 times in Llama 2 7B.',panel:F(['Llama 2 7B: N = 32 blocks','GPT-3: N = 96 blocks'],'*')},
+    {add:['a4','out'],cap:'After the last block, the model turns the newest token\'s vector into a probability for every possible next token.',panel:F(['Next-token probabilities add up to 1'],0)},
+    {hot:['att','ffn','n1','n2'],cap:'This picture is the original Post-LN order; section 10 shows the Pre-LN order modern models use.',panel:F(['Masked self-attention → Add & Norm → FFN → Add & Norm'])}]);
+})();
+
+/* ===== game: which variant ===== */
+classifyGame('g-arch',['Encoder-only','Decoder-only','Encoder-Decoder','Causal encoder-decoder (2026)','Looped decoder (2026)'],[
+  ['Sort support emails by the customer\'s intent.',0,'Classification is the encoder-only row, and intent detection is one of its listed uses.'],
+  ['A chat assistant that writes long answers.',1,'Text generation and chat are the decoder-only row.'],
+  ['Translate product pages from English to German.',2,'Translation is the encoder-decoder row (T5, BART).'],
+  ['Serve very long contexts while keeping the KV cache small.',3,'That is the DeepSeek V4.1-Flash row, a causal encoder-decoder.'],
+  ['Get more compute out of each stored parameter by running layers twice.',4,'That is the looped decoder row, whose benefit the source calls contested.'],
+  ['Find person and company names in contracts (NER).',0,'NER is listed under encoder-only.'],
+  ['Turn documents into vectors for a search index.',0,'Embeddings are listed under encoder-only.'],
+  ['Summarize long reports.',2,'Summarization is listed under encoder-decoder.']]);
+
+/* ===== W3: MoE top-2 routing ===== */
+(function(){const I={};const ex=[[20,'Expert 1'],[140,'Expert 2'],[260,'Expert 3'],[380,'Expert N']];const sc=['2.0','0.5','1.5','−1.0'];
+  I.tok=h=>box(200,6,120,30,['One token'],h);
+  I.a0=h=>arrow(260,36,260,54,h);
+  I.att=h=>box(170,54,180,30,['Attention layer'],h);
+  I.a1=h=>arrow(260,84,260,104,h);
+  I.rt=h=>box(200,104,120,32,['Router'],h,{fill:'#fff8e6',stroke:'#e0b44c'});
+  ex.forEach(([x,l],i)=>{I['e'+i]=h=>box(x,190,110,40,[l],h);
+    I['s'+i]=h=>txt(x+55,246,'score '+sc[i],{a:'middle',fs:11.5,w:600,c:h?'#e91e63':'#555'});
+    I['k'+i]=h=>path(`M260,136 L${x+55},190`,h,{dash:i===1||i===3});
+    I['o'+i]=h=>path(`M${x+55},268 L260,284`,h)});
+  I.sk=h=>txt(140+55,262,'skipped',{a:'middle',fs:11,c:'#999'})+txt(380+55,262,'skipped',{a:'middle',fs:11,c:'#999'});
+  I.w0=h=>txt(20+55,262,'weight 0.6225',{a:'middle',fs:11.5,w:600,c:h?'#e91e63':'#333'});
+  I.w2=h=>txt(260+55,262,'weight 0.3775',{a:'middle',fs:11.5,w:600,c:h?'#e91e63':'#333'});
+  I.sum=h=>box(190,284,140,32,['Weighted sum'],h,{fill:'#e8f5e9',stroke:'#43a047'});
+  I.a2=h=>arrow(260,314,260,332,h);
+  I.nx=h=>box(200,332,120,24,['Next layer'],h,{fs:11.5});
+  sceneWalk('w-moe','Mixture of experts: routing one token to its top 2 experts',520,362,I,[
+    {add:['tok'],cap:'One token arrives at an MoE layer.',panel:F(['Experts in this layer: N (4 drawn here)'],0)},
+    {add:['a0','att'],cap:'It goes through the attention layer first, exactly as in a dense model.',panel:''},
+    {add:['a1','rt'],cap:'The router, a small network, looks at the token\'s vector.',panel:F(['router(token) → one score per expert'],0)},
+    {add:['e0','e1','e2','e3'],cap:'The layer has many experts, each one a separate feed-forward network.',panel:F(['Each expert = its own FFN weights'],0)},
+    {add:['s0','s1','s2','s3'],cap:'The router gives every expert a score; these scores are example values.',panel:F(['Expert 1: 2.0','Expert 2: 0.5','Expert 3: 1.5','Expert N: −1.0'],'*')},
+    {add:['k0','k2','k1','k3','sk'],hot:['k0','k2','s0','s2'],cap:'Top-2 routing keeps the two highest scores, Expert 1 (2.0) and Expert 3 (1.5), and skips the rest.',panel:F(['Highest: Expert 1 = 2.0','Second: Expert 3 = 1.5','Expert 2 and Expert N: skipped, no compute'],[0,1])},
+    {add:['w0','w2'],cap:'In this example the two kept scores become weights that add to 1, using softmax: e² = 7.3891 and e^1.5 = 4.4817.',panel:F(['sum = 7.3891 + 4.4817 = 11.8708','w1 = 7.3891 ÷ 11.8708 = 0.6225','w3 = 4.4817 ÷ 11.8708 = 0.3775'],[1,2])},
+    {add:['o0','o2'],cap:'Only Expert 1 and Expert 3 run; their outputs are example vectors [1.0, 2.0] and [3.0, 0.0].',panel:F(['Expert 1 output: [1.0, 2.0]','Expert 3 output: [3.0, 0.0]'],'*')},
+    {add:['sum'],cap:'The weighted sum blends the two outputs: 0.6225 × [1.0, 2.0] + 0.3775 × [3.0, 0.0] = [1.7551, 1.2449].',panel:F(['first:  0.6225 × 1.0 + 0.3775 × 3.0 = 1.7551','second: 0.6225 × 2.0 + 0.3775 × 0.0 = 1.2449'],[0,1])},
+    {add:['a2','nx'],cap:'That blended vector goes on to the next layer.',panel:F(['output = [1.7551, 1.2449]'],0)},
+    {hot:['e1','e3'],cap:'The skipped experts still sit in memory, so memory follows the total parameters while compute follows only the active ones.',panel:F(['Memory: all N experts','Compute: 2 of N experts'],'*')}]);
+})();
+
+/* ===== MoE memory calculator ===== */
+(function(){const up=()=>{const tot=+$('#mm-tot').value,act=+$('#mm-act').value,b=+$('#mm-b').value;
+  const gbw=tot*b;$('#mm-gb').textContent=gbw>=1000?(gbw/1000).toFixed(2)+' TB':fmt(gbw,1)+' GB';
+  $('#mm-fl').textContent=fmt(2*act,0)+' GFLOPs';$('#mm-dense').textContent=fmt(2*tot,0)+' GFLOPs';$('#mm-ratio').textContent=(tot/act).toFixed(1)+'×';
+  $('#mm-lines').textContent=`weights = ${fmt(tot)} × 10⁹ parameters × ${b} byte(s) = ${fmt(gbw,1)} GB (before any KV cache)\ncompute per token = 2 × ${fmt(act)} × 10⁹ = ${fmt(2*act)} GFLOPs\nif every parameter were active: 2 × ${fmt(tot)} × 10⁹ = ${fmt(2*tot)} GFLOPs, ${(tot/act).toFixed(1)} times more`};
+  $('#mm-pre').onchange=()=>{const [a,c]=$('#mm-pre').value.split(',');$('#mm-tot').value=a;$('#mm-act').value=c;up()};
+  wire(['mm-tot','mm-act','mm-b'],up)})();
+
+/* ===== experts touched by a batch ===== */
+(function(){let touched=new Set();
+  function route(){const N=+$('#tc-n').value,k=+$('#tc-k').value,B=2**+$('#tc-b').value;touched=new Set();
+    for(let t=0;t<B;t++){const pick=new Set();while(pick.size<Math.min(k,N))pick.add(Math.floor(Math.random()*N));pick.forEach(e=>touched.add(e))}draw()}
+  function draw(){const N=+$('#tc-n').value,k=+$('#tc-k').value,B=2**+$('#tc-b').value;const cols=16,s=22;let g='';
+    for(let e=0;e<N;e++){const x=(e%cols)*(s+3),y=Math.floor(e/cols)*(s+3);const on=touched.has(e);g+=`<rect x="${x}" y="${y}" width="${s}" height="${s}" rx="3" fill="${on?'#ffc9de':'#f1f1f5'}" stroke="${on?'#e91e63':'#ccc'}" class="${on?'pop':''}"/>`}
+    const H=Math.ceil(N/cols)*(s+3);$('#tc-svg').innerHTML=`<svg width="${cols*(s+3)}" height="${H}">${g}</svg>`;
+    const exp=1-Math.pow(1-Math.min(k,N)/N,B);
+    $('#tc-say').innerHTML=`This batch of ${B} token${B>1?'s':''} touched <b>${touched.size} of ${N}</b> experts (${(100*touched.size/N).toFixed(0)}%). With random picks the expected share is 1 − (1 − ${k}/${N})<sup>${B}</sup> = ${(100*exp).toFixed(1)}%. ${exp>0.8?'Nearly every expert\'s weights must be read this step, so the memory-reading saving is mostly gone.':'Most experts sit idle, so this step reads only a small part of the weights.'}`}
+  $('#tc-go').onclick=route;wire(['tc-n','tc-k','tc-b'],route,{'tc-b':v=>fmt(2**v)})})();
+
+/* ===== serving cost ===== */
+wire(['sv-t','sv-d'],()=>{const t=+$('#sv-t').value*1e9,d=+$('#sv-d').value;const s=2*7e9*t*d,b=2*70e9*t*d;
+  $('#sv-bars').innerHTML=[['7B model',s],['70B model',b]].map(([l,v])=>`<div class="br"><span>${l}</span><span class="track"><i style="width:${100*v/b}%"></i></span><span>${(v/1e21).toFixed(2)} × 10²¹ FLOPs</span></div>`).join('');
+  $('#sv-lines').textContent=`7B:  2 × 7 × 10⁹ = 14 GFLOPs per token × ${fmt(t/1e9)} × 10⁹ tokens × ${d} days = ${(s/1e21).toFixed(2)} × 10²¹ FLOPs\n70B: 2 × 70 × 10⁹ = 140 GFLOPs per token × ${fmt(t/1e9)} × 10⁹ tokens × ${d} days = ${(b/1e21).toFixed(2)} × 10²¹ FLOPs\nThe 70B model costs 10 times more to serve, every day it is in service.`},{'sv-t':v=>v+'B'});
+
+/* ===== W4: self-attention on three tokens ===== */
+(function(){const Q=[[1,0],[1,1],[0,2]],K=[[1,0],[0,1],[1,1]],V=[[1,0],[0,1],[2,2]];const T=['the','cat','sat'];
+  const S=Q.map(q=>K.map(k=>q[0]*k[0]+q[1]*k[1]));const Sc=S.map(r=>r.map(v=>v/Math.SQRT2));const Wt=Sc.map(softmax);const O=Wt.map(w=>[0,1].map(c=>w.reduce((a,x,j)=>a+x*V[j][c],0)));
+  const f=v=>typeof v==='string'?v:(Math.abs(v-Math.round(v))<1e-9?String(Math.round(v)):v.toFixed(4));
+  const I={};const G=(x,y,M,lab,hot,o={})=>grid(x,y,M.map(r=>r.map(f)),Object.assign({label:lab,rl:T,cw:o.cw||52,ch:24,hot:hot||(()=>false)},o));
+  I.Q=h=>G(46,30,Q,'Q (queries)',h?()=>true:null,{cw:40,cl:['q1','q2']});
+  I.K=h=>G(196,30,K,'K (keys)',h?()=>true:null,{cw:40,cl:['k1','k2']});
+  I.V=h=>G(346,30,V,'V (values)',h?()=>true:null,{cw:40,cl:['v1','v2']});
+  const part=(M,lab,cond,hc)=>G(46,180,M.map((r,i)=>r.map((v,j)=>cond(i,j)?v:'')),lab,hc,{cl:T});
+  I.S00=h=>part(S,'Scores QKᵀ',(i,j)=>i===0&&j===0,(i,j)=>h&&i===0&&j===0);
+  I.S0=h=>part(S,'Scores QKᵀ',(i,j)=>i===0,(i,j)=>h&&i===0);
+  I.S=h=>part(S,'Scores QKᵀ',()=>true,(i,j)=>h&&i>0);
+  I.Sc=h=>part(Sc,'Scaled scores ÷ √2',()=>true,h?()=>true:null);
+  const wpart=(cond,hc)=>G(250,180,Wt.map((r,i)=>r.map((v,j)=>cond(i)?v:'')),'Weights (softmax)',hc,{cl:T,fill:(r,c,v)=>v===''?{}:{fill:`rgba(124,58,237,${(0.08+0.5*Wt[r][c]).toFixed(2)})`}});
+  I.W0=h=>wpart(i=>i===0,(i,j)=>h&&i===0);
+  I.W=h=>wpart(()=>true,(i,j)=>h&&i>0);
+  const opart=(cond,hc)=>G(454,180,O.map((r,i)=>r.map(v=>cond(i)?v:'')),'Output',hc,{cl:['o1','o2'],cw:54});
+  I.O0=h=>opart(i=>i===0,(i,j)=>h&&i===0);
+  I.O=h=>opart(()=>true,(i,j)=>h&&i>0);
+  sceneWalk('w-att','Self-attention on three tokens, every number shown',570,270,I,[
+    {add:['Q','K','V'],cap:'Each of the three tokens has a query, a key and a value of 2 numbers, so d_k = 2; these are example values.',panel:F(['Q = XW_Q, K = XW_K, V = XW_V','(here we start from Q, K and V directly)'])},
+    {add:['S00'],cap:'The first score is the dot product of the query of "the" with the key of "the": 1 × 1 + 0 × 0 = 1.',panel:F(['score(the, the) = 1×1 + 0×0 = 1'],0)},
+    {rm:['S00'],add:['S0'],cap:'The rest of the first row compares the query of "the" with each key: [1, 0, 1].',panel:F(['score(the, cat) = 1×0 + 0×1 = 0','score(the, sat) = 1×1 + 0×1 = 1'],[0,1])},
+    {rm:['S0'],add:['S'],cap:'Rows two and three do the same for "cat" and "sat", which fills all 3 × 3 = 9 scores.',panel:F(['cat: [1×1+1×0, 1×0+1×1, 1×1+1×1] = [1, 1, 2]','sat: [0×1+2×0, 0×0+2×1, 0×1+2×1] = [0, 2, 2]'],[0,1])},
+    {rm:['S'],add:['Sc'],cap:'Every score is divided by √d_k = √2 = 1.4142, so 1 becomes 0.7071 and 2 becomes 1.4142.',panel:F(['1 ÷ 1.4142 = 0.7071','2 ÷ 1.4142 = 1.4142'],'*')},
+    {add:['W0'],cap:'Softmax on the first row raises e to each score, giving 2.0281, 1 and 2.0281, which add up to 5.0562.',panel:F(['e^0.7071 = 2.0281, e^0 = 1, e^0.7071 = 2.0281','sum = 5.0562','weights = [2.0281, 1, 2.0281] ÷ 5.0562','       = [0.4011, 0.1978, 0.4011]'],[2,3])},
+    {rm:['W0'],add:['W'],cap:'The other two rows go through softmax the same way, and each row of weights adds up to 1.',panel:F(['cat: e^[0.7071, 0.7071, 1.4142] = [2.0281, 2.0281, 4.1133], sum 8.1695','     → [0.2483, 0.2483, 0.5035]','sat: e^[0, 1.4142, 1.4142] = [1, 4.1133, 4.1133], sum 9.2265','     → [0.1084, 0.4458, 0.4458]'],[1,3])},
+    {add:['O0'],cap:'The output for "the" is its weights times the value rows: 0.4011 × [1, 0] + 0.1978 × [0, 1] + 0.4011 × [2, 2] = [1.2033, 1.0000].',panel:F(['o1 = 0.4011×1 + 0.1978×0 + 0.4011×2 = 1.2033','o2 = 0.4011×0 + 0.1978×1 + 0.4011×2 = 1.0000'],[0,1])},
+    {rm:['O0'],add:['O'],cap:'The outputs for "cat" and "sat" are their own weighted sums, [1.2552, 1.2552] and [1.0000, 1.3374].',panel:F(['cat: 0.2483×[1,0] + 0.2483×[0,1] + 0.5035×[2,2] = [1.2552, 1.2552]','sat: 0.1084×[1,0] + 0.4458×[0,1] + 0.4458×[2,2] = [1.0000, 1.3374]'],[0,1])},
+    {hot:['W'],cap:'Look at the row for "sat": 0.1084 + 0.4458 + 0.4458 = 1, so every token\'s output is a blend of all the values.',panel:F(['0.1084 + 0.4458 + 0.4458 = 1.0000'],0)},
+    {hot:['Sc','W'],cap:'Three tokens needed 3 × 3 = 9 scores, and n tokens need n × n, which is the n² cost of section 6.4.',panel:F(['n = 3 → 9 scores','n = 100,000 → 10,000,000,000 scores'],[0,1])}]);
+})();
+
+/* ===== √d scaling ===== */
+(function(){let seedQ=null;
+  function draw(){const d=2**+$('#sq-d').value,on=$('#sq-on').checked;const sc=on?Math.sqrt(d):1;
+    let s2=0;for(let t=0;t<2000;t++){let dot=0;for(let i=0;i<d;i++)dot+=randn()*randn();s2+=dot*dot}const sd=Math.sqrt(s2/2000);
+    const q=Array.from({length:d},randn);const ks=Array.from({length:6},()=>Array.from({length:d},randn));
+    const sc6=ks.map(k=>k.reduce((a,x,i)=>a+x*q[i],0)/sc);const w=softmax(sc6);
+    let avg=0;for(let t=0;t<300;t++){const qq=Array.from({length:d},randn);const ss=[];for(let j=0;j<6;j++){let dot=0;for(let i=0;i<d;i++)dot+=randn()*qq[i];ss.push(dot/sc)}avg+=Math.max(...softmax(ss))}avg/=300;
+    $('#sq-sd').textContent=sd.toFixed(2);$('#sq-rt').textContent=Math.sqrt(d).toFixed(2);$('#sq-max').textContent=Math.max(...w).toFixed(3);$('#sq-avg').textContent=avg.toFixed(3);
+    $('#sq-bars').innerHTML=w.map((x,j)=>`<div class="br"><span>key ${j+1}, score ${sc6[j].toFixed(2)}</span><span class="track"><i style="width:${100*x}%"></i></span><span>${x.toFixed(3)}</span></div>`).join('');
+    const say=$('#sq-say');say.className='say'+(avg>0.8?' bad':'');
+    say.innerHTML=on?`With scaling, the scores stay near size 1 whatever d is, so the largest weight averages ${avg.toFixed(2)}. Several keys share the attention and gradients keep flowing.`:`Without scaling, scores have a spread of about √${d} = ${Math.sqrt(d).toFixed(1)}. The largest weight averages ${avg.toFixed(2)}${avg>0.8?', so softmax has saturated: one key takes almost everything and the gradients nearly vanish':''}.`}
+  $('#sq-new').onclick=draw;wire(['sq-d','sq-on'],draw,{'sq-d':v=>fmt(2**v)})})();
+
+/* ===== n² growth ===== */
+(function(){const NS=[1024,2048,4096,8192,16384,32768,100000,131072];const NL=['1K','2K','4K','8K','16K','32K','100K','128K'];
+  wire(['n2-n','n2-b'],()=>{const i=+$('#n2-n').value,n=NS[i],b=+$('#n2-b').value;
+    $('#n2-s').textContent=n*n>=1e9?(n*n/1e9).toFixed(2)+' billion':(n*n/1e6).toFixed(1)+' million';$('#n2-m').textContent=GB(n*n*b);$('#n2-x').textContent=fmt((n/1024)**2)+'×';$('#n2-l').textContent=fmt(n/1024,1)+'×';
+    $('#n2-say').innerHTML=`${fmt(n)} × ${fmt(n)} = ${fmt(n*n)} scores. The text is ${fmt(n/1024,1)} times longer than 1K tokens, but the scores grow ${fmt((n/1024)**2)} times. Stored at ${b} bytes each they would take ${GB(n*n*b)} for one head in one layer, which is why Flash Attention never stores the full matrix.`},{'n2-n':v=>NL[v]})})();
+
+/* ===== W5: KV cache sizing ===== */
+(function(){const I={};const fac=[['2','K and V'],['80','layers'],['8','KV heads'],['128','head size'],['2','bytes (BF16)']];
+  fac.forEach(([v,l],i)=>{I['f'+i]=h=>box(10+i*104,20,88,46,[v,l],h,{fs:12})+(i?txt(10+i*104-9,48,'×',{a:'middle',fs:16,w:700}):'')});
+  I.eq=h=>box(150,84,240,34,['= 327,680 bytes = 320 KiB per token'],h,{fill:'#e8f5e9',stroke:'#43a047'});
+  const X=150,W=300;const mx=343.6;
+  const bar=(y,lab,v,h,col)=>txt(X-8,y+13,lab,{a:'end',fs:11.5})+hbar(X,y,W,18,v/mx,h,col,v.toFixed(v<10?2:1)+' GB');
+  I.g8=h=>bar(150,'GQA, 8K tokens',2.684,h,'#43a047');
+  I.m8=h=>bar(178,'MHA, 8K tokens',21.47,h,'#e57373');
+  I.g128=h=>bar(220,'GQA, 128K tokens',42.95,h,'#43a047');
+  I.m128=h=>bar(248,'MHA, 128K tokens',343.6,h,'#e57373');
+  I.ax=h=>txt(X,140,'Cache for one request (bar length on one scale)',{fs:11,c:'#666'});
+  sceneWalk('w-kv','Sizing the KV cache of Llama 3 70B',530,290,I,[
+    {add:['f0'],cap:'For every token, the cache keeps two vectors, a key and a value, so the first factor is 2.',panel:F(['2'],0)},
+    {add:['f1'],cap:'It keeps them in every one of the 80 layers.',panel:F(['2 × 80 = 160'],0)},
+    {add:['f2'],cap:'Each layer has 8 KV heads under GQA, where full MHA would have 64.',panel:F(['160 × 8 = 1,280'],0)},
+    {add:['f3'],cap:'Each head\'s key or value is a vector of 128 numbers.',panel:F(['1,280 × 128 = 163,840 numbers'],0)},
+    {add:['f4'],cap:'Each number takes 2 bytes in BF16.',panel:F(['163,840 × 2 = 327,680 bytes'],0)},
+    {add:['eq'],cap:'So each token costs 327,680 bytes, which is 327,680 ÷ 1,024 = 320 KiB.',panel:F(['327,680 ÷ 1,024 = 320 KiB per token'],0)},
+    {add:['ax','g8'],cap:'An 8K conversation has 8,192 tokens: 327,680 × 8,192 = 2.68 billion bytes, about 2.7 GB.',panel:F(['327,680 × 8,192 = 2,684,354,560 bytes ≈ 2.7 GB'],0)},
+    {add:['m8'],cap:'With 64 KV heads instead of 8, everything is 8 times bigger: about 2.6 MB per token and about 21 GB per request.',panel:F(['327,680 × 8 = 2,621,440 bytes ≈ 2.6 MB per token','2.68 GB × 8 = 21.47 GB ≈ 21 GB'],[0,1])},
+    {add:['g128'],cap:'At 128K tokens (Llama 3.1), GQA needs 327,680 × 131,072 bytes, about 43 GB for one request.',panel:F(['327,680 × 131,072 = 42,949,672,960 bytes ≈ 43 GB'],0)},
+    {add:['m128'],cap:'The same request under MHA would need 8 × 42.95 ≈ 344 GB, so GQA is what makes long contexts servable.',panel:F(['42.95 GB × 8 = 343.6 GB'],0)},
+    {hot:['f2'],cap:'The KV-heads factor is the one GQA changes, which is why you ask for the N:G ratio before discussing serving cost.',panel:F(['MHA 64 → GQA 8 → 8 times smaller'],0)}]);
+})();
+
+/* ===== KV calculator ===== */
+(function(){const CS=[8192,32768,131072,262144,1000000,4096];const CL=['8K','32K','128K','256K','1M','4K'];
+  const up=()=>{const kvh=+$('input[name=kv-t]:checked').value,L=+$('#kv-l').value,hd=+$('#kv-h').value,b=+$('#kv-b').value,c=CS[+$('#kv-c').value],g=+$('#kv-g').value;
+    const pt=2*L*kvh*hd*b,pr=pt*c,mha=2*L*64*hd*b*c;
+    $('#kv-pt').textContent=pt>=1048576?(pt/1048576).toFixed(2)+' MiB':(pt/1024).toFixed(0)+' KiB';$('#kv-pr').textContent=GB(pr);$('#kv-fit').textContent=fmt(Math.floor(g*1e9/pr));$('#kv-vs').textContent=kvh===64?'same':(64/kvh)+'× smaller';
+    $('#kv-lines').textContent=`per token  = 2 × ${L} × ${kvh} × ${hd} × ${b} = ${fmt(pt)} bytes\nper request = ${fmt(pt)} × ${fmt(c)} tokens = ${fmt(pr)} bytes ≈ ${GB(pr)}\nrequests that fit = ${g} GB ÷ ${GB(pr)} = ${fmt(Math.floor(g*1e9/pr))} (rounded down)`};
+  $$('input[name=kv-t]').forEach(r=>r.onchange=up);wire(['kv-l','kv-h','kv-b','kv-c','kv-g'],up,{'kv-c':v=>CL[v]})})();
+
+/* ===== sinusoidal ===== */
+wire(['sn-p','sn-d'],()=>{const p=+$('#sn-p').value,d=+$('#sn-d').value;const v=[],ls=[];
+  for(let j=0;j<d;j++){const i=Math.floor(j/2),ang=p/Math.pow(10000,2*i/d);v.push(j%2?Math.cos(ang):Math.sin(ang));if(j<4||j===d-1)ls.push(`PE(${p}, ${j}) = ${j%2?'cos':'sin'}(${p} / 10000^(${2*i}/${d})) = ${j%2?'cos':'sin'}(${ang.toFixed(4)}) = ${v[j].toFixed(4)}`)}
+  const w=40;$('#sn-out').innerHTML=`<svg width="${d*w+10}" height="70">${v.map((x,j)=>`<g class="pop"><rect x="${j*w}" y="6" width="${w-4}" height="36" rx="4" fill="${x>=0?`rgba(124,58,237,${(0.1+0.8*x).toFixed(2)})`:`rgba(233,30,99,${(0.1+0.8*-x).toFixed(2)})`}"/><text x="${j*w+(w-4)/2}" y="29" text-anchor="middle" font-size="10.5" font-family="Menlo">${x.toFixed(2)}</text><text x="${j*w+(w-4)/2}" y="58" text-anchor="middle" font-size="10" fill="#777">${j}</text></g>`).join('')}</svg>`;
+  $('#sn-lines').textContent=ls.join('\n')+'\nThe first values change fast with position and the last ones change slowly, so every position gets its own pattern.'});
+
+/* ===== RoPE ===== */
+(function(){const q=[1,0.5],k=[0.8,0.6],th=0.5;const rot=(x,a)=>[x[0]*Math.cos(a)-x[1]*Math.sin(a),x[1]*Math.cos(a)+x[0]*Math.sin(a)];
+  const up=()=>{const pq=+$('#rp-q').value,pk=+$('#rp-k').value;const rq=rot(q,pq*th),rk=rot(k,pk*th);const dot=rq[0]*rk[0]+rq[1]*rk[1];
+    const S=200,c=100,s=70;const L=(v,col,lab)=>`<line x1="${c}" y1="${c}" x2="${c+v[0]*s}" y2="${c-v[1]*s}" stroke="${col}" stroke-width="3" class="draw"/><text x="${c+v[0]*s*1.12}" y="${c-v[1]*s*1.12}" font-size="12" fill="${col}" text-anchor="middle">${lab}</text>`;
+    $('#rp-svg').innerHTML=`<svg width="${S}" height="${S}"><circle cx="${c}" cy="${c}" r="${s}" fill="none" stroke="#eee"/><line x1="10" y1="${c}" x2="190" y2="${c}" stroke="#eee"/><line x1="${c}" y1="10" x2="${c}" y2="190" stroke="#eee"/>${L(rq,'#e91e63','q')}${L(rk,'#4f46e5','k')}</svg>`;
+    $('#rp-lines').textContent=`q at position ${pq}: turned by ${pq} × 0.5 = ${(pq*th).toFixed(1)} rad\n  [1×cos − 0.5×sin, 0.5×cos + 1×sin] = [${rq[0].toFixed(4)}, ${rq[1].toFixed(4)}]\nk at position ${pk}: turned by ${(pk*th).toFixed(1)} rad = [${rk[0].toFixed(4)}, ${rk[1].toFixed(4)}]\nscore q·k = ${dot.toFixed(4)}\ndistance pos_q − pos_k = ${pq-pk}`;
+    $('#rp-say').innerHTML=`The score is ${dot.toFixed(4)} for a distance of ${pq-pk}. Any two positions with the same distance give exactly this score, because turning both vectors by the same extra angle does not change the angle between them.`};
+  $('#rp-shift').onclick=()=>{const a=$('#rp-q'),b=$('#rp-k');if(+a.value+3>12||+b.value+3>12){a.value=+a.value-3>=0?+a.value-3:a.value;b.value=+b.value-3>=0?+b.value-3:b.value}else{a.value=+a.value+3;b.value=+b.value+3}run()};
+  const run=wire(['rp-q','rp-k'],up)})();
+
+/* ===== ALiBi ===== */
+wire(['al-m'],()=>{const m=+$('#al-m').value/10;const s=[1.0,0.5,2.0,1.5,1.0],dist=[4,3,2,1,0];const b=s.map((x,i)=>x-m*dist[i]);const w0=softmax(s),w=softmax(b);
+  $('#al-bars').innerHTML=w.map((x,i)=>`<div class="br"><span>position ${i} (distance ${dist[i]})</span><span class="track"><i style="width:${100*x}%"></i></span><span>${x.toFixed(3)} (was ${w0[i].toFixed(3)})</span></div>`).join('');
+  $('#al-lines').textContent=s.map((x,i)=>`pos ${i}: ${x.toFixed(1)} − ${m.toFixed(1)} × ${dist[i]} = ${b[i].toFixed(2)}`).join('\n')+`\nWith m = ${m.toFixed(1)}, far tokens lose weight; m = 0 gives plain attention.`},{'al-m':v=>(v/10).toFixed(1)});
+
+/* ===== activations ===== */
+wire(['ac-x'],()=>{const x=+$('#ac-x').value/10;const W=300,H=200,sx=v=>(v+4)/8*W,sy=v=>H-20-(v+1)/5*(H-30);
+  const curve=(f,c)=>{let d='';for(let i=0;i<=80;i++){const v=-4+i/10;d+=(i?'L':'M')+sx(v).toFixed(1)+','+sy(f(v)).toFixed(1)}return `<path d="${d}" fill="none" stroke="${c}" stroke-width="2"/>`};
+  const dot=(f,c)=>`<circle cx="${sx(x)}" cy="${sy(f(x))}" r="5" fill="${c}" class="pop"/>`;
+  $('#ac-svg').innerHTML=`<svg width="${W}" height="${H}"><line x1="0" y1="${sy(0)}" x2="${W}" y2="${sy(0)}" stroke="#ddd"/><line x1="${sx(0)}" y1="0" x2="${sx(0)}" y2="${H}" stroke="#ddd"/>${curve(relu,'#7e57c2')}${curve(gelu,'#43a047')}${curve(silu,'#e91e63')}${dot(relu,'#7e57c2')}${dot(gelu,'#43a047')}${dot(silu,'#e91e63')}<text x="6" y="14" font-size="11" fill="#7e57c2">ReLU</text><text x="50" y="14" font-size="11" fill="#43a047">GELU</text><text x="94" y="14" font-size="11" fill="#e91e63">Swish (SiLU)</text></svg>`;
+  const phi=0.5*(1+erf(x/Math.SQRT2)),sg=1/(1+Math.exp(-x));
+  $('#ac-lines').textContent=`x = ${x.toFixed(1)}\nReLU:  max(0, ${x.toFixed(1)}) = ${relu(x).toFixed(4)}\nGELU:  x × Φ(x) = ${x.toFixed(1)} × ${phi.toFixed(4)} = ${gelu(x).toFixed(4)}\nSwish: x × 1/(1+e^−x) = ${x.toFixed(1)} × ${sg.toFixed(4)} = ${silu(x).toFixed(4)}\n${x<0?'For negative x, ReLU gives exactly 0, while GELU and Swish let a small negative value through, which makes them smooth.':x>2.5?'For large positive x all three give almost x.':'For small positive x, GELU and Swish give less than x, while ReLU gives exactly x.'}`},{'ac-x':v=>(v/10).toFixed(1)});
+
+/* ===== W6: LayerNorm and RMSNorm ===== */
+(function(){const x=[2,4,6,8];const I={};const X0=60,bw=46,gap=26,Y0=150,sc=14;
+  const bars=(vals,lab,h,col,ytxt)=>txt(10,20,lab,{w:600,c:h?'#e91e63':'#333'})+`<line x1="40" y1="${Y0}" x2="${X0+4*(bw+gap)}" y2="${Y0}" stroke="#bbb"/>`+vals.map((v,i)=>{const hh=Math.abs(v)*sc,y=v>=0?Y0-hh:Y0;return `<rect x="${X0+i*(bw+gap)}" y="${y}" width="${bw}" height="${hh}" fill="${h?'#e91e63':col}" class="${h?'growy':''}" ${v<0?'style="transform-origin:50% 0"':''}/>`+txt(X0+i*(bw+gap)+bw/2,v>=0?y-5:y+hh+14,(Math.round(v*1e4)/1e4).toString(),{a:'middle',fs:11.5,w:600})}).join('');
+  I.x=h=>bars(x,'x = [2, 4, 6, 8]',h,'#7e57c2');
+  I.mean=h=>`<line x1="40" y1="${Y0-5*sc}" x2="${X0+4*(bw+gap)}" y2="${Y0-5*sc}" stroke="${h?'#e91e63':'#43a047'}" stroke-width="2" stroke-dasharray="6 4" class="${h?'draw':''}"/>`+txt(X0+4*(bw+gap)+4,Y0-5*sc+4,'mean 5',{fs:11.5,c:'#43a047',w:600});
+  I.dev=h=>bars([-3,-1,1,3],'x − mean = [−3, −1, 1, 3]',h,'#7e57c2');
+  const lnv=[-1.3416,-0.4472,0.4472,1.3416],rmv=[0.3651,0.7303,1.0954,1.4606];
+  I.ln=h=>txt(10,20,'LayerNorm output (bars drawn 2 times taller)',{w:600,c:h?'#e91e63':'#333'})+`<line x1="40" y1="${Y0}" x2="${X0+4*(bw+gap)}" y2="${Y0}" stroke="#bbb"/>`+lnv.map((v,i)=>{const hh=Math.abs(v)*sc*2,y=v>=0?Y0-hh:Y0;return `<rect x="${X0+i*(bw+gap)}" y="${y}" width="${bw}" height="${hh}" fill="${h?'#e91e63':'#43a047'}" class="${h?'pop':''}"/>`+txt(X0+i*(bw+gap)+bw/2,v>=0?y-5:y+hh+14,v.toFixed(4),{a:'middle',fs:11,w:600})}).join('');
+  I.rms=h=>txt(10,20,'RMSNorm output (bars drawn 4 times taller)',{w:600,c:h?'#e91e63':'#333'})+`<line x1="40" y1="${Y0}" x2="${X0+4*(bw+gap)}" y2="${Y0}" stroke="#bbb"/>`+rmv.map((v,i)=>{const hh=v*sc*4;return `<rect x="${X0+i*(bw+gap)}" y="${Y0-hh}" width="${bw}" height="${hh}" fill="${h?'#e91e63':'#4f46e5'}" class="${h?'growy':''}"/>`+txt(X0+i*(bw+gap)+bw/2,Y0-hh-5,v.toFixed(4),{a:'middle',fs:11,w:600})}).join('');
+  sceneWalk('w-ln','LayerNorm and RMSNorm on [2, 4, 6, 8]',390,230,I,[
+    {add:['x'],cap:'Start with one token\'s vector of four example numbers, [2, 4, 6, 8].',panel:F(['x = [2, 4, 6, 8]'],0)},
+    {add:['mean'],cap:'LayerNorm first finds the mean: (2 + 4 + 6 + 8) ÷ 4 = 5.',panel:F(['mean = 20 ÷ 4 = 5'],0)},
+    {reset:true,add:['dev'],cap:'Subtracting the mean centres the numbers on 0: [−3, −1, 1, 3].',panel:F(['mean = 5','x − mean = [−3, −1, 1, 3]'],1)},
+    {hot:['dev'],cap:'The variance is the average of the squares: (9 + 1 + 1 + 9) ÷ 4 = 5.',panel:F(['squares = [9, 1, 1, 9]','var = 20 ÷ 4 = 5'],[0,1])},
+    {hot:[],cap:'The spread is √(5 + eps) ≈ 2.2361, where eps is a tiny number such as 0.00001.',panel:F(['var = 5','√(var + eps) ≈ 2.2361'],1)},
+    {reset:true,add:['ln'],cap:'Dividing by 2.2361 gives [−1.3416, −0.4472, 0.4472, 1.3416], with mean 0 and spread 1.',panel:F(['−3 ÷ 2.2361 = −1.3416','−1 ÷ 2.2361 = −0.4472','1 ÷ 2.2361 = 0.4472','3 ÷ 2.2361 = 1.3416'],'*')},
+    {hot:[],cap:'Then γ scales and β shifts the result; with γ = 1 and β = 0, as at the start of training, it stays the same.',panel:F(['out = γ × normalized + β','γ = [1, 1, 1, 1], β = [0, 0, 0, 0]'],0)},
+    {reset:true,add:['x'],hot:[],cap:'RMSNorm starts again from the same x and skips the mean.',panel:F(['x = [2, 4, 6, 8]'],0)},
+    {hot:['x'],cap:'It squares each number and averages: (4 + 16 + 36 + 64) ÷ 4 = 30.',panel:F(['squares = [4, 16, 36, 64]','mean of squares = 120 ÷ 4 = 30'],[0,1])},
+    {hot:[],cap:'The root mean square is √30 ≈ 5.4772.',panel:F(['rms = √(30 + eps) ≈ 5.4772'],0)},
+    {reset:true,add:['rms'],cap:'Dividing by 5.4772 gives [0.3651, 0.7303, 1.0954, 1.4606], which keeps the original order and signs but is not centred on 0.',panel:F(['2 ÷ 5.4772 = 0.3651','4 ÷ 5.4772 = 0.7303','6 ÷ 5.4772 = 1.0954','8 ÷ 5.4772 = 1.4606'],'*')},
+    {hot:[],cap:'RMSNorm skips the mean and the β shift, so it does less work, which the source puts at about 10 to 15% faster.',panel:F(['LayerNorm: mean, variance, divide, scale, shift','RMSNorm: mean of squares, divide, scale'],1)}]);
+})();
+
+/* ===== Pre-LN versus Post-LN ===== */
+(function(){const up=()=>{const pre=$('input[name=pp]:checked').value==='pre';let g='';
+  g+=box(20,70,70,34,['x in'],false)+box(450,70,70,34,['x out'],false);
+  if(pre){g+=box(140,30,90,34,['LayerNorm'],false,{fill:'#fff8e6',stroke:'#e0b44c'})+box(260,30,100,34,['Attention'],false)+arrow(90,80,140,50,false)+arrow(230,47,260,47,false)+arrow(360,47,400,80,false)+`<circle cx="410" cy="87" r="11" fill="#fff" stroke="#999"/>`+txt(410,92,'+',{a:'middle',fs:16,w:700})+arrow(421,87,450,87,false)+path('M90,95 C200,150 300,150 400,95',true)+txt(250,150,'skip path: plain x, no norm on it',{a:'middle',fs:11.5,c:'#e91e63',w:600})}
+  else{g+=box(150,30,100,34,['Attention'],false)+arrow(90,80,150,50,false)+arrow(250,47,280,80,false)+`<circle cx="290" cy="87" r="11" fill="#fff" stroke="#999"/>`+txt(290,92,'+',{a:'middle',fs:16,w:700})+path('M90,95 C150,135 230,135 280,95',true)+box(330,70,90,34,['LayerNorm'],true,{fill:'#fff8e6',stroke:'#e0b44c'})+arrow(301,87,330,87,true)+arrow(420,87,450,87,true)+txt(250,150,'skip path runs into the norm',{a:'middle',fs:11.5,c:'#e91e63',w:600})}
+  $('#pp-svg').innerHTML=`<svg width="540" height="170"><defs><marker id="ah-pp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-pp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>${g.replace(/AHH/g,'ahh-pp').replace(/AH\b/g,'ah-pp')}</svg>`;
+  $('#pp-say').innerHTML=pre?'<b>Pre-LN: x = x + Attention(LayerNorm(x)).</b> The skip path carries x straight to the output, so gradients have a direct route back through every layer. Deep models (100+ layers) train without special initialization.':'<b>Post-LN: x = LayerNorm(x + Attention(x)).</b> Everything, including the skip path, passes through the norm after the addition. Gradients must go through the normalization, which can cause instability at the start of training, so Post-LN needs warmup and careful initialization.'};
+  $$('input[name=pp]').forEach(r=>r.onchange=up);up()})();
+
+/* ===== norm calculator ===== */
+wire(['nm-0','nm-1','nm-2','nm-3'],()=>{const x=[0,1,2,3].map(i=>+$('#nm-'+i).value||0);const m=x.reduce((a,b)=>a+b,0)/4;const v=x.reduce((a,b)=>a+(b-m)**2,0)/4;const sd=Math.sqrt(v+1e-5);const ln=x.map(a=>(a-m)/sd);
+  const ms=x.reduce((a,b)=>a+b*b,0)/4,r=Math.sqrt(ms+1e-5),rn=x.map(a=>a/r);const f4=a=>a.map(z=>z.toFixed(4)).join(', ');
+  $('#nm-lines').textContent=`LayerNorm\n  mean = (${x.join(' + ')}) ÷ 4 = ${m.toFixed(4)}\n  var  = average of (x − mean)² = ${v.toFixed(4)}\n  out  = (x − ${m.toFixed(4)}) ÷ √(${v.toFixed(4)} + eps) = [${f4(ln)}]\nRMSNorm\n  mean of squares = (${x.map(a=>a<0?'('+a+')²':a+'²').join(' + ')}) ÷ 4 = ${ms.toFixed(4)}\n  rms = √${ms.toFixed(4)} = ${r.toFixed(4)}\n  out = x ÷ ${r.toFixed(4)} = [${f4(rn)}]${Math.abs(m)<1e-9?'\nThe mean is 0, so both give the same answer: RMSNorm only differs when the mean is not 0.':''}`});
+
+/* ===== W7: full model ===== */
+(function(){const I={};const st=[['Token IDs','5 numbers'],['Embedding','look up a vector'],['Layer × 32','attention + FFN'],['Output Norm','RMSNorm'],['LM Head','scores all tokens'],['Logits','one score each']];
+  st.forEach(([a,b],i)=>{I['b'+i]=h=>box(4+i*102,60,94,48,[a,b],h,{fs:11});if(i)I['a'+i]=h=>arrow(4+i*102-8,84,4+i*102,84,h)});
+  I.txt=h=>txt(6,30,'"The cat sat on the" → ?',{w:600,fs:13,c:h?'#e91e63':'#333'});
+  I.prob=h=>box(410,140,200,50,['softmax → probabilities','"mat" 0.41 · "floor" 0.22 · …'],h,{fill:'#e8f5e9',stroke:'#43a047',fs:11.5});
+  I.pa=h=>arrow(561,108,520,140,h);
+  I.loop=h=>path('M210,108 C210,150 296,150 296,108',h,{noarrow:false})+txt(247,160,'32 times (Llama 2 7B)',{a:'middle',fs:11,c:'#666'});
+  sceneWalk('w-full','The full model: from token IDs to the next token',616,200,I,[
+    {add:['txt'],cap:'The model is asked to continue the text "The cat sat on the".',panel:F(['Model in this example: Llama 2 7B shape','32 layers, d = 4,096'])},
+    {add:['b0'],cap:'The tokenizer turns the text into 5 token IDs, one number per token, such as 450, 6635, 3290, 373, 278 (example values).',panel:F(['shape: [5]'],0)},
+    {add:['a1','b1'],cap:'The embedding table turns each ID into a vector of d = 4,096 numbers.',panel:F(['shape: [5] → [5, 4,096]'],0)},
+    {add:['a2','b2'],cap:'The vectors pass through the first transformer layer: RMSNorm, attention, residual, RMSNorm, SwiGLU FFN, residual.',panel:F(['shape stays [5, 4,096]'],0)},
+    {add:['loop'],cap:'The same kind of layer runs 32 times in Llama 2 7B, each with its own weights.',panel:F(['32 layers, shape stays [5, 4,096]'],0)},
+    {add:['a3','b3'],cap:'A final RMSNorm, the output norm, tidies the last layer\'s vectors.',panel:F(['shape: [5, 4,096]'],0)},
+    {add:['a4','b4'],cap:'The LM head multiplies each vector by a matrix with one column per vocabulary token.',panel:F(['[5, 4,096] × [4,096, vocabulary size]'],0)},
+    {add:['a5','b5'],cap:'The result is the logits: one raw score for every vocabulary token, at every position.',panel:F(['shape: [5, vocabulary size]'],0)},
+    {add:['pa','prob'],cap:'Softmax on the last position\'s logits gives next-token probabilities, and the model picks a token such as "mat" (example values).',panel:F(['Only the last position is used to pick the next token'],0)}]);
+})();
+
+/* ===== W8: batch-1 decode is memory-bound ===== */
+(function(){const I={};const X=170,W=330,mx=45;const bar=(y,lab,ms,h,col)=>txt(X-8,y+13,lab,{a:'end',fs:11.5})+hbar(X,y,W,18,ms/mx,h,col,ms<1?ms.toFixed(2)+' ms':ms.toFixed(1)+' ms');
+  I.w=h=>box(10,10,150,46,['70B model, BF16','140 GB of weights'],h);
+  I.g=h=>box(190,10,150,46,['H100 SXM','989 TFLOPS, 3.35 TB/s'],h);
+  I.f=h=>box(370,10,150,46,['One token','140 GFLOPs'],h);
+  I.rd=h=>bar(80,'Read all weights once',41.8,h,'#e57373');
+  I.c1=h=>bar(108,'Arithmetic, batch 1',0.1416,h,'#43a047');
+  I.c8=h=>bar(146,'Arithmetic, batch 8',8*0.1416,h,'#43a047');
+  I.c64=h=>bar(174,'Arithmetic, batch 64',64*0.1416,h,'#43a047');
+  I.c295=h=>bar(202,'Arithmetic, batch 295',295*0.1416,h,'#43a047');
+  sceneWalk('w-dec1','Why batch-1 decode is about 300 times memory-bound',530,240,I,[
+    {add:['w'],cap:'A 70B dense model in BF16 holds 70 × 10⁹ × 2 bytes = 140 GB of weights.',panel:F(['70 × 10⁹ × 2 bytes = 140 GB'],0)},
+    {add:['f'],cap:'Writing one token takes about 2 × 70 × 10⁹ = 140 GFLOPs.',panel:F(['2 × active parameters = 140 × 10⁹ FLOPs'],0)},
+    {add:['g'],cap:'An H100 SXM does about 989 TFLOPS of BF16 maths and reads memory at about 3.35 TB/s.',panel:F(['compute: 989 × 10¹² FLOPs per second','memory: 3.35 × 10¹² bytes per second'],[0,1])},
+    {add:['c1'],cap:'The arithmetic for one token takes 140 × 10⁹ ÷ 989 × 10¹² ≈ 0.14 ms, a bar too short to see.',panel:F(['140 × 10⁹ ÷ 989 × 10¹² = 0.000142 s ≈ 0.14 ms'],0)},
+    {add:['rd'],cap:'But every weight must be read from memory for that token: 140 GB ÷ 3.35 TB/s ≈ 42 ms.',panel:F(['140 × 10⁹ ÷ 3.35 × 10¹² = 0.0418 s ≈ 42 ms'],0)},
+    {hot:['rd','c1'],cap:'Reading takes 41.8 ÷ 0.1416 ≈ 295 times longer than computing, so the GPU mostly waits for memory.',panel:F(['41.8 ÷ 0.1416 ≈ 295 ≈ 300 times memory-bound'],0)},
+    {add:['c8'],cap:'With a batch of 8 requests, one read of the weights serves all 8, and the arithmetic grows to 8 × 0.14 = 1.1 ms.',panel:F(['8 × 0.1416 = 1.13 ms of arithmetic','still one 42 ms weight read'],[0,1])},
+    {add:['c64'],cap:'With 64 requests the arithmetic is 64 × 0.14 ≈ 9.1 ms, and the read is still shared.',panel:F(['64 × 0.1416 = 9.06 ms'],0)},
+    {add:['c295'],cap:'At about 295 requests the arithmetic, 41.8 ms, finally matches the time of one weight read.',panel:F(['295 × 0.1416 = 41.8 ms ≈ read time'],0)},
+    {hot:['rd'],cap:'So batching spreads each expensive weight read across many requests; in practice a 70B BF16 model spans 2 or more GPUs, but the ratio is the point.',panel:F(['weight-read time per request = 41.8 ms ÷ batch size'],0)}]);
+})();
+
+/* ===== batch try-it ===== */
+(function(){const BS=[1,2,4,8,16,32,64,128,256,295,512];
+  wire(['bt-b'],()=>{const b=BS[+$('#bt-b').value],c=b*0.1416,r=41.8;const mx=Math.max(c,r);
+    $('#bt-bars').innerHTML=[['One weight read',r,'bad'],['Arithmetic for the batch',c,'good'],['Read time per request',r/b,'']].map(([l,v,cl])=>`<div class="br"><span>${l}</span><span class="track"><i class="${cl}" style="width:${100*v/mx}%"></i></span><span>${v.toFixed(2)} ms</span></div>`).join('');
+    $('#bt-say').innerHTML=`Batch ${b}: arithmetic = ${b} × 0.1416 = ${c.toFixed(2)} ms, against one 41.8 ms weight read. ${c<0.95*r?`Memory reading still takes ${(r/c).toFixed(1)} times longer, so the GPU's maths units are mostly idle. Each request's share of the read is 41.8 ÷ ${b} = ${(r/b).toFixed(2)} ms.`:'Now the arithmetic takes as long as or longer than the read, so the GPU is busy computing instead of waiting.'}`},{'bt-b':v=>BS[v]})})();
+
+/* ===== W9: KV cache during generation ===== */
+(function(){const I={};const X=20,cw=66;
+  for(let i=0;i<6;i++){I['t'+i]=h=>box(X+i*(cw+8),20,cw,30,[i<4?'t'+(i+1)+' (prompt)':'t'+(i+1)+' (new)'],h,{fs:11});
+    I['kv'+i]=h=>box(X+i*(cw+8),74,cw,40,['K'+(i+1),'V'+(i+1)],h,{fill:'#e8f5e9',stroke:'#43a047',fs:11.5});
+    I['ar'+i]=h=>arrow(X+i*(cw+8)+cw/2,50,X+i*(cw+8)+cw/2,74,h)}
+  I.cl=h=>txt(X,214,'KV cache in GPU memory (grows by one column per token)',{fs:11.5,c:h?'#e91e63':'#555',w:600});
+  I.q4=h=>box(X+4*(cw+8),150,cw,28,['Q5'],h,{fill:'#fff8e6',stroke:'#e0b44c'});
+  I.q5=h=>box(X+5*(cw+8),150,cw,28,['Q6'],h,{fill:'#fff8e6',stroke:'#e0b44c'});
+  I.att4=h=>[0,1,2,3,4].map(j=>path(`M${X+4*(cw+8)+cw/2},150 L${X+j*(cw+8)+cw/2},116`,h)).join('')+txt(X,196,'Q5 attends to K1…K5 and V1…V5',{fs:11.5,c:h?'#e91e63':'#555'});
+  const P=(w,wo)=>F([`K,V vectors computed with the cache: ${w}`,`without the cache: ${wo}`]);
+  sceneWalk('w-cache','The KV cache, step by step',470,224,I,[
+    {add:['t0','t1','t2','t3'],cap:'The prompt has 4 tokens, t1 to t4.',panel:P(0,0)},
+    {add:['ar0','ar1','ar2','ar3','kv0','kv1','kv2','kv3','cl'],cap:'During prefill the model computes a key and a value for all 4 prompt tokens in every layer and stores them in the KV cache.',panel:P(4,4)},
+    {add:['t4'],cap:'Now the model writes a new token, t5.',panel:P(4,4)},
+    {add:['ar4','kv4','q4'],cap:'Step 1: it computes Q, K and V only for the new position, so just one new key and one new value.',panel:P(5,4+5)},
+    {hot:['kv4'],cap:'Step 2: it appends K5 and V5 to the cached K1 to K4 and V1 to V4.',panel:P(5,9)},
+    {add:['att4'],cap:'Step 3: it computes attention with the new query Q5 against all five cached keys and values.',panel:P(5,9)},
+    {add:['t5','ar5','kv5','q5'],rm:['att4'],cap:'For t6 the same three steps add only K6 and V6, one new column.',panel:P(6,4+5+6)},
+    {hot:['kv0','kv1','kv2','kv3','kv4','kv5'],cap:'With the cache, each new token costs one K and V computation, O(1); without it, step n would redo all n, O(n).',panel:P(6,15)},
+    {hot:['cl'],cap:'The price is memory: the cache grows by 320 KiB per token for Llama 70B, about 2.7 GB at 8K tokens.',panel:F(['memory grows linearly with the sequence length'],0)}]);
+})();
+
+/* ===== head grouping ===== */
+(function(){const GS=[1,2,4,8,16,32,64];const pal=['#7e57c2','#43a047','#e91e63','#fb8c00','#1e88e5','#00897b','#6d4c41','#c0ca33'];
+  wire(['hg-g'],()=>{const G=GS[+$('#hg-g').value],per=64/G;let g='';
+    for(let i=0;i<64;i++){const grp=Math.floor(i/per),x=(i%16)*30,y=Math.floor(i/16)*30;g+=`<rect x="${x}" y="${y}" width="26" height="26" rx="4" fill="${pal[grp%pal.length]}" opacity="${0.35+0.65*((grp%2)?0.7:1)}" class="pop"/>`}
+    $('#hg-svg').innerHTML=`<svg width="480" height="120">${g}</svg>`;
+    const name=G===64?'MHA':G===1?'MQA':'GQA';
+    $('#hg-say').innerHTML=`<b>${name}</b>: ${G} KV head${G>1?'s':''}, so ${per} query head${per>1?'s':''} share each one. The KV cache is ${G}/64 of the MHA size${G<64?`, ${64/G} times smaller`:''}. For Llama 70B at 8K context that is about ${(21.47*G/64).toFixed(2)} GB per request.`},{'hg-g':v=>GS[v]})})();
+
+initPage();
+</script>
+</body>
+</html>

@@ -1,0 +1,726 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tree-of-Thought (ToT)</title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:0 24px 80px}
+  .text{max-width:830px}
+  h1.title{font-size:30px;margin:18px 0 6px;line-height:1.25}
+  .source{font-size:13px;color:#777;margin:0 0 16px}
+  .source a{color:#4f46e5}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  h2{font-size:22px;margin:44px 0 10px;scroll-margin-top:50px}
+  h3.sub{font-size:17.5px;margin:26px 0 8px;scroll-margin-top:50px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  dfn{font-style:normal;font-weight:700;color:#3730a3}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8;overflow-x:auto}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .callout b{color:#8a5a00}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  .ex{font-size:12px;font-weight:700;color:#8a5a00;background:#fff3cd;border-radius:3px;padding:0 5px;white-space:nowrap}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  table.sortable th{cursor:pointer;user-select:none}
+  table.sortable th:after{content:" ⇅";color:#999;font-size:12px}
+  table.sortable tr.hide{display:none}
+  input.filter{width:100%;box-sizing:border-box;font-size:14.5px;padding:7px 10px;border:1px solid #bbb;border-radius:6px;margin:6px 0}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  pre.show{font-family:Menlo,Consolas,monospace;font-size:13px;background:#1e1e2e;color:#e4e4ef;padding:10px 14px;border-radius:6px;white-space:pre-wrap;line-height:1.5}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin:10px 0;line-height:1.9}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:16px;white-space:nowrap}
+  .toc b{margin-right:8px}
+  /* top bar */
+  .progress{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eee;padding:8px 24px;margin:0 -24px 8px;font-size:13px;color:#555;display:flex;gap:14px;align-items:center}
+  .progress a{color:#4f46e5;text-decoration:none;font-weight:600;white-space:nowrap}
+  .progress .ptitle{flex:1;font-weight:600;color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .progress .pbar{flex:0 0 200px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .progress .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  .partnav{display:flex;justify-content:space-between;font-size:14px;margin:8px 0}
+  .partnav a{color:#4f46e5}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:18px;padding:14px 20px 4px;min-height:360px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work ul{padding-left:18px;margin:0 0 8px}.work li{font-size:13.5px;line-height:1.5;margin-bottom:3px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums;vertical-align:top}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work td.num{text-align:right;white-space:nowrap}
+  .work tr.hot td{background:#ffc9de}
+  .work pre{font-family:Menlo,Consolas,monospace;font-size:11.5px;background:#1e1e2e;color:#e4e4ef;padding:8px 10px;border-radius:6px;white-space:pre-wrap;margin:0 0 8px;line-height:1.45}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45}
+  .f.hot{background:#ffc9de;border-color:#f48fb1}
+  .hot{background:#ffc9de;transition:background .4s}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:50px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer;font-family:inherit}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  select.speed{font-size:13.5px;padding:5px 6px;border:1px solid #ccc;border-radius:6px;margin-left:4px}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  svg .grow{transform-box:fill-box;transform-origin:left center;animation:gw .8s ease}
+  @keyframes gw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  svg .growv{transform-box:fill-box;transform-origin:center bottom;animation:gv .8s ease}
+  @keyframes gv{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  svg .fly{animation:fl .8s ease}
+  @keyframes fl{from{transform:translate(var(--dx),var(--dy));opacity:.3}to{transform:none;opacity:1}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  ol.lines{font-size:15px;padding-left:22px}ol.lines li{font-size:15px;line-height:1.6}
+  /* interactive pieces */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.two{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:110px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:26px}
+  .flip .t{font-weight:700;font-size:15.5px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px;line-height:1.5}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px}
+  .row label{flex:0 0 300px}
+  .row input[type=range]{flex:1}
+  .row input[type=number]{width:110px;font-size:14px;padding:4px 6px;border:1px solid #bbb;border-radius:5px}
+  .row select{font-size:14px;padding:4px 6px}
+  .row .val{flex:0 0 120px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.6;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:9px 12px;margin:7px 0;font-size:15px}
+  .item .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .item .btns{flex:0 0 auto;text-align:right}
+  .item .btns button{margin:2px 0 2px 6px;font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{font-size:14px;color:#333;margin-top:6px;display:none;line-height:1.5}
+  .item.right .why,.item.wrong .why{display:block}
+  .score{font-weight:700;color:#3730a3}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button{font-size:14px}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane p,.tabpane li{font-size:15px}
+  .tabpane ul{margin:6px 0;padding-left:20px}
+  .meter{height:18px;background:#eee;border-radius:9px;overflow:hidden;margin:10px 0 4px;position:relative}
+  .meter i{display:block;height:100%;background:#7e57c2;transition:width .3s}
+  .meter.over i{background:#e53935}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 230px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .35s}
+  .bars .br .track i.alt{background:#26a69a}.bars .br .track i.bad{background:#e53935}.bars .br .track i.grey{background:#bdbdbd}
+  .bars .br span:last-child{flex:0 0 130px;font-variant-numeric:tabular-nums;font-weight:600}
+  .steps{display:flex;gap:0;margin:10px 0;flex-wrap:wrap}
+  .steps button{flex:1;border-radius:0;border-right:none;font-size:13.5px;padding:8px 4px}
+  .steps button:first-child{border-radius:6px 0 0 6px}.steps button:last-child{border-radius:0 6px 6px 0;border-right:1px solid #ccc}
+  .steps button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0;background:#fff}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px;line-height:1.5}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px;line-height:1.45}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none;line-height:1.55}
+  .mcq.done .fb{display:block}
+  .mcq.check:before{content:"✅ Check yourself";display:block;font-size:12.5px;color:#4f46e5;font-weight:700;margin-bottom:4px}
+  details.show-code{margin:10px 0}
+  details.show-code summary{cursor:pointer;color:#4f46e5;font-weight:600;font-size:15px}
+  /* think first */
+  .think{background:#fff8e6;border:1px solid #f3d58a;border-radius:8px;padding:10px 14px;margin:12px 0;font-size:15px;line-height:1.6}
+  .think:before{content:"🤔 Think first";display:block;font-weight:700;color:#8a5a00;font-size:13px;margin-bottom:2px}
+  .think .reveal{margin-top:6px;font-size:13.5px;padding:4px 12px}
+  .think .ans{display:none;margin-top:8px;padding:8px 12px;background:#fff;border-radius:6px;border:1px solid #f3d58a}
+  .think.on .ans{display:block;animation:fi .3s ease}
+  /* question cards */
+  .qcard{border:1px solid #d7d3ee;border-radius:10px;margin:14px 0;background:#fff;scroll-margin-top:60px}
+  .qcard.understood{border-color:#43a047}
+  .qhead{display:flex;gap:12px;align-items:center;padding:12px 16px;cursor:pointer;background:#faf9ff;border-radius:10px}
+  .qcard.open .qhead{border-bottom:1px solid #e6e4f5;border-radius:10px 10px 0 0}
+  .qhead .qn{flex:0 0 auto;font-weight:700;color:#fff;background:#4f46e5;border-radius:6px;padding:2px 8px;font-size:13px}
+  .qcard.understood .qhead .qn{background:#2e7d32}
+  .qhead h3{flex:1;margin:0;font-size:16.5px;line-height:1.4}
+  .qhead .tog{flex:0 0 auto;color:#7a7aa0;font-size:13px}
+  .qbody{display:none;padding:4px 18px 16px}
+  .qcard.open .qbody{display:block;animation:fi .3s ease}
+  .qbody ol.bs{padding-left:22px}
+  .qbody ol.bs>li{margin-bottom:10px}
+  .qbody h4{font-size:15.5px;margin:20px 0 6px;color:#333}
+  .understood-btn{margin-top:14px}
+  .qcard.understood .understood-btn{background:#e8f5e9;border-color:#43a047;color:#1b5e20}
+  .refs li{font-size:14.5px}
+  .summary{background:#f1f8f1;border:1px solid #c8e6c9;border-radius:8px;padding:10px 18px}
+  .summary li{font-size:15.5px}
+
+
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="progress"><a href="../../index.html">&#8592; All lessons</a><span class="ptitle">Tree-of-Thought (ToT)</span><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+  <div class="text">
+  <h1 class="title">Tree-of-Thought (ToT)</h1>
+  <p class="source">Adapted from AI System Design Guide by Om Bharatiya, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
+  <p class="lede"><dfn>Tree-of-Thought (ToT)</dfn> is a prompting design where a model explores several reasoning paths, grades them, and <dfn>backtracks</dfn> (goes back and tries another path) when a path leads to a dead end. The guide calls it the blueprint behind modern search-based agents. Reasoning models trained with reinforcement learning now do much of this search inside one long reasoning trace.</p>
+  <p>Click each card to see its main idea.</p>
+  <div class="cards" data-activity>
+    <div class="flip"><div class="front"><div class="icon">🌳</div><div class="t">Branches</div>How is a tree different from a chain?</div><div class="back">A chain follows one path. A tree tries several next steps, grades them, and drops the bad ones.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔁</div><div class="t">Propose, evaluate, search</div>What are the three parts?</div><div class="back">A <b>proposer</b> suggests 3 to 5 next steps, an <b>evaluator</b> grades them, and a <b>search algorithm</b> (BFS or DFS) picks what to explore next.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">⚖️</div><div class="t">The evaluator decides</div>What makes backtracking reliable?</div><div class="back">A deterministic check such as unit tests, a type checker, a solver or a game engine. A model grading itself shares its own blind spots.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">💸</div><div class="t">Cost</div>What does a tree cost?</div><div class="back">3 branches to depth 5 is 30 or more model calls. In a consumer app that can mean 30 seconds and $0.50 for one query.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🧰</div><div class="t">The harness matters</div>Is the model the whole story?</div><div class="back">On ARC-AGI-3 the same model scored 16 to 43 points higher when its reasoning state was carried between moves.</div><span class="hint">click to flip</span></div>
+  </div>
+  <div class="toc"><b>On this page:</b>
+    <a href="#toc">Table of Contents</a> <a href="#tree">The Tree vs. The Chain</a> <a href="#loop">The ToT Loop</a> <a href="#back">Self-Correction &amp; Backtracking</a> <a href="#mcts">MCTS and Search-as-Service</a> <a href="#questions">Interview Questions</a> <a href="#quiz">Quiz</a> <a href="#refs">References</a></div>
+  <p class="sub" id="toc" style="font-size:13.5px;color:#666">Table of Contents: the source's own contents list is the outline above. Each link jumps to the matching section.</p>
+
+  <h2 id="tree">1. The Tree vs. The Chain</h2>
+  <p><dfn>Chain-of-thought (CoT)</dfn> writes reasoning steps one after another, so it follows one path. Tree-of-thought lets the reasoning branch. The guide compares them:</p>
+  <div class="cards two" data-activity>
+    <div class="flip"><div class="front"><div class="t">Topology (the shape of the reasoning)</div></div><div class="back"><b>CoT:</b> linear, 1 path. <b>ToT:</b> branching, multiple paths.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Logic</div></div><div class="back"><b>CoT:</b> sequential. <b>ToT:</b> parallel and evaluative, so several paths are tried and graded.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Self-correction</div></div><div class="back"><b>CoT:</b> low, because of <dfn>commitment bias</dfn>: once a step is written, the model keeps building on it. <b>ToT:</b> high, because it can backtrack.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Use case</div></div><div class="back"><b>CoT:</b> maths, simple logic. <b>ToT:</b> puzzle solving, coding architecture, strategic planning.</div><span class="hint">click</span></div>
+  </div>
+  <p>The walkthrough uses the puzzle "Game of 24" from the ToT paper (Yao et al., 2023): combine the numbers 4, 9, 10 and 13 with +, −, × and ÷, using each number once, to make 24. The puzzle is an <span class="ex">example value</span>. Every "possible" or "impossible" label on the slides was checked by a small solver program.</p>
+</div>
+<div id="w-tree"></div>
+<div class="text">
+
+  <h2 id="loop">2. The ToT Loop: Propose, Evaluate, Search</h2>
+  <p>A ToT system has three modules:</p>
+  <ol>
+    <li><b>Thought proposer:</b> generates 3 to 5 possible "next steps" for a problem.</li>
+    <li><b>State evaluator:</b> grades each step, for example "Good", "Maybe" or "Impossible".</li>
+    <li><b>Search algorithm:</b> <dfn>BFS</dfn> (breadth-first search, which looks at all branches one level at a time) or <dfn>DFS</dfn> (depth-first search, which follows one branch to the end before trying the next). It decides which branch to explore next.</li>
+  </ol>
+  <p>The guide's code, a simplified breadth-first search with <dfn>pruning</dfn> (dropping branches whose grade is too low):</p>
+  <pre class="show"># The ToT logic (simplified breadth-first search with pruning)
+def tree_of_thought(problem, propose, evaluate, depth=3, breadth=3, threshold=0.5):
+    frontier = [[]]  # each state is the list of thoughts so far
+    for _ in range(depth):
+        candidates = []
+        for state in frontier:
+            for thought in propose(problem, state, k=breadth):
+                new_state = state + [thought]
+                score = evaluate(problem, new_state)
+                if score >= threshold:  # below threshold: prune (backtrack)
+                    candidates.append((score, new_state))
+        candidates.sort(key=lambda c: c[0], reverse=True)
+        frontier = [state for _, state in candidates[:breadth]]
+        if not frontier:
+            return None  # every branch was pruned
+    return frontier[0]</pre>
+  <ol class="lines">
+    <li><code>frontier = [[]]</code>: the <dfn>frontier</dfn> is the list of paths still alive. It starts with one empty path.</li>
+    <li><code>for _ in range(depth)</code>: one round per level of the tree, here 3 levels.</li>
+    <li><code>candidates = []</code>: collects the new paths found on this level.</li>
+    <li><code>propose(problem, state, k=breadth)</code>: asks the proposer for up to <code>breadth</code> next thoughts from each live path.</li>
+    <li><code>new_state = state + [thought]</code>: the path extended by one thought.</li>
+    <li><code>score = evaluate(...)</code>: the evaluator grades the extended path.</li>
+    <li><code>if score &gt;= threshold</code>: paths that score below 0.5 are pruned. That is the backtrack.</li>
+    <li><code>candidates.sort(...)</code>: best scores first.</li>
+    <li><code>frontier = ...[:breadth]</code>: keep only the best <code>breadth</code> paths for the next level.</li>
+    <li><code>if not frontier: return None</code>: every branch was pruned, so there is no answer.</li>
+    <li><code>return frontier[0]</code>: after the last level, return the best path.</li>
+  </ol>
+</div>
+<div id="w-loop"></div>
+<div class="text">
+  <p>Here is the guide's function, unchanged, wired to a real proposer and a real evaluator for the Game of 24. The proposer suggests random legal moves. The evaluator is a deterministic solver that returns 1.0 if 24 can still be reached and 0.0 if it cannot. The program runs 10 different random seeds and counts the calls.</p>
+  <div class="code" data-src="py-tot" data-name="tree_of_thought.py"></div>
+  <ol class="lines">
+    <li><code>solvable</code> tries every way to combine the remaining numbers and reports whether 24 is reachable. It is the deterministic evaluator.</li>
+    <li><code>propose</code> lists every legal move with a whole-number result, shuffles them, and returns the first <code>k</code>. It stands in for an LLM proposer.</li>
+    <li><code>evaluate</code> applies the path's moves and asks <code>solvable</code>.</li>
+    <li>The loop at the end tries seeds 0 to 9 with breadth 5, and prints the path found (or None) and how many propose and evaluate calls it took.</li>
+  </ol>
+  <p>Notice that several seeds return None: the random proposer never suggested a good move, and the evaluator pruned everything. Only 5 of the 30 possible first moves can still reach 24, so the proposer's quality matters too.</p>
+  <div class="box" data-activity>
+    <h4>Try it: BFS or DFS? <span class="score" id="bd-score"></span></h4>
+    <p class="sub">Each situation is an <span class="ex">example value</span>. Which search order fits it better?</p>
+    <div id="bd"></div>
+  </div>
+
+  <h2 id="back">3. Self-Correction &amp; Backtracking</h2>
+  <p>ToT is designed to stop <dfn>hallucination cascades</dfn>. A hallucination is a made-up or wrong statement. In a linear chain, if the model makes a mistake in step 1, every later step is likely to be wrong too, because each step builds on the one before. In ToT, the evaluator catches the error at step 1 and forces the model to try a different starting point. The evaluator can be a different model or a rule-based check.</p>
+  <div class="key"><b>The evaluator decides how well ToT works.</b> An LLM grading its own branches inherits the same blind spots that produced the error. A <dfn>deterministic evaluator</dfn>, one that always gives the same verdict for the same input, makes backtracking reliable. Examples are unit tests, a type checker, a constraint solver and a game engine.</div>
+  <div class="box" data-activity>
+    <h4>Try it: deterministic evaluator or self-grading? <span class="score" id="ev-score"></span></h4>
+    <p class="sub">Each evaluator is an <span class="ex">example value</span>. Is it deterministic, or is it a model grading its own branches?</p>
+    <div id="ev"></div>
+  </div>
+
+  <h2 id="mcts">4. MCTS and Search-as-Service</h2>
+  <p>ToT has grown into <dfn>Monte Carlo Tree Search (MCTS)</dfn> for LLMs. MCTS grows a search tree by trying moves, playing them forward, and steering future tries toward the branches that worked. An example is <dfn>RAP</dfn> (reasoning as planning), which uses the LLM as a <dfn>world model</dfn>, a model that predicts what happens after each step.</p>
+  <ul>
+    <li><b>Search-time compute scaling:</b> instead of one large prompt, use many small calls to "search" for the best answer. The options are <dfn>best-of-N sampling</dfn> (generate N answers and keep the one a verifier likes best), <dfn>self-consistency voting</dfn> (generate N answers and take the most common one), or full tree search guided by a verifier.</li>
+    <li><b>Internalized search:</b> RL-trained reasoning models, namely GPT-6.3 Astra, Claude Fable 5.2 and Opus 5.5, and Gemini's Deep Think mode with parallel thinking, learn to propose, check and backtrack inside one reasoning trace. The effort setting controls how much of that search they do.</li>
+    <li>So explicit ToT scaffolding now earns its cost mainly in two cases: when you have an external verifier the model cannot run itself, or when you want independent parallel samples that you can score and compare.</li>
+  </ul>
+  <div class="box" data-activity>
+    <h4>Try it: best-of-N and voting</h4>
+    <p class="sub">Each sample is right with probability p, an <span class="ex">example value</span>. Best-of-N assumes a perfect verifier that spots any right answer. Voting assumes every wrong sample gives the same wrong answer, the hardest case for a vote, and breaks ties by a coin flip. Both are computed exactly from the binomial formula.</p>
+    <div class="row"><label>Chance one sample is right (p)</label><input type="range" id="bn-p" min="5" max="95" value="40"><span class="val" id="bn-p-v"></span></div>
+    <div class="row"><label>Samples N (model calls)</label><input type="range" id="bn-n" min="1" max="25" value="5"><span class="val" id="bn-n-v"></span></div>
+    <div class="bars" id="bn-bars"></div>
+    <div class="say" id="bn-say"></div>
+  </div>
+  <h3 class="sub" id="arc">The scaffold can matter as much as the model</h3>
+  <p>A <dfn>harness</dfn> (or scaffold) is the code that runs the model on a task: it sends the prompts, passes results back and keeps state between steps. On the ARC-AGI-3 board (read December 16, 2026), each model is run two ways: on ARC Prize's minimal Standard harness, and on a provider adapter that carries the model's reasoning state between moves.</p>
+  <table class="plain sortable" id="arc-t"><tr><th>Model</th><th>Standard harness</th><th>Provider adapter</th><th>Gap (points)</th></tr>
+    <tr><td>GPT-6.2 Astra</td><td>70.3%</td><td>100.0%</td><td>29.7</td></tr>
+    <tr><td>Claude Fable 5.2</td><td>81.2%</td><td>97.7%</td><td>16.5</td></tr>
+    <tr><td>GPT-6.2 Sol</td><td>54.9%</td><td>98.2%</td><td>43.3</td></tr></table>
+  <p class="sub" style="font-size:13.5px;color:#666">Click a column header to sort. Gap = adapter minus standard, for example 100.0 − 70.3 = 29.7.</p>
+  <p>Same model and same test set, 16 to 43 points apart. So before you add an outer search loop, make sure the inner reasoning survives from one step to the next.</p>
+</div>
+<div id="w-arc"></div>
+<div class="text">
+
+  <h2 id="questions">5. Interview Questions</h2>
+  <p>Open each question, think first, then read the answer. Your "understood" marks are saved in this browser. Understood so far: <b id="und-n">0</b> of 3.</p>
+<section class="qcard" id="q1" data-q="1">
+<div class="qhead"><span class="qn">Q1</span><h3>When is ToT significantly better than simple CoT?</h3></div>
+<div class="qbody">
+  <div class="think">Think of a task where a choice made early only turns out wrong much later. What would you want to do before committing?<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">When the search space is large and the answer needs global consistency. Propose several options, evaluate each, discard the bad ones before writing code. Best when an objective check grades each branch.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>When.</b> ToT is better when the problem has a large <dfn>search space</dfn> (many possible paths) and needs <dfn>global consistency</dfn> (every part must fit with every other part).</li>
+    <li><b>Example.</b> In a complex software refactor, a single chain of thought might start well but hit a constraint conflict 10 steps later.</li>
+    <li><b>With ToT.</b> The model can propose 3 different refactoring patterns and evaluate the impact of each on the codebase.</li>
+    <li><b>Prune early.</b> It discards patterns that lead to <dfn>circular dependencies</dfn> (modules that need each other) before it writes any code.</li>
+    <li><b>Best case.</b> ToT pays off most when each branch can be checked by something objective, such as the test suite or the compiler.</li>
+  </ol>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">Why is a compiler a better judge than the model itself?</div></div><div class="back">It is deterministic and does not share the model’s blind spots, so backtracking on its verdict is reliable.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Which tasks does the guide list for ToT?</div></div><div class="back">Puzzle solving, coding architecture and strategic planning.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="1"><div class="q">Which feature of a task makes ToT worth its cost?</div>
+    <button class="opt">A short, simple question</button><button class="opt">A large search space with an objective check per branch</button><button class="opt">A need for the lowest latency</button><button class="opt">A casual chat</button>
+    <div class="fb">Large search space plus global consistency, ideally with tests or a compiler as the evaluator.</div></div>
+</div></section>
+<section class="qcard" id="q2" data-q="2">
+<div class="qhead"><span class="qn">Q2</span><h3>What is the main drawback of Tree-of-Thought in a consumer-facing app?</h3></div>
+<div class="qbody">
+  <div class="think">Count the calls: 3 branches, depth 5, one proposal and one evaluation per branch per level.<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">Exponential cost and latency: 3 × 5 × 2 = 30 or more calls even with pruning, about 30 seconds and $0.50 per query. Mitigation: a hybrid model, ToT offline and a distilled fast linear model online.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>The drawback.</b> Exponential cost and latency.</li>
+    <li><b>The count.</b> Exploring 3 branches to a depth of 5 means one proposal and one evaluation per branch per level. That is 3 × 5 × 2 = 30 or more LLM calls, even with aggressive pruning.</li>
+    <li><b>The user impact.</b> In a consumer app, that could mean a 30-second delay and a $0.50 cost for a single query.</li>
+    <li><b>The mitigation, a hybrid model.</b> Use ToT for high-stakes offline tasks, such as generating <dfn>golden datasets</dfn> (sets of checked right answers) or security audits.</li>
+    <li><b>Then distill.</b> Distill those results into a fast, linear model for real-time interaction. Distilling means training a smaller model on the bigger system's outputs.</li>
+  </ol>
+  <div id="w-cost"></div>
+  <div class="box" data-activity>
+    <h4>Try it: the cost of one tree</h4>
+    <p class="sub">The defaults match the guide: 3 branches, depth 5, and 30 calls costing about $0.50 and 30 seconds, which works out to about 1 second and $0.0167 per call. Change any number.</p>
+    <div class="row"><label>Branches kept per level</label><input type="range" id="tc-b" min="1" max="6" value="3"><span class="val" id="tc-b-v"></span></div>
+    <div class="row"><label>Depth</label><input type="range" id="tc-d" min="1" max="8" value="5"><span class="val" id="tc-d-v"></span></div>
+    <div class="row"><label>Seconds per call (calls run one after another)</label><input type="number" id="tc-s" value="1" step="0.5"></div>
+    <div class="row"><label>Cost per call ($)</label><input type="number" id="tc-c" value="0.0167" step="0.001"></div>
+    <div class="stats"><div class="stat"><div class="v" id="tc-1"></div><div class="l">calls with pruning</div></div><div class="stat"><div class="v" id="tc-2"></div><div class="l">paths with no pruning</div></div><div class="stat"><div class="v" id="tc-3"></div><div class="l">latency</div></div><div class="stat"><div class="v" id="tc-4"></div><div class="l">cost per query</div></div></div>
+    <div class="say" id="tc-say"></div>
+  </div>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">Without pruning, how many full paths does 3 branches to depth 5 have?</div></div><div class="back">3 × 3 × 3 × 3 × 3 = 3⁵ = 243 paths. Pruning down to 3 per level is what keeps it near 30 calls.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">Where does ToT still make sense?</div></div><div class="back">High-stakes offline work, such as golden datasets or security audits, distilled into a fast model for real time.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="2"><div class="q">3 branches, depth 5, one proposal and one evaluation per branch per level. How many calls?</div>
+    <button class="opt">8</button><button class="opt">15</button><button class="opt">30</button><button class="opt">243</button>
+    <div class="fb">3 × 5 = 15 branch-levels, × 2 calls each = 30.</div></div>
+</div></section>
+<section class="qcard" id="q3" data-q="3">
+<div class="qhead"><span class="qn">Q3</span><h3>Do you still need explicit ToT when the model is already a reasoning model?</h3></div>
+<div class="qbody">
+  <div class="think">What can an outside loop give you that one high-effort call cannot?<br><button class="reveal">Show the answer outline</button>
+    <div class="ans">Usually not for the search itself. Build explicit search only for an external verifier the model cannot run, or for diversity and auditability. Check cost per solved task.</div></div>
+  <h4>The answer, step by step</h4>
+  <ol class="bs">
+    <li><b>Usually not for the search itself.</b> A reasoning model at higher effort already explores and backtracks internally.</li>
+    <li><b>Simpler and cheaper.</b> One call at <code>high</code> effort is simpler, and often cheaper, than 30 orchestrated calls.</li>
+    <li><b>Case 1, an external verifier.</b> Build explicit search when a verifier exists that the model cannot run, such as a proprietary test harness or a solver. The verifier's signal beats the model's self-assessment.</li>
+    <li><b>Case 2, diversity and auditability.</b> Build it when you need independent samples that you can score, compare and log.</li>
+    <li><b>The cost check.</b> Measure cost per solved task instead of per call.</li>
+  </ol>
+  <h4>Follow-ups interviewers ask</h4>
+  <div class="cards two">
+    <div class="flip"><div class="front"><div class="t">One high-effort call costs $0.20 and solves 90%; a 30-call tree costs $0.50 and solves 95% (example values). Cost per solved task?</div></div><div class="back">$0.20 ÷ 0.90 = $0.22 against $0.50 ÷ 0.95 = $0.53. The single call is cheaper per solved task.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">What controls a reasoning model’s internal search?</div></div><div class="back">The effort setting.</div><span class="hint">click</span></div>
+  </div>
+  <div class="mcq check" data-ans="0"><div class="q">Which is a good reason to keep explicit ToT on a reasoning model?</div>
+    <button class="opt">A proprietary test harness the model cannot run</button><button class="opt">Lower latency</button><button class="opt">Fewer calls</button><button class="opt">The model cannot reason</button>
+    <div class="fb">An external verifier’s signal beats the model’s self-assessment.</div></div>
+</div></section>
+
+  <h2 id="quiz">6. Quiz <span class="score" id="quiz-score"></span></h2>
+  <div id="quiz"></div>
+  <h2 id="summary">Summary</h2>
+  <div class="summary"><ul>
+    <li>ToT branches, grades and backtracks; CoT follows one path and suffers from commitment bias.</li>
+    <li>The loop is propose, evaluate, search (BFS or DFS), with pruning below a threshold.</li>
+    <li>A deterministic evaluator such as tests, a type checker, a solver or a game engine makes backtracking reliable.</li>
+    <li>Search can be best-of-N, self-consistency voting or MCTS. Reasoning models now search internally, controlled by effort.</li>
+    <li>On ARC-AGI-3 the harness moved scores by 16 to 43 points, so keep the reasoning state between steps first.</li>
+    <li>A 3-branch, depth-5 tree costs 30+ calls, about 30 seconds and $0.50, so use it offline and distill.</li></ul></div>
+  <h2 id="refs">References</h2>
+  <ul class="refs">
+    <li>Yao et al. "Tree of Thoughts: Deliberate Problem Solving with Large Language Models" (2023)</li>
+    <li>Hao et al. "Reasoning with Language Model is Planning with World Model" (RAP, 2023)</li>
+    <li>Wang et al. "Self-Consistency Improves Chain of Thought Reasoning in Language Models" (2023)</li>
+    <li>Silver et al. "Mastering the Game of Go without Human Knowledge" (MCTS inspiration)</li>
+    <li><a href="https://arcprize.org/leaderboard">ARC Prize leaderboard</a> and <a href="https://arcprize.org/blog/arc-prize-2026-results-analysis">2026 results analysis</a> (December 2026)</li>
+  </ul>
+  <p>Next: <a href="05-context-engineering.html">Context Engineering</a> · Previous: <a href="03-chain-of-thought.html">Chain-of-Thought</a></p>
+</div>
+<script id="py-tot" type="text/plain">
+import itertools, random
+from functools import lru_cache
+
+OPS = [("+", lambda a, b: a + b), ("-", lambda a, b: a - b),
+       ("*", lambda a, b: a * b), ("/", lambda a, b: a / b if b else None)]
+
+@lru_cache(None)
+def solvable(nums):                       # deterministic evaluator
+    if len(nums) == 1:
+        return abs(nums[0] - 24) < 1e-6
+    for i, j in itertools.permutations(range(len(nums)), 2):
+        rest = [n for k, n in enumerate(nums) if k not in (i, j)]
+        for _, f in OPS:
+            r = f(nums[i], nums[j])
+            if r is not None and solvable(tuple(sorted(rest + [r]))):
+                return True
+    return False
+
+def remaining(problem, state):
+    nums = list(problem)
+    for a, op, b, r in state:
+        nums.remove(a); nums.remove(b); nums.append(r)
+    return nums
+
+rng = random.Random(0)
+def propose(problem, state, k=3):         # stand-in for an LLM proposer
+    nums = remaining(problem, state)
+    moves = set()
+    for i, j in itertools.permutations(range(len(nums)), 2):
+        for sym, f in OPS:
+            r = f(nums[i], nums[j])
+            if r is not None and r >= 0 and r == int(r):
+                moves.add((nums[i], sym, nums[j], int(r)))
+    moves = sorted(moves)
+    rng.shuffle(moves)
+    return moves[:k]
+
+def evaluate(problem, state):
+    return 1.0 if solvable(tuple(sorted(remaining(problem, state)))) else 0.0
+
+# The guide's function, unchanged
+def tree_of_thought(problem, propose, evaluate, depth=3, breadth=3, threshold=0.5):
+    frontier = [[]]  # each state is the list of thoughts so far
+    for _ in range(depth):
+        candidates = []
+        for state in frontier:
+            for thought in propose(problem, state, k=breadth):
+                new_state = state + [thought]
+                score = evaluate(problem, new_state)
+                if score >= threshold:  # below threshold: prune (backtrack)
+                    candidates.append((score, new_state))
+        candidates.sort(key=lambda c: c[0], reverse=True)
+        frontier = [state for _, state in candidates[:breadth]]
+        if not frontier:
+            return None  # every branch was pruned
+    return frontier[0]
+
+problem = (4, 9, 10, 13)
+for seed in range(10):
+    rng.seed(seed)
+    calls = {"propose": 0, "evaluate": 0}
+    def p(*a, **kw): calls["propose"] += 1; return propose(*a, **kw)
+    def e(*a): calls["evaluate"] += 1; return evaluate(*a)
+    path = tree_of_thought(problem, p, e, breadth=5)
+    text = "None (every branch pruned)" if path is None else "  ".join(f"{a}{o}{b}={r}" for a, o, b, r in path)
+    print(f"seed {seed}: {text}   calls {calls}")
+</script>
+<script>
+/* ================= shared helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const fmt=(n,d=0)=>Number(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+const SPEEDS=[['Slow',4200],['Normal',2600],['Fast',1300]];
+function makeWidget(id,title,W,H,slides){
+  const root=document.getElementById(id); root.className='wrap'; root.dataset.activity='';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next or Play, or press the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work"></div></div><div class="caption"></div>
+   <footer><span><button class="restart">&#8635; Start again</button> <button class="play">&#9654; Play</button> <select class="speed" aria-label="Play speed">${SPEEDS.map(([l,ms])=>`<option value="${ms}"${l==='Normal'?' selected':''}>${l}</option>`).join('')}</select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0,timer=null;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${s.svg.replace(/#AHH\)/g,'#ahh-'+id+')').replace(/#AH\)/g,'#ah-'+id+')')}</svg>`;
+    q('.work').innerHTML=s.panel||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  function stop(){if(timer)clearInterval(timer);timer=null;q('.play').innerHTML='&#9654; Play'}
+  function tick(){show(cur+1);if(cur>=slides.length-1)stop()}
+  function play(){if(cur>=slides.length-1)show(0);q('.play').innerHTML='&#10074;&#10074; Pause';timer=setInterval(tick,+q('.speed').value)}
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1),stop,get cur(){return cur},get n(){return slides.length},get playing(){return !!timer}};
+  q('.next').onclick=()=>{ACTIVE.w=api;stop();show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;stop();show(cur-1)};q('.restart').onclick=()=>{stop();show(0)};
+  q('.play').onclick=()=>{ACTIVE.w=api;timer?stop():play()};
+  q('.speed').onchange=()=>{if(timer){clearInterval(timer);timer=setInterval(tick,+q('.speed').value)}};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0); root._api=api; return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+/* ================= SVG drawing helpers ================= */
+function box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"${o.dash?' stroke-dasharray="5 4"':''}/>`;
+  const lh=o.lh||14,y0=o.top?y+16:y+h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${i===0?(o.fs||12):(o.fs2||11)}" font-weight="${i===0?600:400}" fill="${o.color||'#222'}">${esc(l)}</text>`});
+  return t+'</g>'}
+function region(x,y,w,h,title,hot,o={}){return `<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${o.fill||'none'}" stroke="${hot?'#e91e63':(o.stroke||'#bbb')}" stroke-dasharray="4 4" stroke-width="${hot?2:1}"/><text x="${x+8}" y="${y+15}" font-size="11" fill="${hot?'#e91e63':'#777'}" font-weight="600">${esc(title)}</text></g>`}
+function arrow(x1,y1,x2,y2,hot,dash){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+function pathArrow(d,hot,dash){return `<path d="${d}" fill="none" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+function label(x,y,t,o={}){return `<text x="${x}" y="${y}" font-size="${o.fs||12}" fill="${o.hot?'#e91e63':(o.fill||'#444')}" font-weight="${o.bold||o.hot?600:400}" text-anchor="${o.anchor||'start'}" class="${o.hot?'pop':''}">${o.raw?t:esc(t)}</text>`}
+// horizontal bar: grows from the left when hot
+function hbar(x,y,w,h,frac,hot,color){const ww=Math.max(0,Math.min(1,frac))*w;return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f1f1f5"/><rect x="${x}" y="${y}" width="${ww}" height="${h}" rx="3" fill="${hot?'#e91e63':(color||'#7e57c2')}" class="${hot?'grow':''}"/>`}
+// vertical bar: grows from the bottom when hot
+function vbar(x,base,w,hgt,hot,color){return `<rect x="${x}" y="${base-hgt}" width="${w}" height="${Math.max(0,hgt)}" rx="3" fill="${hot?'#e91e63':(color||'#7e57c2')}" class="${hot?'growv':''}"/>`}
+function cell(x,y,w,h,t,hot,o={}){return `<g class="${hot?(o.fly?'fly':'pop'):''}"${o.fly?` style="--dx:${o.fly[0]}px;--dy:${o.fly[1]}px"`:''}><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${hot?'#ffc9de':(o.fill||'#f5f3ff')}" stroke="${hot?'#e91e63':(o.stroke||'#9c8fe0')}" stroke-width="${hot?2:1}" rx="${o.rx||0}"/><text x="${x+w/2}" y="${y+h/2+4}" text-anchor="middle" font-family="${o.mono===false?'inherit':'Menlo,monospace'}" font-size="${o.fs||11.5}" fill="#222">${esc(t)}</text></g>`}
+/* flow walkthrough: nodes appear step by step. N: key->[x,y,w,h,lines,opts]; R: key->[x,y,w,h,title]; E: key->[x1,y1,x2,y2] | 'M..path' (prefix '~' for dashed) */
+function flowWalk(id,title,W,H,N,E,steps,R={}){const on=new Set();const slides=[];
+  steps.forEach(st=>{(st.add||[]).forEach(k=>on.add(k));(st.drop||[]).forEach(k=>on.delete(k));const hot=new Set(st.hot||st.add||[]);let g='';
+    on.forEach(k=>{if(R[k]){const [x,y,w,h,t,o]=R[k];g+=region(x,y,w,h,t,hot.has(k),o||{})}});
+    on.forEach(k=>{if(E[k]){let e=E[k],dash=false;if(typeof e==='string'&&e[0]==='~'){dash=true;e=e.slice(1)}if(Array.isArray(e)&&e[4]==='~')dash=true;g+=typeof e==='string'?pathArrow(e,hot.has(k),dash):arrow(e[0],e[1],e[2],e[3],hot.has(k),dash)}});
+    on.forEach(k=>{if(N[k]){const [x,y,w,h,l,o]=N[k];g+=box(x,y,w,h,l,hot.has(k),o||{})}});
+    if(st.extra)g+=st.extra;slides.push({svg:g,caption:st.c,panel:st.p})});
+  return makeWidget(id,title,W,H,slides)}
+// builder for custom walkthroughs: snap(caption,hot,panel) copies the state
+function builder(){const S={};const out=[];return {S,out,snap(caption,hot,panel){out.push({S:JSON.parse(JSON.stringify(S)),caption,hot:new Set(hot||[]),panel})}}}
+function buildWalk(id,title,W,H,b,render){return makeWidget(id,title,W,H,b.out.map(s=>({svg:render(s.S,s.hot),caption:s.caption,panel:s.panel})))}
+const T=(rows,hotRow)=>`<table>${rows.map((r,i)=>`<tr class="${i===hotRow?'hot':''}">${r.map((c,j)=>i===0&&rows.header!==false?`<th>${c}</th>`:`<td class="${j>0&&/^[\d$~≈.,×%\-\s]+/.test(String(c))?'num':''}">${c}</td>`).join('')}</tr>`).join('')}</table>`;
+const P=(h,body)=>`<h3>${h}</h3>${body}`;
+const F=(lines,hotIdx)=>lines.map((t,i)=>`<div class="f${hotIdx==='*'||(hotIdx||[]).includes(i)?' hot':''}">${t}</div>`).join('');
+/* ================= page-wide interactive basics ================= */
+function initBasics(PAGE_KEY){
+  const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+  window.markDone=function(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}};
+  document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,select'))markDone(e.target)});
+  document.addEventListener('input',e=>markDone(e.target));
+  $$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+  $$('.tabs').forEach(root=>{const bs=$$(':scope>.tabbar button',root),ps=$$(':scope>.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})});
+  $$('.think .reveal').forEach(b=>b.onclick=()=>b.closest('.think').classList.toggle('on'));
+  // inline one-question checks: <div class="mcq check" data-ans="i"> with .opt buttons and .fb
+  $$('.mcq.check').forEach(d=>{const ans=+d.dataset.ans,fb=d.querySelector('.fb'),why=fb.innerHTML;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');fb.innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why})});
+  // sortable + filterable tables
+  $$('table.sortable').forEach(t=>{const ths=$$('th',t.rows[0]);let dir={};
+    ths.forEach((th,c)=>th.onclick=()=>{const rows=[...t.rows].slice(1);dir[c]=!dir[c];const key=r=>{const v=r.cells[c].dataset.v??r.cells[c].textContent;const n=parseFloat(String(v).replace(/[^0-9.\-]/g,''));return isNaN(n)?String(v).toLowerCase():n};
+      rows.sort((a,b)=>{const x=key(a),y=key(b);return (x>y?1:x<y?-1:0)*(dir[c]?1:-1)});rows.forEach(r=>t.tBodies[0].appendChild(r))})});
+  $$('input.filter').forEach(inp=>inp.addEventListener('input',()=>{const t=document.getElementById(inp.dataset.for);const v=inp.value.trim().toLowerCase();let n=0;
+    [...t.rows].slice(1).forEach(r=>{const hit=!v||r.textContent.toLowerCase().includes(v);r.classList.toggle('hide',!hit);if(hit)n++});const c=document.getElementById(inp.dataset.for+'-n');if(c)c.textContent=v?`${n} of ${t.rows.length-1} rows match`:''}));
+  // question cards + "mark as understood" saved in localStorage
+  const KEY='sg-'+PAGE_KEY+'-understood';let und=[];try{und=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){und=[]}
+  const cards=$$('.qcard');
+  cards.forEach(c=>{const n=c.dataset.q;const h=c.querySelector('.qhead');h.insertAdjacentHTML('beforeend','<span class="tog">open ▾</span>');
+    h.onclick=()=>{c.classList.toggle('open');h.querySelector('.tog').textContent=c.classList.contains('open')?'close ▴':'open ▾'};
+    const btn=document.createElement('button');btn.className='understood-btn';c.querySelector('.qbody').appendChild(btn);
+    btn.onclick=()=>{const i=und.indexOf(n);if(i<0)und.push(n);else und.splice(i,1);try{localStorage.setItem(KEY,JSON.stringify(und))}catch(e){}paint()}});
+  function paint(){cards.forEach(c=>{const on=und.includes(c.dataset.q);c.classList.toggle('understood',on);c.querySelector('.understood-btn').textContent=on?'✓ Understood (click to undo)':'Mark as understood'});
+    const u=$('#und-n');if(u)u.textContent=cards.filter(c=>und.includes(c.dataset.q)).length}
+  paint();
+  if(location.hash){const c=document.getElementById(location.hash.slice(1));if(c&&c.classList.contains('qcard')){c.classList.add('open');setTimeout(()=>c.scrollIntoView(),0)}}
+}
+// multiple-choice quiz: Q = [[question, [options], answerIndex, why], ...]
+function quiz(rootSel,scoreSel,Q){let right=0,done=0;const root=$(rootSel);
+  Q.forEach(([q,opts,ans,why],qi)=>{const d=document.createElement('div');d.className='mcq';d.innerHTML=`<div class="q">${qi+1}. ${q}</div>`+opts.map(o=>`<button class="opt">${o}</button>`).join('')+`<div class="fb"></div>`;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');done++;if(i===ans)right++;b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');
+      d.querySelector('.fb').innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;$(scoreSel).textContent=`(${right} of ${done} right)`});root.appendChild(d)})}
+// sort / classify game: items = [[html, answerIndex, why], ...], choices = button labels
+function classify(rootSel,scoreSel,choices,items){let right=0,done=0;const root=$(rootSel);
+  items.forEach(([t,ans,why])=>{const d=document.createElement('div');d.className='item';d.innerHTML=`<div class="top"><span>${t}</span><span class="btns">${choices.map(c=>`<button>${c}</button>`).join('')}</span></div><div class="why"></div>`;
+    $$('button',d).forEach((b,i)=>b.onclick=()=>{if(d.dataset.a)return;d.dataset.a=1;done++;const ok=i===ans;if(ok)right++;d.classList.add(ok?'right':'wrong');b.style.fontWeight='700';
+      d.querySelector('.why').innerHTML=(ok?'✅ Right. ':`❌ The answer is "${choices[ans]}". `)+why;$(scoreSel).textContent=`${right} of ${done} right`});root.appendChild(d)})}
+// slider helper: wire inputs to a value label (id+'-v') and a recompute function
+function sliders(ids,fmtv,up){function run(){ids.forEach(id=>{const v=document.getElementById(id+'-v');if(v)v.textContent=fmtv[id]?fmtv[id](+document.getElementById(id).value):document.getElementById(id).value});up()}
+  ids.forEach(id=>document.getElementById(id).addEventListener('input',run));run();return run}
+/* ================= Python in the browser ================= */
+let PY=null,PYLOAD=null;
+function loadPy(out){if(PY)return Promise.resolve(PY);if(PYLOAD)return PYLOAD;out.textContent='Loading Python in your browser. The first time takes 10 to 20 seconds…';
+  PYLOAD=(async()=>{await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+    PY=await loadPyodide();return PY})();return PYLOAD}
+function initCode(){$$('.code').forEach(el=>{const src=document.getElementById(el.dataset.src).textContent.replace(/^\n/,'');
+  el.innerHTML=`<div class="bar"><span>${el.dataset.name||'main.py'} · Python 3</span><span><button class="reset">Reset</button> <button class="run primary">Run</button></span></div><textarea spellcheck="false" rows="${el.dataset.rows||src.split('\n').length+1}"></textarea><pre class="out">Press Run to see the output.</pre>`;
+  const ta=el.querySelector('textarea'),out=el.querySelector('.out'),run=el.querySelector('.run');ta.value=src;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  el.querySelector('.reset').onclick=()=>{ta.value=src;out.textContent='Press Run to see the output.'};
+  run.onclick=async()=>{run.disabled=true;try{const p=await loadPy(out);let buf='';p.setStdout({batched:t=>{buf+=t+'\n'}});p.setStderr({batched:t=>{buf+=t+'\n'}});out.textContent='Running…';
+    try{await p.runPythonAsync(ta.value)}catch(err){buf+=String(err.message||err)}out.textContent=buf||'(no output)'}catch(err){out.textContent=String(err.message||err)}run.disabled=false}})}
+
+
+</script>
+<script>
+/* ===== W1 chain vs tree ===== */
+(function(){
+ const N={root:[200,14,140,36,['4, 9, 10, 13'],{fill:'#e3f2fd',stroke:'#64b5f6'}],
+  c1:[20,80,150,40,['Chain: 4 + 9 = 13','left: 10, 13, 13'],{fill:'#fff',stroke:'#bbb'}],
+  c2:[20,150,150,40,['13 + 13 = 26','left: 10, 26'],{fill:'#fff',stroke:'#bbb'}],
+  c3:[20,220,150,40,['26 − 10 = 16','not 24'],{fill:'#fdf1f1',stroke:'#e57373'}],
+  t1:[200,80,110,40,['4 + 9 = 13','impossible'],{fill:'#fdf1f1',stroke:'#e57373'}],
+  t2:[320,80,110,40,['10 − 4 = 6','possible'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  t3:[440,80,110,40,['13 − 9 = 4','possible'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  u2:[320,150,110,40,['13 − 9 = 4','left: 6, 4'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  u3:[440,150,110,40,['10 − 4 = 6','left: 4, 6'],{fill:'#e8f5e9',stroke:'#43a047'}],
+  w2:[320,220,110,40,['6 × 4 = 24','solved'],{fill:'#c8e6c9',stroke:'#2e7d32'}],
+  w3:[440,220,110,40,['4 × 6 = 24','solved'],{fill:'#c8e6c9',stroke:'#2e7d32'}],
+  x:[200,130,110,22,['✗ pruned'],{fill:'#fff',stroke:'#e57373',fs:11}],
+  lc:[20,270,150,18,['Chain: one path'],{fill:'none',stroke:'none',color:'#777'}],
+  lt:[200,270,350,18,['Tree: branches + evaluator'],{fill:'none',stroke:'none',color:'#777'}]};
+ const E={a1:[220,50,95,78],a2:[95,120,95,148],a3:[95,190,95,218],b1:[255,50,255,78],b2:[290,50,375,78],b3:[320,50,495,78],d2:[375,120,375,148],d3:[495,120,495,148],f2:[375,190,375,218],f3:[495,190,495,218]};
+ const R={rc:[10,66,170,228,''],rt:[190,66,370,228,'']};
+ flowWalk('w-tree','Game of 24: a chain commits, a tree backtracks',570,305,N,E,[
+  {add:['root'],c:'The puzzle: use 4, 9, 10 and 13 once each with + − × ÷ to make 24.'},
+  {add:['rc','lc','c1','a1'],c:'A chain picks one first step and commits to it. Here it starts with 4 + 9 = 13, leaving 10, 13 and 13.',hot:['c1','a1']},
+  {add:['c2','a2'],c:'It keeps building on that step: 13 + 13 = 26. Commitment bias means it does not question step 1.'},
+  {add:['c3','a3'],c:'It ends at 26 − 10 = 16. The first step was already a dead end, so every later step was wasted. That is a cascade.',p:P('Why step 1 failed','<p>The solver confirms that 10, 13, 13 cannot make 24 in any way.</p>')},
+  {add:['rt','lt','b1','b2','b3','t1','t2','t3'],c:'A tree proposes 3 first steps instead of 1.',hot:['t1','t2','t3','b1','b2','b3']},
+  {c:'The evaluator grades each one. 4 + 9 = 13 is impossible; 10 − 4 = 6 and 13 − 9 = 4 can still reach 24.',hot:['t1','t2','t3'],p:P('Evaluator verdicts',F(['4 + 9 → 10, 13, 13: impossible','10 − 4 → 6, 9, 13: possible','13 − 9 → 4, 4, 10: possible'],'*'))},
+  {add:['x'],c:'The impossible branch is pruned at step 1. The tree backtracks before wasting more steps on it.'},
+  {add:['u2','d2'],c:'From 6, 9, 13, the next step 13 − 9 = 4 leaves 6 and 4.'},
+  {add:['u3','d3'],c:'From 4, 4, 10, the next step 10 − 4 = 6 leaves 4 and 6.'},
+  {add:['w2','f2','w3','f3'],c:'Both live branches finish: 6 × 4 = 24. The answer is (10 − 4) × (13 − 9) = 24.',p:P('Solution',F(['(10 − 4) × (13 − 9)','= 6 × 4 = 24'],'*'))},
+  {c:'The tree made more calls than the chain, but it found the answer because a reliable evaluator cut the dead end early.',hot:['x','t1']}
+ ],R)})();
+/* ===== W2 loop trace ===== */
+(function(){const code=['frontier = [[]]','for _ in range(depth):','    candidates = []','    for state in frontier:','        for thought in propose(problem, state, k=breadth):','            new_state = state + [thought]','            score = evaluate(problem, new_state)','            if score >= threshold:','                candidates.append((score, new_state))','    candidates.sort(..., reverse=True)','    frontier = [... candidates[:breadth]]','    if not frontier: return None','return frontier[0]'];
+ const b=builder(),S=b.S;S.front=[];S.cand=[];S.lv=0;
+ function render(s,hot){let g=label(20,20,'Level '+s.lv+' of 3 · breadth 3 · threshold 0.5',{fs:12,bold:true});
+  g+=label(20,46,'frontier (live paths)',{fs:11.5,fill:'#777'});s.front.forEach((t,i)=>{g+=cell(20,54+i*30,230,26,t,hot.has('f'),{mono:false,fill:'#e3f2fd',stroke:'#64b5f6',fs:11})});
+  g+=label(270,46,'candidates (score)',{fs:11.5,fill:'#777'});s.cand.forEach((c,i)=>{const [t,sc]=c;g+=cell(270,54+i*30,230,26,t+'   → '+sc,hot.has('c'+i),{mono:false,fill:sc>=0.5?'#e8f5e9':'#fdf1f1',stroke:sc>=0.5?'#43a047':'#e57373',fs:11})});
+  if(s.res)g+=cell(20,300,480,30,s.res,hot.has('res'),{mono:false,fill:'#c8e6c9',stroke:'#2e7d32',fs:12});return g}
+ const codeP=(i,extra)=>P('Code line','<pre>'+code.map((l,j)=>j===i?'<span style="background:#e91e63;color:#fff">'+esc(l)+'</span>':esc(l)).join('\n')+'</pre>'+(extra||''));
+ S.front=['[ ] (empty path)'];b.snap('The frontier starts as one empty path: no thoughts yet.',['f'],codeP(0));
+ S.lv=1;b.snap('Level 1 begins. The candidate list starts empty.',[],codeP(2));
+ S.cand=[['4 + 9 = 13',0]];b.snap('The proposer suggests a first thought, 4 + 9 = 13. The evaluator scores it 0.0: 24 is no longer reachable.',['c0'],codeP(6));
+ b.snap('0.0 is below the threshold 0.5, so this path is pruned. It is never added to the candidates.',['c0'],codeP(7,'<p>Shown in red: pruned.</p>'));
+ S.cand=[['4 + 9 = 13',0],['10 − 4 = 6',1],['13 − 9 = 4',1]];b.snap('The other two thoughts, 10 − 4 = 6 and 13 − 9 = 4, score 1.0 and are added.',['c1','c2'],codeP(8));
+ S.front=['10 − 4 = 6','13 − 9 = 4'];S.cand=[];b.snap('Sort by score and keep the best 3. Only 2 survived, so the new frontier has 2 paths.',['f'],codeP(10));
+ S.lv=2;S.cand=[['6: 13 − 9 = 4',1],['6: 9 + 6 = 15',0],['6: 13 + 6 = 19',0],['4: 10 − 4 = 6',1],['4: 4 × 4 = 16',0],['4: 10 + 4 = 14',0]];b.snap('Level 2: each live path gets 3 proposals. The evaluator keeps 2 of the 6.',['c0','c3'],codeP(6,F(['6, 9, 13 → 13 − 9 = 4 → 6, 4: possible','4, 4, 10 → 10 − 4 = 6 → 4, 6: possible','the other 4 leave 13,15 · 9,19 · 10,16 · 4,14: impossible'],'*')));
+ S.front=['10 − 4 = 6, 13 − 9 = 4','13 − 9 = 4, 10 − 4 = 6'];S.cand=[];b.snap('The frontier now holds 2 paths of 2 thoughts each.',['f'],codeP(10));
+ S.lv=3;S.cand=[['6 × 4 = 24',1],['6 + 4 = 10',0],['6 − 4 = 2',0],['4 × 6 = 24',1],['4 + 6 = 10',0],['6 − 4 = 2',0]];b.snap('Level 3: the last step. Only the moves that make 24 score 1.0.',['c0','c3'],codeP(6));
+ S.front=['… 6 × 4 = 24','… 4 × 6 = 24'];S.cand=[];b.snap('The frontier is not empty, so the function does not return None.',['f'],codeP(11));
+ S.res='Answer: 10 − 4 = 6, 13 − 9 = 4, 6 × 4 = 24';b.snap('After the last level it returns frontier[0], the best path: (10 − 4) × (13 − 9) = 24.',['res'],codeP(12));
+ b.snap('Count the work: 3 + 6 + 6 = 15 evaluations on 4 numbers. Every call to a model costs time and money, which is the drawback in interview question 2.',['res'],P('Calls',F(['level 1: 3 evaluations','level 2: 2 paths × 3 = 6','level 3: 2 paths × 3 = 6','total: 15'],'*')));
+ buildWalk('w-loop','The ToT loop, line by line',520,340,b,render)})();
+classify('#bd','#bd-score',['BFS','DFS'],[
+ ['You want to compare all options at each level before going deeper, as the guide’s code does.',0,'Breadth-first looks at every branch one level at a time.'],
+ ['Memory is tight, and you want to follow one promising branch to the end before trying another.',1,'Depth-first keeps only the current path.'],
+ ['Planning the first move of a strategy, where you want the best few options side by side.',0,'BFS keeps a frontier of the best few.'],
+ ['A maze where you must reach some exit and backtrack only at dead ends.',1,'DFS goes deep and backtracks when blocked.']]);
+classify('#ev','#ev-score',['Deterministic','Self-grading'],[
+ ['Running the project’s unit tests on the proposed code.',0,'Same input, same verdict.'],
+ ['Asking the same model “Does this step look right?”',1,'It inherits the blind spots that produced the error.'],
+ ['A type checker run on the patch.',0,'Deterministic.'],
+ ['A constraint solver that checks a schedule.',0,'Deterministic.'],
+ ['A game engine that says whether a move is legal.',0,'Deterministic.'],
+ ['The proposer model scoring its own branches from 1 to 10.',1,'An LLM grading its own branches.']]);
+/* ===== best-of-N / voting ===== */
+(function(){function C(n,k){let r=1;for(let i=1;i<=k;i++)r=r*(n-k+i)/i;return r}
+ sliders(['bn-p','bn-n'],{'bn-p':v=>v+'%'},function(){const p=+$('#bn-p').value/100,n=+$('#bn-n').value;
+  const best=1-Math.pow(1-p,n);let vote=0;for(let k=0;k<=n;k++){const pr=C(n,k)*Math.pow(p,k)*Math.pow(1-p,n-k);if(2*k>n)vote+=pr;else if(2*k===n)vote+=pr/2}
+  $('#bn-bars').innerHTML=`<div class="br"><span>One sample</span><span class="track"><i class="grey" style="width:${p*100}%"></i></span><span>${fmt(p*100,1)}%</span></div><div class="br"><span>Best-of-${n} with a verifier</span><span class="track"><i class="alt" style="width:${best*100}%"></i></span><span>${fmt(best*100,1)}%</span></div><div class="br"><span>Majority vote of ${n}</span><span class="track"><i style="width:${vote*100}%"></i></span><span>${fmt(vote*100,1)}%</span></div>`;
+  const s=$('#bn-say');s.className='say'+(vote<p?' bad':'');
+  s.innerHTML=`Best-of-${n}: 1 − (1 − ${fmt(p,2)})<sup>${n}</sup> = <b>${fmt(best*100,1)}%</b>, for ${n} calls. Majority vote: the chance that more than half of ${n} samples are right = <b>${fmt(vote*100,1)}%</b>. `+(vote<p?'When one sample is right less than half the time, a vote makes things worse, because the common wrong answer wins. A verifier does not have that problem.':'When one sample is right more than half the time, voting improves on a single sample.')})})();
+/* ===== W3 ARC ===== */
+(function(){const b=builder(),S=b.S;S.n=0;S.g=0;const D=[['GPT-6.2 Astra',70.3,100.0],['Claude Fable 5.2',81.2,97.7],['GPT-6.2 Sol',54.9,98.2]];
+ function render(s,hot){let g=label(20,20,'ARC-AGI-3, same model and test set, two harnesses (read Dec 16, 2026)',{fs:11.5,fill:'#777'});
+  for(let i=0;i<s.n;i++){const [m,a,c]=D[i],y=44+i*92;g+=label(20,y,m,{fs:12.5,bold:true});
+   g+=label(20,y+22,'Standard',{fs:11.5})+hbar(110,y+10,330,18,a/100,hot.has('a'+i),'#90a4ae')+label(450,y+24,a.toFixed(1)+'%',{fs:12,hot:hot.has('a'+i)});
+   if(s.g>i||hot.has('c'+i)||s.g>=0&&s.cc>i)g+=label(20,y+48,'Adapter',{fs:11.5})+hbar(110,y+36,330,18,c/100,hot.has('c'+i),'#26a69a')+label(450,y+50,c.toFixed(1)+'%',{fs:12,hot:hot.has('c'+i)});
+   if(s.g>i)g+=label(110,y+72,'gap: '+c.toFixed(1)+' − '+a.toFixed(1)+' = '+(c-a).toFixed(1)+' points',{fs:12,bold:true,hot:hot.has('g'+i)})}
+  return g}
+ S.cc=0;b.snap('Each model on the ARC-AGI-3 board runs twice. The first run uses ARC Prize’s minimal Standard harness.',[]);
+ S.n=1;b.snap('GPT-6.2 Astra on the Standard harness: 70.3%.',['a0']);
+ S.cc=1;b.snap('On the provider adapter, which carries the model’s reasoning state between moves: 100.0%.',['c0']);
+ S.g=1;b.snap('Gap: 100.0 − 70.3 = 29.7 points, from the harness alone.',['g0']);
+ S.n=2;b.snap('Claude Fable 5.2 on the Standard harness: 81.2%.',['a1']);
+ S.cc=2;b.snap('On the provider adapter: 97.7%.',['c1']);
+ S.g=2;b.snap('Gap: 97.7 − 81.2 = 16.5 points.',['g1']);
+ S.n=3;b.snap('GPT-6.2 Sol on the Standard harness: 54.9%.',['a2']);
+ S.cc=3;b.snap('On the provider adapter: 98.2%.',['c2']);
+ S.g=3;b.snap('Gap: 98.2 − 54.9 = 43.3 points, the largest of the three.',['g2']);
+ b.snap('So the same model scores 16 to 43 points apart depending on the harness. Make sure the reasoning survives between steps before adding an outer search loop.',['g0','g1','g2']);
+ buildWalk('w-arc','The harness can move the score as much as the model',500,330,b,render)})();
+/* ===== W4 call counting (in Q2) ===== */
+(function(){const b=builder(),S=b.S;S.lv=0;S.show=0;
+ function render(s,hot){let g=label(20,20,'3 branches kept per level, one proposal + one evaluation per branch per level',{fs:11.5,fill:'#777'});
+  for(let l=0;l<5;l++){const y=40+l*44;g+=label(20,y+22,'level '+(l+1),{fs:12,bold:true,hot:hot.has('l'+l)});
+   for(let k=0;k<3;k++){const x=90+k*70;if(l<s.lv){g+=cell(x,y+6,30,26,'P',hot.has('l'+l),{fill:'#e3f2fd',stroke:'#64b5f6'})+cell(x+32,y+6,30,26,'E',hot.has('l'+l),{fill:'#fff3e0',stroke:'#ffb74d'})}else g+=`<rect x="${x}" y="${y+6}" width="62" height="26" fill="#fafafa" stroke="#eee"/>`}
+   if(l<s.lv)g+=label(310,y+24,'calls so far: '+((l+1)*6),{fs:12,hot:hot.has('l'+l)})}
+  if(s.show>=1)g+=label(20,276,'30 calls × ~1 s = ~30 s',{fs:12.5,bold:true,hot:hot.has('t')});
+  if(s.show>=2)g+=label(20,298,'30 calls × ~$0.0167 = ~$0.50',{fs:12.5,bold:true,hot:hot.has('m')});
+  if(s.show>=3)g+=label(20,320,'No pruning: 3⁵ = 243 full paths',{fs:12.5,bold:true,hot:hot.has('x')});
+  return g}
+ b.snap('Count the calls for a tree with 3 branches and depth 5. P is one proposal call and E is one evaluation call.',[]);
+ for(let l=0;l<5;l++){S.lv=l+1;b.snap(l===0?'Level 1: 3 branches, each needs a proposal and an evaluation: 3 × 2 = 6 calls.':`Level ${l+1}: another 6 calls, so ${(l+1)*6} in total.`,['l'+l])}
+ S.show=1;b.snap('That is 3 × 5 × 2 = 30 calls even with aggressive pruning. If calls run one after another at about 1 second each, the user waits about 30 seconds.',['t'],P('Latency',F(['3 × 5 × 2 = 30 calls','30 × 1 s ≈ 30 s'],'*')));
+ S.show=2;b.snap('The guide puts the cost at about $0.50 for the query, which is about $0.50 ÷ 30 ≈ $0.0167 per call.',['m'],P('Cost',F(['$0.50 ÷ 30 ≈ $0.0167 per call'],[0])));
+ S.show=3;b.snap('Without pruning it would be far worse: 3 choices at each of 5 levels make 3⁵ = 243 full paths. That growth is why the cost is called exponential.',['x'],P('Exponential',F(['3 × 3 × 3 × 3 × 3 = 243'],[0])));
+ b.snap('The mitigation: run ToT offline for high-stakes work, and distill the results into a fast linear model for real-time use.',['t','m']);
+ buildWalk('w-cost','Counting the calls in one tree',480,330,b,render)})();
+/* ===== cost calc ===== */
+(function(){function up(){const bb=+$('#tc-b').value,d=+$('#tc-d').value,s=+$('#tc-s').value,c=+$('#tc-c').value;$('#tc-b-v').textContent=bb;$('#tc-d-v').textContent=d;
+ const calls=bb*d*2,paths=Math.pow(bb,d);$('#tc-1').textContent=fmt(calls);$('#tc-2').textContent=fmt(paths);$('#tc-3').textContent=fmt(calls*s,1)+' s';$('#tc-4').textContent='$'+fmt(calls*c,2);
+ const say=$('#tc-say');say.className='say'+(calls*s>10?' bad':'');say.innerHTML=`${bb} branches × ${d} levels × 2 calls = <b>${calls} calls</b>. At ${s} s each that is ${fmt(calls*s,1)} s, and at $${c} each it is $${fmt(calls*c,2)} per query. With no pruning there would be ${bb}<sup>${d}</sup> = ${fmt(paths)} full paths.`+(calls*s>10?' That wait is long for a consumer app.':'')}
+ ['tc-b','tc-d','tc-s','tc-c'].forEach(i=>$('#'+i).addEventListener('input',up));up()})();
+quiz('#quiz','#quiz-score',[
+ ['What does ToT add over CoT?',['A longer single path','Branching, grading and backtracking','Lower cost','No evaluator'],1,'ToT explores multiple paths and backtracks from dead ends.'],
+ ['Why does CoT have low self-correction?',['It is too fast','Commitment bias: it keeps building on early steps','It has no tokens','It always uses DFS'],1,'Once a step is written the chain builds on it.'],
+ ['What are the three ToT modules?',['Prompt, cache, output','Thought proposer, state evaluator, search algorithm','Encoder, decoder, head','Planner, router, logger'],1,'Propose, evaluate, search.'],
+ ['In the guide’s code, what happens to a path scoring below the threshold?',['It is kept at the end','It is pruned and never added to the candidates','It ends the search','It is re-proposed'],1,'That is the backtrack.'],
+ ['Which evaluator makes backtracking most reliable?',['The same model grading itself','A deterministic check such as unit tests','A random number','The user'],1,'Self-grading inherits the same blind spots.'],
+ ['When does explicit ToT still earn its cost on a reasoning model?',['Always','When an external verifier exists or you need independent samples to compare','Never','Only for chat'],1,'Otherwise one high-effort call is simpler and often cheaper.'],
+ ['On ARC-AGI-3, how far apart were the same models on the two harnesses?',['0 to 2 points','16 to 43 points','50 to 80 points','They were identical'],1,'For example GPT-6.2 Sol: 54.9% against 98.2%.'],
+ ['3 branches to depth 5 with one proposal and one evaluation per branch per level means how many calls?',['15','30','243','5'],1,'3 × 5 × 2 = 30.']]);
+initBasics("g05-04-tot");
+initCode();
+</script>
+</body>
+</html>
