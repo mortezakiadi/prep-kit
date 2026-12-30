@@ -1,0 +1,1150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Designing an LLM Gateway and Serving Platform</title>
+<style>
+
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:28px 24px 80px}
+  .text{max-width:830px}
+  .crumb{font-size:13px;color:#777;margin-bottom:6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:40px 0 10px}
+  h3.sub{font-size:17px;margin:24px 0 8px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  blockquote{margin:12px 0;padding:10px 16px;background:#f7f7fb;border-left:4px solid #9fa0e8;font-size:16px;line-height:1.6;font-style:italic}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .callout b{color:#8a5a00}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin-bottom:10px;line-height:1.9}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:14px;white-space:nowrap}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:18px;padding:14px 20px 4px;min-height:400px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work td.num{text-align:right}
+  .work pre{font-family:Menlo,Consolas,monospace;font-size:11.5px;background:#1e1e2e;color:#e4e4ef;padding:8px 10px;border-radius:6px;white-space:pre-wrap;margin:0 0 8px;line-height:1.45}
+  .work pre .tag{color:#ffb86c}.work pre .hl{background:#ff4f93;color:#fff}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45}
+  .hot,tr.hot td{background:#ffc9de !important;transition:background .4s}
+  .f.hot{border-color:#f48fb1}
+  .badge{display:inline-block;font-size:11px;font-weight:700;padding:0 6px;border-radius:3px;color:#fff}
+  .b-allow{background:#2e7d32}.b-deny{background:#c62828}.b-info{background:#5c6bc0}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:66px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  details.q{border:1px solid #e3e3ea;border-radius:6px;padding:10px 14px;margin:10px 0}
+  details.q summary{cursor:pointer;font-weight:600;font-size:15.5px;line-height:1.5}
+  details.q p{margin:8px 0 0}
+
+  /* interactive pieces */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.four{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:120px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:26px}
+  .flip .t{font-weight:700;font-size:16px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px}
+  .row label{flex:0 0 290px}
+  .row input[type=range]{flex:1}
+  .row .val{flex:0 0 100px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .qa{margin:6px 0}
+  .qa .qbtn{display:block;width:100%;text-align:left;font-size:15px;border-radius:8px;background:#faf9ff;border-color:#d7d3ee}
+  .qa .qbtn:before{content:"💬 "}
+  .qa .qans{display:none;margin:4px 0 10px 26px;padding:8px 12px;background:#eef0ff;border-radius:8px;font-size:15px;line-height:1.55}
+  .qa.on .qans{display:block;animation:fi .3s ease}
+  .qa.on .qbtn{border-color:#4f46e5}
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:9px 12px;margin:7px 0;font-size:15px}
+  .item .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .item .btns{flex:0 0 auto}
+  .item .btns button{margin-left:6px;font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{font-size:14px;color:#333;margin-top:6px;display:none}
+  .item.right .why,.item.wrong .why{display:block}
+  .score{font-weight:700;color:#3730a3}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane ul{margin:6px 0;padding-left:20px}
+  .kv{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0}
+  .pg-wrap{position:relative;margin:8px 0}
+  .pg-wrap input,.pg-over{font-family:Menlo,Consolas,monospace;font-size:15px;padding:10px 12px;border:1px solid #bbb;border-radius:6px;width:100%;box-sizing:border-box;white-space:pre;line-height:20px}
+  .pg-over{position:absolute;inset:0;pointer-events:none;border-color:transparent;overflow:hidden}
+  .pg-typed{color:transparent}.pg-g{color:#9aa0b8;font-style:italic}
+  .pg-log{white-space:pre;font-size:13px;font-family:Menlo,Consolas,monospace;background:#f7f7fb;border-radius:6px;padding:6px 10px;min-height:96px;margin-top:8px;line-height:1.6}
+  .chk{display:flex;align-items:center;gap:8px;font-size:14.5px;margin:5px 0}
+  .chk .tok{margin-left:auto;color:#666;font-variant-numeric:tabular-nums}
+  .meter{height:18px;background:#eee;border-radius:9px;overflow:hidden;margin:10px 0 4px;position:relative}
+  .meter i{display:block;height:100%;background:#7e57c2;transition:width .3s}
+  .meter.over i{background:#e53935}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  textarea.red{width:100%;box-sizing:border-box;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:10px;border:1px solid #bbb;border-radius:6px;min-height:150px}
+  pre.redout{font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:10px;background:#1e1e2e;color:#e4e4ef;border-radius:6px;min-height:150px;margin:0;white-space:pre-wrap}
+  pre.redout mark{background:#ff4f93;color:#fff;border-radius:3px;padding:0 2px}
+  .policy{font-size:13.5px;background:#f7f7fb;border-radius:8px;padding:8px 12px;margin-bottom:8px;line-height:1.6}
+  .call{font-family:Menlo,Consolas,monospace;font-size:13.5px}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 190px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .3s}
+  .bars .br .track i.grey{background:#bdbdbd}
+  .bars .br span:last-child{flex:0 0 100px;font-variant-numeric:tabular-nums;font-weight:600}
+  .steps{display:flex;gap:0;margin:10px 0}
+  .steps button{flex:1;border-radius:0;border-right:none;font-size:13.5px;padding:8px 4px}
+  .steps button:first-child{border-radius:6px 0 0 6px}.steps button:last-child{border-radius:0 6px 6px 0;border-right:1px solid #ccc}
+  .steps button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none}
+  .mcq.done .fb{display:block}
+  details.show-code{margin:10px 0}
+  details.show-code summary{cursor:pointer;color:#4f46e5;font-weight:600;font-size:15px}
+  .progress{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eee;padding:6px 0;margin:0 -24px 8px;padding-left:24px;font-size:13px;color:#555;display:flex;gap:14px;align-items:center}
+  .progress .pbar{flex:0 0 220px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .progress .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  .skgrid{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin:10px 0}
+  .skgrid span{font-family:Menlo,Consolas,monospace;font-size:11px;text-align:center;padding:4px 2px;border-radius:4px;background:#f1f1f5;line-height:1.4}
+  .skgrid span.on{background:#ffc9de}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="progress"><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI system design · Case study 10</div>
+  <h1 class="title">Designing an LLM Gateway and Serving Platform</h1>
+  <p class="lede">Design one shared platform that 40 teams use to reach 5 model providers and the company's own GPUs. You will try each part yourself: reserve and settle a token quota, tune a cache, send traffic to a canary, and work out how many conversations fit in GPU memory.</p>
+  <p class="source">Adapted from <a href="https://github.com/ombharatiya/AI-Engineer-Interview-Questions/blob/main/11-ai-system-design/case-studies/10-llm-gateway-and-serving-platform.md">Case Study 10: LLM Gateway &amp; Serving Platform</a>. All prices and volumes are that case study's approximate assumptions.</p>
+  <div class="toc"><a href="#problem">1. Problem</a><a href="#questions">2. Questions</a><a href="#reqs">3. Requirements</a><a href="#arch">4. Architecture</a><a href="#keys">5. Keys</a><a href="#quota">6. Token quota</a><a href="#routing">7. Routing</a><a href="#failover">8. Failover</a><a href="#cache">9. Caching</a><a href="#ledger">10. Ledger</a><a href="#registry">11. Registry</a><a href="#batch">12. Batching</a><a href="#kv">13. KV memory</a><a href="#fleet">14. Fleet</a><a href="#data">15. Data</a><a href="#eval">16. Evaluation</a><a href="#cost">17. Cost</a><a href="#failures">18. Failures</a><a href="#ops">19. Operations</a><a href="#rollout">20. Rollout</a><a href="#followups">21. Follow-ups</a><a href="#check">22. Quiz</a></div>
+
+  <h2 id="problem">1. The problem</h2>
+  <blockquote>"Design an LLM gateway for a company with 40 teams calling 5 model providers. You also run your own open-weight fleet, so the same platform has to serve inference, not just proxy it."</blockquote>
+  <p>An <b>LLM</b> (large language model) is a program that reads text and writes text. A <b>provider</b> is a company that runs models and sells access to them over the internet. A <b>gateway</b> is one service that every request passes through on its way to a model.</p>
+  <p>Today each of the 40 teams set up its own access. So there are five sets of provider passwords in five places. Nobody knows which team spent what, and nothing is shared. When a provider upgrades a model, three teams break, because nobody fixed the version they use. Click each card to see the two halves of the platform.</p>
+  <div class="cards" data-activity>
+    <div class="flip"><div class="front"><div class="icon">🎛️</div><div class="t">Control plane</div>The part that decides where each request goes and who pays for it.</div>
+      <div class="back">One endpoint that works like OpenAI's API. The control plane handles <b>sign-in, quotas, routing, caching, failover, cost tracking and a model registry</b>. A team moves onto it by changing one web address in its code.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🖥️</div><div class="t">Data plane</div>The company's own GPUs that run models.</div>
+      <div class="back">About <b>24 GPUs</b> run open-weight models. An <b>open-weight</b> model is one whose learned numbers are published, so we can run it ourselves. The GPUs also serve <b>hundreds of team fine-tunes</b>, which are copies of a model trained a bit more on one team's examples.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🚦</div><div class="t">Safe model upgrades</div>"Roll out a new model to 5% of traffic safely."</div>
+      <div class="back">On this platform, a model upgrade is <b>one registry entry and one traffic weight</b>. A team does not need a special project for it. Section 11 shows how.</div><span class="hint">click to flip</span></div>
+  </div>
+  <p>A <b>token</b> is a word or a piece of a word. Models read and write text as tokens, and providers charge per token. Two facts make this design hard. Cost and capacity are counted in tokens, and nobody knows how many tokens an answer will have until it ends. And once you run your own GPUs, you own their memory, how requests share them, and fairness between teams.</p>
+  <div class="key">A gateway that only passes requests along adds a network hop and one more thing that can break, and gives nothing back. The platform has to pay for itself through routing, caching, failover and cost tracking.</div>
+
+  <h2 id="questions">2. Ask the interviewer first</h2>
+  <p>Get numbers before drawing any boxes. Click each question to hear the interviewer's answer.</p>
+  <div id="qa" data-activity></div>
+  <div class="box" data-activity>
+    <h4>Load calculator</h4>
+    <p class="sub">Move the sliders. The starting values are the interviewer's answers. A request answered by the response cache never reaches a model.</p>
+    <div class="row"><label>Requests per day (millions)</label><input type="range" id="tc-req" min="1" max="20" step="0.5" value="6"><span class="val" id="tc-req-v"></span></div>
+    <div class="row"><label>Input tokens per request (average)</label><input type="range" id="tc-in" min="200" max="8000" step="100" value="2300"><span class="val" id="tc-in-v"></span></div>
+    <div class="row"><label>Output tokens per request (average)</label><input type="range" id="tc-out" min="50" max="2000" step="50" value="300"><span class="val" id="tc-out-v"></span></div>
+    <div class="row"><label>Busiest second ÷ average second</label><input type="range" id="tc-pk" min="1" max="10" step="1" value="4"><span class="val" id="tc-pk-v"></span></div>
+    <div class="row"><label>Share answered by the response cache</label><input type="range" id="tc-hit" min="0" max="50" step="1" value="18"><span class="val" id="tc-hit-v"></span></div>
+    <div class="stats"><div class="stat"><div class="v" id="tc-avg"></div><div class="l">requests per second, average</div></div><div class="stat"><div class="v" id="tc-peak"></div><div class="l">requests per second, peak</div></div><div class="stat"><div class="v" id="tc-tin"></div><div class="l">input tokens per day reaching models</div></div><div class="stat"><div class="v" id="tc-tout"></div><div class="l">output tokens per day reaching models</div></div></div>
+    <div class="say" id="tc-say"></div>
+  </div>
+
+  <h2 id="reqs">3. What the platform must do</h2>
+  <p>The requirements come in two groups. Functional ones say what the platform does. Non-functional ones say how well, in numbers. Click the tabs.</p>
+  <div class="box">
+    <div class="tabs" id="req-tabs">
+      <div class="tabbar"><button class="on">What it does</button><button>Scale and speed</button><button>Isolation and accuracy</button></div>
+      <div class="tabpane on"><ul>
+        <li><b>One OpenAI-style surface</b> for chat, embeddings and the newer Responses-style API, with and without streaming. <b>Streaming</b> means the answer arrives token by token while it is written.</li>
+        <li><b>Virtual API keys</b> per team. Each key is limited to one project, one environment, a set of models and a budget.</li>
+        <li><b>Token quotas</b> checked before each call and settled after it.</li>
+        <li><b>Routing, caching, failover</b> and a <b>model registry</b> with fixed versions, canaries and one-click rollback.</li>
+        <li>A <b>usage ledger</b> that records every call's team, project, route, tier and cost, and matches the provider invoices.</li>
+        <li><b>Self-hosted serving</b> with continuous batching, paged memory, many fine-tunes on one GPU, and shutting idle models down to zero.</li></ul></div>
+      <div class="tabpane"><div class="kv"><div class="stat"><div class="v">6M</div><div class="l">requests per day</div></div><div class="stat"><div class="v">280/s</div><div class="l">peak requests per second</div></div><div class="stat"><div class="v">99.95%</div><div class="l">gateway availability</div></div><div class="stat"><div class="v">&lt; 25 ms</div><div class="l">gateway added delay, p99</div></div></div>
+        <p><b>p99</b> means 99 of every 100 requests are at least this fast. The gateway sits on every LLM call in the company, so its own delay must be tiny. Availability of 99.95% means the gateway may be down about 22 minutes a month (0.05% of 43,200 minutes). The gateway must be more available than any one provider, which only works if failover is real and tested.</p>
+        <p>On the company's GPUs, the first token must arrive within 700 ms for 95 of 100 interactive requests with a 4,000-token prompt. That wait is called <b>TTFT</b>, time to first token. After that, each new token must follow within 40 ms.</p></div>
+      <div class="tabpane"><ul>
+        <li><b>Isolation:</b> no team can push another team past its speed targets, whether by huge prompts, many parallel calls or a loop that never stops. All tenants are internal teams, but each is treated as untrusted.</li>
+        <li><b>Burst:</b> one team may use up to 40% of the platform's capacity without starving the others.</li>
+        <li><b>Accounting:</b> the ledger must be within 0.5% of each provider's monthly invoice.</li>
+        <li><b>Safe change:</b> no model version reaches 100% of a route without passing the quality tests and a canary.</li></ul></div>
+    </div>
+  </div>
+
+  <h2 id="arch">4. The architecture, one box at a time</h2>
+  <p>Click Next to build the platform. The last slides follow one request through it, then a failover, then a cache hit.</p>
+</div>
+<div id="w-arch"></div>
+
+<div class="text">
+  <h2 id="keys">5. Virtual keys: who is calling?</h2>
+  <p>A <b>virtual key</b> is a key the platform gives a team. A virtual key is different from the provider's real key. The gateway holds the real provider keys in one place, and can change them without any team redeploying. One place for provider keys alone is a strong reason for a security reviewer to approve the platform.</p>
+  <div class="cards">
+    <div class="flip"><div class="front"><div class="t">🪪 What a key turns into</div>What does the gateway learn from a virtual key?</div><div class="back">The gateway finds the <b>principal</b>: team, project, environment, allowed model names, budget and default route. The principal decides which models the caller may reach.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">⏱️ Short-lived keys</div>How long does a key last?</div><div class="back">Where possible, the SDK swaps the service's own identity for a <b>1-hour token</b>. Old callers keep long-lived keys. Any key can be cancelled in seconds, using a block list each gateway keeps in memory.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🚫 Asking for a model you may not use</div>What happens?</div><div class="back">The team gets a clear <b>403 error</b> that names the model alias it should use. The gateway never quietly swaps in a different model, because quiet swaps destroy trust in the platform.</div><span class="hint">click</span></div>
+  </div>
+  <p>Every request also gets a <b>trace id</b>, a unique label that travels with it. The response carries the trace id back. So a team debugging a bad answer and the platform team reading the ledger look at the same row.</p>
+
+  <h2 id="quota">6. Token quotas: reserve first, settle later</h2>
+  <p>A limit of "requests per minute" is the wrong tool here. One request can be 200 tokens or 200,000 tokens. Two teams with the same requests per minute can differ 1,000 times in spend. Output tokens also cost several times more than input tokens, so the limit counts them with a higher weight.</p>
+  <p>The platform enforces three limits per team: <b>weighted tokens per minute</b> (for budget), <b>requests running at once</b> (for waiting times) and <b>dollars per day</b> (for finance, with a warning and then a hard stop). The hard part is that the answer's length is unknown when the request arrives. So the gateway <b>reserves</b> the worst case first and <b>settles</b> the real amount when the answer ends. Step through one request.</p>
+</div>
+<div id="w-quota"></div>
+<div class="text">
+  <div class="box" data-activity id="qt">
+    <h4>Try it: reserve and settle</h4>
+    <p class="sub">Pick a model tier and a request. The prices are the case study's. The team's budget of $0.10 per minute is an example value.</p>
+    <div class="tabbar" id="qt-tier"><button data-t="0">Small model</button><button data-t="1">Mid model</button><button class="on" data-t="2">Frontier model</button></div>
+    <div class="row"><label>Input tokens in the prompt</label><input type="range" id="qt-in" min="100" max="100000" step="100" value="2300"><span class="val" id="qt-in-v"></span></div>
+    <div class="row"><label>max_tokens (the most output allowed)</label><input type="range" id="qt-max" min="50" max="4000" step="50" value="800"><span class="val" id="qt-max-v"></span></div>
+    <div class="row"><label>Output tokens the model really wrote</label><input type="range" id="qt-out" min="0" max="4000" step="10" value="300"><span class="val" id="qt-out-v"></span></div>
+    <div class="chk"><input type="checkbox" id="qt-omit"> The caller left out max_tokens (the route default of 800 applies)</div>
+    <div class="chk"><input type="checkbox" id="qt-drop"> The caller hung up halfway through the answer</div>
+    <div class="meter" id="qt-meter"><i></i></div>
+    <div style="font-size:13.5px;color:#555" id="qt-num"></div>
+    <div class="say" id="qt-say"></div>
+  </div>
+  <details class="show-code"><summary>Show the Python version of reserve and settle</summary><div class="code" data-src="py-a" data-rows="28"></div></details>
+  <div class="tabs box" id="quota-tabs">
+    <div class="tabbar"><button class="on">Streaming</button><button>Leases expire</button><button>Hang-ups</button><button>Many gateway pods</button><button>Going over</button></div>
+    <div class="tabpane on">Most traffic streams. Without care, a long answer holds its whole reservation until it ends. So the gateway settles <b>every 256 tokens</b> while streaming. Settling as it goes returns unused room in the budget early and keeps the budget well used.</div>
+    <div class="tabpane">A reservation is held as a <b>lease</b> that ends after the request's timeout plus 60 seconds. A gateway pod that crashes mid-request must not lock quota forever. An expired lease settles at the last usage the gateway saw.</div>
+    <div class="tabpane">When the caller hangs up, the provider still bills the tokens it produced. So the gateway still settles. The gateway also tells the model server to stop writing, so the waste ends.</div>
+    <div class="tabpane">The budget lives in <b>Redis</b>, a fast shared in-memory database. Asking Redis on every call would add delay. So each of the N gateway pods takes a 1/N slice of the refill, checks it locally, and rebalances every few seconds. The limit is slightly less exact and much faster. A limiter that adds 3 ms to every call is one that teams will ask to remove.</div>
+    <div class="tabpane">The platform states what happens. A <b>soft limit</b> queues the request and tells the caller when to retry. A <b>hard limit</b> rejects it with a clear error. The <b>daily dollar stop</b> pages the owning team instead of quietly degrading a live feature.</div>
+  </div>
+
+  <h2 id="routing">7. Routing: send each call to the cheapest model that is good enough</h2>
+  <p><b>Routing</b> means choosing which model answers a call. Routing is where the platform saves money. The case study splits it into five <b>tiers</b>, and measures how much quality each tier loses against always using the best ("frontier") model. Quality is measured in points on the platform's own test suite. Click each tier.</p>
+  <div class="box">
+    <div class="tabs" id="tier-tabs">
+      <div class="tabbar"><button class="on">T0 cache</button><button>T1 rules</button><button>T2 classifier</button><button>T3 cascade</button><button>T4 direct</button></div>
+      <div class="tabpane on"><div class="kv"><div class="stat"><div class="v">18%</div><div class="l">of requests</div></div><div class="stat"><div class="v">~6 ms</div><div class="l">added delay</div></div><div class="stat"><div class="v">~0</div><div class="l">cost</div></div><div class="stat"><div class="v">0</div><div class="l">quality change on exact hits</div></div></div>
+        <p>The answer comes from a cache. Exact repeats lose no quality by definition. Similar-but-not-identical hits lose a little (section 9).</p></div>
+      <div class="tabpane"><div class="kv"><div class="stat"><div class="v">35%</div><div class="l">of calls</div></div><div class="stat"><div class="v">~0 ms</div><div class="l">added delay</div></div><div class="stat"><div class="v">1×</div><div class="l">relative cost</div></div><div class="stat"><div class="v">−0.4</div><div class="l">points</div></div></div>
+        <p>Simple rules on the task tag, prompt length and text patterns pick a small model. Embeddings, classification and short summaries go to a small model. Calls with tool definitions and multi-step reasoning go up a tier. The 0.4-point loss sits mostly in two task tags. Ship this first, and measure it before building anything smarter.</p></div>
+      <div class="tabpane"><div class="kv"><div class="stat"><div class="v">25%</div><div class="l">of calls</div></div><div class="stat"><div class="v">~25 ms</div><div class="l">added delay</div></div><div class="stat"><div class="v">~4×</div><div class="l">relative cost</div></div><div class="stat"><div class="v">−1.1</div><div class="l">points, no tag worse than −3</div></div></div>
+        <p>A small <b>classifier</b> (a small model that sorts inputs into groups) scores how hard the prompt is and picks small, mid or frontier. The classifier learns from past traffic where the label is "did the small model's answer match the frontier answer?". The classifier must stay under 30 ms, or the classifier eats its own savings on short requests.</p></div>
+      <div class="tabpane"><div class="kv"><div class="stat"><div class="v">12%</div><div class="l">of calls</div></div><div class="stat"><div class="v">+180 ms</div><div class="l">when it escalates</div></div><div class="stat"><div class="v">~2.5×</div><div class="l">blended cost</div></div><div class="stat"><div class="v">−0.3</div><div class="l">points at 22% escalation</div></div></div>
+        <p>A small model answers first. A <b>verifier</b>, a cheap check, scores the answer. A low score <b>escalates</b> the call to a bigger model. The cascade tier gives the most quality per dollar. But an escalation pays for two calls and adds delay, so it only suits routes that can wait. You will try it below.</p></div>
+      <div class="tabpane"><div class="kv"><div class="stat"><div class="v">10%</div><div class="l">of calls</div></div><div class="stat"><div class="v">0 ms</div><div class="l">added delay</div></div><div class="stat"><div class="v">~14×</div><div class="l">relative cost</div></div><div class="stat"><div class="v">0</div><div class="l">points by definition</div></div></div>
+        <p>A fixed frontier model with no routing, for teams that opted out. A team that tested its route and fixed its model is doing the right thing. Give routing savings back to the teams that accept routing, and the opt-out rate stays low.</p></div>
+    </div>
+    <p style="font-size:13.5px;color:#666;margin:10px 0 0">These figures come from the platform's own test suite on its own traffic. The figures change whenever a model version changes, so the platform measures them again each time.</p>
+  </div>
+  <p>Test yourself. Pick the tier that fits each route.</p>
+  <div class="box" data-activity>
+    <h4>Which tier fits? <span class="score" id="ts-score"></span></h4>
+    <div id="sorter"></div>
+  </div>
+  <div class="box" data-activity id="cs">
+    <h4>Try it: does the cascade pay?</h4>
+    <p class="sub">Costs are relative, with one small-model call = 1 and one frontier call = 14, from the table above. The verifier costs are example values.</p>
+    <div class="tabbar" id="cs-ver"><button data-v="0" class="on">Verifier: a code check (JSON or SQL valid?)</button><button data-v="0.2">Verifier: small fine-tuned scorer</button><button data-v="14">Verifier: a frontier model as judge</button></div>
+    <div class="row"><label>Share of answers the verifier escalates</label><input type="range" id="cs-e" min="0" max="100" step="1" value="22"><span class="val" id="cs-e-v"></span></div>
+    <div class="bars" id="cs-bars"></div>
+    <div class="say" id="cs-say"></div>
+  </div>
+
+  <h2 id="failover">8. Failover, retries, hedging and idempotency</h2>
+  <p>Providers fail. Each provider adapter reports its recent error rate, its 95th-percentile time to first token, and how often it answers <b>429</b> ("too many requests"). A <b>circuit breaker</b> removes a failing provider from the list for a route, then sends it a trickle of traffic until it recovers.</p>
+  <div class="cards four">
+    <div class="flip"><div class="front"><div class="t">🔁 Retries are narrow on purpose</div>Which errors get a retry?</div><div class="back">Only 429, 5xx server errors and dropped connections. Wait longer each time with random spread ("full jitter"), retry <b>at most 2 times</b>, and keep all retries under about <b>10% of traffic</b>. The retry budget stops a partial outage from becoming a total one.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🔀 Failover changes the model</div>So it changes quality too.</div><div class="back">Each model alias lists its fallback in the registry, and that fallback has passed the quality tests. A fallback that nobody declared is a hidden quality drop. Responses name the model that really answered.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🏁 Hedged requests</div>What if the first token is late?</div><div class="back">If no first token has arrived by the route's 95th-percentile TTFT, send a second copy to the next provider. Keep whichever streams first and cancel the other. Cap it at a few percent of traffic, never hedge tool-calling turns, and remember both copies pay for reading the prompt.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🔑 Idempotency keys</div>How does a retry avoid double billing?</div><div class="back">The client sends an <b>Idempotency-Key</b>, a label meaning "this is the same call". The gateway stores the request's fingerprint, response and usage for 24 hours. A repeat returns the stored answer and is not billed again. Same key with a different body gets <b>422</b>. Same key while the first is still running gets <b>409</b>.</div><span class="hint">click</span></div>
+  </div>
+  <p>Streaming makes retries harder. Once tokens have reached the client, the gateway cannot quietly start again. Retries are only free before the first token. After it, the gateway sends a clear error inside the stream, and the client's SDK decides what to do. Now you decide each case.</p>
+  <div class="box" data-activity>
+    <h4>Retry or not? <span class="score" id="rt-score"></span></h4>
+    <div id="retry"></div>
+  </div>
+
+  <h2 id="cache">9. Three different caches</h2>
+  <p>A <b>cache</b> stores an earlier result so it can be reused. Interviews often mix up three different caches. The gateway is the right home for all three, because it is the only part that sees every team's traffic.</p>
+  <div class="box">
+    <div class="tabs" id="cache-tabs">
+      <div class="tabbar"><button class="on">1. Exact-match</button><button>2. Semantic</button><button>3. Shared prefix</button></div>
+      <div class="tabpane on"><p>The key is a <b>hash</b> (a short fingerprint) of the model version, all settings, the full message list and the tools. Each team has its own exact-match cache. This cache is nearly free and safe, and it hits often on test loops, retries, batch jobs and repeated health-check prompts. Skip it when randomness (temperature) is above 0, unless the route opts in. Never serve it past its expiry time when the prompt contains live data.</p></div>
+      <div class="tabpane"><p>The gateway turns the request into an <b>embedding</b>, a list of numbers that describes what the text means. The cache looks for a stored request whose embedding is close enough, measured by <b>cosine similarity</b> (1.0 means pointing the same way). A similar prompt does not always need the same answer, so this cache is <b>opt-in per route</b>. Keep it per team and per model version, never cache requests that carry tool results or user-specific context, keep expiry short, and test a sample of hits all the time. You will tune one below.</p></div>
+      <div class="tabpane"><p>Long system prompts, tool definitions and examples repeat on every call of a route. Providers and our own GPUs can skip re-reading a start of a prompt they have just seen. Prefix reuse works only if the start is <b>byte-for-byte identical</b> and comes first. The gateway keeps a route on the same provider account and region so that cache stays warm, and on our own GPUs it sends matching requests to the server that already holds that start. Some providers now charge to write a cache entry, so decide per route whether a prefix is reused enough to pay for it.</p></div>
+    </div>
+  </div>
+  <div class="box" data-activity id="sc">
+    <h4>Try it: set the semantic cache threshold</h4>
+    <p class="sub">Each row is a new request and the closest stored request. A row is a cache hit when its similarity is at or above the threshold. The similarity scores are example values.</p>
+    <div class="row"><label>Similarity threshold for a hit</label><input type="range" id="sc-t" min="0.85" max="1" step="0.01" value="0.99"><span class="val" id="sc-t-v"></span></div>
+    <div id="sc-list"></div>
+    <div class="stats"><div class="stat"><div class="v" id="sc-h">0</div><div class="l">cache hits</div></div><div class="stat"><div class="v" id="sc-ok">0</div><div class="l">hits with the right answer</div></div><div class="stat warn"><div class="v" id="sc-bad">0</div><div class="l">hits with a wrong answer</div></div><div class="stat"><div class="v" id="sc-m">0</div><div class="l">misses sent to a model</div></div></div>
+    <div class="say" id="sc-say"></div>
+  </div>
+  <div class="box" data-activity id="po">
+    <h4>Try it: order the prompt so the cache works</h4>
+    <p class="sub">Use the arrows to reorder the parts of one route's prompt. Reuse works only up to the first part that changes between calls. Token counts are example values. Prices are the case study's frontier tier: $3 per million input tokens, and 10% of that for cached tokens.</p>
+    <div id="po-list"></div>
+    <div class="meter" id="po-meter"><i></i></div>
+    <div class="say" id="po-say"></div>
+    <p style="margin:8px 0 0"><button id="po-best">Show the best order</button></p>
+  </div>
+  <p>The case study makes message order a platform concern. The SDK should make the wrong order hard to write.</p>
+
+  <h2 id="ledger">10. The usage ledger and chargeback</h2>
+  <p>Every call writes one <b>usage record</b> to the ledger. The ledger is a <b>columnar store</b>, a database built for adding up one field across many rows, split by day and by team.</p>
+  <div class="eq">time · team · project · environment · alias · model version used · tier · cached? · input tokens · cached input tokens · output tokens · cost in dollars · delay · trace id</div>
+  <div class="cards four">
+    <div class="flip"><div class="front"><div class="t">💲 Cost is fixed when the record is written</div>Why not work it out later?</div><div class="back">The cost uses the registry's price sheet, and the sheet has versions. If you recompute old records when a provider changes prices, the ledger stops matching the invoices.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🧾 Monthly check against each invoice</div>What breaks the match?</div><div class="back">An alert fires when the gap passes <b>0.5%</b>. Common causes: hedged copies that were not recorded, failed calls that still billed for reading the prompt, and streams the client stopped.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">👀 Show before you charge</div>Why wait a quarter?</div><div class="back">Publish each team's dashboard for a quarter before any budget is charged. The first month of real numbers always finds a team sending 100,000-token prompts in a retry loop. Better to find it in a dashboard than in an invoice dispute.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🎁 Show teams what routing saved</div>How do you keep teams opted in?</div><div class="back">Each record also stores what the call would have cost on the frontier tier. Then you can tell a team: "you spent $4,100 and routing saved you $12,800".</div><span class="hint">click</span></div>
+  </div>
+
+  <h2 id="registry">11. The model registry and safe rollout</h2>
+  <p>Teams never name a provider's raw model string. Teams call an <b>alias</b>, such as <code>support-agent-v3</code>. The <b>registry</b> maps each alias to an exact, fixed model version, its settings, its declared fallback, and any canary or shadow test. Here is one entry, shortened.</p>
+  <div class="eq">alias: support-agent-v3<br>default model: provider-b/model-x@2026-04-11 &nbsp;(a fixed version, never a moving name)<br>fallback: provider-d/model-y@2026-02-02 &nbsp;(tested, quality change on record)<br>canary: provider-b/model-x@2026-08-01 at weight 0.05, sticky on session_id, auto-rollback on<br>shadow: self-hosted/base-8b-lora@team-support-r16 on 10% of requests</div>
+  <p>A <b>canary</b> sends a small share of real traffic to the new version. A <b>shadow</b> copies requests to the new version and throws its answers away, so users never see them. Click each step of a model change.</p>
+  <div class="box" data-activity id="mr">
+    <div class="steps" id="mr-steps"></div>
+    <div id="mr-pane" style="font-size:15px;line-height:1.6"></div>
+  </div>
+  <div class="box" data-activity id="sk">
+    <h4>Try it: sticky canary buckets</h4>
+    <p class="sub">The gateway computes a hash of each session id and keeps the last two digits, 0 to 99. A session goes to the new version when that number is below the canary weight. Type any session id, or change the weight. The session ids are example values.</p>
+    <div class="row"><label>Your session id</label><input id="sk-id" value="sess-alice-001" style="flex:1;font-family:Menlo,monospace;font-size:14px;padding:6px 8px;border:1px solid #bbb;border-radius:6px"><span class="val" id="sk-b"></span></div>
+    <div class="steps" id="sk-w"></div>
+    <div id="sk-grid" class="skgrid"></div>
+    <div class="say" id="sk-say"></div>
+  </div>
+  <p>The registry also makes it easy to retire an old version, because it knows exactly which 6 of the 40 teams still use it. And no team is ever left on a moving model name that a provider quietly points at a new model.</p>
+
+  <h2 id="batch">12. On our own GPUs: continuous batching</h2>
+  <p>Now the data plane. A GPU writes tokens for many requests at once, as a <b>batch</b>. Each <b>step</b> is one pass through the model, and it adds one token to every request in the batch. The old way, <b>static batching</b>, keeps the batch together until its longest answer ends. <b>Continuous batching</b> lets finished requests leave after any step, and waiting requests join at once. Compare the two.</p>
+</div>
+<div id="w-batch"></div>
+<div class="text">
+  <p>The engine has a few settings worth naming. <code>max_num_seqs</code> caps how many requests share the batch. <code>max_num_batched_tokens</code> caps the tokens handled in one step, which limits how big a piece of prompt-reading can join a step. The default order is first-come-first-served, which is unfair between teams, so a fair queue sits in front of the engine (section 14). When memory runs out, the engine either throws away a request's memory and recomputes it later, or moves it to the CPU's memory. The vLLM engine (version 1) recomputes by default.</p>
+
+  <h2 id="kv">13. KV-cache memory: how many conversations fit?</h2>
+  <p>While a model writes, it keeps two lists of numbers for every token it has seen, called <b>keys and values</b>. Keeping them means the model does not recompute them for each new token. The store of keys and values is the <b>KV cache</b>, and it lives in GPU memory. Its size decides how many conversations one server can hold at once. Interviewers want to see this arithmetic done.</p>
+</div>
+<div id="w-kv"></div>
+<div class="text">
+  <div class="box" data-activity id="kc">
+    <h4>Try it: KV-cache calculator</h4>
+    <p class="sub">Start from a preset, then change any number. The presets are the case study's two model sizes.</p>
+    <p style="margin:0 0 8px"><button id="kc-70">70B-class on 4 GPUs</button> <button id="kc-8">8B-class on 1 GPU</button></p>
+    <div class="row"><label>Layers</label><input type="range" id="kc-l" min="8" max="128" step="4" value="80"><span class="val" id="kc-l-v"></span></div>
+    <div class="row"><label>KV heads</label><input type="range" id="kc-h" min="1" max="64" step="1" value="8"><span class="val" id="kc-h-v"></span></div>
+    <div class="row"><label>Head size (numbers per head)</label><input type="range" id="kc-d" min="64" max="256" step="64" value="128"><span class="val" id="kc-d-v"></span></div>
+    <div class="row"><label>Bytes per number (2 = fp16, 1 = fp8)</label><input type="range" id="kc-b" min="1" max="2" step="1" value="2"><span class="val" id="kc-b-v"></span></div>
+    <div class="row"><label>GPU memory left for the KV cache</label><input type="range" id="kc-m" min="10" max="400" step="10" value="160"><span class="val" id="kc-m-v"></span></div>
+    <div class="row"><label>Tokens per conversation</label><input type="range" id="kc-c" min="1024" max="131072" step="1024" value="8192"><span class="val" id="kc-c-v"></span></div>
+    <div class="stats"><div class="stat"><div class="v" id="kc-pt"></div><div class="l">per token</div></div><div class="stat"><div class="v" id="kc-pc"></div><div class="l">per conversation</div></div><div class="stat"><div class="v" id="kc-tf"></div><div class="l">tokens that fit</div></div><div class="stat"><div class="v" id="kc-n"></div><div class="l">conversations at once</div></div></div>
+    <div class="say" id="kc-say"></div>
+  </div>
+  <details class="show-code"><summary>Show the Python version of the memory arithmetic</summary><div class="code" data-src="py-b" data-rows="30"></div></details>
+
+  <h2 id="fleet">14. Running the fleet</h2>
+  <p>The rest of the data plane covers the two phases of a request, many fine-tunes on one GPU, slow starts, scaling and fairness. Click the tabs.</p>
+  <div class="box">
+    <div class="tabs" id="fleet-tabs">
+      <div class="tabbar"><button class="on">Prefill and decode</button><button>Many fine-tunes (LoRA)</button><button>Cold starts</button><button>Autoscaling</button><button>Fairness</button></div>
+      <div class="tabpane on"><p><b>Prefill</b> is reading the whole prompt in one pass. Prefill is limited by the GPU's arithmetic speed. <b>Decode</b> is writing one token per pass, re-reading all the model's weights each time. Decode is limited by memory speed, so decode needs a wide batch. When both share a GPU, one team's 32,000-token prompt stalls every other team's token stream.</p>
+        <p><b>Chunked prefill</b> splits long prompt-reading into pieces that fit in each step, mixed with decode. Chunked prefill needs one pool of GPUs and no special network. Chunked prefill is the default for a fleet this size. <b>Full disaggregation</b> runs prefill and decode on separate GPU pools and moves the KV cache between them. A 4,096-token prompt at 320 KiB per token is 1.25 GiB. At about 50 GB/s over a fast network that takes about 27 ms (the case study says about 25 ms, and less when the move overlaps the prefill). Disaggregation pays off when prompts are long compared to answers and the network is fast. Disaggregation does not pay off on a few servers. vLLM, SGLang, NVIDIA Dynamo and llm-d now ship it. The case study also notes that vendors now pair different chips for the two phases, which makes the KV move harder.</p></div>
+      <div class="tabpane"><p>A full fine-tune is a separate 16–140 GB copy of the model on its own server, so 200 of them is unaffordable. A <b>LoRA adapter</b> is a small add-on of extra numbers that changes the model's behaviour, while the base model stays shared.</p>
+        <div class="f">rank 16 × 4 attention projections × 2 small matrices × 4,096 width × 32 layers<br>= 4 × 2 × 16 × 4,096 × 32 = 16,777,216 ≈ 17M numbers (an upper bound; nearer 14M with narrower K and V)<br>× 2 bytes (fp16) ≈ 34 MB per adapter &nbsp;·&nbsp; 200 adapters ≈ 6.7 GB</div>
+        <p>So 200 adapters fit in GPU memory next to one base model. Special GPU routines (from the Punica and S-LoRA work) batch requests for <i>different</i> adapters together. Two cautions: mixing many adapters in a batch slows each token a little, so test with your own mix. And the shared-prompt cache is kept per adapter, so a system prompt shared by ten adapters is cached ten times. An adapter with heavy traffic moves to its own server with a registry change.</p></div>
+      <div class="tabpane"><p>Loading 16 GB of weights from storage at 1–2 GB/s takes 10–20 seconds. A 70B model takes a minute or more. A wait that long is too slow to make a caller wait, so the fleet has three levels.</p>
+        <ul><li><b>Always on</b> for busy models: cheapest per token, no wait.</li><li><b>Warm pool</b>: shut down only after N idle minutes, and keep one spare copy of each popular model.</li><li><b>Scale to zero</b> only for rarely used models, with weights cached on the server's local disk, layers loaded while earlier ones start, and a page that tells the caller it is waiting.</li></ul>
+        <p>Most rare models should be LoRA adapters. A 34 MB adapter loads in well under a second onto a base model that is already running.</p></div>
+      <div class="tabpane"><p>GPU busy-ness is a poor signal for adding servers. A decode-bound GPU can look busy while doing little useful work. Scale on what users feel.</p>
+        <div class="f">Little's law: requests in flight = arrival rate × time each spends in the system<br>fleet share = 30% of ~70 requests/s ≈ 21 requests/s<br>time per streamed request ≈ 10 s (first token + ~300 tokens × ~30 ms)<br>in flight ≈ 21 × 10 = 210 on average, about 850 at the 4× peak</div>
+        <ul><li><b>Queue length and waiting time</b> are the main trigger. A queue that stays full at those levels means too few servers.</li><li><b>KV-cache use above ~85%</b> is the second trigger, because the engine starts evicting requests and token delays jump.</li><li><b>p95 TTFT</b> is the guard. If it is high while the queue is short, long prompts are blocking decode, and more servers will not help.</li></ul>
+        <p>Scale up quickly and down slowly. Above the fleet's limit, extra traffic goes to hosted providers, so burst capacity is just a routing decision.</p></div>
+      <div class="tabpane"><p>One team can ruin the fleet in three ways: giant prompts that hog prefill, unlimited parallel calls, or a batch job that fills the KV cache.</p>
+        <ul><li><b>Fair queueing in tokens.</b> Each team has its own queue, and a scheduler called <b>deficit round robin</b> takes turns between them, counting weighted tokens. A team sending 100,000-token prompts uses up its turn in fewer requests.</li><li><b>Per-team caps</b> on batch slots and KV blocks. A cap still holds when only one team is sending traffic, which a rate limit does not.</li><li><b>Separate classes.</b> Batch work can be evicted under memory pressure. Interactive work cannot.</li><li><b>Turn requests away at the gateway</b>, before they enter the engine's queue, with a retry time based on the measured wait.</li><li><b>Prompt-length limits per route.</b> A 200,000-token prompt on an interactive route is almost always a bug.</li></ul></div>
+    </div>
+  </div>
+
+  <h2 id="data">15. What data the platform keeps</h2>
+  <p>The platform stores little data of its own, and you will be asked exactly what. Click each store.</p>
+  <div class="cards">
+    <div class="flip"><div class="front"><div class="t">📒 Usage ledger</div></div><div class="back">Metadata and token counts, with no prompt text by default. Kept for years, because finance needs it.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🔍 Traces</div></div><div class="back">Prompts and answers, sampled: 100% of errors and about 2% of the rest. Kept days to weeks, encrypted, readable only by the owning team, and switched off for routes with stricter rules. Private data is removed <b>before</b> writing.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🗂️ Caches</div></div><div class="back">Keyed and split per team, so a cache hit can never cross from one team to another. The team is built into the cache key itself.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🧪 Test sets</div></div><div class="back">Sampled traffic that teams agreed to share, frozen with versioned reference answers.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">📋 Registry</div></div><div class="back">Configuration with an audit log. The registry is the source of truth for prices, versions, prompts and rollout state.</div><span class="hint">click</span></div>
+  </div>
+
+  <h2 id="eval">16. How you know the platform works</h2>
+  <p>Testing here has two parts: <b>platform SLOs</b> and a <b>routing-quality test suite</b>. An <b>SLO</b> (service level objective) is a target the platform promises to meet, watched all the time.</p>
+  <div class="box">
+    <div class="tabs" id="eval-tabs">
+      <div class="tabbar"><button class="on">SLOs</button><button>Routing-quality suite</button><button>Judges</button><button>Cache and failover checks</button></div>
+      <div class="tabpane on"><div class="kv"><div class="stat"><div class="v">99.95%</div><div class="l">gateway availability</div></div><div class="stat"><div class="v">8 / 25 ms</div><div class="l">added delay, p50 / p99</div></div><div class="stat"><div class="v">&lt; 700 ms</div><div class="l">p95 TTFT at 4k prompt</div></div><div class="stat"><div class="v">&lt; 40 ms</div><div class="l">p95 gap between tokens</div></div></div>
+        <p>A 40 ms gap means 1,000 ÷ 40 = 25 tokens per second, which stays well ahead of reading speed and keeps agent loops from adding up to seconds. Two more SLOs: the ledger within 0.5% of each invoice, and over 99% of failovers succeeding, measured in drills.</p></div>
+      <div class="tabpane"><p>About <b>2,000 requests</b> sampled from real traffic, spread across teams and task tags, frozen with reference answers from the top tier. Each task tag has its own grader. The preferred order is exact match, then schema check, then running the output, then a model judge.</p>
+        <p>The suite runs on every routing rule change, classifier retrain, model version bump, cache threshold change and fallback change. The suite passes only if no task tag drops past its limit and total cost does not rise.</p></div>
+      <div class="tabpane"><p>A <b>judge</b> is a model that grades answers. Check it first: label at least <b>150 items</b> by hand per grader and aim for above about <b>85% agreement</b> with people. Otherwise the suite measures the judge's taste instead of quality.</p></div>
+      <div class="tabpane"><p><b>Cache-quality sampling:</b> a steady slice of semantic-cache hits is re-run on the real model and graded, so the semantic cache's quality cost is a number on a dashboard.</p><p><b>Failover drills</b> in testing and in live practice days: turn off a provider adapter, then check that traffic moves, the ledger still balances, and the fallback's quality matches what the registry claims.</p></div>
+    </div>
+  </div>
+
+  <h2 id="cost">17. Cost</h2>
+  <p>Step through the case study's arithmetic first. Then change the inputs yourself.</p>
+</div>
+<div id="w-cost"></div>
+<div class="text">
+  <div class="box" data-activity id="cc">
+    <h4>Cost calculator</h4>
+    <p class="sub">Starting values are the case study's. The small tier takes whatever share is left. The 24 GPUs cost the same whatever share they carry. The grey bar is for comparison and is not in the total.</p>
+    <div class="row"><label>Share answered by the response cache</label><input type="range" id="cc-hit" min="0" max="50" step="1" value="18"><span class="val" id="cc-hit-v"></span></div>
+    <div class="row"><label>Input tokens read from prompt caches</label><input type="range" id="cc-pc" min="0" max="90" step="5" value="45"><span class="val" id="cc-pc-v"></span></div>
+    <div class="row"><label>Calls on our own GPUs</label><input type="range" id="cc-fl" min="0" max="60" step="5" value="30"><span class="val" id="cc-fl-v"></span></div>
+    <div class="row"><label>Calls on the hosted mid tier</label><input type="range" id="cc-mid" min="0" max="80" step="5" value="25"><span class="val" id="cc-mid-v"></span></div>
+    <div class="row"><label>Calls on the hosted frontier tier</label><input type="range" id="cc-fr" min="0" max="100" step="5" value="10"><span class="val" id="cc-fr-v"></span></div>
+    <div class="bars" id="cc-bars"></div>
+    <div class="say" id="cc-say"></div>
+  </div>
+  <details class="show-code"><summary>Show the Python version of the cost calculation</summary><div class="code" data-src="py-c" data-rows="34"></div></details>
+  <div class="callout"><b>Two notes an interviewer will probe.</b> First, our own GPUs are not cheaper than the cheapest hosted small model at this volume. Their tokens would cost about $568 a day on the hosted small tier, or about $1,100–1,500 if the 70B share were priced at the mid tier, against $1,440 of GPUs. The fleet is there for fine-tunes, data that must stay in our network, and steady capacity. So track how busy it is, and be ready to shrink it. Second, hedges and retries cost real money. Budget a few percent for them up front.</div>
+
+  <h2 id="failures">18. What can go wrong?</h2>
+  <p>For each failure, think of a fix first. Then click the card.</p>
+  <div class="cards" data-activity>
+    <div class="flip"><div class="front"><div class="t">🧱 The gateway itself goes down</div></div><div class="back">Every LLM call in the company stops. <b>Fix:</b> pods that keep no state, several data centres, ledger writes that never block a call, a quota that falls back to a strict local limit if Redis is down, and a written emergency path straight to a provider.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">☁️ A provider fails or slows down</div></div><div class="back">Many features break. <b>Fix:</b> circuit breakers, tested and declared fallbacks, retries capped at about 10% of traffic, and hedging on routes that need speed.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🌊 A retry storm in a partial outage</div></div><div class="back">The platform turns a small outage into a total one. <b>Fix:</b> a global retry budget, random spread in wait times, an SDK that obeys Retry-After, and turning away low-priority traffic first.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🔄 One team's loop never stops</div></div><div class="back">Budget burns and the fleet starves. <b>Fix:</b> token quotas with a hard daily dollar stop, caps on parallel calls and KV blocks per team, and an alert when tokens per hour jump.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🎯 The semantic cache returns a wrong answer</div></div><div class="back">Quality drops quietly, and data may leak. <b>Fix:</b> opt-in per route, keys per team, short expiry, no caching of requests with context, and re-testing a sample of hits.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🏷️ A provider quietly repoints a model name</div></div><div class="back">Quality shifts for many teams and nobody knows why. <b>Fix:</b> only fixed versions in the registry, responses name the version used, and an alarm when output length or refusals drift.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🐌 The canary looks fine but quality slips</div></div><div class="back">A slow decline. <b>Fix:</b> a paired shadow test before the canary, judge score and output tokens per answer as guards, per-team reports, and rollback in under a minute.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🧠 The KV cache fills up</div></div><div class="back">Requests get evicted over and over, and token delays jump. <b>Fix:</b> per-team KV caps, turning requests away at the gateway, scaling on KV use, and batch work that can be evicted.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">📜 A long prompt blocks other teams</div></div><div class="back">Time to first token and gaps between tokens spike for unrelated teams. <b>Fix:</b> chunked prefill, prompt-length limits per route, separate interactive and batch pools, and split prefill and decode pools if the network justifies it.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🥶 A rarely used model starts cold</div></div><div class="back">The first request waits seconds. <b>Fix:</b> warm pools with idle windows, weights cached on local disk, LoRA adapters for rare models, and telling the caller it is waiting.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">📉 The ledger drifts from the invoices</div></div><div class="back">Teams stop trusting their bills. <b>Fix:</b> a versioned price sheet, cost fixed at write time, hedged and stopped calls recorded, and a monthly check with a 0.5% alarm.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🔓 One team sees another team's data</div></div><div class="back">A privacy incident, through the cache or traces. <b>Fix:</b> cache keys split by team, trace access per team, private data removed before writing, and a per-route switch to turn traces off.</div><span class="hint">click</span></div>
+  </div>
+
+  <h2 id="ops">19. Scaling and operations</h2>
+  <div class="box">
+    <div class="tabs" id="ops-tabs">
+      <div class="tabbar"><button class="on">Growth</button><button>Regions</button><button>Dashboards</button><button>Runbooks</button><button>Change control</button></div>
+      <div class="tabpane on">Gateway pods are easy to add, because the only shared state is Redis (quotas and idempotency keys) and the caches. The real limit is how fast the ledger can take writes. The fix is to batch writes locally and send them in the background into the columnar store, and never write the ledger while the caller waits.</div>
+      <div class="tabpane">Run a gateway in each region, with its own caches and its own fleet capacity. Keep a route's traffic in one region so provider prompt caches stay warm. The registry is copied to every region, and the ledger is added up in one place.</div>
+      <div class="tabpane">Per team and route: tokens, cost, tier mix, cache hit rate and quality change. Per provider: error rate, 429 rate, TTFT and drift in answer length. For the fleet: queue length, KV use, batch size, evictions and adapter mix. The most useful single alert is <b>output tokens per answer</b> changing on a route, because it catches model changes, prompt changes and cost increases at once.</div>
+      <div class="tabpane">Each common task is one small change: drain a provider (one registry weight), roll back a model (one registry change), raise a team's quota (one config change with an audit trail), shed batch traffic (one queue-class switch), and the emergency direct-to-provider path when the gateway itself is in trouble.</div>
+      <div class="tabpane">Registry entries are reviewed like code and logged. Routing rule changes go through the same test suite as model changes, because for the traffic affected, a routing change is a model change.</div>
+    </div>
+  </div>
+
+  <h2 id="rollout">20. Building the platform: in what order?</h2>
+  <p>Build the ledger before the router. Without the ledger, you cannot prove that the router works. Click each phase.</p>
+  <div class="box" data-activity id="ro">
+    <div class="steps" id="ro-steps"></div>
+    <div id="ro-pane" style="font-size:15px;line-height:1.6"></div>
+  </div>
+
+  <h2 id="followups">21. Interviewer follow-ups</h2>
+  <p>Try to answer each one aloud, then click to compare.</p>
+  <div id="fu" data-activity></div>
+
+  <h2 id="check">22. Check yourself <span class="score" id="mcq-score"></span></h2>
+  <div id="mcq" data-activity></div>
+
+  <h2>Summary</h2>
+  <ul>
+    <li>The platform has a control plane (one OpenAI-style endpoint with keys, quotas, routing, caching, failover, ledger and registry) and a data plane (24 GPUs).</li>
+    <li>Cost and capacity are counted in tokens, so quotas reserve input plus max_tokens and settle the real amount.</li>
+    <li>Routing and caching cut the bill from about $51,600 to about $9,600 a day, while quality drops about a point on the test suite.</li>
+    <li>The registry makes upgrades, canaries and rollbacks a configuration change, and the ledger makes every routing choice measurable in dollars.</li>
+    <li>On the GPUs, KV-cache memory sets how many conversations fit: 64 conversations of 8,000 tokens on a 4-GPU 70B server.</li>
+  </ul>
+</div>
+</div>
+<script id="py-a" type="text/plain">
+# Token quota: reserve before the call, settle after it.
+# Prices are dollars per million tokens (the case study's frontier tier).
+PRICE_IN, PRICE_OUT = 3.00, 15.00
+BUDGET_PER_MIN = 0.10          # example value: this team's dollars per minute
+
+def reserve(input_tokens, max_tokens):
+    return (input_tokens * PRICE_IN + max_tokens * PRICE_OUT) / 1e6
+
+def settle(input_tokens, output_tokens):
+    return (input_tokens * PRICE_IN + output_tokens * PRICE_OUT) / 1e6
+
+bucket = BUDGET_PER_MIN
+held = reserve(2_300, 800)     # 2,300 input tokens, max_tokens = 800
+bucket -= held
+print(f"reserve: 2,300 x $3/M + 800 x $15/M = ${held:.4f}")
+print(f"bucket after reserve: ${bucket:.4f}")
+
+used = settle(2_300, 300)      # the answer was only 300 tokens long
+bucket += held - used
+print(f"settle: 2,300 x $3/M + 300 x $15/M = ${used:.4f}")
+print(f"released back: ${held - used:.4f}, bucket now ${bucket:.4f}")
+
+# Two teams at the same requests per minute can differ hugely in spend.
+small = settle(200, 100)
+huge = settle(200_000, 2_000)
+print(f"small request ${small:.5f}, huge request ${huge:.4f}, ratio {huge / small:,.0f}x")
+print(f"requests of this size the $0.10 bucket admits at once: {int(BUDGET_PER_MIN // held)}")
+</script>
+<script id="py-b" type="text/plain">
+# KV-cache memory: how many conversations fit on one replica?
+KiB, MiB, GiB = 1024, 1024**2, 1024**3
+
+def kv_bytes_per_token(layers, kv_heads, head_dim, bytes_per_element):
+    return 2 * layers * kv_heads * head_dim * bytes_per_element   # 2 = K and V
+
+for name, layers, kv_mem_gib in [("70B-class, TP=4", 80, 160), ("8B-class, 1 GPU", 32, 60)]:
+    per_tok = kv_bytes_per_token(layers, 8, 128, 2)               # fp16 = 2 bytes
+    conv = 8_192 * per_tok
+    fit = kv_mem_gib * GiB // per_tok
+    print(f"{name}: {per_tok:,} bytes = {per_tok // KiB} KiB per token")
+    print(f"  one 8k conversation: {conv / GiB:.2f} GiB")
+    print(f"  {kv_mem_gib} GiB of KV holds {fit:,} tokens = {fit // 8_192} conversations of 8k")
+
+fp8 = kv_bytes_per_token(80, 8, 128, 1)
+print(f"70B in fp8: {fp8 // KiB} KiB per token -> {160 * GiB // fp8 // 8_192} conversations")
+
+per_tok = kv_bytes_per_token(80, 8, 128, 2)
+print(f"paged waste at most 15 tokens: {15 * per_tok / MiB:.2f} MiB")
+moved = 4_096 * per_tok
+print(f"4k prompt moved between pools: {moved / GiB:.2f} GiB, "
+      f"at 50 GB/s about {moved / 50e9 * 1000:.0f} ms")
+
+lora = 4 * 2 * 16 * 4096 * 32            # rank 16, d=4096, 32 layers, 4 projections
+print(f"LoRA adapter: {lora:,} parameters, {lora * 2 / 1e6:.0f} MB in fp16, "
+      f"200 adapters = {200 * lora * 2 / 1e9:.1f} GB")
+</script>
+<script id="py-c" type="text/plain">
+# Daily cost of the platform, using the case study's approximate prices.
+calls = 6_000_000
+reach = calls * (1 - 0.18)                 # 18% answered by the response cache
+tok_in, tok_out = reach * 2_300, reach * 300
+print(f"calls reaching a model: {reach:,.0f}, input {tok_in/1e9:.1f}B, output {tok_out/1e9:.2f}B")
+
+cached = 0.45                              # share of input read from prompt caches
+def in_cost(billions, price):              # price in $ per million tokens
+    return billions * 1_000 * ((1 - cached) * price + cached * price * 0.10)
+
+fleet = 24 * 2.50 * 24
+small = in_cost(3.95, 0.15) + 520 * 0.60   # token volumes as rounded in the case study
+mid = in_cost(2.80, 0.80) + 370 * 4.00
+frontier = in_cost(1.13, 3.00) + 150 * 15.00
+other = 400 + 50                           # gateway pods, Redis, ledger; cache embeddings
+total = fleet + small + mid + frontier + other
+for n, v in [("fleet", fleet), ("small", small), ("mid", mid), ("frontier", frontier), ("gateway + embeddings", other)]:
+    print(f"{n:22s} ${v:>8,.0f}/day")
+print(f"{'total':22s} ${total:>8,.0f}/day, ${total*30/1000:,.0f}k/month")
+
+# Counterfactual: every call on the frontier tier, prompt caching kept, no routing, no response cache
+cin, cout = calls * 2_300 / 1e9, calls * 300 / 1e9
+cf = in_cost(cin, 3.00) + cout * 1_000 * 15.00
+print(f"frontier-always: ${cf:,.0f}/day, ${cf*30/1e6:.2f}M/month, {cf/total:.1f}x the routed bill")
+print(f"output share of that bill: {cout*1000*15/cf:.0%}")
+
+fleet_on_small = in_cost(3.39, 0.15) + 443 * 0.60
+print(f"fleet's tokens on the hosted small tier: ${fleet_on_small:,.0f}/day vs ${fleet:,.0f} of GPUs")
+</script>
+<script>
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function makeWidget(id,title,W,H,slides){
+  const root=document.getElementById(id); root.className='wrap';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next, or press the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work"></div></div><div class="caption"></div>
+   <footer><button class="restart">&#8635; Start again</button><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs.replace(/MARK/g,id)}${s.svg.replace(/AHH/g,'ahh-'+id).replace(/AH/g,'ah-'+id)}</svg>`;
+    q('.work').innerHTML=s.panel||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1)};
+  q('.next').onclick=()=>{ACTIVE.w=api;show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;show(cur-1)};q('.restart').onclick=()=>show(0);
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  const m=location.hash.match(/^#([\w-]+)-s(\d+)$/); show(m&&m[1]===id?(+m[2])-1:0);
+  if(m&&m[1]===id) setTimeout(()=>root.scrollIntoView(),0);
+  return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+// Build slides from a mutable state: snap(caption, hot, panel)
+function builder(){const S={};const out=[];return {S,out,snap(caption,hot,panel){out.push({S:JSON.parse(JSON.stringify(S)),caption,hot:new Set(hot||[]),panel})}}}
+function box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"/>`;
+  const lh=14,y0=y+h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${i===0?12:11}" font-weight="${i===0?600:400}" fill="#222">${esc(l)}</text>`});
+  return t+'</g>'}
+function arrow(x1,y1,x2,y2,hot,dash){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+function pathArrow(d,hot,dash){return `<path d="${d}" fill="none" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})"/>`}
+
+
+/* ================= 1. Architecture ================= */
+(function(){
+  const N={
+    teams:[40,20,170,48,['40 team apps','same SDK as OpenAI']],
+    gateway:[40,120,170,58,['Gateway edge','virtual keys, token','quota, idempotency']],
+    cache:[40,240,170,58,['Cache','exact, semantic,','shared prefix']],
+    router:[255,120,170,58,['Router','rules, classifier,','cascade']],
+    registry:[255,230,170,58,['Model registry','fixed versions,','canary weights']],
+    monitors:[255,340,170,44,['SLO and quality','monitors']],
+    providers:[470,70,170,48,['Provider adapters','5 hosted providers']],
+    fleet:[470,170,170,58,['Self-hosted fleet','24 GPUs, batching,','team LoRA adapters']],
+    ledger:[470,300,170,48,['Usage ledger','tokens, cost, traces']]};
+  const E={e1:[125,68,125,120],e2:[125,178,125,240],e3:[210,262,255,162],e4:[340,230,340,178],e5:[425,140,470,96],e6:[425,160,470,195],e8:[555,228,555,300]};
+  const PA={hit:'M40,269 H24 V44 H38',e7:'M640,94 H654 V324 H642',e9:'M555,348 V362 H427'};
+  const b=builder();const S=b.S;S.n=[];S.e=[];S.gates=false;
+  function svg(st,hot){let g='';
+    st.e.forEach(k=>{if(E[k]){const [a,c,d,f]=E[k];g+=arrow(a,c,d,f,hot.has(k))}else g+=pathArrow(PA[k],hot.has(k),k==='hit')});
+    if(st.e.includes('hit'))g+=`<text x="18" y="160" fill="${hot.has('hit')?'#e91e63':'#777'}" font-size="10.5" transform="rotate(-90 18 160)" text-anchor="middle">cache hit returns here</text>`;
+    if(st.e.includes('e3'))g+=`<text x="236" y="222" fill="${hot.has('e3')?'#e91e63':'#777'}" font-size="10.5" text-anchor="middle">miss</text>`;
+    if(st.gates)g+=pathArrow('M340,340 V290',hot.has('gates'),true)+`<text x="346" y="320" font-size="10.5" fill="${hot.has('gates')?'#e91e63':'#777'}">only tested changes pass</text>`;
+    st.n.forEach(k=>{const [x,y,w,h,l]=N[k];g+=box(x,y,w,h,l,hot.has(k))});
+    return g}
+  const P=(h,body)=>`<h3>${h}</h3>${body}`;
+  S.n.push('teams');
+  b.snap(`Everything starts with the <b>40 team apps</b>. The 40 apps send about 6 million requests a day, using the same SDK code they would use for OpenAI. An <b>SDK</b> is the code library a team calls instead of writing web requests by hand.`,['teams'],
+    P('Who calls',`<table><tr><td>Teams</td><td class="num">40, internal only</td></tr><tr><td>Requests per day</td><td class="num">~6 million</td></tr><tr><td>Peak</td><td class="num">~280 per second</td></tr><tr><td>Top 3 teams</td><td class="num">~60% of spend</td></tr></table>`));
+  S.n.push('gateway');S.e.push('e1');
+  b.snap(`The <b>gateway edge</b> is the front door. The gateway edge turns the team's virtual key into a team and project, checks the token quota, and records the idempotency key so a retry is never billed twice.`,['gateway','e1'],
+    P('Its own speed target',`<p>The gateway may add at most 8 ms for a typical request (p50) and 25 ms for the slowest 1 in 100 (p99). Model time is not counted.</p>`));
+  S.n.push('cache');S.e.push('e2','hit');
+  b.snap(`The <b>cache</b> is checked next: first an exact match, then, on routes that opt in, a similar-meaning match. About 18% of requests are answered here and go straight back to the team.`,['cache','e2','hit'],
+    P('What a hit saves',`<p>6M requests × 18% = 1.08M requests a day that never reach a model.</p><p>A hit adds about 6 ms and costs almost nothing.</p>`));
+  S.n.push('router');S.e.push('e3');
+  b.snap(`On a miss, the <b>router</b> picks the cheapest model that is good enough. The router uses simple rules, a small classifier, or a cascade that escalates when a check fails.`,['router','e3'],
+    P('What it reads',`<ul style="padding-left:18px;margin:0"><li>the task tag</li><li>the prompt length</li><li>a difficulty score</li></ul><p>Section 7 shows each tier with its measured quality loss.</p>`));
+  S.n.push('registry');S.e.push('e4');
+  b.snap(`The <b>model registry</b> tells the router what each alias means: the fixed model version, its fallback, its price, and any canary weight. Teams never name a raw provider model.`,['registry','e4'],
+    P('Why this box matters most',`<p>Because every alias goes through the registry, an upgrade, a canary or a rollback is a configuration change. Nobody redeploys.</p>`));
+  S.n.push('providers');S.e.push('e5');
+  b.snap(`<b>Provider adapters</b> talk to the 5 hosted providers. Each adapter turns the one shared request format into that provider's format, and reports the provider's health.`,['providers','e5'],
+    P('Health it reports',`<ul style="padding-left:18px;margin:0"><li>recent error rate</li><li>95th-percentile time to first token</li><li>how often it answers 429</li></ul>`));
+  S.n.push('fleet');S.e.push('e6');
+  b.snap(`The <b>self-hosted fleet</b> is about 24 company GPUs. The fleet serves open-weight models and hundreds of team LoRA adapters, using continuous batching. The fleet carries about 30% of calls.`,['fleet','e6'],
+    P('Why run our own',`<p>Team fine-tunes, data that may not leave our network, and steady speed. The case study says price is not the main reason at this volume.</p>`));
+  S.n.push('ledger');S.e.push('e7','e8');
+  b.snap(`The <b>usage ledger</b> gets one record for every call: team, project, route, tier, tokens, cost and trace id. Both providers and the fleet write to it.`,['ledger','e7','e8'],
+    P('Why this box matters too',`<p>Every routing decision can be checked in dollars afterwards. So arguments about routing end with data.</p>`));
+  S.n.push('monitors');S.e.push('e9');S.gates=true;
+  b.snap(`<b>SLO and quality monitors</b> read the ledger. The monitors gate the registry: a new model version or routing rule reaches users only after it passes, shown by the dashed arrow.`,['monitors','e9','gates'],
+    P('The loop',`<p>Real traffic → ledger → monitors and test suite → registry changes → router.</p>`));
+  b.snap(`<b>Follow one request.</b> The app sends a chat request with its virtual key and an Idempotency-Key. The gateway finds the team, the project and the alias, then reads the fixed version from the registry.`,['e1','gateway','registry'],
+    P('Step 1: who and what',`<pre>POST /v1/chat
+key: vk_support_prod
+Idempotency-Key: 7b3e...
+model: support-agent-v3</pre><p>→ team support, project helpdesk, model-x@2026-04-11</p>`));
+  b.snap(`The gateway asks the quota service to <b>reserve</b> input tokens plus max_tokens, weighted by price. The quota service grants lease <b>8f21</b>. Then the exact cache and the semantic cache both miss.`,['gateway','e2','cache'],
+    P('Step 2: quota and cache',`<p>reserve(2,300 in + 800 max out) → lease 8f21</p><p>exact lookup: miss<br>semantic lookup: miss</p>`));
+  b.snap(`The router picks tier T1 and sends the call to the fleet, to the server that already holds this route's prompt start in memory. Tokens stream back through the gateway to the app.`,['e3','router','e6','fleet'],
+    P('Step 3: route and stream',`<p>route(task tag, prompt length, difficulty) → T1</p><p>placement: the server whose memory already holds the shared prompt start, so prefill skips that work</p>`));
+  b.snap(`When the stream ends, the gateway <b>settles</b> lease 8f21 with the real output tokens and writes one ledger record with the trace id, cost, tier and cache result.`,['e8','ledger','gateway'],
+    P('Step 4: settle and record',`<pre>settle(8f21, output_tokens=300)
+ledger: team=support tier=T1
+        cached=false cost=... trace=a91c</pre>`));
+  b.snap(`<b>A failover.</b> Suppose a provider returns a 5xx error, or its first token is too late. Before any token reached the app, the gateway retries the declared fallback provider under the <b>same idempotency key</b>, so the call is billed once.`,['e5','providers','router'],
+    P('The rule',`<p>Retry only before the first token. After tokens have reached the app, the gateway sends a clear error inside the stream instead.</p>`));
+  b.snap(`<b>A cache hit.</b> An eval loop sends a prompt it sent a minute ago. The exact cache matches it, and the answer goes straight back. No model is called and no tokens are billed.`,['e1','gateway','e2','cache','hit'],
+    P('Hit rate',`<p>About 18% of all requests end here. The 18% share is in the cost walk-through in section 17.</p>`));
+  makeWidget('w-arch','LLM gateway architecture, step by step',665,400,b.out.map(s=>({svg:svg(s.S,s.hot),caption:s.caption,panel:s.panel})));
+})();
+
+/* ================= 2. Reserve and settle ================= */
+(function(){
+  const BUD=0.10,BX=60,BY=40,BW=80,BH=260,sy=v=>BH*v/BUD;
+  const b=builder();const S=b.S;S.spent=0;S.held=0;S.lease=null;S.tok=0;S.max=800;S.stream=null;S.req=true;S.reject=false;
+  function svg(st,hot){let g=`<text x="${BX+BW/2}" y="24" text-anchor="middle" font-weight="600" fill="#333">Team budget this minute</text>`;
+    g+=`<rect x="${BX}" y="${BY}" width="${BW}" height="${BH}" fill="#e8f5e9" stroke="#999"/>`;
+    let y=BY;
+    if(st.spent){const h=sy(st.spent);g+=`<rect x="${BX}" y="${y}" width="${BW}" height="${h}" fill="#bdbdbd" class="${hot.has('spent')?'pop':''}"/>`;y+=h}
+    if(st.held){const h=sy(st.held);g+=`<rect x="${BX}" y="${y}" width="${BW}" height="${h}" fill="${hot.has('held')?'#ff4f93':'#7e57c2'}" class="${hot.has('held')?'pop':''}"/>`;y+=h}
+    const free=BUD-st.spent-st.held;
+    g+=`<text x="${BX+BW+10}" y="${BY+12}" font-size="11" fill="#555">$0.1000 total</text>`;
+    g+=`<rect x="${BX+BW+10}" y="${BY+30}" width="10" height="10" fill="#bdbdbd"/><text x="${BX+BW+24}" y="${BY+39}" font-size="11" fill="#333">spent $${st.spent.toFixed(4)}</text>`;
+    g+=`<rect x="${BX+BW+10}" y="${BY+48}" width="10" height="10" fill="#7e57c2"/><text x="${BX+BW+24}" y="${BY+57}" font-size="11" fill="#333">reserved $${st.held.toFixed(4)}</text>`;
+    g+=`<rect x="${BX+BW+10}" y="${BY+66}" width="10" height="10" fill="#e8f5e9" stroke="#999"/><text x="${BX+BW+24}" y="${BY+75}" font-size="11" fill="${hot.has('free')?'#e91e63':'#333'}" font-weight="${hot.has('free')?700:400}">free $${free.toFixed(4)}</text>`;
+    if(st.req)g+=box(300,30,290,58,['Request: support-agent-v3','2,300 input tokens · max_tokens 800','frontier price: $3 in, $15 out per million'],hot.has('req'));
+    if(st.lease)g+=box(300,110,290,46,[`Lease ${st.lease.id}: $${st.lease.v.toFixed(4)}`,st.lease.note],hot.has('lease'),{fill:'#fff8e6',stroke:'#f3b74a'});
+    if(st.stream){const X=300,W=290,Y=200;g+=`<text x="${X}" y="${Y-8}" font-size="11.5" fill="#333">Output tokens streamed: ${st.tok} of max ${st.max}</text><rect x="${X}" y="${Y}" width="${W}" height="20" rx="4" fill="#f1f1f5" stroke="#ccc"/>`;
+      g+=`<rect x="${X}" y="${Y}" width="${W*st.tok/st.max}" height="20" rx="4" fill="${hot.has('stream')?'#ff4f93':'#26a69a'}"/>`;
+      [256,512,768].forEach(t=>{const x=X+W*t/st.max;g+=`<line x1="${x}" x2="${x}" y1="${Y-2}" y2="${Y+24}" stroke="#888" stroke-dasharray="2 2"/><text x="${x}" y="${Y+36}" font-size="10" text-anchor="middle" fill="#777">${t}</text>`});
+      g+=`<text x="${X}" y="${Y+52}" font-size="10.5" fill="#777">dashed lines: usage recorded every 256 tokens</text>`;
+      if(st.stream!=='run')g+=`<text x="${X}" y="${Y+72}" font-size="12" font-weight="600" fill="${hot.has('stream')?'#e91e63':'#333'}">${st.stream}</text>`}
+    if(st.reject)g+=`<g class="pop"><rect x="300" y="300" width="290" height="40" rx="7" fill="#ffebee" stroke="#c62828"/><text x="445" y="325" text-anchor="middle" fill="#c62828" font-weight="600">429 Too Many Requests · Retry-After: 18 s</text></g>`;
+    return g}
+  const T=rows=>`<table>${rows.map(r=>`<tr${r[2]?' class="hot"':''}><td>${r[0]}</td><td class="num">${r[1]}</td></tr>`).join('')}</table>`;
+  b.snap(`A request arrives from the support team for the alias <b>support-agent-v3</b>. The prompt is 2,300 tokens and the caller allows at most 800 output tokens. The team's budget is $0.10 a minute (an example value), all free.`,['req'],
+    `<h3>What we know at arrival</h3><p>The input size is known: 2,300 tokens. The output size is unknown. The answer could be 10 tokens or 800.</p><p>max_tokens = 800 is the only upper limit.</p>`);
+  b.snap(`The gateway reads the price from the registry: <b>$3 per million input tokens</b> and <b>$15 per million output tokens</b>. The two prices become the weights. Output costs 5 times as much as input here.`,['req'],
+    `<h3>Weights</h3><div class="f hot">w_in = $3 / 1,000,000 tokens<br>w_out = $15 / 1,000,000 tokens</div><p>Counting both kinds as one pool of "tokens" would let output-heavy teams overspend.</p>`);
+  S.held=0.0189;S.lease={id:'8f21',v:0.0189,note:'expires at timeout + 60 s'};
+  b.snap(`The gateway <b>reserves the worst case</b>: every input token plus all 800 allowed output tokens. The reservation is <b>$0.0189</b>. The quota service grants lease 8f21 and the free budget drops to $0.0811.`,['held','lease','free'],
+    `<h3>The reservation</h3><div class="f">input: 2,300 × $3 ÷ 1M = $0.0069</div><div class="f">output: 800 × $15 ÷ 1M = $0.0120</div><div class="f hot">reserve = $0.0069 + $0.0120 = $0.0189</div><div class="f">free: $0.1000 − $0.0189 = $0.0811</div>`);
+  b.snap(`This is why <b>max_tokens is required</b> at the platform's edge. If a caller leaves it out, the route's default (800 here) applies. Without a ceiling, the reservation has no limit and the quota does nothing.`,[],
+    `<h3>Without max_tokens</h3><p>Worst case = "as long as the model likes", so the reservation cannot be computed.</p><p>The registry entry for support-agent-v3 sets max_tokens: 800 as the default.</p>`);
+  S.stream='run';S.tok=256;
+  b.snap(`The answer streams back. Every <b>256 tokens</b> the gateway records usage. If the stream ran long, settling as it goes returns unused room early, which keeps the budget well used.`,['stream'],
+    `<h3>Streaming</h3><div class="f hot">used so far: 2,300 × $3 ÷ 1M + 256 × $15 ÷ 1M<br>= $0.0069 + $0.00384 = $0.01074</div>`);
+  S.tok=300;S.stream='Stream ended after 300 tokens';
+  b.snap(`The model stops after <b>300 tokens</b>, well under the 800 allowed. Now the real cost is known: <b>$0.0114</b>.`,['stream'],
+    `<h3>The real cost</h3><div class="f">input: 2,300 × $3 ÷ 1M = $0.0069</div><div class="f">output: 300 × $15 ÷ 1M = $0.0045</div><div class="f hot">actual = $0.0069 + $0.0045 = $0.0114</div>`);
+  S.held=0;S.spent=0.0114;S.lease={id:'8f21',v:0.0114,note:'settled and closed'};
+  b.snap(`The gateway <b>settles</b> lease 8f21. The gateway charges $0.0114 and gives back the other <b>$0.0075</b>. The free budget is now $0.0886.`,['spent','lease','free'],
+    `<h3>Settle</h3><div class="f">released = $0.0189 − $0.0114 = $0.0075</div><div class="f hot">free = $0.0811 + $0.0075 = $0.0886</div><p>Same numbers as the Python version below.</p>`);
+  S.spent=0;S.held=0.0189;S.tok=150;S.stream='The caller hung up at 150 tokens';S.lease={id:'9a02',v:0.0189,note:'a second request, same size'};
+  b.snap(`<b>What if the caller hangs up?</b> A second request, the same size, is cut off at 150 tokens. The provider still bills those tokens, so the gateway still settles them. The gateway also tells the model to stop writing.`,['stream','lease'],
+    `<h3>Hang-up</h3><div class="f hot">settle: $0.0069 + 150 × $15 ÷ 1M<br>= $0.0069 + $0.00225 = $0.00915</div><p>The stop signal ends the generation, so no more tokens are written.</p>`);
+  S.tok=256;S.stream='The gateway pod crashed after 256 tokens';S.lease={id:'9a02',v:0.0189,note:'no pod left to settle it'};
+  b.snap(`<b>What if the gateway pod crashes?</b> No pod is left to settle the lease. The lease <b>expires</b> at its timeout plus 60 seconds, and settles at the last usage recorded, 256 tokens.`,['lease','stream'],
+    `<h3>Crash</h3><div class="f hot">settle at expiry: $0.0069 + 256 × $15 ÷ 1M<br>= $0.01074</div><p>Without an expiry time, the reserved $0.0189 would stay locked forever.</p>`);
+  S.stream=null;S.lease=null;S.held=0;S.spent=0.0850;S.reject=true;
+  b.snap(`<b>What if the budget runs out?</b> Later that minute the team has spent $0.0850 and only $0.0150 is free. A new request needs to reserve $0.0189, so the gateway answers <b>429</b> with a time to retry.`,['free'],
+    `<h3>Admission</h3><div class="f">needed $0.0189 &gt; free $0.0150</div><p>The retry time comes from the next refill of the budget. The 18 seconds shown is an example value.</p><p>So a $0.10 budget admits at most 5 requests of this size at once: 0.10 ÷ 0.0189 = 5.3.</p>`);
+  makeWidget('w-quota','Reserve and settle one streamed request',600,350,b.out.map(s=>({svg:svg(s.S,s.hot),caption:s.caption,panel:s.panel})));
+})();
+
+/* ================= 3. Batching ================= */
+(function(){
+  const REQ=[['A',9],['B',2],['C',3],['D',2],['E',4],['F',3]];
+  const STATIC=[['A',1,9,0],['B',1,2,1],['C',1,3,2],['D',1,2,3],['E',10,13,0],['F',10,12,1]];
+  const CONT=[['A',1,9,0],['B',1,2,1],['C',1,3,2],['D',1,2,3],['E',3,6,1],['F',3,5,3]];
+  const COL={A:'#7e57c2',B:'#26a69a',C:'#5c6bc0',D:'#ef6c00',E:'#00897b',F:'#8d6e63'};
+  const X0=70,Y0=60,CW=40,RH=40,STEPS=13;
+  const b=builder();const S=b.S;S.mode='static';S.upto=0;S.sched=STATIC;S.queue=['A','B','C','D','E','F'];S.idle=false;
+  function svg(st,hot){let g=`<text x="${X0}" y="22" font-weight="600" fill="#333">${st.mode==='static'?'Static batching':'Continuous batching'}: 4 slots, step by step</text>`;
+    for(let s=1;s<=STEPS;s++)g+=`<text x="${X0+(s-0.5)*CW}" y="${Y0-8}" text-anchor="middle" font-size="11" fill="${s===st.upto?'#e91e63':'#888'}">${s}</text>`;
+    g+=`<text x="${X0+STEPS*CW/2}" y="${Y0-26}" text-anchor="middle" font-size="10.5" fill="#888">step</text>`;
+    for(let r=0;r<4;r++){g+=`<text x="${X0-10}" y="${Y0+r*RH+25}" text-anchor="end" font-size="11.5" fill="#444">slot ${r+1}</text>`;
+      for(let s=1;s<=STEPS;s++){const x=X0+(s-1)*CW,y=Y0+r*RH;let fill='#fafafa',lab='';
+        if(s<=st.upto){const run=st.sched.find(q=>q[3]===r&&s>=q[1]&&s<=q[2]);
+          if(run){fill=COL[run[0]];lab=run[0]}else if(st.idle||s<=st.endAll)fill='#e0e0e0'}
+        const h=hot.has('s'+s)&&lab;
+        g+=`<rect x="${x+1}" y="${y+1}" width="${CW-2}" height="${RH-2}" rx="3" fill="${h?'#ff4f93':fill}" stroke="${h?'#c2185b':'#e3e3ea'}" class="${h?'pop':''}"/>`;
+        if(lab)g+=`<text x="${x+CW/2}" y="${y+25}" text-anchor="middle" fill="#fff" font-weight="600" font-size="12">${lab}</text>`}}
+    const qy=Y0+4*RH+26;g+=`<text x="${X0-10}" y="${qy+18}" text-anchor="end" font-size="11.5" fill="#444">waiting</text>`;
+    st.queue.forEach((k,i)=>{const L=REQ.find(r=>r[0]===k)[1];g+=`<rect x="${X0+i*72}" y="${qy}" width="66" height="28" rx="5" fill="${COL[k]}"/><text x="${X0+i*72+33}" y="${qy+18}" text-anchor="middle" fill="#fff" font-size="11.5" font-weight="600">${k}: ${L} tokens</text>`});
+    if(!st.queue.length)g+=`<text x="${X0}" y="${qy+18}" font-size="11.5" fill="#777">nobody waiting</text>`;
+    g+=`<rect x="${X0}" y="${qy+44}" width="12" height="12" fill="#e0e0e0"/><text x="${X0+18}" y="${qy+54}" font-size="11" fill="#555">grey = a slot doing no useful work</text>`;
+    return g}
+  function stats(st){if(!st.upto)return '';const used=st.sched.filter(q=>q[1]<=st.upto).reduce((a,q)=>a+Math.min(q[2],st.upto)-q[1]+1,0);
+    return `<table><tr><th>Steps so far</th><th>Slot-steps</th><th>Useful</th><th>Share useful</th></tr><tr><td class="num">${st.upto}</td><td class="num">${st.upto*4}</td><td class="num">${used}</td><td class="num">${Math.round(100*used/(st.upto*4))}%</td></tr></table>`}
+  const snap=(c,hot,p)=>b.snap(c,hot,p);
+  snap(`Six requests are waiting. Each letter's number is how many output tokens its answer needs (example values). The GPU batch has <b>4 slots</b>. In each step, every request in a slot gets one more token.`,[],`<h3>The setup</h3><p>A slot that holds a finished request, or no request, does no useful work in that step.</p><p>We count <b>slot-steps</b>: 4 slots × number of steps.</p>`);
+  S.upto=2;S.queue=['E','F'];
+  b.snap(`<b>Static batching.</b> A, B, C and D start together. After step 2, B and D are finished.`,['s1','s2'],`<h3>Static, steps 1–2</h3><p>B needs 2 tokens and D needs 2 tokens, so both are done after step 2.</p>`);
+  S.upto=3;S.endAll=9;
+  b.snap(`In static batching the batch stays together until its longest answer ends. So B's and D's slots sit <b>idle</b>, and E and F keep waiting. C finishes after step 3.`,['s3'],`<h3>Static, step 3</h3><p>Grey cells are wasted GPU work.</p>`);
+  S.upto=9;
+  b.snap(`A needs 9 tokens, so the batch runs until step 9 with A alone in it. The first batch used <b>16 of 36</b> slot-steps.`,['s4','s5','s6','s7','s8','s9'],`<h3>Batch 1 done at step 9</h3><div class="f hot">useful = 9 + 2 + 3 + 2 = 16<br>slot-steps = 4 × 9 = 36<br>16 ÷ 36 = 44%</div>`+stats(S));
+  S.upto=13;S.queue=[];S.endAll=13;
+  b.snap(`Only now do E and F start, at step 10. E finishes at step <b>13</b>. All six requests took 13 steps, and only <b>44%</b> of the slot-steps did useful work.`,['s10','s11','s12','s13'],`<h3>Static total</h3><div class="f hot">useful = 16 + 4 + 3 = 23<br>slot-steps = 4 × 13 = 52<br>23 ÷ 52 = 44%</div>`+stats(S));
+  S.mode='cont';S.sched=CONT;S.upto=2;S.queue=['E','F'];S.endAll=0;S.idle=false;
+  b.snap(`<b>Continuous batching</b>, same six requests. Steps 1 and 2 look the same: A, B, C and D run, and B and D finish.`,['s1','s2'],`<h3>Continuous, steps 1–2</h3><p>The difference comes at the next step.</p>`+stats(S));
+  S.upto=3;S.queue=[];
+  b.snap(`After step 2 the scheduler looks again. B and D have left, so <b>E and F join</b> their slots at step 3. Nobody waits for A.`,['s3'],`<h3>Continuous, step 3</h3><p>The schedule is decided after every step, which the case study calls <b>iteration-level</b> scheduling.</p>`+stats(S));
+  S.upto=6;S.idle=true;
+  b.snap(`F finishes after step 5 and E after step 6. The queue is now empty, so the free slots stay grey only because there is no work left.`,['s4','s5','s6'],`<h3>Continuous, steps 4–6</h3><p>E is done at step 6 instead of step 13.</p>`+stats(S));
+  S.upto=9;
+  b.snap(`A finishes at step 9. All six requests took <b>9 steps</b> instead of 13, and <b>64%</b> of the slot-steps were useful instead of 44%.`,['s7','s8','s9'],`<h3>Continuous total</h3><div class="f hot">useful = 23 (the same tokens)<br>slot-steps = 4 × 9 = 36<br>23 ÷ 36 = 64%</div>`+stats(S));
+  b.snap(`With continuous batching, how much the GPU can do depends on how many requests fit in KV memory, and no longer on the longest answer. The trade-off: a wider batch does more work per second but slows each request's next token. So interactive and batch routes get <b>separate server pools</b> with different batch widths.`,[],`<h3>Wider batch</h3><p>More requests per step means more total tokens per second.</p><p>A wider batch also means each step takes a bit longer, so every request in the batch sees a longer gap between tokens.</p>`);
+  makeWidget('w-batch','Static and continuous batching, step by step',610,330,b.out.map(s=>({svg:svg(s.S,s.hot),caption:s.caption,panel:s.panel})));
+})();
+
+/* ================= 4. KV memory ================= */
+(function(){
+  const b=builder();const S=b.S;S.mem=null;S.convs=0;S.blocks=null;S.fact=[];
+  const X=20,W=580;
+  function svg(st,hot){let g='';
+    g+=`<text x="${X}" y="22" font-weight="600" fill="#333">${st.title||'One KV-cache entry per token'}</text>`;
+    const F=[['2','keys and values'],['layers','80'],['KV heads','8'],['head size','128'],['bytes','2 (fp16)']];
+    if(st.fact.length){let x=X;st.fact.forEach((f,i)=>{const w=116;g+=box(x,36,w-20,46,[f[0],f[1]],hot.has('f'+i));if(i<st.fact.length-1)g+=`<text x="${x+w-10}" y="64" font-size="14" text-anchor="middle" fill="#666">×</text>`;x+=w})}
+    if(st.mem){const Y=120,tot=st.mem.total;g+=`<text x="${X}" y="${Y-8}" font-size="11.5" fill="#333">${st.mem.label}</text>`;let x=X;
+      st.mem.parts.forEach(([v,l,c,k])=>{const w=W*v/tot;const h=hot.has(k);g+=`<rect x="${x}" y="${Y}" width="${w}" height="34" fill="${h?'#ff4f93':c}" stroke="#fff" class="${h?'pop':''}"/>`;if(w>60)g+=`<text x="${x+w/2}" y="${Y+21}" text-anchor="middle" fill="#fff" font-size="11.5" font-weight="600">${l}</text>`;x+=w});
+      if(st.mem.gpus){for(let i=1;i<st.mem.gpus;i++){const gx=X+W*i/st.mem.gpus;g+=`<line x1="${gx}" x2="${gx}" y1="${Y+34}" y2="${Y+44}" stroke="#333" stroke-width="2"/>`}
+        g+=`<text x="${X}" y="${Y+60}" font-size="10.5" fill="#777">tick marks under the bar: the edges of the ${st.mem.gpus} GPUs, 80 GB each</text>`}}
+    if(st.convs){const Y=206,n=st.convs,cols=32,sz=16;g+=`<text x="${X}" y="${Y-6}" font-size="11.5" fill="#333">${st.convLabel}</text>`;
+      for(let i=0;i<n;i++){const cx=X+(i%cols)*(sz+2),cy=Y+Math.floor(i/cols)*(sz+2);g+=`<rect x="${cx}" y="${cy}" width="${sz}" height="${sz}" rx="2" fill="${hot.has('convs')&&i>=st.convHotFrom?'#ff4f93':'#26a69a'}"/>`}}
+    if(st.blocks){const Y=70;st.blocks.forEach((row,ri)=>{const y=Y+ri*54;g+=`<text x="${X}" y="${y-4}" font-size="11.5" fill="#333">${row.label}</text>`;
+      row.cells.forEach((c,i)=>{g+=`<rect x="${X+i*30}" y="${y}" width="28" height="26" rx="3" fill="${c==='s'?(hot.has('share')?'#ff4f93':'#7e57c2'):c==='p'?'#ffe0b2':c==='u'?'#26a69a':'#eeeeee'}" stroke="#ccc"/>`});
+      if(row.note)g+=`<text x="${X+row.cells.length*30+8}" y="${y+17}" font-size="11" fill="#555">${row.note}</text>`})}
+    return g}
+  S.title='What the KV cache holds';
+  b.snap(`For every token in a conversation, each layer of the model stores a <b>key</b> and a <b>value</b>. Each is a short list of numbers. The model reuses them for every later token, so it never recomputes them.`,[],
+    `<h3>The formula</h3><div class="f hot">bytes per token = 2 × layers × KV heads × head size × bytes per number</div><p><b>2</b>: one key and one value.<br><b>Layers</b>: the model's stacked blocks.<br><b>KV heads</b>: how many key/value sets each layer keeps. Models using <b>GQA</b> (grouped-query attention) keep fewer of these to save memory.<br><b>Head size</b>: numbers in each set.<br><b>Bytes</b>: 2 for fp16 numbers.</p>`);
+  S.fact=[['2','key and value'],['80','layers'],['8','KV heads'],['128','head size'],['2 bytes','fp16']];S.title='A 70B-class model (70 billion learned numbers)';
+  b.snap(`Plug in a <b>70B-class model</b>: 80 layers, 8 KV heads, head size 128, stored as fp16 (2 bytes per number).`,['f0','f1','f2','f3','f4'],
+    `<h3>Multiply step by step</h3><div class="f">2 × 80 = 160</div><div class="f">160 × 8 = 1,280</div><div class="f">1,280 × 128 = 163,840</div><div class="f hot">163,840 × 2 bytes = 327,680 bytes</div><div class="f">327,680 ÷ 1,024 = <b>320 KiB per token</b></div><p>A KiB is 1,024 bytes. A GiB is 1,024 × 1,024 × 1,024 bytes.</p>`);
+  S.convs=1;S.convLabel='One conversation of 8,192 tokens';S.convHotFrom=0;
+  b.snap(`So an <b>8,192-token conversation</b> (8k) holds <b>2.5 GiB</b> of KV cache, just for itself.`,['convs'],
+    `<h3>One 8k conversation</h3><div class="f hot">8,192 tokens × 320 KiB = 2,621,440 KiB<br>÷ 1,024 = 2,560 MiB<br>÷ 1,024 = 2.5 GiB</div>`);
+  S.convs=0;S.mem={label:'4 GPUs × 80 GB = 320 GB',total:320,gpus:4,parts:[[140,'weights 140 GB','#5c6bc0','w'],[180,'not yet assigned','#bdbdbd','r']]};
+  b.snap(`The model's own <b>weights</b> take about <b>140 GB</b> in fp16. 140 GB does not fit on one 80 GB GPU. So each layer is split across 4 GPUs, which is called <b>tensor parallelism</b>, written TP=4. Together they have 320 GB.`,['w'],
+    `<h3>Weights</h3><div class="f">70 billion numbers × 2 bytes ≈ 140 GB</div><div class="f hot">140 GB &gt; 80 GB on one GPU<br>TP=4: 4 × 80 GB = 320 GB</div>`);
+  S.mem={label:'4 GPUs × 80 GB = 320 GB',total:320,gpus:4,parts:[[140,'weights 140 GB','#5c6bc0','w'],[8,'','#90a4ae','a'],[172,'KV cache ≈ 160 GiB','#26a69a','kv']]};
+  b.snap(`After the weights and some room for working memory, roughly <b>160 GiB</b> is left for the KV cache.`,['kv'],
+    `<h3>What is left</h3><p>The thin grey strip is working memory for the model's calculations ("activation headroom").</p><div class="f hot">160 GiB ≈ 172 GB of the 320 GB</div>`);
+  S.convs=64;S.convLabel='64 conversations of 8k tokens fit at once';S.convHotFrom=0;
+  b.snap(`Divide the free memory by 320 KiB per token: about <b>512,000 tokens</b>, which is <b>64 conversations</b> of 8k tokens on one 4-GPU server.`,['convs'],
+    `<h3>How many fit</h3><div class="f">160 GiB = 167,772,160 KiB</div><div class="f">167,772,160 ÷ 320 = 524,288 tokens ≈ 512k</div><div class="f hot">524,288 ÷ 8,192 = 64 conversations</div>`);
+  S.fact=[['2','key and value'],['80','layers'],['8','KV heads'],['128','head size'],['1 byte','fp8']];S.convs=128;S.convLabel='fp8: 128 conversations of 8k tokens';S.convHotFrom=64;
+  b.snap(`Store each number in <b>fp8</b> (1 byte) instead of fp16 (2 bytes). Each token now takes 160 KiB, so <b>128 conversations</b> fit. Smaller numbers can lower quality, so measure that before switching.`,['f4','convs'],
+    `<h3>Half the bytes</h3><div class="f">2 × 80 × 8 × 128 × 1 = 163,840 bytes = 160 KiB</div><div class="f hot">524,288 × 2 ÷ 8,192 = 128 conversations</div>`);
+  S.fact=[['2','key and value'],['32','layers'],['8','KV heads'],['128','head size'],['2 bytes','fp16']];S.title='An 8B-class model on one GPU';
+  S.mem={label:'1 GPU = 80 GB',total:80,gpus:0,parts:[[16,'16 GB','#5c6bc0','w'],[0.5,'','#90a4ae','a'],[64,'KV cache ≈ 60 GiB','#26a69a','kv']]};S.convs=60;S.convLabel='60 conversations of 8k tokens, on one GPU';S.convHotFrom=0;
+  b.snap(`Now an <b>8B-class model</b>: 32 layers, same heads. The 8B model needs 128 KiB per token and about 16 GB of weights, leaving about 60 GiB of KV on <b>one</b> GPU. About <b>60 conversations</b> fit on a single GPU. Fitting so many on one GPU is why the small tier is cheap.`,['f1','kv','convs'],
+    `<h3>8B arithmetic</h3><div class="f">2 × 32 × 8 × 128 × 2 = 131,072 bytes = 128 KiB</div><div class="f">60 GiB ÷ 128 KiB = 491,520 tokens ≈ 480k</div><div class="f hot">491,520 ÷ 8,192 = 60 conversations</div><p>Almost all routing savings come from moving traffic onto this tier.</p>`);
+  S.fact=[];S.mem=null;S.convs=0;S.title='Paged attention: memory in blocks of 16 tokens';
+  const row=(n,kind,tot)=>Array.from({length:tot},(_,i)=>i<n?kind:'e');
+  S.blocks=[{label:'Old way: memory reserved for the full 32k context the request declared',cells:row(14,'p',14),note:'all held until the end'},{label:'Paged: 16-token blocks, added only as tokens arrive',cells:row(4,'u',14),note:'grows with real length'}];
+  b.snap(`The old memory manager reserved one solid piece for the <b>maximum</b> length. A request that declares 32k tokens but writes 300 holds 32k tokens' worth the whole time. <b>Paged attention</b> stores the KV cache in small blocks of 16 tokens and adds blocks only as the conversation grows.`,[],
+    `<h3>Example: 2,300-token prompt + 300 tokens written</h3><div class="f">old way: 32,768 × 320 KiB = 10 GiB held</div><div class="f">paged: 2,600 ÷ 16 = 162.5 → 163 blocks<br>163 × 16 × 320 KiB ≈ 815 MiB</div><div class="f hot">waste is at most one part-filled block:<br>15 × 320 KiB = 4,800 KiB ≈ 4.7 MiB</div><p>The prompt size is the case study's average. Each square is a stand-in, not to scale.</p>`);
+  S.blocks=[{label:'Request 1: shared system prompt, then its own turns',cells:['s','s','s','s','u','u'],note:''},{label:'Request 2: points at the same system-prompt blocks',cells:['s','s','s','s','u','u','u'],note:''}];
+  b.snap(`Blocks can also be <b>shared</b>. Two requests with the same system prompt point at the same physical blocks, with a count of how many requests use them. Shared blocks are how prefix caching works on our own GPUs.`,['share'],
+    `<h3>Shared blocks</h3><p>The first four blocks in each row are the same physical blocks. They exist once in memory and both requests use them.</p><p>Sampling several answers to one prompt also shares the prompt's blocks, so it is nearly free on that part.</p><p>With LoRA adapters, blocks are shared only between requests for the same adapter.</p>`);
+  S.blocks=null;S.title='Check the model before reusing this arithmetic';
+  b.snap(`The formula assumes every layer keeps full keys and values. Many current models do not. <b>Sliding-window</b> layers keep only a fixed recent window, and <b>MLA</b> (used by DeepSeek-V3-class models) keeps one compressed list per layer. Two models of the same size can differ several times in KV per token.`,[],
+    `<h3>Read the model config</h3><p>Look up its layer types, KV heads and head size before you size servers.</p>`);
+  makeWidget('w-kv','KV-cache memory, step by step',600,330,b.out.map(s=>({svg:svg(s.S,s.hot),caption:s.caption,panel:s.panel})));
+})();
+
+/* ================= 5. Cost ================= */
+(function(){
+  const MAX=12000,BX=190,BW=380,bx=v=>BX+Math.min(v,MAX)/MAX*BW;
+  const ROWS=[['fleet','Own GPUs (24)'],['small','Hosted small'],['mid','Hosted mid'],['front','Hosted frontier'],['other','Gateway + embeddings'],['total','Total'],['cf','Frontier for everything']];
+  const b=builder();const S=b.S;S.bars={};S.f=[];
+  function svg(st,hot){let g='';
+    [0,3000,6000,9000,12000].forEach(v=>{g+=`<line x1="${bx(v)}" x2="${bx(v)}" y1="20" y2="330" stroke="#eee"/><text x="${bx(v)}" y="346" text-anchor="middle" fill="#888" font-size="11">$${v/1000}k</text>`});
+    g+=`<text x="${BX+BW/2}" y="366" text-anchor="middle" fill="#666" font-size="11">dollars per day</text>`;
+    ROWS.forEach(([k,l],i)=>{const y=30+i*44;g+=`<text x="${BX-8}" y="${y+14}" text-anchor="end" fill="#333" font-size="12">${l}</text>`;
+      const v=st.bars[k];if(v===undefined)return;const h=hot.has(k);
+      g+=`<rect x="${BX}" y="${y}" width="${Math.max(2,bx(v)-BX)}" height="20" rx="3" fill="${h?'#ff4f93':(k==='cf'?'#bdbdbd':'#7e57c2')}" class="${h?'pop':''}"/>`;
+      if(v>MAX)g+=`<text x="${bx(v)-4}" y="${y+14}" text-anchor="end" fill="#fff" font-size="11" font-weight="600">bar cut off ≫</text><text x="${BX}" y="${y+34}" fill="#333" font-size="11.5">$${v.toLocaleString('en-US')}</text>`;
+      else g+=`<text x="${bx(v)+6}" y="${y+14}" fill="#333" font-size="11.5">$${v.toLocaleString('en-US')}</text>`});
+    return g}
+  function panel(st,hot){return `<h3>The arithmetic</h3>`+st.f.map((t,i)=>`<div class="f${hot.has('f-'+i)?' hot fade-in':''}">${t}</div>`).join('')}
+  const F=t=>{S.f.push(t);return 'f-'+(S.f.length-1)};let id;
+  id=F('6,000,000 × (1 − 0.18) = 4,920,000 calls reach a model<br>input: 4.92M × 2,300 = 11.3B tokens<br>output: 4.92M × 300 = 1.48B tokens');
+  b.snap(`Start with volume. The response cache answers 18% of the 6 million requests, so <b>4.92 million</b> calls reach a model. These 4.92 million calls carry about <b>11.3 billion</b> input tokens and <b>1.5 billion</b> output tokens a day.`,[id]);
+  id=F('prompt cache: 45% of input at 10% of list price<br>input price factor = 0.55 × 1 + 0.45 × 0.10 = 0.595');
+  b.snap(`About <b>45%</b> of input tokens are read from prompt caches at about 10% of the list price. So input costs 0.595 of list price on average. Prices below are per million tokens (M).`,[id]);
+  id=F('own GPUs: 24 × $2.50 per hour × 24 hours = $1,440');S.bars.fleet=1440;
+  b.snap(`Our own fleet carries 30% of calls. The fleet is <b>24 GPUs</b> at about $2.50 an hour each, all day: <b>$1,440</b>. 16 GPUs run the 8B tier with LoRA adapters and 8 run two 70B servers of 4 GPUs.`,[id,'fleet']);
+  id=F('small (35%): 3,950M in × $0.15 × 0.595 = $353<br>+ 520M out × $0.60 = $312 → $665');S.bars.small=665;
+  b.snap(`The hosted <b>small</b> tier gets 35% of calls: 3.95 billion input tokens at $0.15 per M and 0.52 billion output at $0.60 per M. The small tier costs <b>$665</b>.`,[id,'small']);
+  id=F('mid (25%): 2,800M in × $0.80 × 0.595 = $1,333<br>+ 370M out × $4 = $1,480 → $2,813');S.bars.mid=2813;
+  b.snap(`The hosted <b>mid</b> tier gets 25%: 2.8 billion input at $0.80 per M and 0.37 billion output at $4 per M. The mid tier costs <b>$2,813</b>. The case study rounds it to about $2,810.`,[id,'mid']);
+  id=F('frontier (10%): 1,130M in × $3 × 0.595 = $2,017<br>+ 150M out × $15 = $2,250 → $4,267');S.bars.front=4267;
+  b.snap(`The hosted <b>frontier</b> tier gets only 10% of calls, but it costs the most: 1.13 billion input at $3 per M and 0.15 billion output at $15 per M. The frontier tier costs <b>$4,267</b>.`,[id,'front']);
+  id=F('gateway: ~40 pods, Redis, ledger, search index ≈ $400<br>cache embeddings: ~6M keys a day ≈ $50');S.bars.other=450;
+  b.snap(`The gateway itself is about <b>$400</b> a day for roughly 40 pods, Redis, the ledger and the semantic cache's search index. Making cache embeddings for about 6 million keys a day adds about <b>$50</b>.`,[id,'other']);
+  id=F('total = 1,440 + 665 + 2,813 + 4,267 + 450 ≈ $9,634 a day (each part is rounded)<br>× 30 days ≈ $289,000 a month');S.bars.total=9634;
+  b.snap(`Add them up: about <b>$9,600 a day</b>, or about <b>$290,000 a month</b>.`,[id,'total']);
+  id=F('frontier for everything: 6M × 2,300 = 13.8B in, 6M × 300 = 1.8B out<br>7.59B uncached × $3 = $22,770<br>6.21B cached × $0.30 = $1,863<br>1.8B out × $15 = $27,000<br>total ≈ $51,633 a day ≈ $1.55M a month');S.bars.cf=51633;
+  b.snap(`Now the comparison that pays for the platform. Send all 6 million calls to the frontier tier, keep prompt caching, but drop routing and the response cache. Frontier for everything costs about <b>$51,600 a day</b>, about $1.55 million a month.`,[id,'cf']);
+  id=F('$51,633 ÷ $9,634 = 5.4, so about 5 times cheaper<br>output share of the frontier bill: $27,000 ÷ $51,633 = 52%');
+  b.snap(`Routing plus caching is about <b>5 times cheaper</b>, for about one point lower on the test suite. Output tokens are over half of the frontier-for-everything bill, which is why "output tokens per answer" is a warning signal throughout this design.`,[id]);
+  makeWidget('w-cost','Daily cost of each tier, step by step',640,370,b.out.map(s=>({svg:svg(s.S,s.hot),caption:s.caption,panel:panel(s.S,s.hot)})));
+})();
+/* ================= code runners ================= */
+let PY=null;
+async function loadPy(out){if(PY)return PY;out.textContent='Loading Python in your browser…';
+  await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+  PY=await loadPyodide();return PY}
+document.querySelectorAll('.code').forEach(el=>{
+  const src=document.getElementById(el.dataset.src).textContent.replace(/^\n/,'');
+  el.innerHTML=`<div class="bar"><span>main.py · Python 3</span><span><button class="reset">Reset</button> <button class="run primary">Run</button></span></div><textarea spellcheck="false" rows="${el.dataset.rows}"></textarea><pre class="out">Press Run to see the output.</pre>`;
+  const ta=el.querySelector('textarea'),out=el.querySelector('.out'),run=el.querySelector('.run');ta.value=src;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  el.querySelector('.reset').onclick=()=>{ta.value=src;out.textContent='Press Run to see the output.'};
+  run.onclick=async()=>{run.disabled=true;try{const p=await loadPy(out);let buf='';p.setStdout({batched:t=>{buf+=t+'\n'}});p.setStderr({batched:t=>{buf+=t+'\n'}});out.textContent='Running…';
+    try{await p.runPythonAsync(ta.value)}catch(err){buf+=String(err.message||err)}out.textContent=buf||'(no output)'}catch(err){out.textContent=String(err.message||err)}run.disabled=false};
+});
+
+</script>
+<script>
+/* ================= interactive pieces ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const money=n=>'$'+fmt(n);
+// progress: an activity counts as done when the user first interacts with it
+const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+function markDone(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}}
+document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input'))markDone(e.target)});
+document.addEventListener('input',e=>markDone(e.target));
+// flip cards
+$$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+// tabs
+function tabs(root){const bs=$$('.tabbar button',root),ps=$$('.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})}
+
+['#req-tabs','#quota-tabs','#tier-tabs','#cache-tabs','#fleet-tabs','#eval-tabs','#ops-tabs'].forEach(s=>tabs($(s)));
+function qaList(root,items){items.forEach(([q,a])=>{const d=document.createElement('div');d.className='qa';d.innerHTML=`<button class="qbtn">${q}</button><div class="qans">${a}</div>`;d.querySelector('button').onclick=()=>d.classList.toggle('on');root.appendChild(d)})}
+function stepper(root,pane,P,render){P.forEach((p,i)=>{const b=document.createElement('button');b.textContent=p[0];b.onclick=()=>show(i);root.appendChild(b)});
+  function show(i){$$('button',root).forEach((b,j)=>b.classList.toggle('on',j===i));pane.innerHTML=render(P[i])}show(0)}
+function sortGame(root,scoreEl,labels,items){let right=0,done=0;
+  items.forEach(([t,ans,why])=>{const d=document.createElement('div');d.className='item';d.innerHTML=`<div class="top"><span>${t}</span><span class="btns">${labels.map(l=>`<button>${l}</button>`).join('')}</span></div><div class="why"></div>`;
+    $$('button',d).forEach((b,i)=>b.onclick=()=>{if(d.dataset.a)return;d.dataset.a=1;done++;const ok=i===ans;if(ok)right++;d.classList.add(ok?'right':'wrong');b.style.fontWeight='700';
+      d.querySelector('.why').innerHTML=(ok?'✅ Right. ':`❌ The answer is ${labels[ans]}. `)+why;scoreEl.textContent=`${right} of ${done} right`});root.appendChild(d)})}
+
+// clarifying questions
+qaList($('#qa'),[
+ ['What does the traffic look like?','About 6 million requests a day across 40 teams. The average request has about 2,300 input tokens and 300 output tokens. 6 million a day is about 70 requests a second on average and 280 at the busiest. Traffic is very uneven: the top 3 teams are about 60% of spend.'],
+ ['Who are the tenants?','Internal teams only, with no outside customers. But treat each team as untrusted anyway, so a bad deploy by one team cannot slow down the other 39.'],
+ ['Which providers?','5 hosted providers behind one shared adapter interface, plus our own fleet of about 24 H100-class GPUs. H100 is a current data-centre GPU from NVIDIA.'],
+ ['Why run our own GPUs at all?','For hundreds of team fine-tunes, for data that may not leave our private network, and for a steady minimum speed. At this volume, price is not the main reason.'],
+ ['May the gateway change which model a team uses?','Yes by default, because routing is the point. Each route can opt out, and any team may fix an exact model version.'],
+ ['How much delay may the gateway itself add?','Under 8 ms for a typical request and under 25 ms for the slowest 1 in 100, not counting model time. Every LLM call in the company passes through the gateway.'],
+ ['Is streaming required?','Yes, most traffic streams. Streaming limits what caching, quota settlement and retries can do.'],
+ ['What counts as success?','The average cost per task goes down a lot while quality stays flat. The platform is more available than any single provider. And every team gets a bill it can check.']]);
+
+// load calculator
+(function(){const ids=['req','in','out','pk','hit'];
+ function up(){const req=+$('#tc-req').value*1e6,tin=+$('#tc-in').value,tout=+$('#tc-out').value,pk=+$('#tc-pk').value,hit=+$('#tc-hit').value/100;
+  $('#tc-req-v').textContent=(req/1e6)+'M';$('#tc-in-v').textContent=fmt(tin);$('#tc-out-v').textContent=fmt(tout);$('#tc-pk-v').textContent=pk+'×';$('#tc-hit-v').textContent=Math.round(hit*100)+'%';
+  const avg=req/86400,peak=avg*pk,reach=req*(1-hit),bi=reach*tin/1e9,bo=reach*tout/1e9;
+  $('#tc-avg').textContent=fmt(avg);$('#tc-peak').textContent=fmt(peak);$('#tc-tin').textContent=bi.toFixed(1)+'B';$('#tc-tout').textContent=bo.toFixed(2)+'B';
+  $('#tc-say').innerHTML=`${fmt(req)} requests ÷ 86,400 seconds = <b>${fmt(avg)} per second</b> on average, and ${pk} times that at the busiest second: <b>${fmt(peak)} per second</b>. The cache answers ${Math.round(hit*100)}%, so ${fmt(reach)} requests reach a model. These requests carry ${fmt(reach)} × ${fmt(tin)} = <b>${bi.toFixed(1)} billion input tokens</b> and ${fmt(reach)} × ${fmt(tout)} = <b>${bo.toFixed(2)} billion output tokens</b> a day.`}
+ ids.forEach(i=>$('#tc-'+i).addEventListener('input',up));up()})();
+
+// reserve and settle playground
+(function(){const PR=[[0.15,0.60,'small'],[0.80,4,'mid'],[3,15,'frontier']];let tier=2;const BUD=0.10;
+ $$('#qt-tier button').forEach(b=>b.onclick=()=>{$$('#qt-tier button').forEach(x=>x.classList.remove('on'));b.classList.add('on');tier=+b.dataset.t;up()});
+ const d4=v=>'$'+v.toFixed(4);
+ function up(){const [pi,po,name]=PR[tier];const tin=+$('#qt-in').value,omit=$('#qt-omit').checked,drop=$('#qt-drop').checked;let mx=+$('#qt-max').value;if(omit)mx=800;
+  let want=+$('#qt-out').value;const cut=want>mx;let out=Math.min(want,mx);if(drop)out=Math.floor(out/2);
+  $('#qt-in-v').textContent=fmt(tin);$('#qt-max-v').textContent=omit?'800 (default)':fmt(mx);$('#qt-out-v').textContent=fmt(want);
+  const rIn=tin*pi/1e6,rOut=mx*po/1e6,res=rIn+rOut,act=rIn+out*po/1e6,rel=res-act,fit=Math.floor(BUD/res+1e-9);
+  const m=$('#qt-meter');m.querySelector('i').style.width=Math.min(100,100*res/BUD)+'%';m.classList.toggle('over',res>BUD);
+  $('#qt-num').textContent=`Reservation ${d4(res)} of the $0.1000 budget per minute`;
+  let s=`<b>Reserve</b> = ${fmt(tin)} × $${pi} ÷ 1M + ${fmt(mx)} × $${po} ÷ 1M = ${d4(rIn)} + ${d4(rOut)} = <b>${d4(res)}</b>. `;
+  if(res>BUD){s+=`That is more than the whole $0.10 budget, so the gateway answers <b>429</b> at once and nothing runs. Lower max_tokens or the prompt size, or ask for a higher quota.`}
+  else{s+=`<b>Settle</b> on ${fmt(out)} real output tokens = ${d4(rIn)} + ${fmt(out)} × $${po} ÷ 1M = <b>${d4(act)}</b>, so ${d4(rel)} goes back to the budget. `;
+   if(cut&&!drop)s+=`The model wanted ${fmt(want)} tokens but max_tokens stopped it at ${fmt(mx)}. `;
+   if(drop)s+=`The caller hung up, so only ${fmt(out)} tokens were written and billed, and the gateway told the model to stop. `;
+   if(omit)s+=`The caller left out max_tokens, so the route default of 800 set the ceiling. Without it the reservation would have no limit. `;
+   s+=`A $0.10 budget admits at most <b>${fit}</b> request${fit===1?'':'s'} like this at once on the ${name} tier.`}
+  const el=$('#qt-say');el.innerHTML=s;el.classList.toggle('bad',res>BUD)}
+ ['in','max','out'].forEach(i=>$('#qt-'+i).addEventListener('input',up));['omit','drop'].forEach(i=>$('#qt-'+i).addEventListener('change',up));up()})();
+
+// routing sorter
+sortGame($('#sorter'),$('#ts-score'),['T0','T1','T2','T3','T4'],[
+ ['An evaluation loop sends exactly the same prompt it sent five minutes ago, with the same model and settings',0,'An identical request is an exact cache hit. An exact hit costs almost nothing and loses no quality.'],
+ ['A team makes embeddings for 10,000 support tickets',1,'Embeddings are a task a simple rule sends to a small model.'],
+ ['Summarise a short meeting note',1,'Short summaries are one of the easy cases the case study sends to a small model by rule.'],
+ ['A route with mixed questions, where the task tag and length do not show which ones are hard',2,'A small classifier scores each prompt\'s difficulty and picks small, mid or frontier.'],
+ ['A route writes SQL. A cheap check can tell whether the SQL runs, and the route can sometimes wait an extra 180 ms',3,'A cascade fits: the small model answers, the SQL check verifies it, and only failures escalate.'],
+ ['A team tested its feature and fixed an exact frontier model version for its route',4,'The team opted out of routing, which is allowed. The route goes direct to its fixed model.']]);
+
+// cascade simulator
+(function(){let v=0;$$('#cs-ver button').forEach(b=>b.onclick=()=>{$$('#cs-ver button').forEach(x=>x.classList.remove('on'));b.classList.add('on');v=+b.dataset.v;up()});
+ function up(){const e=+$('#cs-e').value/100;$('#cs-e-v').textContent=Math.round(e*100)+'%';
+  const c=1+v+e*14,lat=e*180,be=(14-1-v)/14;
+  const rows=[['Small model only',1],['Cascade',c],['Frontier for every call',14]],mx=Math.max(...rows.map(r=>r[1]));
+  $('#cs-bars').innerHTML=rows.map(([l,x])=>`<div class="br"><span>${l}</span><span class="track"><i style="width:${100*x/mx}%"></i></span><span>${x.toFixed(2)}</span></div>`).join('');
+  let s=`Cascade cost per call = 1 (small model) + ${v} (verifier) + ${Math.round(e*100)}% × 14 (escalations) = <b>${c.toFixed(2)}</b>, against 14 for frontier on every call. Escalations add ${Math.round(e*100)}% × 180 ms = <b>${Math.round(lat)} ms</b> on average. `;
+  let bad=false;
+  if(v>=14){s+='The judge is a frontier model on every answer, so the cascade costs more than just using the frontier model. The verifier must be cheaper than the escalation it prevents.';bad=true}
+  else{s+=`With these example costs, the plain sum breaks even with frontier-for-everything at ${Math.round(be*100)}% escalation. `;
+   if(e>0.35){s+='But this is above the case study\'s cap of about 35%. The case study says a cascade past that point is losing money and should become a direct frontier route.';bad=true}
+   else s+='The case study caps escalation at about 35%, so this setting is inside the rule.'}
+  const el=$('#cs-say');el.innerHTML=s;el.classList.toggle('bad',bad)}
+ $('#cs-e').addEventListener('input',up);up()})();
+
+// retry game
+sortGame($('#retry'),$('#rt-score'),['🔁 Retry','⛔ Do not'],[
+ ['Provider A answers 429 (too many requests) before any token was sent',0,'429 is on the retry list. Wait with jitter, then retry, possibly on the next provider.'],
+ ['Provider B answers 503 (server error) before any token was sent',0,'5xx errors are on the retry list, and no token reached the client yet.'],
+ ['The connection to the provider drops before the first token',0,'Dropped connections are on the retry list.'],
+ ['The provider answers 400: the request\'s schema is invalid',1,'A schema error fails the same way everywhere. Retrying would just triple the bill.'],
+ ['The provider fails after 120 tokens were already streamed to the app',1,'Tokens already reached the client, so the gateway cannot quietly start again. The gateway sends a clear error in the stream and the SDK decides.'],
+ ['The same call has already been retried twice',1,'The policy allows at most 2 retries.'],
+ ['During a slowdown, retries are already 10% of all traffic',1,'The retry budget is spent. More retries would turn a partial outage into a total one.'],
+ ['The first token is late on a tool-calling turn. Send a hedged second copy?',1,'Never hedge tool-calling turns. Running a tool twice could do the action twice.']]);
+
+// semantic cache threshold
+(function(){const P=[
+ ['What is our refund policy?','What\'s our refund policy?',0.98,1],
+ ['refund order 4471','refund order 4472',0.97,0],
+ ['How do I reset my password?','How can I reset my password?',0.96,1],
+ ['Cancel my 3pm meeting','Cancel my 4pm meeting',0.96,0],
+ ['Explain HTTP status 429','What does the 429 status code mean?',0.93,1],
+ ['Translate "good morning" into French','Translate "good morning" into Spanish',0.92,0],
+ ['Which days is the office closed in 2026?','List the office holidays for 2026',0.89,1],
+ ['Write a haiku about autumn','Write a haiku about spring',0.87,0]];
+ const list=$('#sc-list');
+ function up(){const t=+$('#sc-t').value;$('#sc-t-v').textContent=t.toFixed(2);let h=0,ok=0,bad=0;
+  list.innerHTML=P.map(([a,b,s,same])=>{const hit=s>=t-1e-9;if(hit){h++;same?ok++:bad++}
+   const cls=hit?(same?'right':'wrong'):'';const tag=hit?(same?'✅ hit, same answer is right':'❌ hit, but the stored answer is wrong'):'miss → sent to a model';
+   return `<div class="item ${cls}" style="padding:6px 10px"><div class="top"><span style="font-size:14px">"${esc(a)}" ↔ "${esc(b)}"</span><span style="font-size:13px;white-space:nowrap"><b>${s.toFixed(2)}</b> · ${tag}</span></div></div>`}).join('');
+  $('#sc-h').textContent=h;$('#sc-ok').textContent=ok;$('#sc-bad').textContent=bad;$('#sc-m').textContent=P.length-h;
+  let s=`At threshold ${t.toFixed(2)}, ${h} of ${P.length} requests are cache hits: ${ok} right and ${bad} wrong. `;
+  if(!h)s+='Nothing is close enough, so every request costs a model call. The cache saves nothing.';
+  else if(bad)s+=`The ${bad===1?'wrong hit looks':'wrong hits look'} almost the same as the stored request but need a different answer, such as order 4471 and order 4472. No single threshold separates them here, which is why this cache is opt-in per route and its hits are re-tested all the time.`;
+  else s+='Every hit is right at this setting, on these examples. On real traffic you would still re-test a sample of hits.';
+  const el=$('#sc-say');el.innerHTML=s;el.classList.toggle('bad',bad>0)}
+ $('#sc-t').addEventListener('input',up);up()})();
+
+// prompt order builder
+(function(){const PARTS={sys:['System prompt',1200,1],tools:['Tool definitions',2000,1],shots:['Few-shot examples',800,1],chunks:['Retrieved documents for this question',3000,0],user:['The user\'s new message',150,0]};
+ let order=['sys','user','tools','chunks','shots'];const list=$('#po-list');const TOT=Object.values(PARTS).reduce((a,p)=>a+p[1],0);
+ function draw(){let cached=0,open=true;list.innerHTML='';
+  order.forEach((k,i)=>{const [l,t,st]=PARTS[k];if(!st)open=false;const c=open&&st;if(c)cached+=t;
+   const d=document.createElement('div');d.className='chk';d.style.cssText='border:1px solid #e3e3ea;border-radius:6px;padding:5px 8px;background:'+(c?'#ede7f6':'#fff');
+   d.innerHTML=`<button data-u="${i}" ${i===0?'disabled':''}>▲</button><button data-d="${i}" ${i===order.length-1?'disabled':''}>▼</button> <b>${i+1}.</b> ${l} <span class="badge ${st?'b-allow':'b-deny'}">${st?'same every call':'changes every call'}</span><span class="tok">${fmt(t)} tokens${c?' · reused':''}</span>`;list.appendChild(d)});
+  $$('button[data-u]',list).forEach(b=>b.onclick=()=>{const i=+b.dataset.u;[order[i-1],order[i]]=[order[i],order[i-1]];draw()});
+  $$('button[data-d]',list).forEach(b=>b.onclick=()=>{const i=+b.dataset.d;[order[i+1],order[i]]=[order[i],order[i+1]];draw()});
+  $('#po-meter i').style.width=(100*cached/TOT)+'%';
+  const cost=((TOT-cached)*3+cached*0.3)/1e6,full=TOT*3/1e6;
+  const el=$('#po-say');el.classList.toggle('bad',cached<4000);
+  el.innerHTML=`Reused start of the prompt: <b>${fmt(cached)} of ${fmt(TOT)} tokens</b>. Input cost per call = ${fmt(TOT-cached)} × $3 ÷ 1M + ${fmt(cached)} × $0.30 ÷ 1M = <b>$${cost.toFixed(5)}</b>, against $${full.toFixed(5)} with no reuse. Over 1 million calls that is <b>$${fmt(cost*1e6)}</b> instead of $${fmt(full*1e6)}. `+(cached<4000?'Reuse stops at the first part that changes. Move every "same every call" part above the parts that change.':'This is the best order: everything that stays the same comes first.')}
+ $('#po-best').onclick=()=>{order=['sys','tools','shots','chunks','user'];draw()};draw()})();
+
+// model rollout stepper
+stepper($('#mr-steps'),$('#mr-pane'),[
+ ['1. Offline gate','The new version runs the routing-quality suite for every route it would touch. No task tag may drop past its limit.','This blocks most bad versions before any user sees them, at no risk.'],
+ ['2. Shadow','5–10% of live requests are copied to the new version. Its answers are thrown away and compared offline with the current version\'s answers.','Both versions see the same input, so the comparison needs far less data than a canary, and no user sees an error. Never shadow anything with side effects: a tool-calling turn must use a fake tool layer, or not be shadowed at all.'],
+ ['3. Canary 1%','1% of sessions get the new version. Sessions are picked by a hash of a sticky key such as the session id.','The same conversation always gets the same model. A model that changes mid-conversation causes "the assistant forgot its own tone" reports that nobody can debug.'],
+ ['4. 5%, then 25%','The weight goes up in steps, with a waiting period at each step.','Guards watch error rate, p95 time to first token, output tokens per answer, refusal rate and judge score. Output tokens per answer catches a chattier model within minutes. Refusal rate is the fastest sign that safety behaviour changed.'],
+ ['5. 100%','The new version takes all traffic for the route.','Only after it passed the suite and every canary step.'],
+ ['Rollback','Any guard that trips sets the weight back automatically.','Rollback is a weight change, done in under a minute with no deploy. The old registry entry is never deleted.']],
+ p=>`<p style="margin:6px 0"><b>What happens:</b> ${p[1]}</p><p style="margin:6px 0"><b>Why:</b> ${p[2]}</p>`);
+
+// sticky canary buckets
+(function(){const W=[1,5,25,100];let w=5;const ws=$('#sk-w');
+ function fnv(s){let h=0x811c9dc5;for(const ch of s){h^=ch.charCodeAt(0);h=Math.imul(h,0x01000193)>>>0}return h%100}
+ W.forEach(x=>{const b=document.createElement('button');b.textContent=`canary weight ${x}%`;b.onclick=()=>{w=x;up()};ws.appendChild(b)});
+ const ids=Array.from({length:40},(_,i)=>`sess-${String(1000+i*37)}`);
+ function up(){$$('button',ws).forEach((b,i)=>b.classList.toggle('on',W[i]===w));const id=$('#sk-id').value||'';const bk=fnv(id),cand=bk<w;
+  $('#sk-b').textContent='bucket '+bk;
+  let big=0;for(let i=0;i<10000;i++)if(fnv('session-'+i)<w)big++;let n=0;$('#sk-grid').innerHTML=ids.map(s=>{const k=fnv(s),c=k<w;if(c)n++;return `<span class="${c?'on':''}">${s}<br><b>${k}</b></span>`}).join('');
+  $('#sk-say').innerHTML=`"${esc(id)}" hashes to bucket <b>${bk}</b>. ${bk} is ${cand?'below':'not below'} ${w}, so this session gets the <b>${cand?'new version':'current version'}</b>. Type the same id again and you get the same bucket every time, so a conversation never switches models halfway. Of the 40 example sessions below, <b>${n}</b> (${Math.round(100*n/40)}%) get the new version at weight ${w}%. With only 40 sessions the share is rough. Across 10,000 example session ids, <b>${(100*big/10000).toFixed(1)}%</b> get it, close to ${w}%. Raising the weight from 5% to 25% keeps every session that already had the new version, because their buckets are still below the weight.`}
+ $('#sk-id').addEventListener('input',up);up()})();
+
+// KV calculator
+(function(){const set=(l,h,d,bb,m)=>{$('#kc-l').value=l;$('#kc-h').value=h;$('#kc-d').value=d;$('#kc-b').value=bb;$('#kc-m').value=m;$('#kc-c').value=8192;up()};
+ $('#kc-70').onclick=()=>set(80,8,128,2,160);$('#kc-8').onclick=()=>set(32,8,128,2,60);
+ const sz=b=>b>=1024**3?(b/1024**3).toFixed(2)+' GiB':b>=1024**2?(b/1024**2).toFixed(1)+' MiB':fmt(b/1024)+' KiB';
+ function up(){const l=+$('#kc-l').value,h=+$('#kc-h').value,d=+$('#kc-d').value,bb=+$('#kc-b').value,m=+$('#kc-m').value,c=+$('#kc-c').value;
+  $('#kc-l-v').textContent=l;$('#kc-h-v').textContent=h;$('#kc-d-v').textContent=d;$('#kc-b-v').textContent=bb===2?'2 (fp16)':'1 (fp8)';$('#kc-m-v').textContent=m+' GiB';$('#kc-c-v').textContent=fmt(c);
+  const pt=2*l*h*d*bb,pc=pt*c,tf=Math.floor(m*1024**3/pt),n=Math.floor(tf/c);
+  $('#kc-pt').textContent=sz(pt);$('#kc-pc').textContent=sz(pc);$('#kc-tf').textContent=fmt(tf);$('#kc-n').textContent=fmt(n);
+  const el=$('#kc-say');el.classList.toggle('bad',n<1);
+  el.innerHTML=`Per token: 2 × ${l} × ${h} × ${d} × ${bb} = <b>${fmt(pt)} bytes</b> (${sz(pt)}). One conversation of ${fmt(c)} tokens needs ${sz(pc)}. ${m} GiB holds ${fmt(tf)} tokens, so <b>${fmt(n)} conversation${n===1?'':'s'}</b> fit at once.`+(n<1?' Not even one fits: this server cannot take a conversation this long.':'')}
+ ['l','h','d','b','m','c'].forEach(i=>$('#kc-'+i).addEventListener('input',up));up()})();
+
+// cost calculator
+(function(){function up(){const hit=+$('#cc-hit').value/100,pc=+$('#cc-pc').value/100,fl=+$('#cc-fl').value/100,mid=+$('#cc-mid').value/100,fr=+$('#cc-fr').value/100;
+  $('#cc-hit-v').textContent=Math.round(hit*100)+'%';$('#cc-pc-v').textContent=Math.round(pc*100)+'%';$('#cc-fl-v').textContent=Math.round(fl*100)+'%';$('#cc-mid-v').textContent=Math.round(mid*100)+'%';$('#cc-fr-v').textContent=Math.round(fr*100)+'%';
+  const sm=1-fl-mid-fr,el=$('#cc-say');
+  if(sm<-1e-9){$('#cc-bars').innerHTML='';el.innerHTML=`The shares add up to ${Math.round((fl+mid+fr)*100)}%, which is more than 100%. Lower one of them.`;el.classList.add('bad');return}
+  const reach=6e6*(1-hit),Min=reach*2300/1e6,Mout=reach*300/1e6,fac=(1-pc)+pc*0.1;
+  const tier=(s,pi,po)=>Min*s*pi*fac+Mout*s*po;
+  const small=tier(sm,0.15,0.6),m=tier(mid,0.8,4),f=tier(fr,3,15),fleet=1440,other=450,total=fleet+small+m+f+other;
+  const cf=6e6*2300/1e6*3*fac+6e6*300/1e6*15;
+  const rows=[['Own GPUs (24)',fleet],[`Hosted small (${Math.round(sm*100)}%)`,small],['Hosted mid',m],['Hosted frontier',f],['Gateway + embeddings',other],['Total',total],['Frontier for everything',cf,1]];
+  const mx=Math.max(...rows.map(r=>r[1]));
+  $('#cc-bars').innerHTML=rows.map(([l,v,g])=>`<div class="br"><span>${l}</span><span class="track"><i class="${g?'grey':''}" style="width:${100*v/mx}%"></i></span><span>${money(v)}</span></div>`).join('');
+  let s=`Total about <b>${money(total)} a day</b>, about $${fmt(total*30/1000)},000 a month. Frontier for everything would be ${money(cf)} a day, so routing and caching make it <b>${(cf/total).toFixed(1)} times cheaper</b>. The frontier tier is ${Math.round(100*f/total)}% of the bill while carrying ${Math.round(fr*100)}% of calls.`;
+  if(fl===0)s+=' The 24 GPUs still cost $1,440 even when they carry nothing, which is why the case study says to track how busy the fleet is.';
+  el.innerHTML=s+' This calculator uses exact token volumes, so its starting total of $9,610 differs a little from the $9,634 in the walk-through, which uses the case study\'s rounded figures.';el.classList.toggle('bad',fr>=0.5)}
+ ['hit','pc','fl','mid','fr'].forEach(i=>$('#cc-'+i).addEventListener('input',up));up()})();
+
+// failure-mode cards and others use the shared flip handler
+// platform rollout stepper
+stepper($('#ro-steps'),$('#ro-pane'),[
+ ['1. Proxy, keys, ledger','One OpenAI-style endpoint, virtual keys and the usage ledger.','This alone earns adoption, and it produces the data every later step needs.'],
+ ['2. Exact cache, prompt order','The exact-match cache and an SDK that puts the unchanging parts of the prompt first.','Cheap, safe savings, and it makes every prompt cache in the stack work.'],
+ ['3. Rule-based routing','Tier T1: simple rules send easy tasks to small models.','Most routing wins are simple. Measure them in the ledger before building anything smarter.'],
+ ['4. Failover and registry','Declared fallbacks, circuit breakers, retry budgets, aliases with fixed versions, canaries.','Now upgrades and rollbacks are configuration changes.'],
+ ['5. Own GPU fleet','Self-hosted serving with continuous batching, paged KV cache and many LoRA adapters.','For fine-tunes, data that must stay inside, and steady capacity.'],
+ ['6. Classifier and cascade','Tiers T2 and T3.','Last, because they need the ledger and the test suite to prove they work.']],
+ p=>`<p style="margin:6px 0"><b>What ships:</b> ${p[1]}</p><p style="margin:6px 0"><b>Why at this point:</b> ${p[2]}</p>`);
+
+// interviewer follow-ups
+qaList($('#fu'),[
+ ['Why limit tokens instead of requests per minute?','Cost and capacity both grow with tokens, and one request can be 1,000 times bigger than another. Reserve input plus the declared max_tokens, settle on the real numbers, settle as the stream goes, let leases expire so a dead pod cannot lock quota, and require max_tokens so the reservation has a limit.'],
+ ['A team says routing made their feature worse. What do you do?','Pull their route\'s per-tag results from the test suite and their traces from the ledger. If the suite shows the drop, tighten or turn off that tier for their tag. If it does not, the suite is missing a tag, so add one from their traffic. Meanwhile, fix them to T4, because losing a team\'s trust costs more than the routing savings.'],
+ ['Roll out a new model version to 5% of traffic safely.','Offline suite first, then a paired shadow test, then a canary at 1%, 5%, 25% and 100%, bucketed on a sticky key so conversations do not switch models. Guard on error rate, p95 time to first token, output tokens per answer, refusal rate and judge score, with automatic rollback as a weight change. The sticky buckets and the choice of guards matter more than the 5%.'],
+ ['How much KV cache does a 70B model need?','2 × layers × KV heads × head size × bytes per token. At 80 layers and 8 KV heads in fp16 that is 320 KiB per token, so 2.5 GiB for an 8k conversation and about 64 such conversations on a 4-GPU server after the weights. Paged blocks limit waste to one part-filled block per conversation and let identical prompt starts share blocks.'],
+ ['Why not use one big model for everything?','It costs about 5 times as much for about one point of quality on the suite, at this traffic mix. A big model is also slower on tasks a small model does just as well. Proving this needs the test suite, which is the real deliverable.'],
+ ['When are separate prefill and decode pools worth it?','When long prompts clearly slow down decode and the network is fast. A 4k prompt moves 1.25 GiB of KV cache, about 25 ms over fast RDMA. On a small fleet, chunked prefill gets most of the benefit without running two pools.'],
+ ['Providers now sell a faster version of the same model for more money. How does the gateway handle it?','Treat speed as another routing choice, opted into per route, because these offers cost about 1.8 to 2 times the standard rate. Check each provider\'s rules: some give the fast tier its own rate limit, some move traffic that grows too fast back to standard, and on Anthropic, requests at different speeds do not share cached prompt starts, so switching speeds empties the cache. Record it as its own ledger line, and keep it only if users measurably get faster answers. Anthropic\'s version raises output tokens per second and does not shorten time to first token, so it helps long answers more than short ones.'],
+ ['How do you stop one team from ruining the fleet?','Fair queueing in weighted tokens, per-team caps on batch slots and KV blocks, a separate batch class that can be evicted, turning requests away at the gateway before the engine, and prompt-length limits per route. The caps are the guarantee that always holds, because rate limits do not bite when only one team is sending traffic.'],
+ ['When should a team stop using the gateway?','When its route needs a feature the shared format cannot express, such as a provider-specific option the adapter drops. Then extend the adapter, or offer a pass-through mode that still records usage. Letting a team go around the platform loses its ledger records.'],
+ ['Your gateway is down. What happens?','Everything stops. A company-wide outage is why pods keep no state and run in several data centres, why the quota falls back to a strict local limit, why ledger writes run in the background, and why there is a written emergency path with provider keys held in safe keeping for the top few production routes. Mention the emergency path without being asked: the interviewer wants to hear that you noticed you built a single point of failure for the whole company.'],
+ ['Teams want provider-side conversation state and built-in tools, including remote MCP servers the provider calls. What changes?','Provider-side state ties a conversation to one provider and account. So failover and routing for those routes must stick to that session, or the gateway stores the history itself and replays it, which keeps failover but loses some provider caching. Built-in tools are billed outside token counts, so the ledger needs a line per tool or it drifts from invoices. <b>MCP</b> (Model Context Protocol) is a standard way for a model to call outside tool servers. With remote MCP, the provider sends your data to third-party servers, so the registry allows MCP servers per route, data-location rules apply to them, and their outputs are treated as untrusted input. Every feature a provider runs for you must still be metered, scoped and possible to switch off.']]);
+
+// multiple-choice quiz
+(function(){const Q=[
+ ['Why does the quota count weighted tokens instead of requests per minute?',['Requests are hard to count','Cost and GPU work both grow with tokens, and one request can be 1,000 times bigger than another','Providers forbid request limits','Tokens are cheaper to store'],1,'200 tokens and 200,000 tokens are both "one request". Weighting output tokens higher matches how providers bill.'],
+ ['A team says routing made their feature worse. What do you do first, while you investigate?',['Turn off routing for every team','Fix their route to T4 and check their per-tag results in the test suite','Tell them the suite says it is fine','Raise their quota'],1,'Losing a team\'s trust costs more than the routing savings. Then the suite and their traces show whether a tier or a missing tag is to blame.'],
+ ['In a 5% canary, why bucket on a hash of the session id?',['It is faster than random numbers','So one conversation never switches models halfway','So the canary gets the easiest traffic','Because the provider requires it'],1,'The same session id always hashes to the same bucket. A model change mid-conversation causes bugs nobody can debug.'],
+ ['A 70B-class model uses 320 KiB of KV cache per token. How much does one 8,192-token conversation hold?',['320 MiB','1 GiB','2.5 GiB','25 GiB'],2,'8,192 × 320 KiB = 2,621,440 KiB = 2.5 GiB. About 64 of them fit in 160 GiB.'],
+ ['When are separate prefill and decode GPU pools worth it?',['Always, on any fleet','When long prompts clearly slow decode and the network between pools is fast','Only for small models','Never, chunked prefill is always better'],1,'Moving a 4k prompt\'s KV cache is 1.25 GiB, about 25 ms. On a small fleet, chunked prefill gets most of the benefit.'],
+ ['Only one team is sending traffic this hour, and its batch job is filling the KV cache. What still protects the interactive routes?',['The requests-per-minute limit','Per-team caps on KV blocks and batch slots, and a batch class that can be evicted','The semantic cache','Hedged requests'],1,'A rate limit does not bite when nobody else is competing. A cap on the share of KV memory always holds.']];
+ let right=0,done=0;const root=$('#mcq');
+ Q.forEach(([q,opts,ans,why],qi)=>{const d=document.createElement('div');d.className='mcq';d.innerHTML=`<div class="q">${qi+1}. ${q}</div>`+opts.map(o=>`<button class="opt">${o}</button>`).join('')+`<div class="fb"></div>`;
+  $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');done++;if(i===ans)right++;b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');
+   d.querySelector('.fb').innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;$('#mcq-score').textContent=`(${right} of ${done} right)`});root.appendChild(d)})})();
+</script>
+</body>
+</html>

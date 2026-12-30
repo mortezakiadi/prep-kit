@@ -1,0 +1,1074 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Positional encodings: the sinusoidal table and RoPE</title>
+<style>
+
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:28px 24px 80px}
+  .text{max-width:830px}
+  .crumb{font-size:13px;color:#777;margin-bottom:6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:40px 0 10px}
+  h3.sub{font-size:17px;margin:24px 0 8px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  blockquote{margin:12px 0;padding:10px 16px;background:#f7f7fb;border-left:4px solid #9fa0e8;font-size:16px;line-height:1.6;font-style:italic}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .callout b{color:#8a5a00}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin-bottom:10px;line-height:1.9}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:14px;white-space:nowrap}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:18px;padding:14px 20px 4px;min-height:400px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work td.num{text-align:right}
+  .work pre{font-family:Menlo,Consolas,monospace;font-size:11.5px;background:#1e1e2e;color:#e4e4ef;padding:8px 10px;border-radius:6px;white-space:pre-wrap;margin:0 0 8px;line-height:1.45}
+  .work pre .tag{color:#ffb86c}.work pre .hl{background:#ff4f93;color:#fff}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45}
+  .hot,tr.hot td{background:#ffc9de !important;transition:background .4s}
+  .f.hot{border-color:#f48fb1}
+  .badge{display:inline-block;font-size:11px;font-weight:700;padding:0 6px;border-radius:3px;color:#fff}
+  .b-allow{background:#2e7d32}.b-deny{background:#c62828}.b-info{background:#5c6bc0}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:66px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  details.q{border:1px solid #e3e3ea;border-radius:6px;padding:10px 14px;margin:10px 0}
+  details.q summary{cursor:pointer;font-weight:600;font-size:15.5px;line-height:1.5}
+  details.q p{margin:8px 0 0}
+
+  /* interactive pieces */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.four{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:120px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:26px}
+  .flip .t{font-weight:700;font-size:16px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px}
+  .row label{flex:0 0 290px}
+  .row input[type=range]{flex:1}
+  .row .val{flex:0 0 100px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .qa{margin:6px 0}
+  .qa .qbtn{display:block;width:100%;text-align:left;font-size:15px;border-radius:8px;background:#faf9ff;border-color:#d7d3ee}
+  .qa .qbtn:before{content:"💬 "}
+  .qa .qans{display:none;margin:4px 0 10px 26px;padding:8px 12px;background:#eef0ff;border-radius:8px;font-size:15px;line-height:1.55}
+  .qa.on .qans{display:block;animation:fi .3s ease}
+  .qa.on .qbtn{border-color:#4f46e5}
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:9px 12px;margin:7px 0;font-size:15px}
+  .item .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .item .btns{flex:0 0 auto}
+  .item .btns button{margin-left:6px;font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{font-size:14px;color:#333;margin-top:6px;display:none}
+  .item.right .why,.item.wrong .why{display:block}
+  .score{font-weight:700;color:#3730a3}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane ul{margin:6px 0;padding-left:20px}
+  .kv{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0}
+  .pg-wrap{position:relative;margin:8px 0}
+  .pg-wrap input,.pg-over{font-family:Menlo,Consolas,monospace;font-size:15px;padding:10px 12px;border:1px solid #bbb;border-radius:6px;width:100%;box-sizing:border-box;white-space:pre;line-height:20px}
+  .pg-over{position:absolute;inset:0;pointer-events:none;border-color:transparent;overflow:hidden}
+  .pg-typed{color:transparent}.pg-g{color:#9aa0b8;font-style:italic}
+  .pg-log{white-space:pre;font-size:13px;font-family:Menlo,Consolas,monospace;background:#f7f7fb;border-radius:6px;padding:6px 10px;min-height:96px;margin-top:8px;line-height:1.6}
+  .chk{display:flex;align-items:center;gap:8px;font-size:14.5px;margin:5px 0}
+  .chk .tok{margin-left:auto;color:#666;font-variant-numeric:tabular-nums}
+  .meter{height:18px;background:#eee;border-radius:9px;overflow:hidden;margin:10px 0 4px;position:relative}
+  .meter i{display:block;height:100%;background:#7e57c2;transition:width .3s}
+  .meter.over i{background:#e53935}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  textarea.red{width:100%;box-sizing:border-box;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:10px;border:1px solid #bbb;border-radius:6px;min-height:150px}
+  pre.redout{font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:10px;background:#1e1e2e;color:#e4e4ef;border-radius:6px;min-height:150px;margin:0;white-space:pre-wrap}
+  pre.redout mark{background:#ff4f93;color:#fff;border-radius:3px;padding:0 2px}
+  .policy{font-size:13.5px;background:#f7f7fb;border-radius:8px;padding:8px 12px;margin-bottom:8px;line-height:1.6}
+  .call{font-family:Menlo,Consolas,monospace;font-size:13.5px}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 190px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .3s}
+  .bars .br .track i.grey{background:#bdbdbd}
+  .bars .br span:last-child{flex:0 0 100px;font-variant-numeric:tabular-nums;font-weight:600}
+  .steps{display:flex;gap:0;margin:10px 0}
+  .steps button{flex:1;border-radius:0;border-right:none;font-size:13.5px;padding:8px 4px}
+  .steps button:first-child{border-radius:6px 0 0 6px}.steps button:last-child{border-radius:0 6px 6px 0;border-right:1px solid #ccc}
+  .steps button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none}
+  .mcq.done .fb{display:block}
+  details.show-code{margin:10px 0}
+  details.show-code summary{cursor:pointer;color:#4f46e5;font-weight:600;font-size:15px}
+  .progress{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eee;padding:6px 0;margin:0 -24px 8px;padding-left:24px;font-size:13px;color:#555;display:flex;gap:14px;align-items:center}
+  .progress .pbar{flex:0 0 220px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .progress .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+
+
+  /* ---- additions for coding-challenge lessons ---- */
+  .stage{align-items:flex-start}
+  .vis{position:relative;flex:0 0 auto;background:#fcfcff;border:1px solid #eee;border-radius:8px;overflow:hidden}
+  .it{position:absolute;box-sizing:border-box;transition:left .7s ease,top .7s ease,width .7s ease,height .7s ease,opacity .5s ease,background-color .5s,border-color .5s,color .4s,transform .7s ease}
+  .it.enter{animation:fi .5s ease}
+  .it.leave{opacity:0 !important}
+  .it.hid{opacity:0}
+  .cell{display:flex;align-items:center;justify-content:center;border:1px solid #9c8fe0;background:#f5f3ff;border-radius:6px;font-family:Menlo,Consolas,monospace;font-size:12.5px;font-variant-numeric:tabular-nums;color:#222;text-align:center;line-height:1.2}
+  .cell.word{font-family:-apple-system,Helvetica,Arial,sans-serif;font-weight:700;background:#fff;border-color:#ccc}
+  .cell.dead{background:#eee;color:#999;border-color:#ccc}
+  .cell.keep{background:#e8f5e9;border-color:#43a047}
+  .cell.hot,.bar.hot{background:#ffc9de !important;border-color:#e91e63 !important;color:#222}
+  .lbl{font-size:12px;color:#555;white-space:nowrap;line-height:1.3}
+  .lbl.r{text-align:right}
+  .lbl.big{font-size:13.5px;color:#222;font-weight:600}
+  .lbl.hot{color:#e91e63;font-weight:700}
+  .bar{background:#7e57c2;border-radius:4px 4px 0 0}
+  .bar.dead{background:#ddd}
+  .bar.ghost{background:transparent;border:2px dashed #b9b3e0;border-bottom:0}
+  .bar.green{background:#43a047}
+  .ln{height:2px;background:#999;transform-origin:0 50%}
+  .ln.hot{background:#e91e63;height:3px}
+  .ln.enter{animation:grow .7s ease}
+  .ln.dash{background:repeating-linear-gradient(90deg,#e91e63 0 6px,transparent 6px 10px);height:2px}
+  @keyframes grow{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+  .ln.arrow:after{content:"";position:absolute;right:-2px;top:-4px;border-left:8px solid currentColor;border-top:5px solid transparent;border-bottom:5px solid transparent;color:inherit}
+  .ln.arrow{color:#999}.ln.arrow.hot{color:#e91e63}
+  .chip{display:flex;align-items:center;justify-content:center;border-radius:14px;font-size:12px;border:1px solid #ccc;background:#fff;color:#444}
+  .chip.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .chip.done{background:#ede7f6;border-color:#b39ddb;color:#4527a0}
+  .chip.hot{background:#e91e63;color:#fff;border-color:#e91e63}
+  .work{display:flex;flex-direction:column;gap:6px}
+  pre.codep{font-family:Menlo,Consolas,monospace;font-size:11.5px;background:#1e1e2e;color:#e4e4ef;padding:8px 0;border-radius:6px;margin:0;line-height:1.5;overflow-x:auto;white-space:pre}
+  pre.codep .cl{display:block;padding:0 10px 0 0;transition:background .3s}
+  pre.codep .cl .no{display:inline-block;width:26px;text-align:right;margin-right:10px;color:#667}
+  pre.codep .cl.hl{background:#ff4f93;color:#fff}
+  pre.codep .cl.hl .no{color:#fff}
+  .math h3{margin:4px 0 4px}
+  .math .f{white-space:normal}
+  .wrap footer select{font-size:13.5px;padding:5px 6px;border-radius:6px;border:1px solid #ccc;margin-left:4px}
+  .wrap footer .play{min-width:92px}
+  .stage{min-height:0}
+  /* mini widgets */
+  .mini{display:flex;gap:10px;align-items:flex-end;margin:10px 0 4px;min-height:150px}
+  .mini .col{flex:1;text-align:center;font-size:13px}
+  .mini .col .bx{height:120px;display:flex;align-items:flex-end;justify-content:center}
+  .mini .col .bx i{display:block;width:60%;background:#7e57c2;border-radius:4px 4px 0 0;transition:height .35s ease,background .35s}
+  .mini .col.dead .bx i{background:#ddd}
+  .mini .col.hot .bx i{background:#e91e63}
+  .mini .col .pv{font-weight:700;font-variant-numeric:tabular-nums}
+  .mini .col .w{font-weight:700;margin-top:3px}
+  .mini .col .sm{color:#666;font-size:12px;font-variant-numeric:tabular-nums}
+  .numin{width:74px;font-family:Menlo,Consolas,monospace;font-size:13px;padding:3px 5px;border:1px solid #bbb;border-radius:5px;text-align:right}
+  .calc{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#f7f7fb;border-radius:6px;padding:8px 12px;line-height:1.7;margin-top:8px;white-space:pre-wrap;overflow-x:auto}
+  table.st{border-collapse:collapse;width:100%;margin:8px 0;font-size:13px}
+  table.st td,table.st th{border:1px solid #e0ddf3;padding:4px 7px;text-align:right;font-variant-numeric:tabular-nums}
+  table.st th{background:#f3f2fb;text-align:center}
+  table.st td:first-child,table.st th:first-child{text-align:left}
+  table.st td.dead{color:#aaa;background:#f5f5f5}
+  table.st td.hot{background:#ffc9de}
+  .tests{margin:8px 0 0;padding:0;list-style:none}
+  .tests li{font-size:14.5px;line-height:1.5;padding:6px 10px;border-radius:6px;margin:4px 0;border:1px solid #e3e3ea}
+  .tests li.ok{background:#f1f8f1;border-color:#a5d6a7}
+  .tests li.bad{background:#fdf1f1;border-color:#ef9a9a}
+  .tests li .why{display:block;font-size:13.5px;color:#444;margin-top:2px}
+  .tests li code{font-size:12.5px}
+  .runsum{font-weight:700;margin-top:8px;font-size:15px}
+  textarea.ed{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .hintbox{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:8px 12px;margin:8px 0;font-size:15px;line-height:1.55;display:none}
+  .hintbox.on{display:block;animation:fi .3s ease}
+  .btnrow{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+  .solgrid{display:none;margin-top:10px}
+  .solgrid.on{display:block;animation:fi .3s ease}
+  table.lines{border-collapse:collapse;width:100%;margin:8px 0}
+  table.lines td{border:1px solid #e3e3ea;padding:5px 9px;vertical-align:top;font-size:14px;line-height:1.5}
+  table.lines td:first-child{font-family:Menlo,Consolas,monospace;font-size:12px;white-space:pre;background:#1e1e2e;color:#e4e4ef;width:52%}
+  .bugcode{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#1e1e2e;color:#e4e4ef;border-radius:6px;padding:8px 0;margin:8px 0}
+  .bugcode .bl{display:block;padding:1px 12px;cursor:pointer;white-space:pre;border-left:3px solid transparent}
+  .bugcode .bl:hover{background:#2e2e48;border-left-color:#9fa0e8}
+  .bugcode .bl.right{background:#1b5e20;border-left-color:#69f0ae}
+  .bugcode .bl.wrong{background:#5c1f1f;border-left-color:#ff8a80}
+  .bugout{margin-top:8px}
+  .pv-num{font-variant-numeric:tabular-nums}
+  .seg{display:flex;height:34px;border-radius:6px;overflow:hidden;border:1px solid #ccc;margin:10px 0 2px;position:relative}
+  .seg div{display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff;white-space:nowrap;overflow:hidden;transition:flex-basis .35s}
+  .seg .pin{position:absolute;top:-6px;bottom:-6px;width:3px;background:#e91e63;transition:left .5s ease}
+  .scale{display:flex;justify-content:space-between;font-size:11.5px;color:#777}
+  .toggle{display:inline-flex;border:1px solid #ccc;border-radius:6px;overflow:hidden}
+  .toggle button{border:0;border-radius:0;border-right:1px solid #ccc}
+  .toggle button:last-child{border-right:0}
+  .toggle button.on{background:#4f46e5;color:#fff}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .algo li{margin-bottom:8px}
+
+  .lbl.rowl{display:flex;align-items:center;white-space:normal;line-height:1.15}
+  .cell{flex-direction:column}
+  .cell small{font-size:10px;color:#666;font-family:-apple-system,Helvetica,Arial,sans-serif;font-weight:400}
+  .lbl.hot{background:transparent !important}
+  .bar.ghost{z-index:2}
+  pre.codep{font-size:10.5px}
+  .chip{font-size:11px}
+  .cell.pin{background:#e91e63 !important;border:0;z-index:3}
+
+  .mini .col .bx{flex-direction:column;align-items:center;justify-content:flex-end}
+  .mini .col.pk .bx i{background:#e91e63}
+  .mini .col.pk .w{color:#e91e63}
+
+  .scale{position:relative;height:16px;display:block}
+  .scale span{position:absolute;transform:translateX(-50%)}
+  .scale span:first-child{transform:none}.scale span:last-child{transform:translateX(-100%)}
+  .mini .col .pv{font-size:11.5px}
+
+  .cell.circ{border-radius:50%;background:transparent;border:1px dashed #bbb}
+  .cell.circ.deadc{opacity:.35}
+  .ln.q{background:#1e88e5;color:#1e88e5;height:3px}
+  .ln.k{background:#43a047;color:#43a047;height:3px}
+  .ln.ghost{background:repeating-linear-gradient(90deg,#9e9e9e 0 5px,transparent 5px 9px);color:#9e9e9e;height:2px}
+  .ln.hot{background:#e91e63 !important;color:#e91e63 !important}
+  .lbl.calcl{white-space:normal;font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#f7f7fb;border-radius:6px;padding:6px 10px;line-height:1.6;box-sizing:border-box}
+  .lbl.calcl.hot{background:#ffc9de !important}
+  .fbars{display:flex;align-items:flex-end;gap:2px;height:104px;margin:10px 0 0;border-bottom:1px solid #ccc}
+  .fbars i{flex:1;background:#7e57c2;border-radius:2px 2px 0 0;transition:height .3s}
+  .pmrow{display:flex;gap:8px;margin:10px 0}
+  .pm{flex:1;text-align:center;font-size:12px}
+  .pm .pmv{font-weight:700;font-variant-numeric:tabular-nums}
+  .pm .pmt{position:relative;height:110px;background:#f5f5f8;border-radius:4px;margin:3px 0}
+  .pm .pmt:after{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px solid #ccc}
+  .pm .pmt i{position:absolute;left:25%;width:50%;background:#7e57c2;transition:all .3s}
+  .pm .pml{color:#555}
+  .dimrow{display:flex;gap:6px;margin:10px 0}
+  .dimc{flex:1;color:#fff;border-radius:6px;padding:8px 0;text-align:center;font-size:13px;font-weight:600;transition:background .4s}
+  .dimc small{font-weight:400}
+
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="progress"><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI coding challenges · Challenge 04 · Medium</div>
+  <h1 class="title">Positional encodings: the sinusoidal table and RoPE</h1>
+  <p class="lede">A transformer needs to know where each token sits in the text, and there are two classic ways to tell it. In this lesson you build the sinusoidal position table from "Attention Is All You Need" and the rotary position embedding (RoPE) used by Llama-style models, and you see why RoPE makes attention depend on the distance between tokens.</p>
+  <p class="source">Adapted from <a href="https://github.com/ombharatiya/AI-Engineer-Interview-Questions/blob/main/12-coding-challenges/04_positional_encodings.py">04_positional_encodings.py</a> in the <a href="https://github.com/ombharatiya/AI-Engineer-Interview-Questions/tree/main/12-coding-challenges">AI Engineer Interview Questions coding challenges</a>. The problem, the interview notes, the reference solution and the tests all come from that file. Vectors marked as example values are ours.</p>
+  <div class="toc"><a href="#why">Why it matters</a><a href="#problem">The problem</a><a href="#concepts">Concepts</a><a href="#algo">Algorithm</a><a href="#walk">Walkthroughs</a><a href="#try">Try it</a><a href="#yourturn">Your turn</a><a href="#bugs">Spot the bug</a><a href="#complexity">Complexity</a><a href="#followups">Follow-ups</a><a href="#check">Quiz</a></div>
+
+  <h2 id="why">1. Why this matters</h2>
+  <p>Attention compares tokens with each other, and on its own that comparison has no idea which token came first. "Dog bites man" and "man bites dog" contain the same three word vectors. A positional encoding adds the missing order. Interviewers use this challenge to check that you know where each encoding goes and why RoPE gives relative position.</p>
+  <p>Click each card to see the main idea.</p>
+  <div class="cards" data-activity>
+    <div class="flip"><div class="front"><div class="icon">📈</div><div class="t">Sinusoidal table</div>A fixed table with one row per position.</div><div class="back">Row <b>pos</b> holds sines and cosines of pos at many speeds. The row is <b>added</b> to the token's vector.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔄</div><div class="t">RoPE</div>Turn the vector instead of adding to it.</div><div class="back">Split the query and key vectors into pairs and <b>rotate</b> each pair by position × its own speed, inside attention.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">📏</div><div class="t">Relative position</div>What attention ends up seeing.</div><div class="back">With RoPE, the score between a query at position m and a key at position n depends only on <b>m − n</b>.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">⚖️</div><div class="t">Lengths stay the same</div>Rotations do not stretch.</div><div class="back">A rotation keeps every vector's length, so the attention scores keep the same size range.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🐇🐢</div><div class="t">Fast and slow pairs</div>Many speeds at once.</div><div class="back">The first pair turns 1 radian per position. The last pair turns about 1 ÷ 10000 radian. Fast pairs see nearby detail, slow pairs see long distances.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🧩</div><div class="t">Two pairings</div>Which numbers turn together.</div><div class="back"><b>Half-split</b> pairs (j, j + d/2). <b>Interleaved</b> pairs (2j, 2j + 1). Both work, but they do not mix.</div><span class="hint">click to flip</span></div>
+  </div>
+
+  <h2 id="problem">2. The problem in plain English</h2>
+  <p>A <b>token</b> is a piece of text, often a word. Inside the model each token is a <b>vector</b>: a list of numbers. The length of that list is called <b>d_model</b>, or <b>d</b>. A token's <b>position</b> is its place in the text, counting from 0.</p>
+  <p><b>Part 1, the sinusoidal table.</b> In: a number of positions and d_model. Out: a table with one row per position and d_model columns. For d_model = 4 and 4 positions the tests expect:</p>
+  <table class="plain"><tr><th>position</th><th>col 0: sin(pos)</th><th>col 1: cos(pos)</th><th>col 2: sin(pos/100)</th><th>col 3: cos(pos/100)</th></tr>
+    <tr><td>0</td><td>0.000</td><td>1.000</td><td>0.000</td><td>1.000</td></tr><tr><td>1</td><td>0.841</td><td>0.540</td><td>0.010</td><td>1.000</td></tr><tr><td>2</td><td>0.909</td><td>−0.416</td><td>0.020</td><td>1.000</td></tr><tr><td>3</td><td>0.141</td><td>−0.990</td><td>0.030</td><td>1.000</td></tr></table>
+  <p>The formula is PE[pos, 2i] = sin(pos ÷ 10000^(2i/d)) and PE[pos, 2i+1] = cos(pos ÷ 10000^(2i/d)). The file asks for it built with array operations, without a double loop.</p>
+  <p><b>Part 2, RoPE.</b> In: an array <code>x</code> of shape (…, T, d), meaning T tokens of d numbers each, with any number of extra leading axes such as batch and heads. Optionally <code>positions</code>, one position per token. Out: an array of the same shape, where each pair of numbers (j, j + d/2) has been rotated by the angle position × θ_j, with θ_j = base^(−2j/d). For example, e0 = [1, 0, 0, 0] at position 1 must become [cos 1, 0, sin 1, 0] = [0.540, 0, 0.841, 0].</p>
+
+  <h2 id="concepts">3. The concepts, one at a time</h2>
+  <h3 class="sub">3.1 Vectors and the dot product</h3>
+  <p>A <b>dot product</b> compares two vectors of the same length: multiply the matching numbers and add the results. Attention scores are dot products between a <b>query</b> vector (the token that is looking) and a <b>key</b> vector (the token being looked at).</p>
+  <div class="box" data-activity id="v1">
+    <h4>Dot product calculator</h4>
+    <div class="row" style="flex-wrap:wrap">q = <input class="numin"><input class="numin"><input class="numin"><input class="numin"></div>
+    <div class="row" style="flex-wrap:wrap">k = <input class="numin"><input class="numin"><input class="numin"><input class="numin"></div>
+    <div class="calc" id="v1-calc"></div><div class="say" id="v1-say"></div>
+  </div>
+
+  <h3 class="sub">3.2 Sine and cosine</h3>
+  <p>Picture a circle of radius 1 and an arrow from its centre, turned by some angle. Angles here are in <b>radians</b>: a full turn is 2π ≈ 6.283 radians, so 1 radian is about 57°. The <b>cosine</b> of the angle is how far right the arrow's tip is, and the <b>sine</b> is how far up. Because the tip is always on the circle, cos² + sin² = 1.</p>
+  <div class="box" data-activity id="v2">
+    <h4>Unit circle</h4>
+    <div class="row"><label>Angle</label><input type="range" id="v2-a" min="0" max="6.28" step="0.01" value="1"><span class="val" id="v2-av"></span></div>
+    <div class="two"><div id="v2-svg"></div><div><div class="calc" id="v2-calc"></div><div class="say" id="v2-say"></div></div></div>
+  </div>
+
+  <h3 class="sub">3.3 Many speeds: the frequencies</h3>
+  <p>Both encodings use the same list of speeds, one per pair of columns. Pair i turns 1 ÷ 10000^(2i/d) radians per position. Pair 0 always turns 1 radian per position. Each later pair is slower, down to almost 1 ÷ 10000. The speed is also called a <b>frequency</b>, and RoPE names it θ (theta).</p>
+  <div class="box" data-activity id="v3">
+    <h4>Speeds for a given d_model</h4>
+    <div class="row"><label>d_model</label><input type="range" id="v3-d" min="4" max="64" step="2" value="8"><span class="val" id="v3-dv"></span></div>
+    <div class="fbars" id="v3-bars"></div><div class="sub" style="margin-top:2px">Bar height shows the speed on a log scale: tall on the left (1 radian per position), short on the right.</div>
+    <div class="calc" id="v3-calc"></div><div class="say" id="v3-say"></div>
+  </div>
+
+  <h3 class="sub">3.4 One row of the sinusoidal table</h3>
+  <p>Row pos of the table is: for each pair i, sin and cos of pos × that pair's speed. Every value is between −1 and 1, however big the position gets.</p>
+  <div class="box" data-activity id="v4">
+    <h4>The row for one position, d_model = 8</h4>
+    <div class="row"><label>Position</label><input type="range" id="v4-p" min="0" max="60" step="1" value="1"><span class="val" id="v4-pv"></span></div>
+    <div class="pmrow" id="v4-bars"></div>
+    <div class="calc" id="v4-calc"></div><div class="say" id="v4-say"></div>
+  </div>
+
+  <h3 class="sub">3.5 Rotating a pair of numbers</h3>
+  <p>Two numbers (a, b) can be drawn as an arrow: a to the right, b up. Turning that arrow by an angle t gives new numbers a·cos t − b·sin t and a·sin t + b·cos t. That pair of formulas is a <b>rotation</b>. It changes the direction and keeps the length.</p>
+  <div class="box" data-activity id="v5">
+    <h4>Rotate one pair</h4>
+    <div class="row">a = <input class="numin"> b = <input class="numin"></div>
+    <div class="row"><label>Angle t</label><input type="range" id="v5-a" min="0" max="6.28" step="0.01" value="2"><span class="val" id="v5-av"></span></div>
+    <div class="two"><div id="v5-svg"></div><div><div class="calc" id="v5-calc"></div><div class="say" id="v5-say"></div></div></div>
+  </div>
+
+  <h3 class="sub">3.6 RoPE: which numbers turn together</h3>
+  <p>RoPE splits a vector of d numbers into d/2 pairs and rotates pair j by position × θ_j. The challenge uses the <b>half-split</b> pairing, which the file says GPT-NeoX and the Hugging Face Llama port use: pair j is (j, j + d/2). The original paper used the <b>interleaved</b> pairing (2j, 2j + 1). Both are valid, but weights trained with one pairing give wrong results with the other.</p>
+  <div class="box" data-activity id="v6">
+    <h4>Pairing for d = 8</h4>
+    <div class="row"><span class="toggle" id="v6-conv"><button class="on" data-c="half">Half-split (this challenge)</button><button data-c="inter">Interleaved</button></span></div>
+    <div class="dimrow" id="v6-grid"></div><div class="say" id="v6-say"></div>
+  </div>
+
+  <h3 class="sub">3.7 Where each encoding goes</h3>
+  <p>The sinusoidal row is <b>added</b> to each token's vector once, before the first layer. RoPE is applied <b>inside attention</b>, to the query and key vectors only. The <b>value</b> vectors, which carry the content that attention mixes together, are left alone. The interview notes list putting RoPE on the values as a common mistake.</p>
+
+  <h2 id="algo">4. The algorithm</h2>
+  <p><b>sinusoidal_encoding(n_positions, d_model)</b></p>
+  <ol class="algo">
+    <li>Check that d_model is even.</li>
+    <li>Make a column of positions 0 … n − 1, shape (n, 1), and a row of pair numbers 0 … d/2 − 1, shape (1, d/2).</li>
+    <li>Divide the column by 10000^(2i/d). Broadcasting makes an (n, d/2) grid of angles in one step.</li>
+    <li>Write the sines of the grid into the even columns and the cosines into the odd columns.</li>
+  </ol>
+  <p><b>apply_rope(x, positions=None, base=10000)</b></p>
+  <ol class="algo">
+    <li>Read T (tokens) and d (numbers per token) from the last two axes. Check that d is even.</li>
+    <li>If no positions were given, use 0 … T − 1.</li>
+    <li>θ = base^(−2j/d) for j = 0 … d/2 − 1, then angles = position × θ, a (T, d/2) grid.</li>
+    <li>Split x into the first half x1 and the second half x2 of its last axis.</li>
+    <li>Return [x1·cos − x2·sin, x1·sin + x2·cos] joined back along the last axis.</li>
+  </ol>
+
+  <h2 id="walk">5. Step by step: watch the code run</h2>
+  <p>Each illustration runs the reference solution, or the file's own tests, on a tiny example. The code is on the right with the running line in pink, and the arithmetic is below it. Type hints are left out so the code fits.</p>
+</div>
+<div id="w-a"></div>
+<div id="w-b"></div>
+<div id="w-c"></div>
+<div id="w-d"></div>
+
+<div class="text">
+  <h2 id="try">6. Try it</h2>
+  <h3 class="sub">6.1 The whole sinusoidal table</h3>
+  <p>Each cell is coloured by its value: red near +1, blue near −1. Change the size and click a row to read its numbers.</p>
+  <div class="box" data-activity id="heat">
+    <div class="row"><label>Number of positions</label><input type="range" id="heat-t" min="8" max="128" step="8" value="64"><span class="val" id="heat-tv"></span></div>
+    <div class="row"><label>d_model</label><input type="range" id="heat-d" min="4" max="128" step="4" value="64"><span class="val" id="heat-dv"></span></div>
+    <canvas id="heat-cv" width="800" height="260" style="width:100%;height:260px;border:1px solid #ddd;border-radius:6px;cursor:pointer"></canvas>
+    <div class="calc" id="heat-row"></div><div class="say" id="heat-say"></div>
+  </div>
+
+  <h3 class="sub">6.2 The RoPE lab</h3>
+  <p>Edit the vector, move the position, change the base or the pairing. The grey dashed arrows are the pairs before rotation and the pink ones after.</p>
+  <div class="box" data-activity id="rlab">
+    <div class="row" style="flex-wrap:wrap">x = <input class="numin"><input class="numin"><input class="numin"><input class="numin"></div>
+    <div class="row"><label>Position</label><input type="range" id="rlab-p" min="0" max="50" step="1" value="2"><span class="val" id="rlab-pv"></span></div>
+    <div class="row"><label>Base</label><select id="rlab-b"><option value="10000" selected>10,000 (the default)</option><option value="500000">500,000</option></select></div>
+    <div class="row"><label>Pairing</label><span class="toggle" id="rlab-conv"><button class="on" data-c="half">Half-split</button><button data-c="inter">Interleaved</button></span></div>
+    <div id="rlab-svg"></div>
+    <table class="st" id="rlab-table"></table>
+    <div class="say" id="rlab-say"></div>
+  </div>
+
+  <h3 class="sub">6.3 The score depends only on the distance</h3>
+  <p>q = [1, 0, 0.5, 1] and k = [0.8, 0.6, 0, 1] are example values. Move the query position m and the key position n. The curve shows the score for every offset n − m from −20 to 20.</p>
+  <div class="box" data-activity id="rel">
+    <div class="row"><label>Query position m</label><input type="range" id="rel-m" min="0" max="40" step="1" value="3"><span class="val" id="rel-mv"></span></div>
+    <div class="row"><label>Key position n</label><input type="range" id="rel-n" min="0" max="40" step="1" value="7"><span class="val" id="rel-nv"></span></div>
+    <div id="rel-svg"></div>
+    <div class="calc" id="rel-calc"></div>
+    <div class="btnrow"><button class="primary" id="rel-shift">Shift both positions by the same amount</button></div>
+    <div class="say" id="rel-say"></div>
+  </div>
+
+  <h2 id="yourturn">7. Your turn</h2>
+  <p>Fill in both functions. Run tests runs the file's own tests in your browser, grouped by the headings in the file, and says in plain words which check failed.</p>
+  <div class="box" data-activity id="yt"></div>
+
+  <h2 id="bugs">8. Spot the bug <span class="score" id="bug-score"></span></h2>
+  <p>Each version below has one of the mistakes from the interview notes. Click the line you think is wrong, then run the tests on that version to see which test catches it.</p>
+  <div class="box" data-activity id="bug"></div>
+
+  <h2 id="complexity">9. Complexity</h2>
+  <p>Write T for the number of positions and d for d_model (or the head size, for RoPE).</p>
+  <table class="plain">
+    <tr><th>Function</th><th>Time and memory</th><th>Worked number (example sizes)</th></tr>
+    <tr><td>sinusoidal_encoding</td><td>O(T · d): one sin or cos per cell</td><td>T = 4,096 and d = 1,024: 4,096 × 1,024 = 4,194,304 cells. At 8 bytes each that is 33,554,432 bytes, about 33.6 MB.</td></tr>
+    <tr><td>apply_rope, angles</td><td>O(T · d/2)</td><td>T = 4,096 and head size d = 128: 4,096 × 64 = 262,144 angles, each needing one cos and one sin.</td></tr>
+    <tr><td>apply_rope, rotation</td><td>O(B · H · T · d) for batch B and H heads</td><td>B = 1, H = 32, T = 4,096, d = 128: 32 × 4,096 × 128 = 16,777,216 numbers, each made from two multiplications and one addition or subtraction.</td></tr>
+  </table>
+  <p>The angles do not depend on the batch or the heads, so they are computed once and broadcast across those axes. The sinusoidal table can also be built once and reused for every input.</p>
+
+  <h2 id="followups">10. Follow-up questions interviewers ask</h2>
+  <div class="tabs" data-activity>
+    <div class="tabbar"><button class="on">Fast and slow dims</button><button>Longer context</button><button>ALiBi</button><button>Learned positions</button><button>Q and K only</button><button>Newer designs</button></div>
+    <div class="tabpane on"><p>Why do low dimensions turn fast and high dimensions slowly? With d = 8 the speeds are 1, 0.1, 0.01 and 0.001 radians per position. One full turn takes 2π ÷ speed positions: 6.3, 62.8, 628 and 6,283. A fast pair tells neighbours apart, but it comes back almost to where it started: pair 0 gives sin 44 = 0.018 and cos 44 = 1.000 at position 44, nearly the 0 and 1 of position 0. A slow pair hardly changes between neighbours but stays different across thousands of positions. Together they give fine and coarse position at once.</p></div>
+    <div class="tabpane"><p>How do you run a RoPE model on longer text than it was trained on? The file names three methods:</p><ul><li><b>Position interpolation</b>: the paper describes it as linearly scaling the position numbers down to fit the trained window, instead of going past it. For example, to fit 8,192 tokens into a 2,048 window, every position is divided by 4.</li><li><b>NTK-aware and YaRN scaling</b>: these change θ instead of the positions.</li><li><b>Raising the base</b>: the file says many long-context models ship base 500,000 or higher. With head size 128, the slowest pair's full turn takes about 54,000 positions at base 10,000 and about 2,560,000 at base 500,000. Try base 500,000 in the RoPE lab.</li></ul></div>
+    <div class="tabpane"><p><b>ALiBi</b> (Attention with Linear Biases) is a bias-based alternative. Its paper says it adds no position vectors at all. Instead, it lowers each query-key attention score by a penalty that grows in proportion to the distance between the two tokens.</p></div>
+    <div class="tabpane"><p>Why do learned absolute position embeddings fail to extrapolate? A learned table has one trained row per position up to the training length. If training stopped at 2,048 positions, position 3,000 has no trained row. The sinusoidal formula and RoPE can compute any position, and RoPE's scores depend only on the distance between tokens.</p></div>
+    <div class="tabpane"><p>RoPE goes on the queries and keys only. The attention score is q · k, and walkthrough 3 shows that rotating both makes the score depend on m − n. The values are not part of the score. They are the content that the scores mix. Our reading: rotating them would change that content according to position and would add nothing to the score. The interview notes list it as a common mistake.</p></div>
+    <div class="tabpane"><p>The file also lists two newer designs to know by name: <b>decoupled RoPE</b> in multi-head latent attention, used by DeepSeek-V2 and V3, and models that interleave layers with no position encoding (<b>NoPE</b>) between RoPE layers. We did not check the details of either, so this lesson does not describe them further.</p></div>
+  </div>
+
+  <h2 id="check">11. Check yourself <span class="score" id="mcq-score"></span></h2>
+  <div id="mcq" data-activity></div>
+
+  <h2>Summary</h2>
+  <ul>
+    <li>The sinusoidal table has sin and cos of pos ÷ 10000^(2i/d) in its column pairs. Every value is between −1 and 1.</li>
+    <li>RoPE rotates pair (j, j + d/2) of each query and key by position × θ_j, with θ_j = base^(−2j/d).</li>
+    <li>Rotations keep lengths, so the norm of [1, 2, 0.5, −1] stays 2.5.</li>
+    <li>The score q · k depends only on m − n: rot_dot(3, 7) = rot_dot(10, 14) = 0.198 in our example.</li>
+    <li>Pass the true position when decoding with a KV cache, and do not mix the half-split and interleaved pairings.</li>
+  </ul>
+</div>
+</div>
+
+<script id="py-harness" type="text/plain">
+import json, traceback
+
+def run_all(user_code, test_src, extra_src=""):
+    """Run the challenge's own tests, one group per '# ---' header, against user_code."""
+    ns = {"__name__": "lesson"}
+    try:
+        exec(compile(user_code, "<your code>", "exec"), ns)
+    except BaseException as e:
+        return json.dumps({"compile": f"{type(e).__name__}: {e}", "tests": []})
+    chunks, cur = [], []
+    for line in test_src.splitlines():
+        if line.startswith("# ---") and cur:
+            chunks.append(cur)
+            cur = []
+        cur.append(line)
+    chunks.append(cur)
+    if extra_src:
+        chunks.append(extra_src.splitlines())
+    res = []
+    for n, lines in enumerate(chunks):
+        fname = f"<test {n}>"
+        try:
+            exec(compile("\n".join(lines), fname, "exec"), ns)
+            res.append({"ok": True})
+        except BaseException as e:
+            tb = traceback.extract_tb(e.__traceback__)
+            ln = next((f.lineno for f in reversed(tb) if f.filename == fname), None)
+            res.append({"ok": False, "type": type(e).__name__, "msg": str(e),
+                        "line": lines[ln - 1].strip() if ln else ""})
+    return json.dumps({"tests": res})
+</script>
+<script id="py-tests" type="text/plain">
+rng = np.random.default_rng(0)
+
+# --- sinusoidal: hand-computed values, d_model=4 ---
+# theta for dim pairs: [1, 1/100] since 10000^(2*1/4) = 100.
+pe = sinusoidal_encoding(8, 4)
+assert pe.shape == (8, 4)
+assert np.allclose(pe[0], [0.0, 1.0, 0.0, 1.0])          # pos 0: sin=0, cos=1
+assert np.allclose(pe[1], [np.sin(1), np.cos(1), np.sin(0.01), np.cos(0.01)])
+assert np.allclose(pe[5, 2], np.sin(5 / 100.0))
+
+# --- each (sin, cos) pair lies on the unit circle ---
+pe = sinusoidal_encoding(50, 64)
+assert np.allclose(pe[:, 0::2] ** 2 + pe[:, 1::2] ** 2, 1.0)
+# values bounded (unlike learned embeddings, no growth with position)
+assert np.all(np.abs(pe) <= 1.0)
+
+# --- RoPE: position 0 is the identity rotation ---
+d = 16
+q = rng.normal(size=(1, d))
+assert np.allclose(apply_rope(q, positions=np.array([0])), q)
+
+# --- RoPE: hand-computed, pins the half-split pairing (j, j + d/2) ---
+# d=4: theta = [1, 1/100]. e0 at position 1 rotates within pair (0, 2) by
+# 1 rad. The interleaved convention would pair (0, 1) and give
+# [cos 1, sin 1, 0, 0] instead.
+e0 = np.array([[1.0, 0.0, 0.0, 0.0]])
+assert np.allclose(apply_rope(e0, positions=np.array([1])),
+                   [[np.cos(1), 0.0, np.sin(1), 0.0]])
+e1 = np.array([[0.0, 1.0, 0.0, 0.0]])  # slow pair (1, 3): angle 2 * 0.01
+assert np.allclose(apply_rope(e1, positions=np.array([2])),
+                   [[0.0, np.cos(0.02), 0.0, np.sin(0.02)]])
+
+# --- RoPE preserves norms (pure rotation) ---
+x = rng.normal(size=(7, d))
+rx = apply_rope(x)
+assert np.allclose(np.linalg.norm(rx, axis=-1), np.linalg.norm(x, axis=-1))
+
+# --- THE property: q_m . k_n depends only on the offset m - n ---
+qv = rng.normal(size=(1, d))
+kv = rng.normal(size=(1, d))
+
+def rot_dot(m: int, n: int) -> float:
+    qm = apply_rope(qv, positions=np.array([m]))
+    kn = apply_rope(kv, positions=np.array([n]))
+    return float((qm @ kn.T).item())
+
+assert np.isclose(rot_dot(3, 7), rot_dot(10, 14), atol=1e-9)     # offset -4
+assert np.isclose(rot_dot(0, 5), rot_dot(100, 105), atol=1e-9)   # offset -5
+assert not np.isclose(rot_dot(3, 7), rot_dot(3, 8), atol=1e-6)   # offset matters
+
+# --- explicit positions match the default range (KV-cache decode) ---
+full = apply_rope(x)
+last = apply_rope(x[-1:], positions=np.array([6]))
+assert np.allclose(full[-1:], last), "cached decode must pass true position"
+
+# --- batched input: leading axes broadcast (e.g. heads) ---
+xb = rng.normal(size=(2, 4, 7, d))  # (batch, heads, T, d)
+rb = apply_rope(xb)
+assert rb.shape == xb.shape
+assert np.allclose(rb[1, 2], apply_rope(xb[1, 2]))
+
+# --- rotation is linear: rope(a+b) == rope(a) + rope(b) ---
+a, b = rng.normal(size=(5, d)), rng.normal(size=(5, d))
+assert np.allclose(apply_rope(a + b), apply_rope(a) + apply_rope(b))
+</script>
+<script>
+const PY_REF="from __future__ import annotations\n\nimport numpy as np\n\n\ndef sinusoidal_encoding(n_positions: int, d_model: int) -> np.ndarray:\n    assert d_model % 2 == 0\n    pos = np.arange(n_positions)[:, None]            # (T, 1)\n    i = np.arange(d_model // 2)[None, :]             # (1, d/2)\n    angles = pos / (10000.0 ** (2 * i / d_model))    # (T, d/2)\n    pe = np.empty((n_positions, d_model))\n    pe[:, 0::2] = np.sin(angles)\n    pe[:, 1::2] = np.cos(angles)\n    return pe\n\n\ndef apply_rope(\n    x: np.ndarray,\n    positions: np.ndarray | None = None,\n    base: float = 10000.0,\n) -> np.ndarray:\n    t, d = x.shape[-2], x.shape[-1]\n    assert d % 2 == 0\n    if positions is None:\n        positions = np.arange(t)\n    theta = base ** (-np.arange(0, d, 2) / d)        # (d/2,) frequencies\n    angles = positions[:, None] * theta[None, :]     # (T, d/2)\n    cos, sin = np.cos(angles), np.sin(angles)\n    x1, x2 = x[..., : d // 2], x[..., d // 2:]\n    # 2-D rotation of each (x1_j, x2_j) pair by its angle\n    return np.concatenate([x1 * cos - x2 * sin, x1 * sin + x2 * cos], axis=-1)\n";
+const PY_STARTER="from __future__ import annotations\nimport numpy as np\n\n\ndef sinusoidal_encoding(n_positions: int, d_model: int) -> np.ndarray:\n    \"\"\"Return the (n_positions, d_model) table:\n        PE[pos, 2i]   = sin(pos / 10000^(2i / d_model))\n        PE[pos, 2i+1] = cos(pos / 10000^(2i / d_model))\n    d_model is even. Build it with array operations, without a double loop.\"\"\"\n    pass\n\n\ndef apply_rope(\n    x: np.ndarray,\n    positions: np.ndarray | None = None,\n    base: float = 10000.0,\n) -> np.ndarray:\n    \"\"\"Rotary position embedding, half-split convention.\n    x has shape (..., T, d) with d even. Dimension pair (j, j + d/2) is rotated\n    by the angle pos * theta_j, where theta_j = base^(-2j/d).\n    positions is an optional (T,) int array; it defaults to 0..T-1.\"\"\"\n    pass\n";
+const PY_BUGS=[{"code": "def apply_rope(x, positions=None, base=10000.0):\n    t, d = x.shape[-2], x.shape[-1]\n    if positions is None:\n        positions = np.arange(t)\n    theta = base ** (-np.arange(0, d, 2) / d)\n    angles = positions[:, None] * theta[None, :]\n    cos, sin = np.cos(angles), np.sin(angles)\n    x1, x2 = x[..., 0::2], x[..., 1::2]\n    out = np.empty(x.shape)\n    out[..., 0::2] = x1 * cos - x2 * sin\n    out[..., 1::2] = x1 * sin + x2 * cos\n    return out", "line": 7, "full": "from __future__ import annotations\n\nimport numpy as np\n\n\ndef sinusoidal_encoding(n_positions: int, d_model: int) -> np.ndarray:\n    assert d_model % 2 == 0\n    pos = np.arange(n_positions)[:, None]            # (T, 1)\n    i = np.arange(d_model // 2)[None, :]             # (1, d/2)\n    angles = pos / (10000.0 ** (2 * i / d_model))    # (T, d/2)\n    pe = np.empty((n_positions, d_model))\n    pe[:, 0::2] = np.sin(angles)\n    pe[:, 1::2] = np.cos(angles)\n    return pe\n\n\ndef apply_rope(\n    x: np.ndarray,\n    positions: np.ndarray | None = None,\n    base: float = 10000.0,\n) -> np.ndarray:\n    t, d = x.shape[-2], x.shape[-1]\n    assert d % 2 == 0\n    if positions is None:\n        positions = np.arange(t)\n    theta = base ** (-np.arange(0, d, 2) / d)        # (d/2,) frequencies\n    angles = positions[:, None] * theta[None, :]     # (T, d/2)\n    cos, sin = np.cos(angles), np.sin(angles)\n    x1, x2 = x[..., 0::2], x[..., 1::2]\n    out = np.empty(x.shape)\n    out[..., 0::2] = x1 * cos - x2 * sin\n    out[..., 1::2] = x1 * sin + x2 * cos\n    return out\n", "extra": ""}, {"code": "def apply_rope(x, positions=None, base=10000.0):\n    t, d = x.shape[-2], x.shape[-1]\n    if positions is None:\n        positions = np.arange(t)\n    theta = base ** (-np.arange(0, d, 2))\n    angles = positions[:, None] * theta[None, :]\n    cos, sin = np.cos(angles), np.sin(angles)\n    x1, x2 = x[..., : d // 2], x[..., d // 2:]\n    return np.concatenate([x1 * cos - x2 * sin, x1 * sin + x2 * cos], axis=-1)", "line": 4, "full": "from __future__ import annotations\n\nimport numpy as np\n\n\ndef sinusoidal_encoding(n_positions: int, d_model: int) -> np.ndarray:\n    assert d_model % 2 == 0\n    pos = np.arange(n_positions)[:, None]            # (T, 1)\n    i = np.arange(d_model // 2)[None, :]             # (1, d/2)\n    angles = pos / (10000.0 ** (2 * i / d_model))    # (T, d/2)\n    pe = np.empty((n_positions, d_model))\n    pe[:, 0::2] = np.sin(angles)\n    pe[:, 1::2] = np.cos(angles)\n    return pe\n\n\ndef apply_rope(\n    x: np.ndarray,\n    positions: np.ndarray | None = None,\n    base: float = 10000.0,\n) -> np.ndarray:\n    t, d = x.shape[-2], x.shape[-1]\n    assert d % 2 == 0\n    if positions is None:\n        positions = np.arange(t)\n    theta = base ** (-np.arange(0, d, 2) / 1.0)        # (d/2,) frequencies\n    angles = positions[:, None] * theta[None, :]     # (T, d/2)\n    cos, sin = np.cos(angles), np.sin(angles)\n    x1, x2 = x[..., : d // 2], x[..., d // 2:]\n    # 2-D rotation of each (x1_j, x2_j) pair by its angle\n    return np.concatenate([x1 * cos - x2 * sin, x1 * sin + x2 * cos], axis=-1)\n", "extra": ""}, {"code": "def sinusoidal_encoding(n_positions, d_model):\n    pos = np.arange(n_positions)[:, None]\n    i = np.arange(d_model // 2)[None, :]\n    angles = pos / (10000.0 ** (i / d_model))\n    pe = np.empty((n_positions, d_model))\n    pe[:, 0::2] = np.sin(angles)\n    pe[:, 1::2] = np.cos(angles)\n    return pe", "line": 3, "full": "from __future__ import annotations\n\nimport numpy as np\n\n\ndef sinusoidal_encoding(n_positions: int, d_model: int) -> np.ndarray:\n    assert d_model % 2 == 0\n    pos = np.arange(n_positions)[:, None]            # (T, 1)\n    i = np.arange(d_model // 2)[None, :]             # (1, d/2)\n    angles = pos / (10000.0 ** (i / d_model))    # (T, d/2)\n    pe = np.empty((n_positions, d_model))\n    pe[:, 0::2] = np.sin(angles)\n    pe[:, 1::2] = np.cos(angles)\n    return pe\n\n\ndef apply_rope(\n    x: np.ndarray,\n    positions: np.ndarray | None = None,\n    base: float = 10000.0,\n) -> np.ndarray:\n    t, d = x.shape[-2], x.shape[-1]\n    assert d % 2 == 0\n    if positions is None:\n        positions = np.arange(t)\n    theta = base ** (-np.arange(0, d, 2) / d)        # (d/2,) frequencies\n    angles = positions[:, None] * theta[None, :]     # (T, d/2)\n    cos, sin = np.cos(angles), np.sin(angles)\n    x1, x2 = x[..., : d // 2], x[..., d // 2:]\n    # 2-D rotation of each (x1_j, x2_j) pair by its angle\n    return np.concatenate([x1 * cos - x2 * sin, x1 * sin + x2 * cos], axis=-1)\n", "extra": ""}, {"code": "def apply_rope(x, positions=None, base=10000.0):\n    t, d = x.shape[-2], x.shape[-1]\n    positions = np.arange(t)\n    theta = base ** (-np.arange(0, d, 2) / d)\n    angles = positions[:, None] * theta[None, :]\n    cos, sin = np.cos(angles), np.sin(angles)\n    x1, x2 = x[..., : d // 2], x[..., d // 2:]\n    return np.concatenate([x1 * cos - x2 * sin, x1 * sin + x2 * cos], axis=-1)", "line": 2, "full": "from __future__ import annotations\n\nimport numpy as np\n\n\ndef sinusoidal_encoding(n_positions: int, d_model: int) -> np.ndarray:\n    assert d_model % 2 == 0\n    pos = np.arange(n_positions)[:, None]            # (T, 1)\n    i = np.arange(d_model // 2)[None, :]             # (1, d/2)\n    angles = pos / (10000.0 ** (2 * i / d_model))    # (T, d/2)\n    pe = np.empty((n_positions, d_model))\n    pe[:, 0::2] = np.sin(angles)\n    pe[:, 1::2] = np.cos(angles)\n    return pe\n\n\ndef apply_rope(\n    x: np.ndarray,\n    positions: np.ndarray | None = None,\n    base: float = 10000.0,\n) -> np.ndarray:\n    t, d = x.shape[-2], x.shape[-1]\n    assert d % 2 == 0\n    positions = np.arange(t)\n    theta = base ** (-np.arange(0, d, 2) / d)        # (d/2,) frequencies\n    angles = positions[:, None] * theta[None, :]     # (T, d/2)\n    cos, sin = np.cos(angles), np.sin(angles)\n    x1, x2 = x[..., : d // 2], x[..., d // 2:]\n    # 2-D rotation of each (x1_j, x2_j) pair by its angle\n    return np.concatenate([x1 * cos - x2 * sin, x1 * sin + x2 * cos], axis=-1)\n", "extra": ""}];
+</script>
+<script>
+/* ================= helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const f3=v=>v===-Infinity?'−∞':(Math.abs(v)<5e-4&&v!==0?v.toExponential(1):v.toFixed(3)).replace('-','−');
+const f4=v=>v===-Infinity?'−∞':v.toFixed(4).replace('-','−');
+const pct=v=>(100*v).toFixed(1)+'%';
+
+/* ================= item helpers for the animated stage ================= */
+// Every item has a key k. Items with the same key on two slides are the same
+// element, so position, size and colour changes animate between slides.
+const IT={
+  cell:(k,x,y,w,h,txt,c='')=>({k,s:`left:${x}px;top:${y}px;width:${w}px;height:${h}px`,h:txt,c:'cell '+c}),
+  bar:(k,x,base,w,h,c='')=>({k,s:`left:${x}px;top:${base-Math.max(h,0)}px;width:${w}px;height:${Math.max(h,0)}px`,h:'',c:'bar '+c}),
+  lbl:(k,x,y,txt,c='',w)=>({k,s:`left:${x}px;top:${y}px;${w?`width:${w}px;`:''}`,h:txt,c:'lbl '+c}),
+  line:(k,x1,y1,x2,y2,c='')=>{const L=Math.hypot(x2-x1,y2-y1),a=Math.atan2(y2-y1,x2-x1)*180/Math.PI;return {k,s:`left:${x1}px;top:${y1}px;width:${L}px;transform:rotate(${a}deg)`,h:'',c:'ln '+c}},
+  rlab:(k,y,txt,c='')=>({k,s:`left:4px;top:${y}px;width:114px;height:30px`,h:txt,c:'lbl rowl '+c}),
+  chip:(k,x,y,w,h,txt,c='')=>({k,s:`left:${x}px;top:${y}px;width:${w}px;height:${h}px`,h:txt,c:'chip '+c})
+};
+function morph(vis,items){
+  const old={};[...vis.children].forEach(e=>old[e.dataset.k]=e);
+  items.forEach(it=>{let e=old[it.k],fresh=false;
+    if(e){delete old[it.k];e.classList.remove('leave')}else{e=document.createElement('div');e.dataset.k=it.k;vis.appendChild(e);fresh=true}
+    e.className='it '+(it.c||'')+(fresh?' enter':'');e.style.cssText=it.s;
+    if(e._h!==it.h){e.innerHTML=it.h||'';e._h=it.h}});
+  Object.values(old).forEach(e=>{e.classList.add('leave');setTimeout(()=>{if(e.classList.contains('leave'))e.remove()},500)});
+}
+
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+function makeWalk(id,title,o,slides){
+  const root=document.getElementById(id);root.className='wrap';
+  const lines=o.code.replace(/^\n/,'').replace(/\n$/,'').split('\n');
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next, press Play, or use the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="vis" style="width:${o.W}px;height:${o.H}px"></div><div class="work"><pre class="codep">${lines.map((l,i)=>`<span class="cl"><span class="no">${i+1}</span>${esc(l)}</span>`).join('')}</pre><div class="math"></div></div></div><div class="caption"></div>
+   <footer><span><button class="restart">&#8635; Start again</button> <button class="play">&#9654; Play</button><select class="speed" title="Play speed"><option value="0.5">0.5× speed</option><option value="1" selected>1× speed</option><option value="2">2× speed</option><option value="4">4× speed</option></select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s),vis=q('.vis'),cls=$$('.cl',root);let cur=0,timer=null;
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    morph(vis,s.items);
+    const hl=new Set(s.hl||[]);cls.forEach((c,j)=>c.classList.toggle('hl',hl.has(j+1)));
+    q('.math').innerHTML=s.math||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  function stop(){clearTimeout(timer);timer=null;q('.play').innerHTML='&#9654; Play'}
+  function tick(){if(cur>=slides.length-1){stop();return}show(cur+1);if(cur>=slides.length-1){stop();return}timer=setTimeout(tick,3600/(+q('.speed').value))}
+  q('.play').onclick=()=>{if(timer){stop();return}if(cur>=slides.length-1)show(0);q('.play').innerHTML='&#10074;&#10074; Pause';timer=setTimeout(tick,3600/(+q('.speed').value))};
+  const api={next:()=>{stop();show(cur+1)},prev:()=>{stop();show(cur-1)}};
+  q('.next').onclick=()=>{ACTIVE.w=api;api.next()};q('.prev').onclick=()=>{ACTIVE.w=api;api.prev()};q('.restart').onclick=()=>{stop();show(0)};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0);return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+// math panel helpers
+const MP=(h,rows,note)=>`<h3>${h}</h3>`+rows.map(r=>`<div class="f${r[1]?' hot fade-in':''}">${r[0]}</div>`).join('')+(note?`<p>${note}</p>`:'');
+
+/* ================= Python in the browser ================= */
+let PY=null,PYP=null;
+function loadPy(out,pkgs){if(PYP)return PYP;if(out)out.textContent='Loading Python in your browser (about 10 seconds the first time)…';
+  PYP=(async()=>{await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+    const p=await loadPyodide();if(pkgs&&pkgs.length)await p.loadPackage(pkgs);p.runPython(document.getElementById('py-harness').textContent);PY=p;return p})();
+  PYP.catch(()=>{PYP=null});return PYP}
+// Runs the challenge's own tests (split at their "# ---" headers) against `code`.
+async function runTests(code,extra,out){const p=await loadPy(out,PKGS);out.innerHTML='Running the tests…';
+  const f=p.globals.get('run_all');const r=JSON.parse(f(code,document.getElementById('py-tests').textContent,extra||''));f.destroy();return r}
+function plain(t){
+  if(t.type==='AssertionError')return `A check did not hold: <code>${esc(t.line)}</code>`+(t.msg?` The test's message: ${esc(t.msg)}.`:'');
+  if(t.type==='NotImplementedError')return 'A function it needs still has no body.';
+  if(/NoneType|not supported for the input types/.test(t.msg))return `A function returned nothing (Python's None), so the check could not use its result. The line was <code>${esc(t.line)}</code>.`;
+  return `Python stopped with ${esc(t.type)} (${esc(t.msg)}) on the line <code>${esc(t.line)}</code>.`}
+function showResults(out,r,names){
+  if(r.compile){out.innerHTML=`<div class="say bad">Your code did not run at all: ${esc(r.compile)}. Fix this first, then press Run tests again.</div>`;return r}
+  const n=r.tests.length,ok=r.tests.filter(t=>t.ok).length;
+  out.innerHTML=`<ul class="tests">`+r.tests.map((t,i)=>`<li class="${t.ok?'ok':'bad'}">${t.ok?'✅ Passed':'❌ Failed'}: ${names[i]||'Extra check'}${t.ok?'':`<span class="why">${plain(t)}</span>`}</li>`).join('')+`</ul><div class="runsum">${ok} of ${n} test groups passed.${ok===n?' All tests passed.':''}</div>`;return r}
+
+/* ================= page furniture ================= */
+function initCommon(){
+  const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+  function markDone(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}}
+  document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,.bl,select'))markDone(e.target)});
+  document.addEventListener('input',e=>markDone(e.target));
+  $$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+  $$('.tabs').forEach(root=>{const bs=$$(':scope>.tabbar button',root),ps=$$(':scope>.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})});
+}
+function buildQuiz(rootId,scoreId,Q){let right=0,done=0;const root=$('#'+rootId);
+  Q.forEach(([q,opts,ans,why],qi)=>{const d=document.createElement('div');d.className='mcq';d.innerHTML=`<div class="q">${qi+1}. ${q}</div>`+opts.map(o=>`<button class="opt">${o}</button>`).join('')+`<div class="fb"></div>`;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');done++;if(i===ans)right++;b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');
+      d.querySelector('.fb').innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;$('#'+scoreId).textContent=`(${right} of ${done} right)`});root.appendChild(d)})}
+// "Your turn" editor: starter, run tests, hints, solution
+function buildYourTurn(o){const root=$('#'+o.id);
+  root.innerHTML=`<div class="code"><div class="bar"><span>main.py · Python 3 with NumPy</span><span><button class="reset">Reset to the starter</button> <button class="run primary">Run tests</button></span></div><textarea class="ed" spellcheck="false" rows="${o.rows}"></textarea></div>
+  <div class="out"><div class="say">Press Run tests to check your code against the challenge's own tests.</div></div>
+  <div class="btnrow">${o.hints.map((h,i)=>`<button class="hb" data-i="${i}">Show hint ${i+1}</button>`).join('')}<button class="sb">Show solution</button></div>
+  ${o.hints.map((h,i)=>`<div class="hintbox" data-i="${i}"><b>Hint ${i+1}.</b> ${h}</div>`).join('')}
+  <div class="solgrid"><p>This is the reference solution from the source file. Each line is explained on the right.</p><table class="lines">${o.explain.map(([c,t])=>`<tr><td>${esc(c)}</td><td>${t}</td></tr>`).join('')}</table><button class="useref">Put the reference solution in the editor</button></div>`;
+  const ta=$('textarea',root),out=$('.out',root),run=$('.run',root);ta.value=o.starter;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  $('.reset',root).onclick=()=>{ta.value=o.starter};
+  $$('.hb',root).forEach(b=>b.onclick=()=>{const i=+b.dataset.i;$$('.hintbox',root).forEach(h=>{if(+h.dataset.i<=i)h.classList.add('on')})});
+  $('.sb',root).onclick=()=>$('.solgrid',root).classList.add('on');
+  $('.useref',root).onclick=()=>{ta.value=o.reference};
+  run.onclick=async()=>{run.disabled=true;try{showResults(out,await runTests(ta.value,'',out),o.names)}catch(e){out.innerHTML=`<div class="say bad">${esc(e.message||e)}</div>`}run.disabled=false};
+}
+// Spot-the-bug game
+function buildBugGame(o){const root=$('#'+o.id);let score=0,tried=0;
+  root.innerHTML=`<div class="tabs"><div class="tabbar">${o.bugs.map((b,i)=>`<button class="${i?'':'on'}">Bug ${i+1}</button>`).join('')}</div>${o.bugs.map((b,i)=>`<div class="tabpane${i?'':' on'}" data-i="${i}"><p>${b.intro}</p><div class="bugcode">${b.code.split('\n').map((l,j)=>`<span class="bl" data-j="${j}">${esc(l)||' '}</span>`).join('')}</div><div class="fbk"></div><p><button class="runbug">Run the tests on this buggy version</button></p><div class="bugout"></div></div>`).join('')}</div>`;
+  $$('.tabpane',root).forEach(p=>{const b=o.bugs[+p.dataset.i];let done=false;
+    $$('.bl',p).forEach(l=>l.onclick=()=>{const j=+l.dataset.j;if(done)return;
+      if(j===b.line){done=true;l.classList.add('right');tried++;score++;$('.fbk',p).innerHTML=`<div class="say">✅ Yes, line ${j+1} is the bug. ${b.why}</div>`}
+      else{l.classList.add('wrong');$('.fbk',p).innerHTML=`<div class="say bad">❌ Line ${j+1} is fine. ${b.nudge} Try another line.</div>`}
+      $('#'+o.scoreId).textContent=`(${score} of ${o.bugs.length} found)`});
+    $('.runbug',p).onclick=async ev=>{const btn=ev.target,out=$('.bugout',p);btn.disabled=true;
+      try{const r=await runTests(b.full,b.extra||'',out);showResults(out,r,o.names);out.insertAdjacentHTML('beforeend',`<div class="say">${b.caught}</div>`)}catch(e){out.innerHTML=`<div class="say bad">${esc(e.message||e)}</div>`}btn.disabled=false}});
+}
+
+/* ================= positional-encoding maths in JavaScript (mirrors the Python) ================= */
+const sum=a=>a.reduce((s,v)=>s+v,0);
+const f2=v=>v.toFixed(2).replace('-','−');
+function sinus(T,d){const pe=[];for(let p=0;p<T;p++){const r=[];for(let i=0;i<d/2;i++){const a=p/Math.pow(10000,2*i/d);r.push(Math.sin(a),Math.cos(a))}pe.push(r)}return pe}
+const thetas=(d,base=10000)=>Array.from({length:d/2},(v,j)=>Math.pow(base,-2*j/d));
+// half-split RoPE of one vector at one position
+function rope(x,pos,base=10000,inter=false){const d=x.length,th=thetas(d,base),o=new Array(d);
+  for(let j=0;j<d/2;j++){const a=pos*th[j],c=Math.cos(a),s=Math.sin(a);const i1=inter?2*j:j,i2=inter?2*j+1:j+d/2;o[i1]=x[i1]*c-x[i2]*s;o[i2]=x[i1]*s+x[i2]*c}return o}
+const dot=(a,b)=>sum(a.map((v,i)=>v*b[i]));
+const norm=a=>Math.sqrt(dot(a,a));
+// an arrow from (cx,cy) with screen length len at maths angle ang (radians, anticlockwise). Angles are not wrapped, so turns animate the full way.
+const arrowIt=(k,cx,cy,len,ang,c='')=>({k,s:`left:${cx}px;top:${cy-1}px;width:${Math.max(len,0)}px;transform:rotate(${-ang*180/Math.PI}deg)`,h:'',c:'ln arrow '+c});
+const circIt=(k,cx,cy,r,c='')=>({k,s:`left:${cx-r}px;top:${cy-r}px;width:${2*r}px;height:${2*r}px`,h:'',c:'cell circ '+c});
+
+/* ================= Walkthrough A: the sinusoidal table ================= */
+(function(){
+  const CODE=`def sinusoidal_encoding(n_positions, d_model):
+    assert d_model % 2 == 0
+    pos = np.arange(n_positions)[:, None]            # (T, 1)
+    i = np.arange(d_model // 2)[None, :]             # (1, d/2)
+    angles = pos / (10000.0 ** (2 * i / d_model))    # (T, d/2)
+    pe = np.empty((n_positions, d_model))
+    pe[:, 0::2] = np.sin(angles)
+    pe[:, 1::2] = np.cos(angles)
+    return pe`;
+  const T=4,D=4,PE=sinus(T,D),div=[1,100];
+  const PX=16,AX=j=>84+j*76,EX=c=>268+c*56,RY=r=>196+r*40;const out=[];let S={};
+  function frame(st,hot){const it=[];const H=k=>hot.includes(k)?' hot':'';
+    it.push(IT.lbl('ttl',6,8,'sinusoidal_encoding(4, 4)','big'));
+    if(st.i){it.push(IT.lbl('il',6,46,'i'));[0,1].forEach(j=>it.push(IT.cell('i'+j,AX(j),40,66,28,String(j),H('i'))))}
+    if(st.ex){it.push(IT.lbl('el',6,84,'2i / d'));[0,1].forEach(j=>it.push(IT.cell('e'+j,AX(j),78,66,28,j?'0.5':'0',H('e'))))}
+    if(st.dv){it.push(IT.lbl('dl',6,114,'10000 to<br>that power'));[0,1].forEach(j=>it.push(IT.cell('d'+j,AX(j),116,66,28,String(div[j]),H('d'))))}
+    if(st.pos){it.push(IT.lbl('pl',PX,170,'pos'));for(let r=0;r<T;r++)it.push(IT.cell('p'+r,PX,RY(r),48,30,String(r),H('p')))}
+    if(st.ang){it.push(IT.lbl('al',AX(0),170,'angles = pos ÷ divisor','',160));for(let r=0;r<T;r++)for(let j=0;j<2;j++){if(st.ang[j])it.push(IT.cell('a'+r+j,AX(j),RY(r),66,30,(r/div[j]).toFixed(2),H('a'+j)))}}
+    if(st.pe){it.push(IT.lbl('pel',EX(0),140,'pe, the table','',200));['sin','cos','sin','cos'].forEach((n,c)=>it.push(IT.lbl('ph'+c,EX(c)+8,160,`col ${c}<br>${n}`,'',50)));
+      for(let r=0;r<T;r++)for(let c=0;c<D;c++){const filled=st.pe[c%2];it.push(IT.cell('v'+r+c,filled?EX(c):EX(c),RY(r),50,30,filled?f3(PE[r][c]):'?',(filled?'':'dead')+H('v'+c)+H('vr'+r)))}}
+    // moving copies: sin/cos values start on the angles grid, then fly into the table
+    (st.fly||[]).forEach(f=>it.push(IT.cell(f.k,f.x,f.y,50,30,f.t,'hid')));
+    (st.extra||[]).forEach(e=>it.push(Object.assign({},e,{c:e.c+(hot.includes(e.k)?' hot':'')})));
+    return it}
+  const snap=(caption,hl,math,hot=[])=>out.push({items:frame(structuredClone(S),hot),hl,math,caption});
+  S={};
+  snap(`We build the position table for 4 positions and d_model = 4, the size the tests check by hand. Each row will be the 4 numbers added to the token at that position.`,[1],MP('The call',[['sinusoidal_encoding(n_positions=4, d_model=4)']],'Result: a table with 4 rows (positions 0 to 3) and 4 columns (dimensions 0 to 3).'));
+  snap(`The <code>assert</code> checks that d_model is even, because the columns come in sin and cos pairs. 4 % 2 = 0, so it passes.`,[2],MP('assert',[['4 % 2 == 0 → True',1]]));
+  S.pos=1;snap(`<code>pos</code> is a column of the positions 0, 1, 2 and 3. The <code>[:, None]</code> makes it a column with shape (4, 1).`,[3],MP('pos = np.arange(4)[:, None]',[['[[0], [1], [2], [3]]   shape (4, 1)',1]]),['p']);
+  S.i=1;snap(`<code>i</code> numbers the sin/cos pairs: 0 and 1, because 4 columns make 2 pairs. <code>[None, :]</code> makes it a row with shape (1, 2).`,[4],MP('i = np.arange(2)[None, :]',[['[[0, 1]]   shape (1, 2)',1]]),['i']);
+  S.ex=1;snap(`The exponent is 2i ÷ d_model. For pair 0 it is 0 ÷ 4 = 0. For pair 1 it is 2 ÷ 4 = 0.5.`,[5],MP('2 * i / d_model',[['pair 0: 2 × 0 ÷ 4 = 0',1],['pair 1: 2 × 1 ÷ 4 = 0.5',1]]),['e']);
+  S.dv=1;snap(`10000 raised to that exponent gives each pair's divisor: 10000⁰ = 1 and 10000^0.5 = 100.`,[5],MP('10000.0 ** (2 * i / d_model)',[['10000 ^ 0 = 1',1],['10000 ^ 0.5 = √10000 = 100',1]],'The test comment says the same: 10000^(2·1/4) = 100.'),['d']);
+  S.ang=[1,0];snap(`Dividing a (4, 1) column by a (1, 2) row gives a (4, 2) grid. NumPy repeats each one to fit, which is called <b>broadcasting</b>. Column 0 is pos ÷ 1: 0, 1, 2, 3.`,[5],MP('angles, pair 0',[0,1,2,3].map(r=>[`${r} ÷ 1 = ${r.toFixed(2)}`,1])),['a0']);
+  S.ang=[1,1];snap(`Column 1 is pos ÷ 100: 0, 0.01, 0.02, 0.03. The angles of pair 1 grow 100 times more slowly.`,[5],MP('angles, pair 1',[0,1,2,3].map(r=>[`${r} ÷ 100 = ${(r/100).toFixed(2)}`,1]),'No loop was written. One division made all 8 angles.'),['a1']);
+  S.pe=[0,0];snap(`<code>np.empty</code> makes the 4 × 4 table. Its values are not set yet, shown as "?".`,[6],MP('pe = np.empty((4, 4))',[['16 empty cells',1]]),['v0','v1','v2','v3']);
+  S.pe=[1,0];snap(`The sine of every angle fills the even columns, 0 and 2. <code>0::2</code> means "start at column 0 and take every second column".`,[7],
+    MP('pe[:, 0::2] = np.sin(angles)',[0,1,2,3].map(r=>[`row ${r}: sin(${r}) = ${f3(PE[r][0])}, sin(${(r/100).toFixed(2)}) = ${f3(PE[r][2])}`,1])),['v0','v2']);
+  S.pe=[1,1];snap(`The cosine of every angle fills the odd columns, 1 and 3. <code>1::2</code> starts at column 1.`,[8],
+    MP('pe[:, 1::2] = np.cos(angles)',[0,1,2,3].map(r=>[`row ${r}: cos(${r}) = ${f3(PE[r][1])}, cos(${(r/100).toFixed(2)}) = ${f3(PE[r][3])}`,1])),['v1','v3']);
+  snap(`Row 0 is [0, 1, 0, 1], because sin 0 = 0 and cos 0 = 1. Row 1 is [sin 1, cos 1, sin 0.01, cos 0.01]. These are the exact values the tests check.`,[9],
+    MP('Test values',[['pe[0] = [0.000, 1.000, 0.000, 1.000]',1],[`pe[1] = [${PE[1].map(f3).join(', ')}]`,1]]),['vr0','vr1']);
+  const s2=PE[2][0],c2=PE[2][1];
+  S.extra=[IT.lbl('uc',EX(0),RY(4)+6,'sin² + cos² = 1 in every pair','hot',220)];
+  snap(`Each sin and cos pair is a point on a circle of radius 1. For row 2, pair 0: 0.909² + (−0.416)² = 0.827 + 0.173 = 1.000. So no value in the table can be bigger than 1 or smaller than −1.`,[7,8],
+    MP('Row 2, pair 0',[[`${f3(s2)}² = ${f3(s2*s2)}`,1],[`(${f3(c2)})² = ${f3(c2*c2)}`,1],[`sum = ${f3(s2*s2+c2*c2)}`,1]]),['vr2']);
+  S.extra=[IT.lbl('uc',EX(0),RY(4)+6,'column 0 changes fast, column 2 slowly','hot',240)];
+  snap(`Read down the columns. Column 0 jumps around: 0, 0.841, 0.909, 0.141. Column 2 creeps: 0, 0.010, 0.020, 0.030. Fast columns tell nearby positions apart. Slow columns change across long distances.`,[5],
+    MP('Down each sin column',[['column 0: 0.000, 0.841, 0.909, 0.141'],['column 2: 0.000, 0.010, 0.020, 0.030']]),['v0','v2']);
+  makeWalk('w-a','Walkthrough 1: building the sinusoidal table',{W:500,H:380,code:CODE},out);
+})();
+
+/* ================= Walkthrough B: one call to apply_rope ================= */
+(function(){
+  const CODE=`def apply_rope(x, positions=None, base=10000.0):
+    t, d = x.shape[-2], x.shape[-1]
+    assert d % 2 == 0
+    if positions is None:
+        positions = np.arange(t)
+    theta = base ** (-np.arange(0, d, 2) / d)        # (d/2,) frequencies
+    angles = positions[:, None] * theta[None, :]     # (T, d/2)
+    cos, sin = np.cos(angles), np.sin(angles)
+    x1, x2 = x[..., : d // 2], x[..., d // 2:]
+    # 2-D rotation of each (x1_j, x2_j) pair by its angle
+    return np.concatenate([x1 * cos - x2 * sin, x1 * sin + x2 * cos], axis=-1)`;
+  const XC=c=>112+c*48,PC=j=>122+j*84,RY=r=>40+r*36,CX=410,CY=[100,268],R=62,U=26;const out=[];let S={};
+  function frame(st,hot){const it=[];const H=k=>hot.includes(k)?' hot':'';
+    it.push(IT.lbl('ttl',6,8,st.title,'big'));
+    it.push(IT.rlab('xl',RY(1)-2,'x, one token'));
+    st.x.forEach((v,c)=>{it.push(IT.lbl('xd'+c,XC(c)+6,RY(1)-30+12,`dim ${c}`));it.push(IT.cell('x'+c,XC(c),RY(1),44,30,f2(v),H('x')))});
+    if(st.split){[0,1].forEach(j=>it.push(IT.lbl('ph'+j,PC(j)+8,RY(2)+6,`pair ${j}`,'',80)));
+      it.push(IT.rlab('x1l',RY(3),'x1 (first half)'));it.push(IT.rlab('x2l',RY(4),'x2 (second half)'));
+      [0,1].forEach(j=>{it.push(IT.cell('s1'+j,PC(j),RY(3),70,30,`${f2(st.x[j])}<small>x[${j}]</small>`,H('s')));it.push(IT.cell('s2'+j,PC(j),RY(4),70,30,`${f2(st.x[j+2])}<small>x[${j+2}]</small>`,H('s')))})}
+    const rows=[['th','theta'],['an','angle'],['cs','cos, sin']];
+    rows.forEach(([k,l],ri)=>{if(st[k]){it.push(IT.rlab(k+'l',RY(5+ri),l));[0,1].forEach(j=>it.push(IT.cell(k+j,PC(j),RY(5+ri),70,30,st[k][j],H(k))))}});
+    if(st.out){it.push(IT.rlab('ol',RY(8)+8,'output'));st.out.forEach((v,c)=>it.push(IT.cell('o'+c,XC(c),RY(8)+8,44,30,v==null?'':f2(v),(v==null?'hid':'')+H('o'+c)+H('o'))))}
+    if(st.circ){[0,1].forEach(j=>{const cy=CY[j];it.push(circIt('c'+j,CX,cy,R));it.push(IT.line('ax'+j,CX-R-6,cy,CX+R+6,cy));it.push(IT.line('ay'+j,CX,cy-R-6,CX,cy+R+6));
+      it.push(IT.lbl('cl'+j,CX-R,cy+R+6,`pair ${j}: dims ${j} and ${j+2}`,'',140));
+      const p=st.circ[j];if(p.g)it.push(arrowIt('ga'+j,CX,cy,p.len*U,p.g,'ghost'));it.push(arrowIt('va'+j,CX,cy,p.len*U,p.a,'q'+H('va'+j)))})}
+    (st.extra||[]).forEach(e=>it.push(Object.assign({},e,{c:e.c+(hot.includes(e.k)?' hot':'')})));
+    return it}
+  const snap=(caption,hl,math,hot=[])=>out.push({items:frame(structuredClone(S),hot),hl,math,caption});
+  const x=[1.0,2.0,0.5,-1.0],pos=2,th=thetas(4),an=th.map(t=>pos*t),y=rope(x,pos);
+  const a0=Math.atan2(x[2],x[0]),a1=Math.atan2(x[3],x[1]),l0=Math.hypot(x[0],x[2]),l1=Math.hypot(x[1],x[3]);
+  S={title:'apply_rope(x, positions=[2])',x};
+  snap(`RoPE (rotary position embedding) turns a token's vector by an angle that depends on its position. Here x = [1.0, 2.0, 0.5, −1.0] is one token with d = 4 numbers, at position 2. These are example values.`,[1],
+    MP('The call',[['x = [[1.0, 2.0, 0.5, −1.0]]   shape (1, 4)'],['positions = [2]']],'The extra brackets make x a table with T = 1 row.'));
+  snap(`<code>t</code> is the number of tokens (rows) and <code>d</code> the length of each vector. Here t = 1 and d = 4. The assert checks d is even, because dimensions are turned in pairs.`,[2,3],MP('Shapes',[['t = x.shape[-2] = 1',1],['d = x.shape[-1] = 4',1],['4 % 2 == 0 → True',1]]));
+  snap(`We passed <code>positions = [2]</code>, so the default is skipped. Without it, positions would be 0, 1, …, t − 1, which here is just [0].`,[4,5],MP('positions',[['positions is not None → keep [2]',1]],'A later illustration shows why passing the true position matters.'));
+  S.th=th.map(f3);S.split=0;
+  snap(`<code>theta</code> holds one turning speed per pair, from 1 down toward 1 ÷ base. With d = 4 there are two: 10000⁰ = 1 and 10000^(−2/4) = 0.01.`,[6],MP('theta = base ** (-np.arange(0, 4, 2) / 4)',[['np.arange(0, 4, 2) = [0, 2]'],['pair 0: 10000 ^ (−0/4) = 1',1],['pair 1: 10000 ^ (−2/4) = 1/100 = 0.01',1]]),['th']);
+  S.an=an.map(v=>f2(v));
+  snap(`Each angle is position × theta. Pair 0 turns 2 × 1 = 2 radians. Pair 1 turns 2 × 0.01 = 0.02 radians. A <b>radian</b> is a unit of angle: a full turn is 2π ≈ 6.283 radians.`,[7],MP('angles = positions × theta',[['pair 0: 2 × 1 = 2',1],['pair 1: 2 × 0.01 = 0.02',1]],'2 radians is about 115°. 0.02 radians is about 1.1°.'),['an']);
+  S.cs=an.map(v=>`${f3(Math.cos(v))}, ${f3(Math.sin(v))}`);
+  snap(`Take the cosine and sine of each angle. They are the numbers a rotation needs.`,[8],MP('cos, sin',an.map((v,j)=>[`pair ${j}: cos ${f2(v)} = ${f3(Math.cos(v))}, sin ${f2(v)} = ${f3(Math.sin(v))}`,1])),['cs']);
+  S.split=1;
+  snap(`Split x into two halves. <code>x1</code> is dims 0 and 1, <code>x2</code> is dims 2 and 3. Pair j is (x1[j], x2[j]): pair 0 is (x[0], x[2]) = (1.0, 0.5) and pair 1 is (x[1], x[3]) = (2.0, −1.0). This is the <b>half-split</b> pairing.`,[9],
+    MP('x1, x2 = x[..., :2], x[..., 2:]',[['x1 = [1.0, 2.0]',1],['x2 = [0.5, −1.0]',1],['pair 0 = (1.0, 0.5), pair 1 = (2.0, −1.0)',1]]),['s']);
+  S.circ=[{len:l0,a:a0},{len:l1,a:a1}];
+  snap(`Draw each pair as an arrow on a flat plane: the first number goes right, the second goes up. Pair 0 points to (1.0, 0.5) and pair 1 to (2.0, −1.0).`,[10],MP('Two arrows',[[`pair 0 length √(1.0² + 0.5²) = ${f3(l0)}`],[`pair 1 length √(2.0² + 1.0²) = ${f3(l1)}`]]),['va0','va1']);
+  S.out=[null,null,null,null];
+  S.circ[0]={len:l0,a:a0+an[0],g:a0};S.out[0]=y[0];S.out[2]=y[2];
+  snap(`Pair 0 turns by 2 radians. The dashed arrow is where it started. The new first number is x1·cos − x2·sin and the new second number is x1·sin + x2·cos.`,[11],
+    MP('pair 0, angle 2',[[`1.0 × (${f3(Math.cos(2))}) − 0.5 × ${f3(Math.sin(2))} = ${f3(y[0])}`,1],[`1.0 × ${f3(Math.sin(2))} + 0.5 × (${f3(Math.cos(2))}) = ${f3(y[2])}`,1]]),['va0','o0','o2']);
+  S.circ[1]={len:l1,a:a1+an[1],g:a1};S.out[1]=y[1];S.out[3]=y[3];
+  snap(`Pair 1 turns by only 0.02 radians, so its arrow barely moves. High pairs turn slowly. Low pairs turn fast.`,[11],
+    MP('pair 1, angle 0.02',[[`2.0 × ${f3(Math.cos(.02))} − (−1.0) × ${f3(Math.sin(.02))} = ${f3(y[1])}`,1],[`2.0 × ${f3(Math.sin(.02))} + (−1.0) × ${f3(Math.cos(.02))} = ${f3(y[3])}`,1]]),['va1','o1','o3']);
+  snap(`<code>np.concatenate</code> puts the new first numbers back in the first half and the new second numbers in the second half: [${y.map(f3).join(', ')}].`,[11],
+    MP('concatenate([x1·cos − x2·sin, x1·sin + x2·cos])',[[`first half: [${f3(y[0])}, ${f3(y[1])}]`,1],[`second half: [${f3(y[2])}, ${f3(y[3])}]`,1]]),['o']);
+  snap(`A rotation never changes an arrow's length. The vector's length, called its <b>norm</b>, is 2.5 before and after. The test checks this on random vectors.`,[11],
+    MP('norm before and after',[['√(1.0² + 2.0² + 0.5² + 1.0²) = √6.25 = 2.500'],[`√(${y.map(v=>f3(v)+'²').join(' + ')}) = ${f3(norm(y))}`,1]]));
+  // test vector e0
+  const e0=[1,0,0,0],r0=rope(e0,1);
+  S={title:'the test: e0 at position 1',x:e0,split:1,th:th.map(f3),an:['1.00','0.01'],cs:[1,0.01].map(v=>`${f3(Math.cos(v))}, ${f3(Math.sin(v))}`),circ:[{len:1,a:1,g:0},{len:0,a:0}],out:r0};
+  snap(`The test checks the pairing with e0 = [1, 0, 0, 0] at position 1. Pair 0 is (1, 0), turned by 1 radian to (cos 1, sin 1) = (0.540, 0.841). Those land in dims 0 and 2, giving [0.540, 0, 0.841, 0].`,[9,11],
+    MP('apply_rope(e0, positions=[1])',[['pair 0 = (x[0], x[2]) = (1, 0)'],['turned by 1 → (0.540, 0.841)',1],['output = [0.540, 0.000, 0.841, 0.000]',1]]),['o','va0']);
+  S.out=rope(e0,1,10000,true);
+  snap(`The <b>interleaved</b> pairing from the original RoPE paper pairs neighbours instead: (0, 1) and (2, 3). It would give [0.540, 0.841, 0, 0]. Both pairings are valid, but a model trained with one gives wrong results with the other. The test pins the half-split answer.`,[9],
+    MP('interleaved would give',[['pair 0 = (x[0], x[1]) = (1, 0)'],['output = [0.540, 0.841, 0.000, 0.000]',1]],'The file says the Hugging Face Llama port uses half-split, and Meta\'s reference Llama code uses interleaved, so converted checkpoints rearrange the Q and K weights.'),['o']);
+  makeWalk('w-b','Walkthrough 2: one call to apply_rope',{W:500,H:400,code:CODE},out);
+})();
+
+/* ================= Walkthrough C: why the dot product depends only on m − n ================= */
+(function(){
+  const CODE=`def rot_dot(m, n):
+    qm = apply_rope(qv, positions=np.array([m]))
+    kn = apply_rope(kv, positions=np.array([n]))
+    return float((qm @ kn.T).item())
+
+assert np.isclose(rot_dot(3, 7), rot_dot(10, 14), atol=1e-9)    # offset -4
+assert not np.isclose(rot_dot(3, 7), rot_dot(3, 8), atol=1e-6)`;
+  const q=[1.0,0.0,0.5,1.0],k=[0.8,0.6,0.0,1.0],th=thetas(4);
+  const pa=(v,j)=>({len:Math.hypot(v[j],v[j+2]),a:Math.atan2(v[j+2],v[j])});
+  const CX=[120,370],CY=150,R=80,U=56;const out=[];let S={};
+  function frame(st,hot){const it=[];const H=k=>hot.includes(k)?' hot':'';
+    it.push(IT.lbl('ttl',6,8,`q at m = ${st.m}, k at n = ${st.n}`,'big'+H('ttl')));
+    [0,1].forEach(j=>{const cx=CX[j];it.push(circIt('c'+j,cx,CY,R));it.push(IT.line('ax'+j,cx-R-6,CY,cx+R+6,CY));it.push(IT.line('ay'+j,cx,CY-R-6,cx,CY+R+6));
+      it.push(IT.lbl('cl'+j,cx-70,CY+R+8,`pair ${j}: turns ${j?'0.01':'1'} rad per position`,'',160));
+      const qa=pa(q,j),ka=pa(k,j);
+      it.push(arrowIt('q'+j,cx,CY,qa.len*U,qa.a+st.m*th[j],'q'+H('q'+j)));it.push(arrowIt('k'+j,cx,CY,ka.len*U,ka.a+st.n*th[j],'k'+H('k'+j)))});
+    it.push(IT.lbl('lq',6,34,'blue arrow = q (the query), green arrow = k (the key), pink = just moved','',300));
+    if(st.tab){it.push(IT.lbl('tb',20,282,st.tab,'calcl'+H('tb'),460))}
+    return it}
+  const snap=(caption,hl,math,hot=[])=>out.push({items:frame(structuredClone(S),hot),hl,math,caption});
+  const parts=(m,n)=>[0,1].map(j=>{const qa=rope(q,m),ka=rope(k,n);return qa[j]*ka[j]+qa[j+2]*ka[j+2]});
+  const tab=(m,n)=>{const p=parts(m,n);return `pair 0 gives ${f3(p[0])}, pair 1 gives ${f3(p[1])}<br>q·k = ${f3(p[0])} + ${f3(p[1])} = <b>${f3(p[0]+p[1])}</b>`};
+  S={m:0,n:0,tab:tab(0,0)};
+  snap(`In attention, a query vector q and a key vector k are compared with a <b>dot product</b>: multiply matching numbers and add them up. A bigger dot product means "pay more attention". Here q = [1, 0, 0.5, 1] and k = [0.8, 0.6, 0, 1] are example values, with no rotation yet.`,[1],
+    MP('q · k with no rotation',[['1×0.8 + 0×0.6 + 0.5×0 + 1×1 = 1.800',1]]),['tb']);
+  snap(`The same dot product can be added up pair by pair. Pair 0 is (1, 0.5)·(0.8, 0) = 0.8 and pair 1 is (0, 1)·(0.6, 1) = 1.0. For two arrows, that number is length × length × cos(the angle between them).`,[1],
+    MP('By pairs',[['pair 0: 1×0.8 + 0.5×0 = 0.800',1],['pair 1: 0×0.6 + 1×1 = 1.000',1],['total = 1.800']],'So only the arrow lengths and the angle between them matter.'));
+  S.m=3;S.tab='';
+  snap(`Put q at position m = 3. Pair 0 of q turns by 3 × 1 = 3 radians. Pair 1 turns by 3 × 0.01 = 0.03.`,[2],MP('qm = apply_rope(q, [3])',[[`qm = [${rope(q,3).map(f3).join(', ')}]`,1]]),['q0','q1','ttl']);
+  S.n=7;
+  snap(`Put k at position n = 7. Pair 0 of k turns by 7 radians. The angle between the blue and green arrows in pair 0 has grown by 7 − 3 = 4 radians.`,[3],MP('kn = apply_rope(k, [7])',[[`kn = [${rope(k,7).map(f3).join(', ')}]`,1],['extra angle in pair 0: 7 − 3 = 4 rad',1],['extra angle in pair 1: 0.07 − 0.03 = 0.04 rad',1]]),['k0','k1','ttl']);
+  S.tab=tab(3,7);
+  snap(`The dot product is now ${f3(sum(parts(3,7)))}.`,[4],MP('rot_dot(3, 7)',parts(3,7).map((v,j)=>[`pair ${j}: ${f3(v)}`,1]).concat([[`total = ${f3(sum(parts(3,7)))}`,1]])),['tb']);
+  S.m=10;S.tab='';
+  snap(`Now move q to m = 10. Its arrows keep turning: pair 0 is now at 10 radians from where it started.`,[2],MP('qm = apply_rope(q, [10])',[[`qm = [${rope(q,10).map(f3).join(', ')}]`,1]]),['q0','q1','ttl']);
+  S.n=14;
+  snap(`Move k to n = 14. Both arrows have turned 7 radians more than before. The angle between them is again 14 − 10 = 4 radians.`,[3],MP('kn = apply_rope(k, [14])',[[`kn = [${rope(k,14).map(f3).join(', ')}]`,1],['extra angle in pair 0: 14 − 10 = 4 rad',1]]),['k0','k1','ttl']);
+  S.tab=tab(10,14);
+  snap(`Same lengths and same angle between them, so the same dot product: ${f3(sum(parts(10,14)))}. The test checks rot_dot(3, 7) = rot_dot(10, 14) to 9 decimal places.`,[6],
+    MP('rot_dot(10, 14)',parts(10,14).map((v,j)=>[`pair ${j}: ${f3(v)}`,1]).concat([[`total = ${f3(sum(parts(10,14)))}  (same as 3, 7)`,1]])),['tb']);
+  S.m=3;S.n=8;S.tab=tab(3,8);
+  snap(`Change the gap instead: m = 3, n = 8, an offset of 5. The angle between the arrows changes, and the dot product becomes ${f3(sum(parts(3,8)))}. The test checks that this is different.`,[7],
+    MP('rot_dot(3, 8)',parts(3,8).map((v,j)=>[`pair ${j}: ${f3(v)}`,1]).concat([[`total = ${f3(sum(parts(3,8)))}`,1]])),['tb','k0','k1']);
+  S.m=0;S.n=4;S.tab=tab(0,4);
+  snap(`One more: m = 0, n = 4. The offset is −4 again, so the answer is ${f3(sum(parts(0,4)))} once more. The vectors only know their own absolute position, but the attention score depends only on how far apart they are.`,[1,2,3,4],
+    MP('rot_dot(0, 4)',[[`total = ${f3(sum(parts(0,4)))}`,1]],'This is why people say RoPE gives relative position from an absolute encoding.'),['tb']);
+  makeWalk('w-c','Walkthrough 3: the score depends only on the distance m − n',{W:500,H:350,code:CODE},out);
+})();
+
+/* ================= Walkthrough D: decoding with a KV cache needs the true position ================= */
+(function(){
+  const CODE=`full = apply_rope(x)                                # positions 0..6
+last = apply_rope(x[-1:], positions=np.array([6]))  # newest token
+assert np.allclose(full[-1:], last), "cached decode must pass true position"
+wrong = apply_rope(x[-1:])                          # ours: no positions`;
+  const v=[1.0,0.0,0.5,1.0],TX=p=>14+p*68,TY=70,R=26;const out=[];let S={};
+  const a0=Math.atan2(v[2],v[0]),L=Math.hypot(v[0],v[2]);
+  function frame(st,hot){const it=[];const H=k=>hot.includes(k)?' hot':'';
+    it.push(IT.lbl('ttl',6,8,st.title,'big'));
+    st.toks.forEach((t,p)=>{const cx=TX(p)+28;it.push(IT.cell('t'+p,TX(p),TY,56,26,`token ${p}`,(t.dead?'dead':'')+H('t'+p)));
+      it.push(circIt('c'+p,cx,TY+70,R,t.dead?'deadc':''));if(t.ang!=null)it.push(arrowIt('a'+p,cx,TY+70,L*R*0.85,a0+t.ang,'q'+H('a'+p)));
+      it.push(IT.lbl('pl'+p,TX(p)+12,TY+102,t.lab||'','',50))});
+    if(st.row)st.row.forEach((r,i)=>{it.push(IT.rlab('rl'+i,220+i*44,r.l));r.v.forEach((x,c)=>it.push(IT.cell('r'+i+c,124+c*90,220+i*44,80,30,f3(x),H('r'+i)+(r.c||''))))});
+    (st.extra||[]).forEach(e=>it.push(Object.assign({},e,{c:e.c+(hot.includes(e.k)?' hot':'')})));
+    return it}
+  const snap=(caption,hl,math,hot=[])=>out.push({items:frame(structuredClone(S),hot),hl,math,caption});
+  const toks=n=>Array.from({length:7},(z,p)=>({ang:p<n?p:null,lab:p<n?`${p} rad`:''}));
+  S={title:'7 tokens, every vector = [1, 0, 0.5, 1]',toks:toks(0)};
+  snap(`A model writes text one token at a time. A <b>KV cache</b> stores the keys and values of earlier tokens, so each new step only processes the newest token. Here 7 tokens all have the same vector [1, 0, 0.5, 1] (example values), so only the rotation tells them apart. Each circle shows pair 0.`,[1],
+    MP('Setup',[['x has shape (7, 4): 7 tokens, 4 numbers each'],['every row = [1.0, 0.0, 0.5, 1.0]']]));
+  S.toks=toks(7);
+  snap(`<code>apply_rope(x)</code> on all 7 tokens uses the default positions 0 to 6. Token p's pair 0 turns by p radians, so every arrow points a different way.`,[1],MP('full = apply_rope(x)',[['positions = np.arange(7) = [0, 1, 2, 3, 4, 5, 6]',1],['pair 0 angle of token p = p × 1 rad']]),['a0','a1','a2','a3','a4','a5','a6']);
+  const r6=rope(v,6);S.row=[{l:'full, row 6',v:r6}];
+  snap(`Token 6's row of the result is [${r6.map(f3).join(', ')}].`,[1],MP('full[-1]',[[`pair 0: 1.0×cos 6 − 0.5×sin 6 = ${f3(r6[0])}`,1],[`pair 0: 1.0×sin 6 + 0.5×cos 6 = ${f3(r6[2])}`,1],[`pair 1 (turns 0.06): ${f3(r6[1])}, ${f3(r6[3])}`,1]]),['r0']);
+  S.toks=toks(7).map((t,p)=>p<6?Object.assign(t,{dead:true}):t);S.title='decode step: only the newest token';
+  snap(`At the next decode step only token 6 is passed in: <code>x[-1:]</code> has shape (1, 4). The earlier tokens are already in the cache, shown grey.`,[2],MP('x[-1:]',[['shape (1, 4), T = 1',1]]),['t6']);
+  S.row.push({l:'positions=[6]',v:rope(v,6)});
+  snap(`With <code>positions=np.array([6])</code> the token is turned by its true angle, 6 radians. The numbers match row 6 of the full call exactly.`,[2],MP('last = apply_rope(x[-1:], positions=[6])',[[`[${rope(v,6).map(f3).join(', ')}]`,1]]),['r1']);
+  S.extra=[IT.lbl('ok',124,316,'✓ the same numbers','hot',200)];
+  snap(`The test's assert compares the two and passes.`,[3],MP('np.allclose(full[-1:], last)',[['True',1]]),['ok']);
+  S.extra=[];S.toks[6]={ang:0,lab:'0 rad'};S.row.push({l:'no positions',v:rope(v,0),c:' dead'});
+  snap(`Without <code>positions</code>, T = 1 makes the default <code>np.arange(1)</code> = [0]. The token is not turned at all, as if it were the first word of the text. This line is our addition to show the mistake.`,[4],
+    MP('wrong = apply_rope(x[-1:])',[['positions = np.arange(1) = [0]',1],['output = input = [1.000, 0.000, 0.500, 1.000]',1]]),['a6','r2']);
+  snap(`Its attention scores against the cached keys would now use the wrong distance. Key 5 is really 1 step back, but the scores would treat it as 5 steps ahead, because 5 − 0 = 5.`,[4],
+    MP('distance used by the scores',[['true: 6 − 5 = 1'],['with position 0: 0 − 5 = −5',1]]));
+  S.toks[6]={ang:6,lab:'6 rad'};S.row=S.row.slice(0,2);
+  snap(`With the true position the newest token is turned by 6 radians again, so its scores against the cached keys use the right distances: 1 step back to key 5, 6 steps back to key 0.`,[2],
+    MP('distance used by the scores',[['to key 5: 6 − 5 = 1',1],['to key 0: 6 − 0 = 6',1]]),['a6']);
+  snap(`Summary. Every cached step must pass the token's true position. That is why the function takes an optional <code>positions</code> argument instead of always using 0 to T − 1.`,[2,3],MP('Rule',[['decode step at position p → positions = [p]']]));
+  makeWalk('w-d','Walkthrough 4: decoding one token with a KV cache',{W:500,H:350,code:CODE},out);
+})();
+
+/* ================= small live widgets and playgrounds ================= */
+const num=s=>{const v=parseFloat(String(s).replace('−','-'));return isFinite(v)?v:0};
+// SVG of one or more unit-free planes, each with arrows [{x,y,cls}] in data units
+function planes(list,scale,size=170){return `<svg width="${list.length*(size+20)}" height="${size+26}" viewBox="0 0 ${list.length*(size+20)} ${size+26}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial" font-size="11">`+
+  list.map((p,i)=>{const cx=i*(size+20)+size/2+10,cy=size/2+4,R=size/2-8;let g=`<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="#ccc" stroke-dasharray="4 3"/><line x1="${cx-R-4}" y1="${cy}" x2="${cx+R+4}" y2="${cy}" stroke="#ddd"/><line x1="${cx}" y1="${cy-R-4}" x2="${cx}" y2="${cy+R+4}" stroke="#ddd"/>`;
+    p.arrows.forEach(a=>{const ex=cx+a.x*scale,ey=cy-a.y*scale;g+=`<line x1="${cx}" y1="${cy}" x2="${ex}" y2="${ey}" stroke="${a.col}" stroke-width="${a.dash?1.5:2.6}" ${a.dash?'stroke-dasharray="4 3"':''}/><circle cx="${ex}" cy="${ey}" r="${a.dash?2.5:4}" fill="${a.col}"/>`});
+    return g+`<text x="${cx}" y="${size+20}" text-anchor="middle" fill="#555">${p.label}</text>`}).join('')+`</svg>`}
+
+// V1: dot product
+(function(){const ins=$$('#v1 .numin');const A=[1,0,0.5,1],B=[0.8,0.6,0,1];ins.forEach((e,i)=>e.value=i<4?A[i]:B[i-4]);
+  function up(){const v=ins.map(e=>num(e.value)),a=v.slice(0,4),b=v.slice(4);const pr=a.map((x,i)=>x*b[i]);
+    $('#v1-calc').textContent=pr.map((p,i)=>`dim ${i}: ${f3(a[i])} × ${f3(b[i])} = ${f3(p)}`).join('\n')+`\ndot product = ${pr.map(f3).join(' + ')} = ${f3(sum(pr))}`;
+    $('#v1-say').textContent=`The dot product is ${f3(sum(pr))}. It is large when the two vectors point the same way, near 0 when they are at right angles, and negative when they point apart.`}
+  ins.forEach(e=>e.addEventListener('input',up));up()})();
+
+// V2: sine and cosine on the unit circle
+(function(){const sl=$('#v2-a');function up(){const a=+sl.value;$('#v2-av').textContent=a.toFixed(2)+' rad';const c=Math.cos(a),s=Math.sin(a);
+  $('#v2-svg').innerHTML=planes([{label:`angle ${a.toFixed(2)} radians = ${(a*180/Math.PI).toFixed(0)}°`,arrows:[{x:c,y:s,col:'#e91e63'}]}],70);
+  $('#v2-calc').textContent=`cos ${a.toFixed(2)} = ${f3(c)}   (how far right)\nsin ${a.toFixed(2)} = ${f3(s)}   (how far up)\ncos² + sin² = ${f3(c*c)} + ${f3(s*s)} = ${f3(c*c+s*s)}`;
+  $('#v2-say').textContent=`Whatever the angle, the point stays on the circle of radius 1, so cos² + sin² is always 1 and both numbers stay between −1 and 1.`}
+  sl.addEventListener('input',up);up()})();
+
+// V3: frequencies
+(function(){const sl=$('#v3-d');function up(){const d=+sl.value;$('#v3-dv').textContent=d;const th=thetas(d);
+  const rows=th.map((t,i)=>`pair ${String(i).padStart(2)}: divisor 10000^(${2*i}/${d}) = ${(1/t).toPrecision(4)}, speed ${t.toPrecision(3)} rad per position, full turn every ${(2*Math.PI/t).toPrecision(4)} positions`);
+  $('#v3-calc').textContent=(rows.length>8?rows.slice(0,4).concat(['   …'],rows.slice(-3)):rows).join('\n');
+  $('#v3-bars').innerHTML=th.map(t=>`<i style="height:${8+((Math.log10(t)+4)/4)*92}px" title="${t.toPrecision(3)}"></i>`).join('');
+  $('#v3-say').textContent=`With d_model = ${d} there are ${d/2} pairs. Pair 0 turns 1 radian per position. The last pair turns 10000^(−${d-2}/${d}) = ${th[th.length-1].toPrecision(3)} radians per position. The bigger d_model is, the closer that gets to 1 ÷ 10000 = 0.0001.`}
+  sl.addEventListener('input',up);up()})();
+
+// V4: one row of the sinusoidal table, d_model = 8
+(function(){const sl=$('#v4-p');function up(){const p=+sl.value;$('#v4-pv').textContent=p;const row=sinus(p+1,8)[p],th=thetas(8);
+  $('#v4-bars').innerHTML=row.map((v,c)=>`<div class="pm"><div class="pmv">${f3(v)}</div><div class="pmt"><i style="${v>=0?`bottom:50%;height:${v*50}%`:`top:50%;height:${-v*50}%`}"></i></div><div class="pml">col ${c}<br>${c%2?'cos':'sin'}</div></div>`).join('');
+  $('#v4-calc').textContent=th.map((t,i)=>`pair ${i}: angle = ${p} ÷ ${(1/t).toFixed(0)} = ${(p*t).toFixed(4)}   sin = ${f3(row[2*i])}, cos = ${f3(row[2*i+1])}`).join('\n');
+  $('#v4-say').textContent=`Position ${p}: the first columns swing quickly as the position changes, the last columns hardly move.`}
+  sl.addEventListener('input',up);up()})();
+
+// V5: rotating one pair
+(function(){const ins=$$('#v5 .numin');ins[0].value=1;ins[1].value=0.5;const sl=$('#v5-a');
+  function up(){const a=num(ins[0].value),b=num(ins[1].value),t=+sl.value;$('#v5-av').textContent=t.toFixed(2)+' rad';const c=Math.cos(t),s=Math.sin(t),na=a*c-b*s,nb=a*s+b*c,L=Math.hypot(a,b)||1;
+    $('#v5-svg').innerHTML=planes([{label:'dashed = before, pink = after',arrows:[{x:a,y:b,col:'#9e9e9e',dash:1},{x:na,y:nb,col:'#e91e63'}]}],70/Math.max(L,1));
+    $('#v5-calc').textContent=`new first  = a·cos − b·sin = ${f3(a)} × ${f3(c)} − ${f3(b)} × ${f3(s)} = ${f3(na)}\nnew second = a·sin + b·cos = ${f3(a)} × ${f3(s)} + ${f3(b)} × ${f3(c)} = ${f3(nb)}\nlength before = √((${f3(a)})² + (${f3(b)})²) = ${f3(Math.hypot(a,b))}\nlength after  = √((${f3(na)})² + (${f3(nb)})²) = ${f3(Math.hypot(na,nb))}`;
+    $('#v5-say').textContent=`The arrow turned by ${t.toFixed(2)} radians and its length stayed ${f3(Math.hypot(a,b))}.`}
+  $$('#v5 input').forEach(e=>e.addEventListener('input',up));up()})();
+
+// V6: which dimensions are paired
+(function(){let conv='half';const COL=['#7e57c2','#43a047','#fb8c00','#1e88e5'];
+  function up(){const d=8;const pair=i=>conv==='half'?i%(d/2):Math.floor(i/2);
+    $('#v6-grid').innerHTML=Array.from({length:d},(z,i)=>`<div class="dimc" style="background:${COL[pair(i)]}">dim ${i}<br><small>pair ${pair(i)}</small></div>`).join('');
+    $('#v6-say').textContent=conv==='half'?'Half-split: pair j is (j, j + 4). Dims 0 and 4 turn together, 1 and 5, and so on. The test pins this convention.':'Interleaved: pair j is (2j, 2j + 1). Neighbours turn together: 0 and 1, 2 and 3, and so on.'}
+  $$('#v6-conv button').forEach(b=>b.onclick=()=>{$$('#v6-conv button').forEach(x=>x.classList.remove('on'));b.classList.add('on');conv=b.dataset.c;up()});up()})();
+
+// P1: the sinusoidal table as a heat map
+(function(){const cv=$('#heat-cv'),ctx=cv.getContext('2d');let sel=5;
+  function col(v){const t=(v+1)/2;const r=Math.round(255*t),b=Math.round(255*(1-t));return `rgb(${r},${Math.round(90+60*(1-Math.abs(v)))},${b})`}
+  function up(){const T=+$('#heat-t').value,d=+$('#heat-d').value;$('#heat-tv').textContent=T;$('#heat-dv').textContent=d;if(sel>=T)sel=T-1;const pe=sinus(T,d);
+    const W=cv.width,H=cv.height,cw=W/d,rh=H/T;ctx.clearRect(0,0,W,H);
+    pe.forEach((r,p)=>r.forEach((v,c)=>{ctx.fillStyle=col(v);ctx.fillRect(c*cw,p*rh,Math.ceil(cw),Math.ceil(rh))}));
+    ctx.strokeStyle='#e91e63';ctx.lineWidth=2;ctx.strokeRect(1,sel*rh,W-2,Math.max(rh,2));
+    let mx=0,circ=0;pe.forEach(r=>{r.forEach(v=>mx=Math.max(mx,Math.abs(v)));for(let i=0;i<d/2;i++)circ=Math.max(circ,Math.abs(r[2*i]**2+r[2*i+1]**2-1))});
+    const row=pe[sel];$('#heat-row').textContent=`row ${sel} (first 8 columns): [${row.slice(0,8).map(f3).join(', ')}${d>8?', …':''}]`;
+    $('#heat-say').textContent=`${T} positions × ${d} columns = ${T*d} numbers. The largest absolute value is ${f3(mx)}, and every sin/cos pair has sin² + cos² within ${circ.toExponential(1)} of 1. Left columns change fast down the table and right columns change slowly. Click a row to read it.`}
+  cv.addEventListener('click',e=>{const r=cv.getBoundingClientRect();sel=Math.floor((e.clientY-r.top)/r.height*(+$('#heat-t').value));up()});
+  $$('#heat input').forEach(e=>e.addEventListener('input',up));up()})();
+
+// P2: the RoPE lab
+(function(){const ins=$$('#rlab .numin');[1,2,0.5,-1].forEach((v,i)=>ins[i].value=v);let conv='half';
+  function up(){const x=ins.map(e=>num(e.value)),p=+$('#rlab-p').value,base=+$('#rlab-b').value;$('#rlab-pv').textContent=p;const y=rope(x,p,base,conv==='inter'),th=thetas(4,base);
+    const idx=j=>conv==='half'?[j,j+2]:[2*j,2*j+1];const L=Math.max(...[0,1].map(j=>Math.hypot(x[idx(j)[0]],x[idx(j)[1]])),0.5);
+    $('#rlab-svg').innerHTML=planes([0,1].map(j=>{const [a,b]=idx(j);return {label:`pair ${j}: dims ${a} and ${b}, angle ${(p*th[j]).toPrecision(3)} rad`,arrows:[{x:x[a],y:x[b],col:'#9e9e9e',dash:1},{x:y[a],y:y[b],col:'#e91e63'}]}}),72/L,180);
+    $('#rlab-table').innerHTML=`<tr><th></th>${x.map((v,i)=>`<th>dim ${i}</th>`).join('')}<th>norm</th></tr><tr><td>x</td>${x.map(v=>`<td>${f3(v)}</td>`).join('')}<td>${f3(norm(x))}</td></tr><tr><td>after RoPE at position ${p}</td>${y.map(v=>`<td class="hot">${f3(v)}</td>`).join('')}<td>${f3(norm(y))}</td></tr>`;
+    $('#rlab-say').textContent=`theta = [${th.map(t=>t.toPrecision(3)).join(', ')}]. Pair 0 turns ${(p*th[0]).toPrecision(3)} rad and pair 1 turns ${(p*th[1]).toPrecision(3)} rad. The norm stays ${f3(norm(x))}.${conv==='inter'?' This is the interleaved pairing, so the output differs from the half-split one.':''}`}
+  $$('#rlab input,#rlab select').forEach(e=>e.addEventListener('input',up));
+  $$('#rlab-conv button').forEach(b=>b.onclick=()=>{$$('#rlab-conv button').forEach(z=>z.classList.remove('on'));b.classList.add('on');conv=b.dataset.c;up()});up()})();
+
+// P3: relative position
+(function(){const q=[1.0,0.0,0.5,1.0],k=[0.8,0.6,0.0,1.0];const rd=(m,n)=>dot(rope(q,m),rope(k,n));
+  function up(){const m=+$('#rel-m').value,n=+$('#rel-n').value;$('#rel-mv').textContent=m;$('#rel-nv').textContent=n;const v=rd(m,n);
+    const xs=[];for(let o=-20;o<=20;o++)xs.push([o,rd(0,o)]);const W=560,H=150,X=o=>30+(o+20)/40*(W-50),Y=s=>H/2-s*30;
+    let svg=`<svg width="${W}" height="${H+20}" viewBox="0 0 ${W} ${H+20}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial" font-size="11"><line x1="30" y1="${Y(0)}" x2="${W-20}" y2="${Y(0)}" stroke="#ddd"/><polyline fill="none" stroke="#7e57c2" stroke-width="2" points="${xs.map(([o,s])=>X(o)+','+Y(s)).join(' ')}"/>`;
+    [-20,-10,0,10,20].forEach(o=>svg+=`<text x="${X(o)}" y="${H+14}" text-anchor="middle" fill="#777">${o}</text>`);
+    svg+=`<text x="${W-20}" y="${H+14}" text-anchor="end" fill="#777">n − m</text>`;
+    const off=n-m;if(off>=-20&&off<=20)svg+=`<circle cx="${X(off)}" cy="${Y(v)}" r="6" fill="#e91e63"/>`;
+    $('#rel-svg').innerHTML=svg+'</svg>';
+    $('#rel-calc').textContent=`q at m = ${m}: [${rope(q,m).map(f3).join(', ')}]\nk at n = ${n}: [${rope(k,n).map(f3).join(', ')}]\nq·k = ${f3(v)}   offset n − m = ${off}\nsame offset from m = 0: q·k = ${f3(rd(0,off))}`;
+    $('#rel-say').textContent=`The pink dot is your (m, n). Every pair with offset ${off} gives ${f3(v)}. Press the shift button: m and n move by the same amount, and the score does not change.`}
+  $$('#rel input').forEach(e=>e.addEventListener('input',up));
+  $('#rel-shift').onclick=()=>{const m=$('#rel-m'),n=$('#rel-n'),mx=+m.max;const d=(+m.value+5<=mx&&+n.value+5<=mx)?5:-5*Math.floor(Math.min(+m.value,+n.value)/5);m.value=+m.value+d;n.value=+n.value+d;up()};up()})();
+
+/* ================= Your turn, spot the bug, quiz ================= */
+const PKGS=['numpy'];
+const NAMES=['Setup: make the random number generator used by later tests',
+ 'Sinusoidal: shape (8, 4) and the hand-computed values for d_model = 4',
+ 'Sinusoidal: every (sin, cos) pair lies on the unit circle, and every value is between −1 and 1',
+ 'RoPE: position 0 leaves the vector unchanged',
+ 'RoPE: hand-computed values that pin the half-split pairing (j, j + d/2)',
+ 'RoPE keeps the length (norm) of every vector',
+ 'RoPE: q_m · k_n depends only on the offset m − n',
+ 'RoPE: passing positions [6] for the last token matches the full call (KV-cache decode)',
+ 'RoPE: extra leading axes such as batch and heads work',
+ 'RoPE is linear: rope(a + b) = rope(a) + rope(b)'];
+buildYourTurn({id:'yt',rows:26,starter:PY_STARTER,reference:PY_REF,names:NAMES,
+  hints:['For the table, make <code>pos = np.arange(n_positions)[:, None]</code> and <code>i = np.arange(d_model // 2)[None, :]</code>. Dividing one by the other broadcasts to an (n, d/2) grid of angles. Then fill <code>pe[:, 0::2]</code> and <code>pe[:, 1::2]</code>.',
+    'For RoPE, read <code>t, d = x.shape[-2], x.shape[-1]</code>. The speeds are <code>theta = base ** (-np.arange(0, d, 2) / d)</code>, and the angles are <code>positions[:, None] * theta[None, :]</code>.',
+    'Split with <code>x1, x2 = x[..., : d // 2], x[..., d // 2:]</code>, then return <code>np.concatenate([x1 * cos - x2 * sin, x1 * sin + x2 * cos], axis=-1)</code>. Remember to default positions to <code>np.arange(t)</code> only when none were passed.'],
+  explain:[
+   ['assert d_model % 2 == 0','Columns come in sin/cos pairs, so d_model must be even.'],
+   ['pos = np.arange(n_positions)[:, None]','Positions as a column, shape (T, 1).'],
+   ['i = np.arange(d_model // 2)[None, :]','Pair numbers as a row, shape (1, d/2).'],
+   ['angles = pos / (10000.0 ** (2 * i / d_model))','Broadcasting a column against a row gives the full (T, d/2) grid of angles with no loop.'],
+   ['pe = np.empty((n_positions, d_model))','Make the table. Every cell is filled on the next two lines.'],
+   ['pe[:, 0::2] = np.sin(angles)\npe[:, 1::2] = np.cos(angles)','Sines go to the even columns and cosines to the odd ones.'],
+   ['t, d = x.shape[-2], x.shape[-1]','Read the last two axes, so any leading batch or head axes are allowed.'],
+   ['if positions is None:\n    positions = np.arange(t)','Default to 0 … T − 1, but use the caller\'s positions when given, as a KV-cache decode step needs.'],
+   ['theta = base ** (-np.arange(0, d, 2) / d)','One speed per pair: 1 for pair 0, falling toward 1 ÷ base.'],
+   ['angles = positions[:, None] * theta[None, :]','Angle for every token and pair, shape (T, d/2).'],
+   ['cos, sin = np.cos(angles), np.sin(angles)','The two numbers each rotation needs.'],
+   ['x1, x2 = x[..., : d // 2], x[..., d // 2:]','Half-split: x1[j] and x2[j] form pair (j, j + d/2).'],
+   ['return np.concatenate([x1 * cos - x2 * sin, x1 * sin + x2 * cos], axis=-1)','Rotate every pair and put the halves back in place. The (T, d/2) angles broadcast across any leading axes.']]});
+const BUG_TEXT=[
+ {intro:'Bug 1: a version of <code>apply_rope</code>.',why:'It splits into even and odd dimensions, which is the interleaved pairing (2j, 2j + 1). The challenge asks for the half-split pairing (j, j + d/2).',nudge:'Check which two dimensions end up in the same pair.',
+  caught:'The hand-computed RoPE test catches this: e0 at position 1 must give [cos 1, 0, sin 1, 0], and this version gives [cos 1, sin 1, 0, 0]. Every other RoPE test still passes, because the interleaved pairing is also a valid rotation.'},
+ {intro:'Bug 2: another version of <code>apply_rope</code>.',why:'The exponent is missing the division by d. The speeds become 10000⁰ = 1 and 10000⁻² = 0.00000001, so they no longer span 1 down to about 1 ÷ base.',nudge:'Work out theta by hand for d = 4. It should be [1, 0.01].',
+  caught:'The hand-computed RoPE test catches this: e1 at position 2 must turn by 2 × 0.01 = 0.02 radians, and this version turns it by almost nothing.'},
+ {intro:'Bug 3: a version of <code>sinusoidal_encoding</code>.',why:'The exponent is i ÷ d instead of 2i ÷ d. For d = 4, pair 1 is divided by 10000^0.25 = 10 instead of 100.',nudge:'Compare the exponent with the formula 10000^(2i/d).',
+  caught:'The hand-computed sinusoidal test catches this: row 1 must end with sin(0.01) and cos(0.01), and this version gives sin(0.1) and cos(0.1).'},
+ {intro:'Bug 4: another version of <code>apply_rope</code>.',why:'It always uses positions 0 … T − 1 and throws away the positions the caller passed. A single token decoded at position 6 is treated as position 0.',nudge:'What happens to the <code>positions</code> argument?',
+  caught:'Three tests catch this: the hand-computed test (e0 at position 1 is not rotated), the relative-position test (every single-token call is position 0, so the offset stops mattering), and the KV-cache test.'}];
+buildBugGame({id:'bug',scoreId:'bug-score',names:NAMES,bugs:PY_BUGS.map((b,i)=>Object.assign({},b,BUG_TEXT[i]))});
+buildQuiz('mcq','mcq-score',[
+ ['For d_model = 4, what is the divisor of pair 1 in the sinusoidal table?',['10','100','1,000','10,000'],1,'10000^(2 × 1 ÷ 4) = 10000^0.5 = 100, so column 2 is sin(pos ÷ 100).'],
+ ['Which pairs of dimensions does the half-split convention rotate together when d = 4?',['(0, 1) and (2, 3)','(0, 2) and (1, 3)','(0, 3) and (1, 2)','All four together'],1,'Pair j is (j, j + d/2): (0, 2) and (1, 3). The interleaved convention would use (0, 1) and (2, 3).'],
+ ['x = [1, 2, 0.5, −1] has norm 2.5. What is its norm after RoPE at position 2?',['2.5','5.0','1.25','It depends on the angle'],0,'A rotation never changes length. Walkthrough 2 checks it: √6.25 = 2.5 before and after.'],
+ ['rot_dot(3, 7) = 0.198 in our example. Which call must give the same value?',['rot_dot(3, 8)','rot_dot(7, 3)','rot_dot(10, 14)','rot_dot(4, 7)'],2,'10 − 14 = −4, the same offset as 3 − 7. With RoPE the score depends only on m − n.'],
+ ['During KV-cache decoding, token 6 is passed alone. What must the call be?',['apply_rope(x[-1:])','apply_rope(x[-1:], positions=np.array([6]))','apply_rope(x)','apply_rope(x[-1:], base=6)'],1,'Without positions, T = 1 makes the default position 0, so the token would not be rotated at all.'],
+ ['Where does RoPE go?',['Added to the embeddings, like the sinusoidal table','On the queries and keys inside attention','On the values','On the output logits'],1,'RoPE rotates the queries and keys. The interview notes list putting it on the values as a common mistake.']]);
+initCommon();
+
+</script>
+</body>
+</html>

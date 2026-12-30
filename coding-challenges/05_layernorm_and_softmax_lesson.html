@@ -1,0 +1,998 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stable softmax, log-softmax, LayerNorm and RMSNorm</title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:28px 24px 80px}
+  .text{max-width:830px}
+  .crumb{font-size:13px;color:#777;margin-bottom:6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:40px 0 10px}
+  h3.sub{font-size:17px;margin:24px 0 8px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  blockquote{margin:12px 0;padding:10px 16px;background:#f7f7fb;border-left:4px solid #9fa0e8;font-size:15px;line-height:1.6}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .callout b{color:#8a5a00}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin-bottom:10px;line-height:1.9}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:14px;white-space:nowrap}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:18px;padding:14px 20px 4px;min-height:400px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work td.num{text-align:right}
+  .work pre{font-family:Menlo,Consolas,monospace;font-size:11px;background:#1e1e2e;color:#e4e4ef;padding:8px 10px;border-radius:6px;white-space:pre-wrap;margin:0 0 8px;line-height:1.45}
+  .work pre .tag{color:#ffb86c}.work pre .hl{background:#ff4f93;color:#fff}
+  .work pre .ln{display:block;padding:0 3px;border-radius:3px}
+  .work pre .ln.hl{background:#ff4f93;color:#fff;animation:fi .45s ease}
+  .work .codelabel{font-size:11.5px;color:#777;margin:0 0 3px}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45}
+  .hot,tr.hot td{background:#ffc9de !important;transition:background .4s}
+  .f.hot{border-color:#f48fb1}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:66px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee;gap:10px;flex-wrap:wrap}
+  .wrap footer .mid{display:flex;align-items:center;gap:10px}
+  .wrap footer select{font-size:13.5px;padding:4px 6px;border-radius:6px;border:1px solid #ccc}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444;min-width:56px;text-align:center}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .6s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555;gap:8px;flex-wrap:wrap}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  pre.src{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#1e1e2e;color:#e4e4ef;padding:10px 14px;border-radius:6px;white-space:pre-wrap;line-height:1.5;margin:8px 0}
+  /* interactive pieces */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.four{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:120px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:26px}
+  .flip .t{font-weight:700;font-size:16px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px}
+  .row label{flex:0 0 260px}
+  .row input[type=range]{flex:1}
+  .row .val{flex:0 0 120px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;word-break:break-all}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane ul{margin:6px 0;padding-left:20px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none}
+  .mcq.done .fb{display:block}
+  .score{font-weight:700;color:#3730a3}
+  details.show-code{margin:10px 0}
+  details.show-code summary{cursor:pointer;color:#4f46e5;font-weight:600;font-size:15px}
+  .progress{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eee;padding:6px 0;margin:0 -24px 8px;padding-left:24px;font-size:13px;color:#555;display:flex;gap:14px;align-items:center}
+  .progress .pbar{flex:0 0 220px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .progress .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  /* additions for coding lessons */
+  .nums{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+  .nums input{width:84px;font-family:Menlo,Consolas,monospace;font-size:14px;padding:5px 7px;border:1px solid #bbb;border-radius:6px}
+  .nums input.wide{width:300px}
+  .nums .lab{font-size:14px;color:#444;min-width:120px}
+  .vec{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
+  .vec span{display:inline-block;min-width:86px;text-align:center;font-family:Menlo,Consolas,monospace;font-size:13px;padding:5px 6px;border-radius:6px;background:#f5f3ff;border:1px solid #d7d3ee;transition:background .3s}
+  .vec.tight span{min-width:30px;padding:5px 4px}
+  .vec span.bad{background:#ffebee;border-color:#e53935;color:#b71c1c;font-weight:700}
+  .vec span.good{background:#e8f5e9;border-color:#43a047}
+  .vrow{display:flex;align-items:center;gap:10px;margin:4px 0;font-size:14px}
+  .vrow .vl{flex:0 0 210px;color:#444}
+  .hbar{display:flex;align-items:center;gap:8px;margin:4px 0;font-size:13.5px}
+  .hbar .nm{flex:0 0 160px;text-align:right;font-family:Menlo,Consolas,monospace;font-size:12.5px}
+  .hbar .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden;position:relative}
+  .hbar .track i{position:absolute;top:0;bottom:0;background:#7e57c2;transition:all .35s}
+  .hbar .track i.neg{background:#26a69a}
+  .hbar .track b{position:absolute;top:0;bottom:0;left:50%;width:1px;background:#999}
+  .hbar .v{flex:0 0 120px;font-variant-numeric:tabular-nums;font-weight:600;font-family:Menlo,Consolas,monospace;font-size:12.5px}
+  .toggle{display:inline-flex;border:1px solid #ccc;border-radius:6px;overflow:hidden;margin:4px 8px 4px 0}
+  .toggle button{border:0;border-radius:0;font-size:13.5px;padding:5px 11px}
+  .toggle button.on{background:#4f46e5;color:#fff}
+  .tests{margin:0;padding:8px 12px;background:#fff;border-top:1px solid #ddd;font-size:14px;line-height:1.5;max-height:520px;overflow:auto}
+  .tests .t{padding:5px 8px;border-radius:5px;margin:3px 0}
+  .tests .t.ok{background:#eef7ee}.tests .t.no{background:#fdf1f1}
+  .tests .t .w{font-size:13px;color:#555;display:block;margin-top:2px}
+  .tests .sum{font-weight:700;margin:4px 0 8px}
+  .tests .t.extra{border:1px dashed #9c8fe0}
+  .hintbox{display:none;background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:8px 12px;margin:6px 0;font-size:15px;line-height:1.55}
+  .hintbox.on{display:block;animation:fi .3s ease}
+  .bugcode{font-family:Menlo,Consolas,monospace;font-size:13px;background:#1e1e2e;color:#e4e4ef;border-radius:6px;padding:8px 0;margin:8px 0;line-height:1.5}
+  .bugcode div{padding:1px 14px;cursor:pointer;white-space:pre-wrap}
+  .bugcode div:hover{background:#34344e}
+  .bugcode div.right{background:#2e7d32}
+  .bugcode div.wrong{background:#8e2424}
+  table.expl td:first-child{font-family:Menlo,Consolas,monospace;font-size:12.5px;white-space:pre-wrap;background:#f7f7fb;width:46%}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="progress"><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI coding challenges · Challenge 05 · Easy</div>
+  <h1 class="title">Stable softmax, log-softmax, LayerNorm and RMSNorm</h1>
+  <p class="lede">You will write four small numpy functions that every language model runs millions of times: softmax, log-softmax, LayerNorm and RMSNorm. Each one is a few lines long, but each has a trap where the computer's number limits turn the answer into nonsense, and you will see every one of those traps happen step by step.</p>
+  <p class="source">Adapted from <a href="https://github.com/ombharatiya/AI-Engineer-Interview-Questions/blob/main/12-coding-challenges/05_layernorm_and_softmax.py">12-coding-challenges/05_layernorm_and_softmax.py</a> in the AI Engineer Interview Questions repository, including its problem statement, interview notes, reference solution and tests. Inputs marked "example values" were made up for this page.</p>
+  <div class="toc"><a href="#why">1. Why it matters</a><a href="#problem">2. The problem</a><a href="#concepts">3. Concepts</a><a href="#algo">4. The algorithm</a><a href="#walk">5. Step by step</a><a href="#try">6. Try it</a><a href="#yourturn">7. Your turn</a><a href="#bugs">8. Spot the bug</a><a href="#cx">9. Complexity</a><a href="#follow">10. Follow-ups</a><a href="#quiz">11. Quiz</a></div>
+
+  <h2 id="why">1. Why this matters</h2>
+  <p>A language model produces raw scores and then turns them into probabilities with softmax. Between its layers it also rescales every token's numbers with a norm, so the numbers stay in a steady range. If either step produces "infinity" or "not a number" even once, that bad value spreads into every later calculation. Click each card.</p>
+  <div class="cards" data-activity>
+    <div class="flip"><div class="front"><div class="icon">🎯</div><div class="t">Softmax</div>Turns a list of raw scores into probabilities that add up to 1.</div>
+      <div class="back">A model picks its next word from these probabilities. Attention also uses softmax to decide how much each word looks at the others. <b>The trap:</b> big scores overflow the computer's number range.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">📉</div><div class="t">Log-softmax</div>The logarithm of those probabilities, computed in one go.</div>
+      <div class="back">Training measures the error with logs of probabilities. <b>The trap:</b> a tiny probability gets stored as exactly 0, and the log of 0 is minus infinity.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">⚖️</div><div class="t">LayerNorm and RMSNorm</div>Rescale one token's numbers so their size stays steady.</div>
+      <div class="back">LayerNorm shifts the numbers to average 0 and scales them to spread 1. RMSNorm only scales. Llama, Mistral, Qwen and most current open-weight models use RMSNorm. <b>The traps:</b> where the small safety number goes, and which direction you average over.</div><span class="hint">click to flip</span></div>
+  </div>
+
+  <h2 id="problem">2. The problem in plain English</h2>
+  <p>The interviewer asks for four functions, using numpy only. <b>numpy</b> is the standard Python library for working with lists and grids of numbers.</p>
+  <table class="plain">
+    <tr><th>Function</th><th>What goes in</th><th>What comes out</th><th>The rule it must follow</th></tr>
+    <tr><td><code>softmax(x, axis=-1)</code></td><td>Raw scores, for example <code>[2, 1, 0]</code></td><td>Probabilities, here <code>[0.665241, 0.244728, 0.090031]</code></td><td>Must not overflow for scores as large as 10,000.</td></tr>
+    <tr><td><code>log_softmax(x, axis=-1)</code></td><td>Raw scores</td><td>The log of each probability</td><td>Computed directly. Writing <code>np.log(softmax(x))</code> breaks for very negative scores.</td></tr>
+    <tr><td><code>layer_norm(x, gamma, beta, eps=1e-5)</code></td><td>One row of numbers per token, plus two lists <code>gamma</code> and <code>beta</code></td><td>The same shape, rescaled</td><td>Average over the last axis, use the biased variance, and put <code>eps</code> inside the square root.</td></tr>
+    <tr><td><code>rms_norm(x, gamma, eps=1e-6)</code></td><td>Rows of numbers plus <code>gamma</code></td><td>The same shape, rescaled</td><td>Llama style: no mean subtraction and no <code>beta</code>.</td></tr>
+  </table>
+  <p>The two norm formulas, exactly as the problem states them:</p>
+  <div class="eq">LayerNorm: y = (x − mean) / sqrt(var + eps) * gamma + beta<br>RMSNorm:&nbsp;&nbsp; y = x / sqrt(mean(x²) + eps) * gamma</div>
+  <p>A tiny example you can check by hand: the file's own test feeds <code>[1, 2, 3]</code> to LayerNorm with gamma all 1, beta all 0 and eps 0. The mean is 2. The output is <code>[−1.224745, 0, 1.224745]</code>. Section 3 explains every word in that sentence, one at a time.</p>
+
+  <h2 id="concepts">3. Concepts, one at a time</h2>
+  <h3 class="sub">3.1 Vectors, logits and exp</h3>
+  <p>A <b>vector</b> is a list of numbers, such as <code>[2, 1, 0]</code>. A <b>logit</b> is a raw score a model gives to one option before the scores become probabilities. A logit can be any number: negative, zero or very large. A <b>probability</b> is a number between 0 and 1, and a full set of probabilities adds up to 1.</p>
+  <p>Softmax uses <b>exp</b>. exp(x) means the number e ≈ 2.718282 raised to the power x. So exp(2) = 2.718282 × 2.718282 = 7.389056, exp(0) = 1, and exp(−2) = 1 ÷ 7.389056 = 0.135335. exp never gives a negative number, which is why it can turn any score into something usable as a weight.</p>
+  <p>A computer stores decimals as <b>floats</b>. The usual 64-bit float can hold numbers up to about 1.8 × 10<sup>308</sup>. A bigger result <b>overflows</b> and is stored as <code>inf</code> (infinity). A result closer to 0 than about 4.9 × 10<sup>−324</sup> <b>underflows</b> and is stored as exactly 0. Move the slider to find both edges.</p>
+  <div class="box" data-activity id="c-exp">
+    <h4>exp explorer</h4>
+    <div class="row"><label>x</label><input type="range" id="ce-x" min="-800" max="800" step="1" value="2"><span class="val" id="ce-xv"></span></div>
+    <div class="stats"><div class="stat"><div class="v" id="ce-e"></div><div class="l">exp(x), as the computer stores it</div></div><div class="stat"><div class="v" id="ce-p"></div><div class="l">exp(x) written as a power of 10</div></div><div class="stat"><div class="v" id="ce-edge">709.78</div><div class="l">largest x before overflow</div></div><div class="stat"><div class="v">−745</div><div class="l">about where exp(x) underflows to 0</div></div></div>
+    <div class="say" id="ce-say"></div>
+  </div>
+
+  <h3 class="sub">3.2 Softmax</h3>
+  <p>Softmax takes a vector of logits and returns probabilities. It does two things: it takes exp of every logit, then divides each result by the total so they add up to 1.</p>
+  <div class="eq">softmax(x)[i] = exp(x[i]) / (exp(x[0]) + exp(x[1]) + … )</div>
+  <p>Edit the three logits. The arithmetic below updates as you type.</p>
+  <div class="box" data-activity id="c-sm">
+    <h4>Softmax by hand</h4>
+    <div class="nums"><span class="lab">Logits</span><input id="cs-0" value="2"><input id="cs-1" value="1"><input id="cs-2" value="0"></div>
+    <div id="cs-bars"></div>
+    <div class="f" id="cs-math"></div>
+    <div class="say" id="cs-say"></div>
+  </div>
+
+  <h3 class="sub">3.3 The max trick</h3>
+  <p>If you subtract the same number c from every logit, softmax gives exactly the same answer. The reason is that exp(x − c) = exp(x) ÷ exp(c). Every top and the bottom of the division get divided by the same exp(c), so it cancels. This property is called <b>shift invariance</b>.</p>
+  <p>So the safe version subtracts the largest logit first. After that, the biggest exponent is exp(0) = 1, which can never overflow. Slide the shift and watch the probabilities stay put while the exp values change.</p>
+  <div class="box" data-activity id="c-shift">
+    <h4>Shift every logit by c</h4>
+    <div class="sub">Logits are the example values [2, 1, 0].</div>
+    <div class="row"><label>Shift c (subtracted from every logit)</label><input type="range" id="csh-c" min="-6" max="6" step="0.5" value="0"><span class="val" id="csh-cv"></span></div>
+    <div class="vrow"><span class="vl">x − c</span><div class="vec" id="csh-x"></div></div>
+    <div class="vrow"><span class="vl">exp(x − c)</span><div class="vec" id="csh-e"></div></div>
+    <div class="vrow"><span class="vl">sum of the exp values</span><div class="vec" id="csh-s"></div></div>
+    <div class="vrow"><span class="vl">probabilities</span><div class="vec" id="csh-p"></div></div>
+    <div class="say" id="csh-say"></div>
+    <p style="margin:8px 0 0"><button id="csh-max">Set c to the largest logit (the trick)</button></p>
+  </div>
+
+  <h3 class="sub">3.4 Logs and log-softmax</h3>
+  <p>The <b>log</b> undoes exp: log(7.389056) = 2, log(1) = 0, and log of a number between 0 and 1 is negative. log(0) is minus infinity. Training a model measures its error with the log of the probability it gave the right answer, so we often need log(softmax(x)).</p>
+  <p>Taking softmax first and the log second fails when a probability underflows to 0. Log-softmax avoids that by doing the subtraction in log form: log_softmax(x) = (x − max) − log(sum(exp(x − max))). The second part is called <b>log-sum-exp</b>. Drag the second logit down.</p>
+  <div class="box" data-activity id="c-log">
+    <h4>log(softmax) against log_softmax for the logits [0, b]</h4>
+    <div class="row"><label>Second logit b</label><input type="range" id="cl-b" min="-2000" max="0" step="10" value="-10"><span class="val" id="cl-bv"></span></div>
+    <div class="vrow"><span class="vl">softmax([0, b])</span><div class="vec" id="cl-p"></div></div>
+    <div class="vrow"><span class="vl">log(softmax), naive</span><div class="vec" id="cl-n"></div></div>
+    <div class="vrow"><span class="vl">log_softmax, fused</span><div class="vec" id="cl-f"></div></div>
+    <div class="say" id="cl-say"></div>
+  </div>
+
+  <h3 class="sub">3.5 Mean and variance</h3>
+  <p>The <b>mean</b> is the average: add the numbers and divide by how many there are. The <b>variance</b> measures spread: take each number minus the mean, square it, and average those squares. Dividing by n, the count, gives the <b>biased variance</b>. Dividing by n − 1 gives the <b>unbiased variance</b>. PyTorch's LayerNorm divides by n, so this challenge does too. The <b>standard deviation</b> is the square root of the variance.</p>
+  <div class="box" data-activity id="c-var">
+    <h4>Mean and variance of four numbers</h4>
+    <div class="nums"><span class="lab">Numbers</span><input id="cv-0" value="1"><input id="cv-1" value="2"><input id="cv-2" value="3"><input id="cv-3" value="6"></div>
+    <div class="f" id="cv-math"></div>
+    <div class="stats"><div class="stat"><div class="v" id="cv-m"></div><div class="l">mean</div></div><div class="stat"><div class="v" id="cv-b"></div><div class="l">biased variance (÷ n), used here</div></div><div class="stat"><div class="v" id="cv-u"></div><div class="l">unbiased variance (÷ (n − 1))</div></div><div class="stat"><div class="v" id="cv-s"></div><div class="l">standard deviation (from biased)</div></div></div>
+  </div>
+
+  <h3 class="sub">3.6 LayerNorm</h3>
+  <p>Inside a model, each <b>token</b> (a word or a piece of a word) is a vector of numbers called <b>features</b>. A real model might have 4,096 features per token (an example value). LayerNorm takes one token's features, subtracts their mean, and divides by their standard deviation. The result averages 0 and has variance 1.</p>
+  <p>Then it multiplies by <b>gamma</b> and adds <b>beta</b>. Gamma and beta are two lists with one number per feature. The model learns them during training, which is the process of adjusting numbers to reduce errors. They let the model undo the rescaling where that helps.</p>
+  <p><b>eps</b> (epsilon) is a tiny number, here 0.00001, added to the variance so we never divide by 0. A row whose numbers are all equal has variance 0, and without eps that row would divide 0 by 0.</p>
+  <h3 class="sub">3.7 RMSNorm</h3>
+  <p><b>RMS</b> means root mean square: square each number, take the mean, then take the square root. RMSNorm divides each feature by that RMS and multiplies by gamma. It never subtracts the mean and has no beta. The interview notes say re-centring adds little in practice, while computing the mean costs an extra pass over the data. That saving is one reason most current open-weight models use RMSNorm. Shift the input and compare the two norms.</p>
+  <div class="box" data-activity id="c-rms">
+    <h4>Add c to every number of [2, −2, 2, −2]</h4>
+    <div class="row"><label>Shift c</label><input type="range" id="cr-c" min="-10" max="10" step="1" value="0"><span class="val" id="cr-cv"></span></div>
+    <div class="vrow"><span class="vl">input x + c</span><div class="vec" id="cr-x"></div></div>
+    <div class="vrow"><span class="vl">LayerNorm output</span><div class="vec" id="cr-l"></div></div>
+    <div class="vrow"><span class="vl">RMSNorm output</span><div class="vec" id="cr-r"></div></div>
+    <div class="f" id="cr-math"></div>
+    <div class="say" id="cr-say"></div>
+  </div>
+
+  <h2 id="algo">4. The algorithm</h2>
+  <p>An <b>axis</b> is a direction in a grid of numbers. For a grid with one row per token, <code>axis=-1</code> means the last axis, so each row is handled on its own. <code>keepdims=True</code> keeps the result as a column, so numpy can subtract it from every number in its row.</p>
+  <ol>
+    <li><b>softmax:</b> find the largest value in each row. Subtract it from every value in that row. Take exp of every result. Divide each by its row's total.</li>
+    <li><b>log_softmax:</b> find each row's largest value and subtract it. Take exp of the shifted values and add them up. Take the log of that total. Subtract the log from every shifted value.</li>
+    <li><b>layer_norm:</b> compute each row's mean and biased variance. Subtract the mean, divide by sqrt(variance + eps), multiply by gamma, add beta.</li>
+    <li><b>rms_norm:</b> compute each row's mean of squares. Divide every value by sqrt(that mean + eps), then multiply by gamma.</li>
+  </ol>
+
+  <h2 id="walk">5. Step by step</h2>
+  <p>Four illustrations run the reference solution on tiny inputs. The code on the right shows the line being run in pink, and the box below it shows the exact arithmetic. Every number was produced by the reference solution in numpy.</p>
+  <h3 class="sub">5.1 Softmax on huge logits</h3>
+  <p>These three logits come from the file's first test. They are too big for the naive formula.</p>
+</div>
+<div id="w-sm"></div>
+<div class="text">
+  <h3 class="sub">5.2 Log-softmax where log(softmax) breaks</h3>
+  <p>The logits [2, 1, −800] are example values. The third one is so negative that its probability underflows.</p>
+</div>
+<div id="w-ls"></div>
+<div class="text">
+  <h3 class="sub">5.3 LayerNorm on one token</h3>
+  <p>The token [1, 2, 3, 6], gamma [1, 1, 2, 0.5] and beta [0, 0, 0, 1] are example values. eps is the default 0.00001.</p>
+</div>
+<div id="w-ln"></div>
+<div class="text">
+  <h3 class="sub">5.4 RMSNorm, and what a shift does</h3>
+  <p>The input [2, −2, 2, −2] and gamma [1, 2, 3, 4] come from the file's RMSNorm test. eps is the default 0.000001.</p>
+</div>
+<div id="w-rms"></div>
+
+<div class="text">
+  <h2 id="try">6. Try it yourself</h2>
+  <div class="box" data-activity id="p-sm">
+    <h4>Playground 1: naive against stable softmax</h4>
+    <p class="sub">Type any logits separated by commas, then add a big number to all of them. Everything is computed in your browser with the same 64-bit floats numpy uses.</p>
+    <div class="nums"><span class="lab">Logits</span><input class="wide" id="ps-in" value="1000, 1001, 1002"></div>
+    <div class="row"><label>Add this to every logit</label><input type="range" id="ps-add" min="-3000" max="3000" step="50" value="0"><span class="val" id="ps-addv"></span></div>
+    <div class="vrow"><span class="vl">logits used</span><div class="vec" id="ps-x"></div></div>
+    <div class="vrow"><span class="vl">naive softmax: exp(x) / sum</span><div class="vec" id="ps-n"></div></div>
+    <div class="vrow"><span class="vl">stable softmax (subtract max)</span><div class="vec" id="ps-s"></div></div>
+    <div class="vrow"><span class="vl">naive log(softmax)</span><div class="vec" id="ps-nl"></div></div>
+    <div class="vrow"><span class="vl">fused log_softmax</span><div class="vec" id="ps-fl"></div></div>
+    <div class="say" id="ps-say"></div>
+  </div>
+
+  <div class="box" data-activity id="p-norm">
+    <h4>Playground 2: the norm lab</h4>
+    <p class="sub">Edit one token's four features, gamma and beta. Switch between the norms and try the two common mistakes. Intermediate values are shown below the bars.</p>
+    <div class="nums"><span class="lab">Token x</span><input id="pn-x0" value="1"><input id="pn-x1" value="2"><input id="pn-x2" value="3"><input id="pn-x3" value="6"></div>
+    <div class="nums"><span class="lab">gamma</span><input id="pn-g0" value="1"><input id="pn-g1" value="1"><input id="pn-g2" value="2"><input id="pn-g3" value="0.5"></div>
+    <div class="nums"><span class="lab">beta</span><input id="pn-b0" value="0"><input id="pn-b1" value="0"><input id="pn-b2" value="0"><input id="pn-b3" value="1"></div>
+    <div><span class="toggle" id="pn-kind"><button class="on" data-v="ln">LayerNorm</button><button data-v="rms">RMSNorm</button></span>
+      <span class="toggle" id="pn-epsat"><button class="on" data-v="in">eps inside sqrt</button><button data-v="out">eps outside sqrt (mistake)</button></span>
+      <span class="toggle" id="pn-ddof"><button class="on" data-v="0">biased variance</button><button data-v="1">unbiased variance (mistake)</button></span></div>
+    <div class="row"><label>eps = 10 to the power</label><input type="range" id="pn-eps" min="-8" max="0" step="1" value="-5"><span class="val" id="pn-epsv"></span></div>
+    <div id="pn-bars"></div>
+    <div class="f" id="pn-math"></div>
+    <div class="say" id="pn-say"></div>
+  </div>
+
+  <div class="box" data-activity id="p-axis">
+    <h4>Playground 3: normalising over the wrong axis</h4>
+    <p class="sub">Three tokens of one sentence, three features each (example values). The model reads left to right, so token 1 must not depend on tokens 2 and 3, which come later. Change token 3 and watch token 1's output.</p>
+    <div class="nums"><span class="lab">Token 1</span><input value="1" disabled><input value="2" disabled><input value="3" disabled></div>
+    <div class="nums"><span class="lab">Token 2</span><input value="4" disabled><input value="0" disabled><input value="2" disabled></div>
+    <div class="nums"><span class="lab">Token 3 (edit me)</span><input id="pa-0" value="2"><input id="pa-1" value="5"><input id="pa-2" value="8"></div>
+    <div><span class="toggle" id="pa-ax"><button class="on" data-v="feat">average over features (LayerNorm, correct)</button><button data-v="tok">average over tokens (BatchNorm-style, wrong here)</button></span></div>
+    <div class="vrow"><span class="vl">Token 1's output</span><div class="vec" id="pa-out"></div></div>
+    <div class="f" id="pa-math"></div>
+    <div class="say" id="pa-say"></div>
+  </div>
+
+  <h2 id="yourturn">7. Your turn</h2>
+  <p>Write the four functions below, then press <b>Run tests</b>. The tests are the file's own checks, run in your browser by Pyodide, which is Python compiled to run inside a web page. The first run downloads Python and numpy, which takes a few seconds. One extra test is marked as added by this page, because none of the file's tests catch the eps-outside-the-square-root mistake.</p>
+  <div class="code" id="yt" data-activity>
+    <div class="bar"><span>solution.py · Python 3 with numpy</span><span><button id="yt-reset">Reset to starter</button> <button id="yt-ref">Put the reference solution in the editor</button> <button id="yt-run" class="primary">Run tests</button></span></div>
+    <textarea id="yt-code" spellcheck="false" rows="34"></textarea>
+    <div class="tests" id="yt-out">Press Run tests to check your code.</div>
+  </div>
+  <p><button class="hbtn" data-h="1">Show hint 1</button> <button class="hbtn" data-h="2">Show hint 2</button> <button class="hbtn" data-h="3">Show hint 3</button> <button id="yt-sol">Show solution</button></p>
+  <div class="hintbox" id="hint1"><b>Hint 1.</b> For softmax and log_softmax, start with <code>x_max = np.max(x, axis=axis, keepdims=True)</code>. Every later step works on <code>x - x_max</code>.</div>
+  <div class="hintbox" id="hint2"><b>Hint 2.</b> For log_softmax, return <code>shifted - np.log(np.sum(np.exp(shifted), axis=axis, keepdims=True))</code>. Never call <code>np.log</code> on a probability.</div>
+  <div class="hintbox" id="hint3"><b>Hint 3.</b> For the norms, use <code>axis=-1, keepdims=True</code> everywhere. <code>x.var()</code> is already biased. The square root must wrap <code>var + eps</code>, and RMSNorm uses <code>np.mean(x * x, ...)</code>.</div>
+  <div id="sol" style="display:none">
+    <h3 class="sub">The reference solution, line by line</h3>
+    <table class="plain expl" id="sol-tab"></table>
+  </div>
+
+  <h2 id="bugs">8. Spot the bug <span class="score" id="bug-score"></span></h2>
+  <p>Each version below makes one of the common mistakes from the interview notes. Click the line you think is wrong. Then run the tests on that version to see which test catches it.</p>
+  <div class="box" data-activity id="bug">
+    <div class="tabbar" id="bug-tabs"></div>
+    <div id="bug-desc" style="font-size:15px"></div>
+    <div class="bugcode" id="bug-code"></div>
+    <div class="say" id="bug-say">Click a line.</div>
+    <p style="margin:8px 0 0"><button id="bug-run" class="primary">Run the tests on this buggy version</button></p>
+    <div class="tests" id="bug-out" style="border:1px solid #eee;border-radius:6px;margin-top:8px">The test results will appear here.</div>
+  </div>
+
+  <h2 id="cx">9. Complexity analysis</h2>
+  <p>Say the input has n rows (tokens) and d numbers per row (features or vocabulary entries).</p>
+  <p><b>Time.</b> Every function touches each of the n × d numbers a fixed number of times, so all four take O(n·d) time. Softmax makes three passes over each row: one to find the max, one to take exp and add up, and one to divide. LayerNorm needs one pass for the mean and another for the variance before it can normalise. RMSNorm needs only the mean of squares, so it saves a reduction pass. A <b>reduction</b> is a step that boils a whole row down to one number, such as a mean.</p>
+  <p><b>Worked numbers.</b> A batch of 8 sentences, 4,096 tokens each, with 4,096 features per token (example values) holds 8 × 4,096 × 4,096 = 134,217,728 numbers. LayerNorm reads all 134,217,728 of them for the mean and again for the variance. RMSNorm reads them once for the mean of squares. For the output softmax over a vocabulary of 32,000 words (an example value), one sentence of 4,096 tokens needs 4,096 × 32,000 = 131,072,000 exp calls.</p>
+  <p><b>Space.</b> The output has the same n × d shape, and the numpy temporaries such as <code>x - x_max</code> are the same size too, so extra memory is O(n·d). The statistics themselves are tiny: one max per row for softmax, a mean and a variance per row for LayerNorm, and one RMS per row for RMSNorm, which is O(n).</p>
+
+  <h2 id="follow">10. Follow-up questions an interviewer may ask</h2>
+  <div class="box" id="fu-tabs">
+    <div class="tabbar"><button class="on" data-t="0">Pre-norm or post-norm</button><button data-t="1">The final norm</button><button data-t="2">QK-norm</button><button data-t="3">Norms after the sublayer</button><button data-t="4">float16 overflow</button></div>
+    <div class="tabpane on"><p>A transformer block has a <b>residual path</b>: the block's input is added back to its output, so information can skip the block. <b>Post-norm</b> was the original design. It applies the norm after that addition, so the residual path itself keeps getting rescaled. <b>Pre-norm</b> applies the norm to the block's input only, and leaves the residual path untouched.</p><p>The interview notes say pre-norm keeps a clean residual path and tolerates little or no warmup. <b>Warmup</b> is a period at the start of training where the learning rate is kept small. Post-norm is harder to train when the model is deep.</p></div>
+    <div class="tabpane"><p>In a pre-norm stack, each block normalises only its own input. The residual stream, which is the running sum that flows from block to block, is never normalised itself.</p><p>So a pre-norm model needs one final norm before the <b>LM head</b>, the last layer that turns each token's vector into a logit for every word in the vocabulary.</p></div>
+    <div class="tabpane"><p>Attention compares two vectors per pair of tokens, a <b>query</b> and a <b>key</b>, with a dot product. A dot product multiplies matching entries and adds them up. If the query and key vectors grow during training, those attention logits grow too, and softmax becomes extremely peaked.</p><p><b>QK-norm</b> normalises the query and key vectors before the dot product, which tames that growth.</p></div>
+    <div class="tabpane"><p>The interview notes mention that some recent open models place norms after the sublayer as well as before it, or instead of before it. A <b>sublayer</b> is one part of a block, such as attention or the feed-forward network. The question tests whether you can explain what each placement normalises: the input to the sublayer, its output, or the residual sum.</p></div>
+    <div class="tabpane"><p><b>float16</b> stores numbers in 16 bits instead of 64. Its largest value is 65,504. In numpy, float16 exp(11) is 59,872, which fits, while exp(11.1) is already <code>inf</code>. Squares overflow too: 256 × 256 = 65,536 becomes <code>inf</code> in float16, so RMSNorm's mean of squares breaks as soon as one feature reaches 256.</p><p>That is why norms and softmax usually run in float32 even in <b>mixed-precision training</b>, where most other maths runs in 16-bit numbers to save memory and time. Ask yourself where float16 overflows first in each function on this page.</p></div>
+  </div>
+
+  <h2 id="quiz">11. Check yourself <span class="score" id="mcq-score"></span></h2>
+  <div id="mcq" data-activity></div>
+
+  <h2>Summary</h2>
+  <ul>
+    <li>Softmax subtracts each row's max first. The answer is exactly the same, and the largest exponent becomes exp(0) = 1.</li>
+    <li>Log-softmax is computed as (x − max) − log(sum(exp(x − max))), so no probability is ever logged.</li>
+    <li>LayerNorm subtracts the mean, divides by sqrt(biased variance + eps), then applies gamma and beta, all along the last axis.</li>
+    <li>RMSNorm skips the mean and beta. It divides by sqrt(mean(x²) + eps) and multiplies by gamma.</li>
+    <li>Normalising over the batch or time axis makes outputs depend on other examples, and in a left-to-right model it leaks future tokens.</li>
+  </ul>
+</div>
+</div>
+
+<script id="py-ref" type="text/plain">
+from __future__ import annotations
+
+import numpy as np
+
+
+def softmax(x: np.ndarray, axis: int = -1) -> np.ndarray:
+    x_max = np.max(x, axis=axis, keepdims=True)
+    e = np.exp(x - x_max)  # largest exponent is exp(0) = 1: cannot overflow
+    return e / np.sum(e, axis=axis, keepdims=True)
+
+
+def log_softmax(x: np.ndarray, axis: int = -1) -> np.ndarray:
+    x_max = np.max(x, axis=axis, keepdims=True)
+    shifted = x - x_max
+    # log-sum-exp trick: logsumexp(x) = max + log(sum(exp(x - max)))
+    return shifted - np.log(np.sum(np.exp(shifted), axis=axis, keepdims=True))
+
+
+def layer_norm(
+    x: np.ndarray, gamma: np.ndarray, beta: np.ndarray, eps: float = 1e-5
+) -> np.ndarray:
+    mean = x.mean(axis=-1, keepdims=True)
+    var = x.var(axis=-1, keepdims=True)  # biased (ddof=0), matches PyTorch
+    return (x - mean) / np.sqrt(var + eps) * gamma + beta
+
+
+def rms_norm(x: np.ndarray, gamma: np.ndarray, eps: float = 1e-6) -> np.ndarray:
+    rms = np.sqrt(np.mean(x * x, axis=-1, keepdims=True) + eps)
+    return x / rms * gamma
+</script>
+<script id="py-starter" type="text/plain">
+from __future__ import annotations
+import numpy as np
+
+
+def softmax(x: np.ndarray, axis: int = -1) -> np.ndarray:
+    """Probabilities along `axis`. Must not overflow for logits like 1e4."""
+    # your code here
+
+
+def log_softmax(x: np.ndarray, axis: int = -1) -> np.ndarray:
+    """log(softmax(x)) computed directly, never as np.log(softmax(x))."""
+    # your code here
+
+
+def layer_norm(
+    x: np.ndarray, gamma: np.ndarray, beta: np.ndarray, eps: float = 1e-5
+) -> np.ndarray:
+    """Normalize over the LAST axis (biased variance), then scale and shift:
+    y = (x - mean) / sqrt(var + eps) * gamma + beta"""
+    # your code here
+
+
+def rms_norm(x: np.ndarray, gamma: np.ndarray, eps: float = 1e-6) -> np.ndarray:
+    """Llama-style, no mean subtraction, no beta:
+    y = x / sqrt(mean(x^2) + eps) * gamma"""
+    # your code here
+</script>
+<script id="py-harness" type="text/plain">
+import json, numpy as np
+def _run_tests(ns):
+    def _wrap(name):
+        f = ns.get(name)
+        if f is None:
+            def missing(*a, **k):
+                raise NameError(f"There is no function called {name}.")
+            return missing
+        def g(*a, **k):
+            r = f(*a, **k)
+            if r is None:
+                raise ValueError(f"{name} returned nothing (None). Its body is probably still empty, or it is missing a return line.")
+            return r
+        return g
+    softmax, log_softmax = _wrap("softmax"), _wrap("log_softmax")
+    layer_norm, rms_norm = _wrap("layer_norm"), _wrap("rms_norm")
+    rng = np.random.default_rng(0)
+    m = rng.normal(size=(4, 10))
+    y = rng.normal(size=(3, 5))
+    d = 64
+    x = rng.normal(loc=5.0, scale=3.0, size=(8, d))
+    ones, zeros = np.ones(d), np.zeros(d)
+    def t1():
+        s = softmax(np.array([1e4, 1e4 + 1, 1e4 + 2]))
+        assert np.all(np.isfinite(s)) and np.isclose(s.sum(), 1.0)
+    def t2():
+        assert np.allclose(softmax(np.array([1e4, 1e4 + 1, 1e4 + 2])), softmax(np.array([0.0, 1.0, 2.0])))
+    def t3():
+        s = softmax(np.array([-1e4, -1e4 + 1]))
+        assert np.all(np.isfinite(s)) and np.isclose(s.sum(), 1.0)
+    def t4():
+        assert np.allclose(softmax(np.array([0.0, np.log(3.0)])), [0.25, 0.75])
+    def t5():
+        assert np.allclose(softmax(m).sum(axis=-1), 1.0)
+    def t6():
+        ls = log_softmax(np.array([0.0, -2000.0]))
+        assert np.all(np.isfinite(ls)) and np.isclose(ls[1], -2000.0, atol=1e-6)
+    def t7():
+        with np.errstate(divide="ignore"):
+            naive = np.log(softmax(np.array([0.0, -2000.0])))
+        assert np.isinf(naive[1])
+    def t8():
+        assert np.allclose(log_softmax(y), np.log(softmax(y)))
+    def t9():
+        assert np.allclose(np.exp(log_softmax(y)).sum(axis=-1), 1.0)
+    def t10():
+        assert np.allclose(layer_norm(x, ones, zeros).mean(axis=-1), 0.0, atol=1e-7)
+    def t11():
+        assert np.allclose(layer_norm(x, ones, zeros).var(axis=-1), 1.0, atol=1e-3)
+    def t12():
+        assert np.allclose(layer_norm(x, 2 * ones, 3 * ones), 2 * layer_norm(x, ones, zeros) + 3)
+    def t13():
+        assert np.allclose(layer_norm(4.0 * x + 7.0, ones, zeros), layer_norm(x, ones, zeros), atol=1e-6)
+    def t14():
+        ln3 = layer_norm(np.array([1.0, 2.0, 3.0]), np.ones(3), np.zeros(3), eps=0.0)
+        assert np.allclose(ln3, [-np.sqrt(1.5), 0.0, np.sqrt(1.5)])
+    def t15():
+        r4 = rms_norm(np.array([2.0, -2.0, 2.0, -2.0]), np.array([1.0, 2.0, 3.0, 4.0]), eps=0.0)
+        assert np.allclose(r4, [1.0, -2.0, 3.0, -4.0])
+    def t16():
+        r = rms_norm(x, np.ones(d))
+        assert np.allclose(np.sqrt(np.mean(r**2, axis=-1)), 1.0, atol=1e-3)
+    def t17():
+        assert np.allclose(rms_norm(5.0 * x, np.ones(d)), rms_norm(x, np.ones(d)), atol=1e-6)
+    def t18():
+        assert not np.allclose(rms_norm(x + 10.0, np.ones(d)), rms_norm(x, np.ones(d)), atol=1e-2)
+    def t20():
+        # added by the lesson page: a row with tiny variance shows where eps sits
+        ln = layer_norm(np.array([0.0, 0.001]), np.ones(2), np.zeros(2))
+        assert np.allclose(ln, np.array([-0.0005, 0.0005]) / np.sqrt(2.5e-7 + 1e-5))
+    def t19():
+        xc = x - x.mean(axis=-1, keepdims=True)
+        assert np.allclose(rms_norm(xc, np.ones(d)), layer_norm(xc, np.ones(d), zeros), atol=1e-4)
+    tests = [
+        (t1, "softmax of huge logits [10000, 10001, 10002]", "every output is a real number (no inf or nan) and they add up to 1"),
+        (t2, "softmax ignores a shift", "softmax([10000, 10001, 10002]) equals softmax([0, 1, 2])"),
+        (t3, "softmax of very negative logits [-10000, -9999]", "every output is a real number and they add up to 1"),
+        (t4, "softmax worked by hand", "softmax([0, log 3]) = [0.25, 0.75]"),
+        (t5, "softmax works row by row", "each row of a 4 x 10 matrix adds up to 1 on its own"),
+        (t6, "log_softmax of [0, -2000]", "the outputs are real numbers and the second one is -2000"),
+        (t7, "the naive log(softmax(x)) really does break", "log(softmax([0, -2000])) gives minus infinity for the second number"),
+        (t8, "log_softmax agrees with log(softmax) on ordinary numbers", "the two match on a 3 x 5 matrix of small random numbers"),
+        (t9, "log_softmax turns back into probabilities", "exp(log_softmax(y)) adds up to 1 on each row"),
+        (t10, "layer_norm output has mean 0", "every row of the output averages to 0"),
+        (t11, "layer_norm output has variance 1", "every row of the output has variance about 1"),
+        (t12, "layer_norm uses gamma and beta", "with gamma = 2 and beta = 3 the output is 2 x (plain output) + 3"),
+        (t13, "layer_norm ignores shift and scale of the input", "layer_norm(4x + 7) equals layer_norm(x)"),
+        (t14, "layer_norm worked by hand", "[1, 2, 3] becomes [-1.2247, 0, 1.2247] (biased variance 2/3)"),
+        (t15, "rms_norm worked by hand", "[2, -2, 2, -2] with gamma [1, 2, 3, 4] becomes [1, -2, 3, -4]"),
+        (t16, "rms_norm output has RMS 1", "the root-mean-square of every output row is about 1"),
+        (t17, "rms_norm ignores scale", "rms_norm(5x) equals rms_norm(x)"),
+        (t18, "rms_norm does NOT ignore a shift", "rms_norm(x + 10) is different from rms_norm(x)"),
+        (t19, "rms_norm equals layer_norm on zero-mean rows", "after subtracting each row's mean, the two give the same output"),
+        (t20, "layer_norm puts eps inside the square root", "[0, 0.001] becomes [-0.156174, 0.156174], which needs sqrt(var + eps)"),
+    ]
+    res = []
+    for fn, name, expect in tests:
+        extra = fn is t20
+        try:
+            with np.errstate(all="ignore"):
+                fn()
+            res.append({"name": name, "ok": True, "expect": expect, "why": "", "extra": extra})
+        except AssertionError:
+            res.append({"name": name, "ok": False, "expect": expect, "why": "The check did not hold, so the numbers your code returned are not the expected ones.", "extra": extra})
+        except Exception as e:
+            msg = str(e) if isinstance(e, (ValueError, NameError)) and ("returned nothing" in str(e) or "no function called" in str(e)) else f"{type(e).__name__}: {e}"
+            res.append({"name": name, "ok": False, "expect": expect, "why": "Your code raised an error: " + msg, "extra": extra})
+    return json.dumps(res)
+</script>
+<script>
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const SPEEDS={slow:4200,normal:2600,fast:1300,test:120};
+function makeWidget(id,title,W,H,slides){
+  const root=document.getElementById(id); root.className='wrap';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next, press Play, or use the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work"></div></div><div class="caption"></div>
+   <footer><button class="restart">&#8635; Start again</button>
+   <span class="mid"><button class="play">&#9654; Play</button><select class="speed" aria-label="speed"><option value="slow">Slow</option><option value="normal" selected>Normal</option><option value="fast">Fast</option></select><span class="counter"></span></span>
+   <span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0,last=-1,timer=null;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    const fwd=cur===last+1&&last>=0; const prev=fwd?slides[last].st:null;
+    const body=typeof s.svg==='function'?s.svg(prev):s.svg;
+    q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${body.replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`;
+    q('.work').innerHTML=s.panel||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1;last=cur;
+    if(cur===slides.length-1&&timer)stop()}
+  function stop(){clearInterval(timer);timer=null;q('.play').innerHTML='&#9654; Play'}
+  function play(){if(timer){stop();return} if(cur===slides.length-1)show(0);
+    q('.play').innerHTML='&#10074;&#10074; Pause';timer=setInterval(()=>{if(cur<slides.length-1)show(cur+1);else stop()},SPEEDS[q('.speed').value]||2600)}
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1),play,root};
+  q('.next').onclick=()=>{ACTIVE.w=api;show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;show(cur-1)};
+  q('.restart').onclick=()=>{stop();last=-1;show(0)};q('.play').onclick=()=>{ACTIVE.w=api;play()};
+  q('.speed').onchange=()=>{if(timer){stop();play()}};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0);root._api=api;return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+function builder(){const S={};const out=[];return {S,out,snap(caption,hot,panel){out.push({S:JSON.parse(JSON.stringify(S)),caption,hot:new Set(hot||[]),panel})}}}
+function arrow(x1,y1,x2,y2,hot,dash){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.4:1.3}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+// motion helpers: a group that slides in from an offset, and a rect whose width/height grows from an old value
+function moveFrom(dx,dy,inner){if(!dx&&!dy)return `<g>${inner}</g>`;return `<g>${inner}<animateTransform attributeName="transform" type="translate" from="${dx} ${dy}" to="0 0" dur="0.75s" fill="freeze" calcMode="spline" keySplines="0.3 0 0.2 1" keyTimes="0;1"/></g>`}
+function growRect(x,y,w,h,fill,from,extra=''){let a='';if(from){for(const k of Object.keys(from)){const v={x,y,width:w,height:h}[k];if(from[k]!==v)a+=`<animate attributeName="${k}" from="${from[k]}" to="${v}" dur="0.7s" fill="freeze" calcMode="spline" keySplines="0.3 0 0.2 1" keyTimes="0;1"/>`}}
+  return `<rect x="${x}" y="${y}" width="${Math.max(0,w)}" height="${Math.max(0,h)}" fill="${fill}" ${extra}>${a}</rect>`}
+function codeBlock(label,lines,hl){const H=new Set([].concat(hl===undefined?[]:hl));
+  return `<div class="codelabel">${label}</div><pre>${lines.map((l,i)=>`<span class="ln${H.has(i)?' hl':''}">${esc(l.replace(/(\S) {2,}#/,'$1  #'))||' '}</span>`).join('')}</pre>`}
+function fx(v,d=6){if(typeof v==='string')return v;if(Number.isNaN(v))return 'nan';if(v===Infinity)return 'inf';if(v===-Infinity)return '-inf';
+  if(v!==0&&Math.abs(v)<1e-4)return v.toExponential(3);const s=v.toFixed(d);return String(parseFloat(s))}
+function arith(lines,hot){const H=new Set(hot||[]);return `<h3>The arithmetic</h3>`+lines.map((t,i)=>`<div class="f${H.has(i)?' hot fade-in':''}">${t}</div>`).join('')}
+
+
+/* ================= row-of-cells renderer used by the walkthroughs ================= */
+// cfg: {x0,cw,gap,ch,rows:[{k,label,y,bar:'prob'|'signed',range,from:[keys]}]}
+function rowsSVG(cfg,st,hot,prev,dig){
+  let g='';const ch=cfg.ch||40;const X=i=>cfg.x0+i*(cfg.cw+cfg.gap);
+  cfg.rows.forEach(r=>{const vals=st.v[r.k];if(!vals)return;
+    const lab=(st.lab&&st.lab[r.k])||r.label;
+    lab.split('|').forEach((t,j,a)=>{g+=`<text x="${cfg.x0-10}" y="${r.y+ch/2+4+(j-(a.length-1)/2)*14}" text-anchor="end" font-size="${j?11:12}" font-weight="${j?400:600}" fill="${j?'#666':'#333'}">${esc(t)}</text>`});
+    vals.forEach((v,i)=>{if(v===null||v===undefined)return;const x=X(i),y=r.y;
+      const bad=(typeof v==='string')?/inf|nan|0 \(/.test(v):!isFinite(v);const ht=hot.has(r.k+i)||hot.has(r.k);
+      const fill=bad?'#ffebee':(ht?'#ffc9de':'#f5f3ff'),stroke=bad?'#e53935':(ht?'#e91e63':'#9c8fe0');
+      let inner=`<rect x="${x}" y="${y}" width="${cfg.cw}" height="${ch}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${ht||bad?2:1.1}"/>`;
+      const pv=prev&&prev.v[r.k]?prev.v[r.k][i]:undefined;const had=pv!==undefined&&pv!==null;
+      if(r.bar&&typeof v==='number'&&isFinite(v)){
+        if(r.bar==='prob'){const f=Math.max(0,Math.min(1,v/r.range));const pf=had&&typeof pv==='number'&&isFinite(pv)?Math.max(0,Math.min(1,pv/r.range)):0;
+          inner+=growRect(x+4,y+ch-9,(cfg.cw-8)*f,5,ht?'#e91e63':'#7e57c2',prev?{width:(cfg.cw-8)*pf}:null,'rx="2"')}
+        else{const cx=x+cfg.cw/2,half=(cfg.cw-8)/2;const f=Math.max(-1,Math.min(1,v/r.range));const pf=had&&typeof pv==='number'&&isFinite(pv)?Math.max(-1,Math.min(1,pv/r.range)):0;
+          const w=Math.abs(f)*half,x1=f<0?cx-w:cx,pw=Math.abs(pf)*half,px=pf<0?cx-pw:cx;
+          inner+=`<line x1="${cx}" x2="${cx}" y1="${y+ch-12}" y2="${y+ch-2}" stroke="#bbb"/>`+growRect(x1,y+ch-9,w,5,f<0?'#26a69a':(ht?'#e91e63':'#7e57c2'),prev?{width:pw,x:px}:null,'rx="2"')}}
+      inner+=`<text x="${x+cfg.cw/2}" y="${y+(r.bar?ch/2+1:ch/2+5)}" text-anchor="middle" font-family="Menlo,monospace" font-size="${cfg.fs||12}" font-weight="600" fill="${bad?'#b71c1c':'#222'}">${esc(typeof v==='string'?v:fx(v,dig&&dig[r.k]!==undefined?dig[r.k]:6))}</text>`;
+      let dy=0;if(prev&&!had&&r.from){for(const fk of r.from){const fr=cfg.rows.find(z=>z.k===fk);if(st.v[fk]&&st.v[fk][i]!==null&&st.v[fk][i]!==undefined){dy=fr.y-r.y;break}}}
+      g+=dy?moveFrom(0,dy,inner):`<g class="${prev&&had&&pv!==v?'pop':''}">${inner}</g>`});
+  });return g}
+function statCell(x,y,w,label,val,hot,prevHad,flyFrom){const ch=40;
+  let inner=`<rect x="${x}" y="${y}" width="${w}" height="${ch}" rx="6" fill="${hot?'#ffc9de':'#fff8e6'}" stroke="${hot?'#e91e63':'#e0b64a'}" stroke-width="${hot?2:1.1}"/><text x="${x+w/2}" y="${y+15}" text-anchor="middle" font-size="10.5" fill="#6b5200">${esc(label)}</text><text x="${x+w/2}" y="${y+32}" text-anchor="middle" font-family="Menlo,monospace" font-size="12.5" font-weight="700">${esc(val)}</text>`;
+  let g=`<g class="${hot&&!prevHad?'pop':''}">${inner}</g>`;
+  if(flyFrom&&!prevHad)flyFrom.forEach(([fx_,fy,t])=>{g+=`<g opacity="0"><text x="${x+w/2}" y="${y+32}" text-anchor="middle" font-family="Menlo,monospace" font-size="12" font-weight="700" fill="#e91e63">${esc(t)}</text><animateTransform attributeName="transform" type="translate" from="${fx_-(x+w/2)} ${fy-(y+32)}" to="0 0" dur="0.8s" fill="freeze"/><animate attributeName="opacity" values="1;1;0" keyTimes="0;0.8;1" dur="1s" fill="freeze"/></g>`});
+  return g}
+const P=(h,body)=>`<h3>${h}</h3>${body}`;
+
+/* ================= W1: stable softmax ================= */
+(function(){
+  const CODE=['def softmax(x: np.ndarray, axis: int = -1) -> np.ndarray:','    x_max = np.max(x, axis=axis, keepdims=True)','    e = np.exp(x - x_max)  # largest exponent is exp(0) = 1: cannot overflow','    return e / np.sum(e, axis=axis, keepdims=True)'];
+  const NAIVE=['# what a naive version would do','e = np.exp(x)','return e / np.sum(e)'];
+  const cfg={x0:140,cw:92,gap:10,rows:[{k:'x',label:'Input x|logits',y:30},{k:'sh',label:'x − max',y:100,from:['x']},{k:'e',label:'exp(x − max)',y:170,bar:'prob',range:1,from:['sh','x']},{k:'p',label:'p = e ÷ sum|probabilities',y:310,bar:'prob',range:1,from:['e']}]};
+  const x=[10000,10001,10002],mx=Math.max(...x),sh=x.map(v=>v-mx),e=sh.map(Math.exp),sum=e.reduce((a,b)=>a+b,0),p=e.map(v=>v/sum);
+  const b=builder(),S=b.S;S.v={x:x.slice()};S.lab={};S.max=null;S.sum=null;
+  const svg=(st,hot)=>prev=>{let g=rowsSVG(cfg,st,hot,prev,{x:0});
+    if(st.max!==null)g+=statCell(452,30,62,'max',fx(st.max),hot.has('max'),prev&&prev.max!==null,[[140+2*102+46,62,fx(st.max)]]);
+    if(st.sum!==null){g+=statCell(242,240,92,'sum of e',fx(st.sum),hot.has('sum'),prev&&prev.sum!==null,[0,1,2].map(i=>[140+i*102+46,202,fx(e[i])]))}
+    if(hot.has('arrow'))g+=arrow(483,72,440,112,true);
+    return g};
+  const snap=(c,h,pn)=>b.snap(c,h,pn);
+  snap(`Three logits arrive: 10,000, 10,001 and 10,002. These are the exact values of the file's first softmax test.`,['x'],
+    codeBlock('Reference solution',CODE,0)+arith(['x = [10000, 10001, 10002]','Goal: three probabilities that add up to 1.']));
+  S.v.e=['inf','inf','inf'];S.lab.e='exp(x), naive';
+  snap(`A naive version takes exp of each logit straight away. exp(10,000) is about 8.8 × 10<sup>4342</sup>, far above the float limit, so all three become <b>inf</b>.`,['e'],
+    codeBlock('Naive version (do not do this)',NAIVE,1)+arith(['exp(10000) ≈ 8.8 × 10^4342','largest float64 ≈ 1.8 × 10^308 = exp(709.78)','10000 > 709.78, so exp(10000) is stored as inf'],[0,1,2]));
+  S.v.p=['nan','nan','nan'];S.lab.p='naive result';
+  snap(`The naive version then divides inf by inf + inf + inf. The answer is <b>nan</b>, "not a number", and every probability is lost.`,['p'],
+    codeBlock('Naive version (do not do this)',NAIVE,2)+arith(['sum = inf + inf + inf = inf','inf ÷ inf = nan','nan in any later sum or product gives nan again'],[1]));
+  delete S.v.e;delete S.v.p;S.lab={};S.max=mx;
+  snap(`Now the reference solution. Its first line finds the largest logit in the row, 10,002. The value moves into the <b>max</b> box.`,['max'],
+    codeBlock('Reference solution',CODE,1)+arith(['max(10000, 10001, 10002) = 10002']));
+  S.v.sh=[null,null,null];
+  for(let i=0;i<3;i++){S.v.sh[i]=sh[i];
+    snap(`Subtract the max from logit ${i+1}: ${x[i]} − ${mx} = <b>${sh[i]}</b>.${i===2?' The largest logit always becomes 0.':''}`,['sh'+i,...(i===0?['arrow']:[])],
+      codeBlock('Reference solution',CODE,2)+arith(sh.slice(0,i+1).map((v,j)=>`${x[j]} − ${mx} = ${v}`),[i]))}
+  S.v.e=[null,null,null];const ef=['exp(−2) = 1 ÷ exp(2) = 1 ÷ 7.389056 = 0.135335','exp(−1) = 1 ÷ exp(1) = 1 ÷ 2.718282 = 0.367879','exp(0) = 1'];
+  for(let i=0;i<3;i++){S.v.e[i]=e[i];
+    snap(`Take exp of the shifted value ${sh[i]}: exp(${sh[i]}) = <b>${fx(e[i])}</b>. The pink bar shows its size against 1.${i===2?' No exponent here is above 0, so nothing can overflow.':''}`,['e'+i],
+      codeBlock('Reference solution',CODE,2)+arith(ef.slice(0,i+1),[i]))}
+  S.sum=sum;
+  snap(`Add the three exp values: 0.135335 + 0.367879 + 1 = <b>${fx(sum)}</b>.`,['sum'],
+    codeBlock('Reference solution',CODE,3)+arith(ef.concat([`sum = 0.135335 + 0.367879 + 1 = ${fx(sum)}`]),[3]));
+  S.v.p=[null,null,null];
+  for(let i=0;i<3;i++){S.v.p[i]=p[i];
+    snap(`Divide exp value ${i+1} by the sum: ${fx(e[i])} ÷ ${fx(sum)} = <b>${fx(p[i])}</b>.`,['p'+i],
+      codeBlock('Reference solution',CODE,3)+arith([`sum = ${fx(sum)}`,...p.slice(0,i+1).map((v,j)=>`p${j+1} = ${fx(e[j])} ÷ ${fx(sum)} = ${fx(v)}`)],[i+1]))}
+  const e0=[0,1,2].map(Math.exp),s0=e0.reduce((a,c)=>a+c,0);
+  snap(`Check: the probabilities add up to 1. softmax([0, 1, 2]) gives the same three numbers, which is exactly what the file's second test checks.`,['p'],
+    codeBlock('Reference solution',CODE,3)+arith([`${fx(p[0])} + ${fx(p[1])} + ${fx(p[2])} = ${fx(p[0]+p[1]+p[2])}`,`softmax([0,1,2]): exp = [1, ${fx(e0[1])}, ${fx(e0[2])}], sum = ${fx(s0)}`,`→ [${e0.map(v=>fx(v/s0)).join(', ')}] (the same)`,'why: exp(x − c) = exp(x) ÷ exp(c), and exp(c) cancels'],[0,2]));
+  makeWidget('w-sm','Stable softmax on [10000, 10001, 10002]',520,370,b.out.map(s=>({st:s.S,svg:svg(s.S,s.hot),caption:s.caption,panel:s.panel})));
+})();
+
+/* ================= W2: log-softmax ================= */
+(function(){
+  const CODE=['def log_softmax(x: np.ndarray, axis: int = -1) -> np.ndarray:','    x_max = np.max(x, axis=axis, keepdims=True)','    shifted = x - x_max','    # log-sum-exp trick: logsumexp(x) = max + log(sum(exp(x - max)))','    return shifted - np.log(np.sum(np.exp(shifted), axis=axis, keepdims=True))'];
+  const NAIVE=['# the naive path (do not do this)','p = softmax(x)','return np.log(p)'];
+  const cfg={x0:140,cw:92,gap:10,rows:[{k:'x',label:'Input x|example logits',y:30},{k:'np',label:'softmax(x)|naive path',y:100,bar:'prob',range:1,from:['x']},{k:'nl',label:'log of that|naive path',y:170,from:['np']},
+    {k:'sh',label:'shifted = x − max',y:100,from:['x']},{k:'e',label:'exp(shifted)',y:170,bar:'prob',range:1,from:['sh']},{k:'o',label:'shifted − log(sum)|the answer',y:310,from:['sh']}]};
+  const x=[2,1,-800],mx=2,sh=x.map(v=>v-mx),e=sh.map(Math.exp),sum=e.reduce((a,b)=>a+b,0),ls=Math.log(sum),out=sh.map(v=>v-ls);
+  const pn=x.map(v=>Math.exp(v-mx)/sum);
+  const b=builder(),S=b.S;S.v={x:x.slice()};S.max=null;S.sum=null;S.lse=null;
+  const svg=(st,hot)=>prev=>{let g=rowsSVG(cfg,st,hot,prev,{x:0});
+    if(st.max!==null)g+=statCell(452,30,62,'max',fx(st.max),hot.has('max'),prev&&prev.max!==null,[[140+46,62,'2']]);
+    if(st.sum!==null)g+=statCell(140,240,92,'sum of exp',fx(st.sum),hot.has('sum'),prev&&prev.sum!==null,[0,1,2].map(i=>[140+i*102+46,202,fx(e[i])]));
+    if(st.lse!==null){g+=statCell(282,240,112,'log(sum)',fx(st.lse),hot.has('lse'),prev&&prev.lse!==null);g+=arrow(232,260,280,260,hot.has('lse'))}
+    return g};
+  b.snap(`Three example logits: 2, 1 and −800. We want the log of each one's softmax probability.`,['x'],codeBlock('Reference solution',CODE,0)+arith(['x = [2, 1, −800]']));
+  S.v.np=pn.map((v,i)=>i===2?'0 (lost)':v);
+  b.snap(`The naive path computes softmax first. The third probability should be about exp(−802) ÷ 1.367879, which is far below the smallest float, so it is stored as exactly <b>0</b>.`,['np'],
+    codeBlock('Naive path',NAIVE,1)+arith([`p = [${fx(pn[0])}, ${fx(pn[1])}, exp(−802) ÷ 1.367879]`,'smallest positive float64 ≈ 4.9 × 10^−324 ≈ exp(−744.4)','−802 is below −744.4, so the third p is stored as 0'],[1,2]));
+  S.v.nl=[Math.log(pn[0]),Math.log(pn[1]),'-inf'];
+  b.snap(`Then it takes the log. The first two are fine, but log(0) is <b>minus infinity</b>. The true answer, about −802.3, is lost.`,['nl'],
+    codeBlock('Naive path',NAIVE,2)+arith([`log(${fx(pn[0])}) = ${fx(Math.log(pn[0]))}`,`log(${fx(pn[1])}) = ${fx(Math.log(pn[1]))}`,'log(0) = −inf'],[2]));
+  delete S.v.np;delete S.v.nl;S.max=mx;
+  b.snap(`The reference solution starts like softmax: it finds the largest logit, <b>2</b>.`,['max'],codeBlock('Reference solution',CODE,1)+arith(['max(2, 1, −800) = 2']));
+  S.v.sh=sh.slice();
+  b.snap(`It subtracts the max from every logit: 2 − 2 = 0, 1 − 2 = −1 and −800 − 2 = <b>−802</b>. These shifted values are kept, because the answer is built from them.`,['sh'],
+    codeBlock('Reference solution',CODE,2)+arith(['2 − 2 = 0','1 − 2 = −1','−800 − 2 = −802'],[0,1,2]));
+  S.v.e=e.slice();
+  b.snap(`It takes exp of the shifted values: 1, 0.367879 and 0. exp(−802) still underflows to 0, but here that does no harm, because this value is only added to a sum.`,['e'],
+    codeBlock('Reference solution',CODE,4)+arith(['exp(0) = 1','exp(−1) = 0.367879','exp(−802) → 0 (too small, only added below)'],[0,1,2]));
+  S.sum=sum;
+  b.snap(`Add them: 1 + 0.367879 + 0 = <b>${fx(sum)}</b>. The sum is at least 1, because the max always contributes exp(0) = 1. So the sum can never be 0.`,['sum'],
+    codeBlock('Reference solution',CODE,4)+arith([`1 + 0.367879 + 0 = ${fx(sum)}`,'the max contributes exp(0) = 1, so the sum is ≥ 1'],[0]));
+  S.lse=ls;
+  b.snap(`Take the log of the sum: log(${fx(sum)}) = <b>${fx(ls)}</b>. This log is safe, because its input is at least 1.`,['lse'],
+    codeBlock('Reference solution',CODE,4)+arith([`log(${fx(sum)}) = ${fx(ls)}`],[0]));
+  S.v.o=[null,null,null];
+  for(let i=0;i<3;i++){S.v.o[i]=out[i];
+    b.snap(`Answer ${i+1} = shifted value minus log(sum): ${fx(sh[i])} − ${fx(ls)} = <b>${fx(out[i])}</b>.${i===2?' This one is finite, where the naive path gave minus infinity.':''}`,['o'+i],
+      codeBlock('Reference solution',CODE,4)+arith(out.slice(0,i+1).map((v,j)=>`${fx(sh[j])} − ${fx(ls)} = ${fx(v)}`),[i]))}
+  b.snap(`The name "log-sum-exp": max + log(sum) = 2 + ${fx(ls)} = ${fx(mx+ls)}, and every answer is the logit minus that number. The first two answers match the naive path exactly. Only the third differs, and only the fused version got it right.`,['o'],
+    codeBlock('Reference solution',CODE,3)+`<h3>Naive against fused</h3><table><tr><th>logit</th><th>naive log(softmax)</th><th>log_softmax</th></tr>${x.map((v,i)=>`<tr${i===2?' class="hot"':''}><td>${v}</td><td class="num">${i===2?'−inf':fx(Math.log(pn[i]))}</td><td class="num">${fx(out[i])}</td></tr>`).join('')}</table>`+arith([`logsumexp(x) = 2 + ${fx(ls)} = ${fx(mx+ls)}`,`−800 − ${fx(mx+ls)} = ${fx(-800-mx-ls)}`],[1]));
+  makeWidget('w-ls','Log-softmax on [2, 1, −800]',520,370,b.out.map(s=>({st:s.S,svg:svg(s.S,s.hot),caption:s.caption,panel:s.panel})));
+})();
+
+/* ================= W3: LayerNorm ================= */
+(function(){
+  const CODE=['def layer_norm(','    x: np.ndarray, gamma: np.ndarray, beta: np.ndarray, eps: float = 1e-5',') -> np.ndarray:','    mean = x.mean(axis=-1, keepdims=True)','    var = x.var(axis=-1, keepdims=True)  # biased (ddof=0), matches PyTorch','    return (x - mean) / np.sqrt(var + eps) * gamma + beta'];
+  const cfg={x0:160,cw:80,gap:8,rows:[{k:'x',label:'Input x|one token',y:30},{k:'d',label:'x − mean',y:92,from:['x']},{k:'sq',label:'(x − mean)²',y:154,from:['d']},
+    {k:'z',label:'z = (x − mean) ÷ σ',y:216,bar:'signed',range:2,from:['d']},{k:'zg',label:'z × gamma|gamma = 1, 1, 2, 0.5',y:278,bar:'signed',range:2,from:['z']},{k:'y',label:'y = z × gamma + beta|beta = 0, 0, 0, 1',y:340,bar:'signed',range:2,from:['zg']}]};
+  const x=[1,2,3,6],G=[1,1,2,0.5],B=[0,0,0,1],eps=1e-5,mean=x.reduce((a,c)=>a+c,0)/4,d=x.map(v=>v-mean),sq=d.map(v=>v*v),vr=sq.reduce((a,c)=>a+c,0)/4,sd=Math.sqrt(vr+eps),z=d.map(v=>v/sd),zg=z.map((v,i)=>v*G[i]),y=zg.map((v,i)=>v+B[i]);
+  const b=builder(),S=b.S;S.v={x:x.slice()};S.mean=null;S.var=null;S.sd=null;
+  const X=i=>160+i*88+40;
+  const svg=(st,hot)=>prev=>{let g=rowsSVG(cfg,st,hot,prev,{x:0,d:0,sq:0});
+    g+=`<text x="10" y="425" font-size="12" font-weight="600" fill="#333">Row statistics</text>`;
+    if(st.mean!==null)g+=statCell(120,402,96,'mean',fx(st.mean),hot.has('mean'),prev&&prev.mean!==null,x.map((v,i)=>[X(i),62,String(v)]));
+    if(st.var!==null)g+=statCell(226,402,110,'variance (÷ 4)',fx(st.var),hot.has('var'),prev&&prev.var!==null,sq.map((v,i)=>[X(i),186,String(v)]));
+    if(st.sd!==null)g+=statCell(346,402,164,'σ = sqrt(var + eps)',fx(st.sd),hot.has('sd'),prev&&prev.sd!==null);
+    return g};
+  b.snap(`One token with four features: 1, 2, 3 and 6. LayerNorm works on this row by itself.`,['x'],codeBlock('Reference solution',CODE,[0,1,2])+arith(['x = [1, 2, 3, 6]','gamma = [1, 1, 2, 0.5], beta = [0, 0, 0, 1], eps = 0.00001']));
+  S.mean=mean;
+  b.snap(`The first line computes the mean of the row: (1 + 2 + 3 + 6) ÷ 4 = 12 ÷ 4 = <b>3</b>. The four values fly into the mean box.`,['mean'],codeBlock('Reference solution',CODE,3)+arith(['1 + 2 + 3 + 6 = 12','12 ÷ 4 = 3'],[0,1]));
+  S.v.d=d.slice();
+  b.snap(`To get the variance, numpy first measures each value's distance from the mean: 1 − 3, 2 − 3, 3 − 3 and 6 − 3 give <b>−2, −1, 0, 3</b>.`,['d'],codeBlock('Reference solution',CODE,4)+arith(x.map((v,i)=>`${v} − 3 = ${d[i]}`),[0,1,2,3]));
+  S.v.sq=sq.slice();
+  b.snap(`It squares each distance: 4, 1, 0 and 9. Squaring makes every distance positive, so values below and above the mean both count as spread.`,['sq'],codeBlock('Reference solution',CODE,4)+arith(d.map((v,i)=>`(${v})² = ${sq[i]}`),[0,1,2,3]));
+  S.var=vr;
+  b.snap(`The biased variance divides the sum of squares by n = 4: (4 + 1 + 0 + 9) ÷ 4 = 14 ÷ 4 = <b>3.5</b>. The unbiased version would divide by 3 and give 4.666667, which is wrong for this task.`,['var'],
+    codeBlock('Reference solution',CODE,4)+arith(['4 + 1 + 0 + 9 = 14','biased: 14 ÷ 4 = 3.5 (used)','unbiased: 14 ÷ 3 = 4.666667 (not used)'],[1]));
+  S.sd=sd;
+  b.snap(`Add eps inside the square root: sqrt(3.5 + 0.00001) = sqrt(3.50001) = <b>${fx(sd)}</b>. Call this σ.`,['sd'],codeBlock('Reference solution',CODE,5)+arith(['var + eps = 3.5 + 0.00001 = 3.50001',`sqrt(3.50001) = ${fx(sd)}`,'(with eps = 0 it would be sqrt(3.5) = 1.870829)'],[1]));
+  S.v.z=[null,null,null,null];
+  for(let i=0;i<4;i++){S.v.z[i]=z[i];
+    b.snap(`Divide distance ${i+1} by σ: ${d[i]} ÷ ${fx(sd)} = <b>${fx(z[i])}</b>.${i===3?' The bars show each value: green for negative, purple for positive.':''}`,['z'+i],
+      codeBlock('Reference solution',CODE,5)+arith(z.slice(0,i+1).map((v,j)=>`${d[j]} ÷ ${fx(sd)} = ${fx(v)}`),[i]))}
+  const zs=z.map(v=>v*v),zv=zs.reduce((a,c)=>a+c,0)/4;
+  b.snap(`Check the normalised row z. Its mean is 0 and its variance is ${fx(zv)}, just under 1. eps causes the tiny gap, which is why the file's test allows a tolerance of 0.001.`,['z'],
+    codeBlock('Reference solution',CODE,5)+arith([`mean: (${z.map(v=>fx(v)).join(' + ')}) ÷ 4 = 0`,`squares: ${zs.map(v=>fx(v)).join(', ')}`,`variance: ${fx(zs.reduce((a,c)=>a+c,0))} ÷ 4 = ${fx(zv)}`],[2]));
+  S.v.zg=zg.slice();
+  b.snap(`Multiply by gamma, one number per feature. Features 1 and 2 have gamma 1 and stay the same. Feature 3 is 0 × 2 = 0. Feature 4 becomes ${fx(z[3])} × 0.5 = <b>${fx(zg[3])}</b>.`,['zg'],
+    codeBlock('Reference solution',CODE,5)+arith(z.map((v,i)=>`${fx(v)} × ${G[i]} = ${fx(zg[i])}`),[3]));
+  S.v.y=y.slice();
+  b.snap(`Add beta. Only feature 4 has a non-zero beta: ${fx(zg[3])} + 1 = <b>${fx(y[3])}</b>. This is the output: [${y.map(v=>fx(v)).join(', ')}].`,['y'],
+    codeBlock('Reference solution',CODE,5)+arith(zg.map((v,i)=>`${fx(v)} + ${B[i]} = ${fx(y[i])}`),[3]));
+  b.snap(`With a grid of many tokens, <code>axis=-1</code> and <code>keepdims=True</code> repeat all of this for each row separately. Each token gets its own mean and σ, and no token's output depends on another token.`,[],
+    codeBlock('Reference solution',CODE,[3,4,5])+arith(['x shape (tokens, features) → mean shape (tokens, 1)','each row: subtract its own mean, divide by its own σ'],[]));
+  makeWidget('w-ln','LayerNorm on the token [1, 2, 3, 6]',520,450,b.out.map(s=>({st:s.S,svg:svg(s.S,s.hot),caption:s.caption,panel:s.panel})));
+})();
+
+/* ================= W4: RMSNorm ================= */
+(function(){
+  const CODE=['def rms_norm(x: np.ndarray, gamma: np.ndarray, eps: float = 1e-6) -> np.ndarray:','    rms = np.sqrt(np.mean(x * x, axis=-1, keepdims=True) + eps)','    return x / rms * gamma'];
+  const cfg={x0:160,cw:80,gap:8,rows:[{k:'x',label:'Input x',y:30},{k:'sq',label:'x × x',y:92,from:['x']},{k:'n',label:'x ÷ rms',y:216,bar:'signed',range:4.5,from:['x']},{k:'y',label:'RMSNorm output|× gamma = 1, 2, 3, 4',y:278,bar:'signed',range:4.5,from:['n']},{k:'ln',label:'LayerNorm output|same gamma, beta = 0',y:350,bar:'signed',range:4.5,from:['x']}]};
+  const G=[1,2,3,4],eps=1e-6;
+  function calc(x){const sq=x.map(v=>v*v),ms=sq.reduce((a,c)=>a+c,0)/4,r=Math.sqrt(ms+eps),n=x.map(v=>v/r),y=n.map((v,i)=>v*G[i]);
+    const m=x.reduce((a,c)=>a+c,0)/4,vr=x.reduce((a,c)=>a+(c-m)**2,0)/4,ln=x.map((v,i)=>(v-m)/Math.sqrt(vr+1e-5)*G[i]);return {sq,ms,r,n,y,m,vr,ln}}
+  let x=[2,-2,2,-2],c=calc(x);const b=builder(),S=b.S;S.v={x:x.slice()};S.ms=null;S.r=null;S.lab={};
+  const X=i=>160+i*88+40;
+  const svg=(st,hot)=>prev=>{let g=rowsSVG(cfg,st,hot,prev,{x:0,sq:0});
+    if(st.ms!==null)g+=statCell(160,154,150,'mean(x × x)',fx(st.ms),hot.has('ms'),prev&&prev.ms!==null,st.v.sq.map((v,i)=>[X(i),124,String(v)]));
+    if(st.r!==null)g+=statCell(320,154,190,'rms = sqrt(mean + eps)',fx(st.r,7),hot.has('r'),prev&&prev.r!==null);
+    return g};
+  b.snap(`The input from the file's test: 2, −2, 2, −2. RMSNorm never looks at the mean of these numbers.`,['x'],codeBlock('Reference solution',CODE,0)+arith(['x = [2, −2, 2, −2]','gamma = [1, 2, 3, 4], eps = 0.000001']));
+  S.v.sq=c.sq.slice();
+  b.snap(`Square each value with x × x. Negative values become positive: (−2) × (−2) = <b>4</b>, so all four squares are 4.`,['sq'],codeBlock('Reference solution',CODE,1)+arith(['2 × 2 = 4','(−2) × (−2) = 4','2 × 2 = 4','(−2) × (−2) = 4'],[1,3]));
+  S.ms=c.ms;
+  b.snap(`Take the mean of the squares: (4 + 4 + 4 + 4) ÷ 4 = 16 ÷ 4 = <b>4</b>.`,['ms'],codeBlock('Reference solution',CODE,1)+arith(['4 + 4 + 4 + 4 = 16','16 ÷ 4 = 4'],[1]));
+  S.r=c.r;
+  b.snap(`Add eps and take the square root: sqrt(4 + 0.000001) = <b>2.00000025</b>. That is the RMS. With eps = 0, as in the file's test, it would be exactly 2.`,['r'],codeBlock('Reference solution',CODE,1)+arith(['4 + 0.000001 = 4.000001','sqrt(4.000001) = 2.00000025'],[1]));
+  S.v.n=c.n.slice();
+  b.snap(`Divide every value by the RMS: 2 ÷ 2.00000025 = 0.999999875, which shows as 1. The row now has an RMS of 1, but its mean was never touched.`,['n'],codeBlock('Reference solution',CODE,2)+arith(['2 ÷ 2.00000025 = 0.999999875','−2 ÷ 2.00000025 = −0.999999875'],[0,1]));
+  S.v.y=c.y.slice();
+  b.snap(`Multiply by gamma: 1 × 1, −1 × 2, 1 × 3 and −1 × 4 give <b>1, −2, 3, −4</b>, the values the file's test expects.`,['y'],codeBlock('Reference solution',CODE,2)+arith(['0.999999875 × 1 = 0.999999875','−0.999999875 × 2 = −1.99999975','0.999999875 × 3 = 2.999999625','−0.999999875 × 4 = −3.9999995'],[0,1,2,3]));
+  S.v.ln=c.ln.slice();
+  b.snap(`For comparison, LayerNorm on the same input gives the same output. The mean of [2, −2, 2, −2] is already 0, so subtracting it changes nothing. The file's last test checks this on zero-mean rows.`,['ln'],
+    codeBlock('Reference solution',CODE,2)+arith(['LayerNorm mean = (2 − 2 + 2 − 2) ÷ 4 = 0','variance = (4 + 4 + 4 + 4) ÷ 4 = 4','(x − 0) ÷ sqrt(4.00001) × gamma ≈ [1, −2, 3, −4]'],[0]));
+  x=[12,8,12,8];c=calc(x);S.v={x:x.slice(),sq:S.v.sq,n:S.v.n,y:S.v.y,ln:S.v.ln};
+  b.snap(`Now add 10 to every input value: [12, 8, 12, 8]. This is the shift the file's "shift matters" test uses. The rows below still show the old results.`,['x'],codeBlock('Reference solution',CODE,0)+arith(['x + 10 = [12, 8, 12, 8]']));
+  S.v.sq=c.sq.slice();S.ms=c.ms;S.r=c.r;
+  b.snap(`RMSNorm recomputes: the squares are 144, 64, 144, 64, their mean is 416 ÷ 4 = <b>104</b>, and the RMS is sqrt(104.000001) = 10.198039.`,['sq','ms','r'],
+    codeBlock('Reference solution',CODE,1)+arith(['12 × 12 = 144, 8 × 8 = 64','(144 + 64 + 144 + 64) ÷ 4 = 416 ÷ 4 = 104','sqrt(104 + 0.000001) = 10.198039'],[1,2]));
+  S.v.n=c.n.slice();S.v.y=c.y.slice();
+  b.snap(`Its output changes completely: [${c.y.map(v=>fx(v)).join(', ')}]. RMSNorm ignores a change of scale but not a shift.`,['n','y'],
+    codeBlock('Reference solution',CODE,2)+arith([`12 ÷ 10.198039 = ${fx(12/c.r)}, 8 ÷ 10.198039 = ${fx(8/c.r)}`,`× gamma → ${c.y.map(v=>fx(v)).join(', ')}`],[1]));
+  S.v.ln=c.ln.slice();
+  b.snap(`LayerNorm subtracts the new mean, 10, and gets [2, −2, 2, −2] again, so its output is still [1, −2, 3, −4]. That re-centring is the extra mean pass that RMSNorm saves.`,['ln'],
+    codeBlock('Reference solution',CODE,2)+arith(['LayerNorm mean = (12 + 8 + 12 + 8) ÷ 4 = 10','x − 10 = [2, −2, 2, −2], the same as before','output ≈ [1, −2, 3, −4] (unchanged)'],[1]));
+  makeWidget('w-rms','RMSNorm on [2, −2, 2, −2], then shifted by 10',520,410,b.out.map(s=>({st:s.S,svg:svg(s.S,s.hot),caption:s.caption,panel:s.panel})));
+})();
+
+</script>
+<script>
+/* ================= shared interactive helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+function markDone(el){const a=el.closest&&el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}}
+document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,.bugcode div'))markDone(e.target)});
+document.addEventListener('input',e=>markDone(e.target));
+$$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+function tabs(root){const bs=$$('.tabbar button',root),ps=$$('.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})}
+function toggle(root,cb){const bs=$$('button',root);bs.forEach(b=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));b.classList.add('on');cb(b.dataset.v)});return ()=>$('button.on',root).dataset.v}
+function num(el){const v=parseFloat(String(el.value).replace('−','-'));return isNaN(v)?0:v}
+function vec(el,vals,cls){el.innerHTML=vals.map((v,i)=>{const t=typeof v==='string'?v:fx(v);const bad=typeof v==='number'&&!isFinite(v)||/inf|nan/.test(t);return `<span class="${bad?'bad':(cls&&cls[i]||'')}">${esc(t)}</span>`}).join('')}
+function hbars(el,rows,range,signed){el.innerHTML=rows.map(([nm,v])=>{const ok=isFinite(v);let bar='';
+  if(ok){if(signed){const f=Math.max(-1,Math.min(1,v/range))*50;bar=`<b></b><i class="${f<0?'neg':''}" style="left:${f<0?50+f:50}%;width:${Math.abs(f)}%"></i>`}else{bar=`<i style="left:0;width:${Math.max(0,Math.min(1,v/range))*100}%"></i>`}}
+  return `<div class="hbar"><span class="nm">${esc(nm)}</span><span class="track">${bar}</span><span class="v">${ok?fx(v):(Number.isNaN(v)?'nan':'inf')}</span></div>`}).join('')}
+
+/* ================= Pyodide test runner ================= */
+let PY=null,PYP=null;
+function loadPy(out){if(PYP)return PYP;
+  PYP=(async()=>{out.textContent='Loading Python and numpy in your browser… (first run only, a few seconds)';
+    await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+    const p=await loadPyodide();await p.loadPackage('numpy');p.runPython($('#py-harness').textContent);PY=p;return p})();
+  PYP.catch(()=>{PYP=null});return PYP}
+async function runTests(code,out,btn){if(btn)btn.disabled=true;
+  try{const p=await loadPy(out);out.textContent='Running the tests…';p.globals.set('_src',code);
+    const r=await p.runPythonAsync(`
+import json
+try:
+    _ns = {}
+    exec(_src, _ns)
+    _res = _run_tests(_ns)
+except Exception as _e:
+    _res = json.dumps([{"name": "your code could not run", "ok": False, "expect": "the code runs without errors", "why": f"{type(_e).__name__}: {_e}"}])
+_res`);
+    const res=JSON.parse(r);const ok=res.filter(t=>t.ok).length;
+    out.innerHTML=`<div class="sum">${ok===res.length?'✅':'❌'} ${ok} of ${res.length} tests passed.</div>`+[...res.filter(t=>!t.ok),...res.filter(t=>t.ok)].map(t=>`<div class="t ${t.ok?'ok':'no'}${t.extra?' extra':''}">${t.ok?'✅ Passed':'❌ Failed'}: ${esc(t.name)}${t.extra?' (added by this page)':''}<span class="w">${t.ok?'Checked that ':'Expected: '}${esc(t.expect)}.${t.ok?'':' '+esc(t.why)}</span></div>`).join('');
+    out.dataset.result=JSON.stringify(res);return res}
+  catch(err){out.textContent=String(err.message||err)}finally{if(btn)btn.disabled=false}}
+
+/* ================= quiz ================= */
+function quiz(Q){let right=0,done=0;const root=$('#mcq');
+ Q.forEach(([q,opts,ans,why],qi)=>{const d=document.createElement('div');d.className='mcq';d.innerHTML=`<div class="q">${qi+1}. ${q}</div>`+opts.map(o=>`<button class="opt">${o}</button>`).join('')+`<div class="fb"></div>`;
+  $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');done++;if(i===ans)right++;b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');
+   d.querySelector('.fb').innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;$('#mcq-score').textContent=`(${right} of ${done} right)`});root.appendChild(d)})}
+
+/* ================= your turn + spot the bug ================= */
+function yourTurn(STARTER,REF,EXPL){const ta=$('#yt-code');ta.value=STARTER;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  $('#yt-reset').onclick=()=>{ta.value=STARTER};$('#yt-ref').onclick=()=>{ta.value=REF};
+  $('#yt-run').onclick=()=>runTests(ta.value,$('#yt-out'),$('#yt-run'));
+  $$('.hbtn').forEach(b=>b.onclick=()=>$('#hint'+b.dataset.h).classList.add('on'));
+  $('#sol-tab').innerHTML='<tr><th>Code</th><th>What it does</th></tr>'+EXPL.map(([c,t])=>`<tr><td>${esc(c)}</td><td>${t}</td></tr>`).join('');
+  $('#yt-sol').onclick=()=>{$('#sol').style.display='block';$('#sol').classList.add('fade-in')}}
+function bugGame(REF,BUGS){let cur=0,score=0;const found=new Set();const bar=$('#bug-tabs');
+  BUGS.forEach((bg,i)=>{const b=document.createElement('button');b.textContent=bg.title;b.onclick=()=>show(i);bar.appendChild(b)});
+  function src(i){const bg=BUGS[i];if(!REF.includes(bg.a))throw new Error('bug '+i+' does not apply');return REF.replace(bg.a,bg.b)}
+  function show(i){cur=i;$$('button',bar).forEach((b,j)=>b.classList.toggle('on',j===i));const bg=BUGS[i];
+    const all=src(i).split('\n');const s=all.findIndex(l=>l.trim().startsWith('def '+bg.fn+'('));const ind=all[s].search(/\S/);let e=all.findIndex((l,j)=>j>s&&/^\s*(def |class |if __name__)/.test(l)&&l.search(/\S/)<=ind);if(e<0)e=all.length;
+    const lines=all.slice(s,e);while(lines.length&&!lines[lines.length-1].trim())lines.pop();const aL=new Set(bg.a.split('\n'));const bugLines=new Set(bg.b.split('\n').filter(l=>!aL.has(l)));
+    $('#bug-desc').innerHTML=bg.desc;$('#bug-code').innerHTML=lines.map(l=>`<div>${esc(l)||' '}</div>`).join('');
+    $('#bug-say').className='say';$('#bug-say').textContent='Click the line you think is wrong.';
+    $('#bug-out').textContent='The test results will appear here.';
+    $$('#bug-code div').forEach((d,j)=>d.onclick=()=>{$$('#bug-code div').forEach(x=>x.classList.remove('right','wrong'));
+      if(bugLines.has(lines[j])){d.classList.add('right');$('#bug-say').className='say';$('#bug-say').innerHTML='✅ Yes, this is the bug. '+bg.why+` <b>The test that catches it:</b> ${bg.caught}.`;if(!found.has(cur)){found.add(cur);score++}}
+      else{d.classList.add('wrong');$('#bug-say').className='say bad';$('#bug-say').innerHTML='❌ This line is the same as in the reference solution. Look for the line that differs.'}
+      $('#bug-score').textContent=`(${score} of ${BUGS.length} found)`})}
+  $('#bug-run').onclick=()=>runTests(src(cur),$('#bug-out'),$('#bug-run'));
+  show(0);return {src}}
+
+tabs($('#fu-tabs'));
+/* ---------- 3.1 exp explorer ---------- */
+(function(){const s=$('#ce-x');function up(){const x=+s.value,e=Math.exp(x);$('#ce-xv').textContent=x;
+  $('#ce-e').textContent=e===Infinity?'inf':(e===0?'0':(Math.abs(x)<12?fx(e):e.toExponential(4)));
+  const p10=x*Math.LOG10E,ip=Math.floor(p10);$('#ce-p').textContent=`${(10**(p10-ip)).toFixed(3)} × 10^${ip}`;
+  const say=$('#ce-say');
+  if(e===Infinity){say.className='say bad';say.innerHTML=`exp(${x}) is about ${(10**(p10-ip)).toFixed(2)} × 10<sup>${ip}</sup>. That is above the float limit of about 1.8 × 10<sup>308</sup>, so the computer stores <b>inf</b>. This is overflow.`}
+  else if(e===0){say.className='say bad';say.innerHTML=`exp(${x}) is about ${(10**(p10-ip)).toFixed(2)} × 10<sup>${ip}</sup>. That is closer to 0 than any float can hold, so the computer stores exactly <b>0</b>. This is underflow.`}
+  else{say.className='say';say.innerHTML=`exp(${x}) = ${$('#ce-e').textContent}. The computer can store this value.`}}
+ s.oninput=up;up()})();
+/* ---------- 3.2 softmax by hand ---------- */
+(function(){const ins=[0,1,2].map(i=>$('#cs-'+i));function up(){const x=ins.map(num);const m=Math.max(...x);const e=x.map(v=>Math.exp(v-m)),s=e.reduce((a,c)=>a+c,0),p=e.map(v=>v/s);
+  const en=x.map(Math.exp),sn=en.reduce((a,c)=>a+c,0);
+  hbars($('#cs-bars'),x.map((v,i)=>[`p${i+1} (logit ${v})`,p[i]]),1);
+  $('#cs-math').innerHTML=`exp(x) = [${en.map(v=>fx(v)).join(', ')}]<br>sum = ${fx(sn)}<br>p = [${en.map(v=>fx(v/sn)).join(', ')}]`;
+  const say=$('#cs-say');if(!isFinite(sn)||en.some(v=>!isFinite(v))||!isFinite(en[0]/sn)){say.className='say bad';say.innerHTML='The plain formula above broke: a logit is above 709.78, so exp overflowed. The bars use the max trick from 3.3, which still works.'}
+  else{say.className='say';say.innerHTML=`The probabilities add up to ${fx(p.reduce((a,c)=>a+c,0))}. The biggest logit gets the biggest share, and a logit 1 larger gets exp(1) = 2.718282 times the weight.`}}
+ ins.forEach(i=>i.oninput=up);up()})();
+/* ---------- 3.3 shift ---------- */
+(function(){const x=[2,1,0],s=$('#csh-c');function up(){const c=+s.value;$('#csh-cv').textContent=fx(c);const xs=x.map(v=>v-c),e=xs.map(Math.exp),sum=e.reduce((a,b)=>a+b,0);
+  vec($('#csh-x'),xs);vec($('#csh-e'),e);vec($('#csh-s'),[sum]);vec($('#csh-p'),e.map(v=>v/sum),['good','good','good']);
+  $('#csh-say').innerHTML=c===2?'With c = 2, the largest logit, the biggest exp value is exp(0) = 1 and every exp value is at most 1. This is what the reference solution does.':`The exp values were all divided by exp(${fx(c)}) = ${fx(Math.exp(c))}, and so was the sum. The probabilities stay [0.665241, 0.244728, 0.090031].`}
+ s.oninput=up;$('#csh-max').onclick=()=>{s.value=2;up()};up()})();
+/* ---------- 3.4 log ---------- */
+(function(){const s=$('#cl-b');function up(){const b=+s.value;$('#cl-bv').textContent=b;const x=[0,b],m=Math.max(...x),sh=x.map(v=>v-m),e=sh.map(Math.exp),sum=e.reduce((a,c)=>a+c,0),p=e.map(v=>v/sum);
+  vec($('#cl-p'),p);vec($('#cl-n'),p.map(Math.log));vec($('#cl-f'),sh.map(v=>v-Math.log(sum)),['good','good']);
+  const say=$('#cl-say');if(p[1]===0){say.className='say bad';say.innerHTML=`exp(${b}) underflows, so the second probability is stored as 0 and log(0) = −inf. The fused version gives ${fx(sh[1]-Math.log(sum))}, the right answer.`}
+  else{say.className='say';say.innerHTML=`Both agree here. The second probability, ${fx(p[1])}, is still big enough to store. Keep dragging past about −745.`}}
+ s.oninput=up;up()})();
+/* ---------- 3.5 mean and variance ---------- */
+(function(){const ins=[0,1,2,3].map(i=>$('#cv-'+i));function up(){const x=ins.map(num),n=x.length,m=x.reduce((a,c)=>a+c,0)/n,d=x.map(v=>v-m),sq=d.map(v=>v*v),ss=sq.reduce((a,c)=>a+c,0);
+  $('#cv-math').innerHTML=`mean = (${x.join(' + ')}) ÷ ${n} = ${fx(m)}<br>x − mean = [${d.map(v=>fx(v)).join(', ')}]<br>squares = [${sq.map(v=>fx(v)).join(', ')}], sum = ${fx(ss)}<br>biased: ${fx(ss)} ÷ ${n} = ${fx(ss/n)} &nbsp; unbiased: ${fx(ss)} ÷ ${n-1} = ${fx(ss/(n-1))}`;
+  $('#cv-m').textContent=fx(m);$('#cv-b').textContent=fx(ss/n);$('#cv-u').textContent=fx(ss/(n-1));$('#cv-s').textContent=fx(Math.sqrt(ss/n))}
+ ins.forEach(i=>i.oninput=up);up()})();
+/* ---------- 3.7 RMS vs LN shift ---------- */
+(function(){const s=$('#cr-c'),G=[1,1,1,1];function up(){const c=+s.value;$('#cr-cv').textContent=c;const x=[2,-2,2,-2].map(v=>v+c);
+  const m=x.reduce((a,b)=>a+b,0)/4,vr=x.reduce((a,b)=>a+(b-m)**2,0)/4,ln=x.map(v=>(v-m)/Math.sqrt(vr+1e-5));const ms=x.reduce((a,b)=>a+b*b,0)/4,r=Math.sqrt(ms+1e-6),rm=x.map(v=>v/r);
+  vec($('#cr-x'),x);vec($('#cr-l'),ln);vec($('#cr-r'),rm);
+  $('#cr-math').innerHTML=`LayerNorm: mean = ${fx(m)}, variance = ${fx(vr)}, divide (x − ${fx(m)}) by sqrt(${fx(vr)} + 0.00001) = ${fx(Math.sqrt(vr+1e-5))}<br>RMSNorm: mean(x²) = ${fx(ms)}, divide x by sqrt(${fx(ms)} + 0.000001) = ${fx(r)}  (gamma = 1, beta = 0)`;
+  $('#cr-say').innerHTML=c===0?'With no shift, the mean is 0, so both norms give the same answer.':`LayerNorm still gives about [1, −1, 1, −1], because it subtracts the new mean, ${fx(m)}. RMSNorm's output moved, because it never subtracts the mean.`}
+ s.oninput=up;up()})();
+/* ---------- playground 1 ---------- */
+(function(){const inp=$('#ps-in'),s=$('#ps-add');function up(){const add=+s.value;$('#ps-addv').textContent=(add>0?'+':'')+add;
+  const raw=inp.value.split(',').map(t=>parseFloat(t.trim().replace('−','-'))).filter(v=>!isNaN(v));if(!raw.length){$('#ps-say').textContent='Type at least one number.';return}
+  const x=raw.map(v=>v+add),en=x.map(Math.exp),sn=en.reduce((a,b)=>a+b,0),pn=en.map(v=>v/sn);const m=Math.max(...x),sh=x.map(v=>v-m),e=sh.map(Math.exp),s2=e.reduce((a,b)=>a+b,0),ps=e.map(v=>v/s2);
+  vec($('#ps-x'),x);vec($('#ps-n'),pn);vec($('#ps-s'),ps,ps.map(()=>'good'));vec($('#ps-nl'),ps.map(Math.log));vec($('#ps-fl'),sh.map(v=>v-Math.log(s2)),sh.map(()=>'good'));
+  const say=$('#ps-say');const nBad=pn.some(v=>!isFinite(v)),lBad=ps.some(v=>v===0);
+  if(nBad){say.className='say bad';say.innerHTML=`The naive softmax broke: the largest logit, ${fx(m)}, is ${m>709.78?'above 709.78, so exp overflowed to inf and inf ÷ inf = nan':'so negative that every exp underflowed to 0, and 0 ÷ 0 = nan'}. The stable version subtracted ${fx(m)} first and is fine.${lBad?' The naive log(softmax) also hit log(0) = −inf.':''}`}
+  else if(lBad){say.className='say bad';say.innerHTML='Softmax worked, but one probability underflowed to 0, so the naive log(softmax) gave −inf. The fused log_softmax stayed finite.'}
+  else{say.className='say';say.innerHTML='All four agree on these logits. Push the slider or type a logit like −2000 to break the naive versions.'}}
+ inp.oninput=up;s.oninput=up;up()})();
+/* ---------- playground 2 ---------- */
+(function(){const xs=[0,1,2,3].map(i=>$('#pn-x'+i)),gs=[0,1,2,3].map(i=>$('#pn-g'+i)),bs=[0,1,2,3].map(i=>$('#pn-b'+i));let kind='ln',epsat='in',ddof='0';
+  const gk=toggle($('#pn-kind'),v=>{kind=v;up()}),ge=toggle($('#pn-epsat'),v=>{epsat=v;up()}),gd=toggle($('#pn-ddof'),v=>{ddof=v;up()});
+  function up(){const x=xs.map(num),G=gs.map(num),B=bs.map(num),n=4,eps=10**(+$('#pn-eps').value);$('#pn-epsv').textContent=eps.toExponential(0);
+    let y,math,stat;
+    if(kind==='ln'){const m=x.reduce((a,c)=>a+c,0)/n,ss=x.reduce((a,c)=>a+(c-m)**2,0),vr=ss/(ddof==='1'?n-1:n);const den=epsat==='in'?Math.sqrt(vr+eps):Math.sqrt(vr)+eps;
+      const z=x.map(v=>(v-m)/den);y=z.map((v,i)=>v*G[i]+B[i]);
+      math=`mean = ${fx(m)} &nbsp; variance = ${fx(ss)} ÷ ${ddof==='1'?n-1:n} = ${fx(vr)}<br>divisor = ${epsat==='in'?`sqrt(${fx(vr)} + ${eps.toExponential(0)})`:`sqrt(${fx(vr)}) + ${eps.toExponential(0)}`} = ${fx(den,8)}<br>z = (x − mean) ÷ divisor = [${z.map(v=>fx(v)).join(', ')}]<br>y = z × gamma + beta = [${y.map(v=>fx(v)).join(', ')}]`;
+      const zm=z.reduce((a,c)=>a+c,0)/n,zv=z.reduce((a,c)=>a+(c-zm)**2,0)/n;stat=`The normalised row z has mean ${fx(zm)} and variance ${fx(zv)}.`;
+      const ref=x.map(v=>(v-m)/Math.sqrt(ss/n+eps)*1);const diff=Math.max(...z.map((v,i)=>Math.abs(v-ref[i])));
+      if(ddof==='1'||epsat==='out')stat+=` The reference formula would give z = [${ref.map(v=>fx(v)).join(', ')}], a difference of up to ${fx(diff)}.${epsat==='out'&&diff<1e-4?' At this variance the gap is tiny, so try numbers that are almost equal, such as 0, 0.001, 0, 0.001.':''}`}
+    else{const ms=x.reduce((a,c)=>a+c*c,0)/n;const den=epsat==='in'?Math.sqrt(ms+eps):Math.sqrt(ms)+eps;y=x.map((v,i)=>v/den*G[i]);
+      math=`mean(x²) = (${x.map(v=>fx(v)+'²').join(' + ')}) ÷ 4 = ${fx(ms)}<br>rms = ${epsat==='in'?`sqrt(${fx(ms)} + ${eps.toExponential(0)})`:`sqrt(${fx(ms)}) + ${eps.toExponential(0)}`} = ${fx(den,8)}<br>y = x ÷ rms × gamma = [${y.map(v=>fx(v)).join(', ')}]  (beta is not used)`;
+      stat=`RMSNorm ignores beta${ddof==='1'?' and has no variance, so the variance switch does nothing':''}.`}
+    hbars($('#pn-bars'),y.map((v,i)=>[`y${i+1}`,v]),Math.max(2,...y.filter(isFinite).map(Math.abs)),true);
+    $('#pn-math').innerHTML=math;const say=$('#pn-say');say.className=(ddof==='1'&&kind==='ln')||epsat==='out'?'say bad':'say';say.innerHTML=stat}
+  [...xs,...gs,...bs].forEach(i=>i.oninput=up);$('#pn-eps').oninput=up;up()})();
+/* ---------- playground 3 ---------- */
+(function(){const T1=[1,2,3],T2=[4,0,2],ins=[0,1,2].map(i=>$('#pa-'+i));let ax='feat';toggle($('#pa-ax'),v=>{ax=v;up()});
+  function out(T3){if(ax==='feat'){const m=T1.reduce((a,c)=>a+c,0)/3,vr=T1.reduce((a,c)=>a+(c-m)**2,0)/3;return {y:T1.map(v=>(v-m)/Math.sqrt(vr+1e-5)),m:[m],vr:[vr]}}
+    const M=[T1,T2,T3];const m=[0,1,2].map(j=>(M[0][j]+M[1][j]+M[2][j])/3),vr=[0,1,2].map(j=>M.reduce((a,r)=>a+(r[j]-m[j])**2,0)/3);return {y:T1.map((v,j)=>(v-m[j])/Math.sqrt(vr[j]+1e-5)),m,vr}}
+  function up(){const T3=ins.map(num),r=out(T3),base=out([2,5,8]);vec($('#pa-out'),r.y);
+    $('#pa-math').innerHTML=ax==='feat'?`Token 1's own mean = (1 + 2 + 3) ÷ 3 = ${fx(r.m[0])}, variance = ${fx(r.vr[0])}<br>output = ([1, 2, 3] − 2) ÷ sqrt(${fx(r.vr[0])} + 0.00001)`:
+      `Mean of each feature over the 3 tokens = [${r.m.map(v=>fx(v)).join(', ')}]<br>variance of each feature over the 3 tokens = [${r.vr.map(v=>fx(v)).join(', ')}]<br>token 1 output = (token 1 − those means) ÷ sqrt(variances + 0.00001)`;
+    const moved=Math.max(...r.y.map((v,i)=>Math.abs(v-base.y[i])))>1e-9;const say=$('#pa-say');
+    if(ax==='feat'){say.className='say';say.innerHTML='Token 1 uses only its own three numbers. Change token 3 as much as you like: token 1\'s output stays [−1.224736, 0, 1.224736].'}
+    else{say.className=moved?'say bad':'say';say.innerHTML=moved?`Token 1's output changed from [${base.y.map(v=>fx(v)).join(', ')}], its value when token 3 was [2, 5, 8], only because token 3 changed. Token 3 comes later in the sentence, so during training token 1 has "seen the future". That is the leak the interview notes warn about.`:'Now change one of token 3\'s numbers and watch token 1\'s output move.'}}
+  ins.forEach(i=>i.oninput=up);up()})();
+
+/* ---------- your turn, bugs, quiz ---------- */
+const REF05=$('#py-ref').textContent.replace(/^\n/,'');
+yourTurn($('#py-starter').textContent.replace(/^\n/,''),REF05,[
+ ['from __future__ import annotations\nimport numpy as np','Loads numpy under the short name np. The first line only changes how type hints are read.'],
+ ['def softmax(x, axis=-1):\n    x_max = np.max(x, axis=axis, keepdims=True)','Finds the largest value along the chosen axis. <code>keepdims=True</code> keeps it as a column so it lines up with its row.'],
+ ['    e = np.exp(x - x_max)','Subtracts the max and takes exp. The largest exponent is now exp(0) = 1, so nothing can overflow.'],
+ ['    return e / np.sum(e, axis=axis, keepdims=True)','Divides each exp value by its row total, so each row adds up to 1. The answer equals softmax(x) because exp(x_max) cancels.'],
+ ['def log_softmax(x, axis=-1):\n    x_max = np.max(x, axis=axis, keepdims=True)\n    shifted = x - x_max','Same first step as softmax: shift so the largest value is 0.'],
+ ['    return shifted - np.log(np.sum(np.exp(shifted), axis=axis, keepdims=True))','Subtracts log-sum-exp in shifted form. The sum is at least 1, so the log is safe, and no probability is ever logged.'],
+ ['def layer_norm(x, gamma, beta, eps=1e-5):\n    mean = x.mean(axis=-1, keepdims=True)','The mean of each row, over the last axis (the features).'],
+ ['    var = x.var(axis=-1, keepdims=True)','The biased variance of each row. numpy divides by n by default (ddof=0), which matches PyTorch.'],
+ ['    return (x - mean) / np.sqrt(var + eps) * gamma + beta','Centres the row, divides by sqrt(variance + eps) with eps inside the root, then applies gamma and beta per feature.'],
+ ['def rms_norm(x, gamma, eps=1e-6):\n    rms = np.sqrt(np.mean(x * x, axis=-1, keepdims=True) + eps)','The root mean square of each row, with eps inside the root. No mean is subtracted.'],
+ ['    return x / rms * gamma','Divides each value by its row\'s RMS and scales by gamma. There is no beta.']]);
+bugGame(REF05,[
+ {title:'Bug A',fn:'softmax',a:'    e = np.exp(x - x_max)  # largest exponent is exp(0) = 1: cannot overflow',b:'    e = np.exp(x)',desc:'This softmax looks shorter. Which line breaks on large logits?',why:'It takes exp of the raw logits. exp(10000) overflows to inf, and inf ÷ inf = nan. The max is computed and then never used.',caught:'"softmax of huge logits [10000, 10001, 10002]", plus the shift test and the very-negative test'},
+ {title:'Bug B',fn:'log_softmax',a:'    return shifted - np.log(np.sum(np.exp(shifted), axis=axis, keepdims=True))',b:'    return np.log(softmax(x, axis=axis))',desc:'This log_softmax reuses softmax. Which line is the problem?',why:'It takes the log of a probability. For [0, −2000] the second probability underflows to 0 and log(0) = −inf.',caught:'"log_softmax of [0, -2000]"'},
+ {title:'Bug C',fn:'layer_norm',a:'    var = x.var(axis=-1, keepdims=True)  # biased (ddof=0), matches PyTorch',b:'    var = x.var(axis=-1, keepdims=True, ddof=1)',desc:'This LayerNorm gives [−1, 0, 1] for [1, 2, 3]. Which line is wrong?',why:'ddof=1 divides by n − 1, the unbiased variance. PyTorch uses n. For [1, 2, 3] the variance becomes 1 instead of 2/3.',caught:'"layer_norm worked by hand", plus the variance-1 test, the RMSNorm-equals-LayerNorm test and the extra eps test added by this page'},
+ {title:'Bug D',fn:'layer_norm',a:'    mean = x.mean(axis=-1, keepdims=True)\n    var = x.var(axis=-1, keepdims=True)',b:'    mean = x.mean(axis=0, keepdims=True)\n    var = x.var(axis=0, keepdims=True)',desc:'This LayerNorm averages over a different axis. Which lines?',why:'axis=0 averages each feature over the rows of the batch. That is BatchNorm: a token\'s output now depends on the other rows, and in a left-to-right model it leaks future tokens.',caught:'"layer_norm output has mean 0", plus the variance-1 test'},
+ {title:'Bug E',fn:'layer_norm',a:'    return (x - mean) / np.sqrt(var + eps) * gamma + beta',b:'    return (x - mean) / np.sqrt(var + eps)',desc:'This LayerNorm passes the mean and variance tests. What is missing?',why:'gamma and beta are never used, so the model cannot learn to rescale or shift the output.',caught:'"layer_norm uses gamma and beta"'},
+ {title:'Bug F',fn:'rms_norm',a:'    rms = np.sqrt(np.mean(x * x, axis=-1, keepdims=True) + eps)',b:'    x = x - x.mean(axis=-1, keepdims=True)\n    rms = np.sqrt(np.mean(x * x, axis=-1, keepdims=True) + eps)',desc:'This RMSNorm has one extra line. Which one?',why:'It subtracts the mean, which RMSNorm must not do. The output becomes shift-invariant like LayerNorm, and the extra pass costs time.',caught:'"rms_norm does NOT ignore a shift"'},
+ {title:'Bug G',fn:'layer_norm',a:'    return (x - mean) / np.sqrt(var + eps) * gamma + beta',b:'    return (x - mean) / (np.sqrt(var) + eps) * gamma + beta',desc:'This LayerNorm passes every one of the file\'s 19 tests. Which line still differs from PyTorch?',why:'eps sits outside the square root. For ordinary rows the difference is tiny, but for a row with tiny variance such as [0, 0.001] it changes the output from ±0.156174 to ±0.980392, which breaks parity with checkpoints trained in PyTorch.',caught:'none of the file\'s tests. Only the extra test added by this page, "layer_norm puts eps inside the square root", fails'}]);
+quiz([
+ ['What does the naive formula exp(x) / sum(exp(x)) return for the logits [10000, 10001, 10002]?',['[0.090031, 0.244728, 0.665241]','[nan, nan, nan]','[0, 0, 1]','[1/3, 1/3, 1/3]'],1,'exp(10000) overflows to inf, and inf ÷ inf is nan.'],
+ ['Why does subtracting the max not change the softmax answer?',['It changes it a little, but the change is too small to see','exp(x − c) = exp(x) ÷ exp(c), and exp(c) cancels between the top and the bottom','numpy corrects it afterwards','Because the max is always 0'],1,'Every term, top and bottom, is divided by the same exp(c).'],
+ ['Why is np.log(softmax(x)) wrong for x = [0, −2000]?',['softmax overflows','exp(−2000) underflows, so a probability is stored as 0, and log(0) = −inf','log is slow','It gives positive numbers'],1,'The true answer is −2000. The fused log_softmax gets it because it never logs a probability.'],
+ ['LayerNorm with gamma 1, beta 0 and eps 0 on [1, 2, 3] gives:',['[−1, 0, 1]','[−1.224745, 0, 1.224745]','[0, 0.5, 1]','[1, 2, 3]'],1,'The mean is 2 and the biased variance is 2/3, so each value is divided by sqrt(2/3) = 0.816497. [−1, 0, 1] would come from the unbiased variance.'],
+ ['What does RMSNorm leave out compared with LayerNorm?',['The square root','gamma','Subtracting the mean, and beta','eps'],2,'RMSNorm divides by sqrt(mean(x²) + eps) and multiplies by gamma. It never re-centres the row.'],
+ ['In a left-to-right language model, what goes wrong if you normalise over the batch and time axes instead of the features?',['Nothing, it is just slower','Outputs depend on other examples, and statistics over time leak future tokens into earlier ones during training','The output is always zero','It uses more memory but the same numbers'],1,'Playground 3 shows token 1\'s output moving when a later token changes.']]);
+
+</script>
+</body>
+</html>

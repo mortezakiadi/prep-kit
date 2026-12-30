@@ -1,0 +1,2201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Constrained JSON Decoding with a Schema Walker</title>
+<style>
+
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:28px 24px 80px}
+  .text{max-width:830px}
+  .crumb{font-size:13px;color:#777;margin-bottom:6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:40px 0 10px}
+  h3.sub{font-size:17px;margin:24px 0 8px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  blockquote{margin:12px 0;padding:10px 16px;background:#f7f7fb;border-left:4px solid #9fa0e8;font-size:16px;line-height:1.6;font-style:italic}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .callout b{color:#8a5a00}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin-bottom:10px;line-height:1.9}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:14px;white-space:nowrap}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:18px;padding:14px 20px 4px;min-height:400px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work td.num{text-align:right}
+  .work pre{font-family:Menlo,Consolas,monospace;font-size:11.5px;background:#1e1e2e;color:#e4e4ef;padding:8px 10px;border-radius:6px;white-space:pre-wrap;margin:0 0 8px;line-height:1.45}
+  .work pre .tag{color:#ffb86c}.work pre .hl{background:#ff4f93;color:#fff}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45}
+  .hot,tr.hot td{background:#ffc9de !important;transition:background .4s}
+  .f.hot{border-color:#f48fb1}
+  .badge{display:inline-block;font-size:11px;font-weight:700;padding:0 6px;border-radius:3px;color:#fff}
+  .b-allow{background:#2e7d32}.b-deny{background:#c62828}.b-info{background:#5c6bc0}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:66px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  details.q{border:1px solid #e3e3ea;border-radius:6px;padding:10px 14px;margin:10px 0}
+  details.q summary{cursor:pointer;font-weight:600;font-size:15.5px;line-height:1.5}
+  details.q p{margin:8px 0 0}
+
+  /* interactive pieces */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.four{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:120px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:26px}
+  .flip .t{font-weight:700;font-size:16px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px}
+  .row label{flex:0 0 290px}
+  .row input[type=range]{flex:1}
+  .row .val{flex:0 0 100px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .qa{margin:6px 0}
+  .qa .qbtn{display:block;width:100%;text-align:left;font-size:15px;border-radius:8px;background:#faf9ff;border-color:#d7d3ee}
+  .qa .qbtn:before{content:"💬 "}
+  .qa .qans{display:none;margin:4px 0 10px 26px;padding:8px 12px;background:#eef0ff;border-radius:8px;font-size:15px;line-height:1.55}
+  .qa.on .qans{display:block;animation:fi .3s ease}
+  .qa.on .qbtn{border-color:#4f46e5}
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:9px 12px;margin:7px 0;font-size:15px}
+  .item .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .item .btns{flex:0 0 auto}
+  .item .btns button{margin-left:6px;font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{font-size:14px;color:#333;margin-top:6px;display:none}
+  .item.right .why,.item.wrong .why{display:block}
+  .score{font-weight:700;color:#3730a3}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane ul{margin:6px 0;padding-left:20px}
+  .kv{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0}
+  .pg-wrap{position:relative;margin:8px 0}
+  .pg-wrap input,.pg-over{font-family:Menlo,Consolas,monospace;font-size:15px;padding:10px 12px;border:1px solid #bbb;border-radius:6px;width:100%;box-sizing:border-box;white-space:pre;line-height:20px}
+  .pg-over{position:absolute;inset:0;pointer-events:none;border-color:transparent;overflow:hidden}
+  .pg-typed{color:transparent}.pg-g{color:#9aa0b8;font-style:italic}
+  .pg-log{white-space:pre;font-size:13px;font-family:Menlo,Consolas,monospace;background:#f7f7fb;border-radius:6px;padding:6px 10px;min-height:96px;margin-top:8px;line-height:1.6}
+  .chk{display:flex;align-items:center;gap:8px;font-size:14.5px;margin:5px 0}
+  .chk .tok{margin-left:auto;color:#666;font-variant-numeric:tabular-nums}
+  .meter{height:18px;background:#eee;border-radius:9px;overflow:hidden;margin:10px 0 4px;position:relative}
+  .meter i{display:block;height:100%;background:#7e57c2;transition:width .3s}
+  .meter.over i{background:#e53935}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  textarea.red{width:100%;box-sizing:border-box;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:10px;border:1px solid #bbb;border-radius:6px;min-height:150px}
+  pre.redout{font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:10px;background:#1e1e2e;color:#e4e4ef;border-radius:6px;min-height:150px;margin:0;white-space:pre-wrap}
+  pre.redout mark{background:#ff4f93;color:#fff;border-radius:3px;padding:0 2px}
+  .policy{font-size:13.5px;background:#f7f7fb;border-radius:8px;padding:8px 12px;margin-bottom:8px;line-height:1.6}
+  .call{font-family:Menlo,Consolas,monospace;font-size:13.5px}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 190px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .3s}
+  .bars .br .track i.grey{background:#bdbdbd}
+  .bars .br span:last-child{flex:0 0 100px;font-variant-numeric:tabular-nums;font-weight:600}
+  .steps{display:flex;gap:0;margin:10px 0}
+  .steps button{flex:1;border-radius:0;border-right:none;font-size:13.5px;padding:8px 4px}
+  .steps button:first-child{border-radius:6px 0 0 6px}.steps button:last-child{border-radius:0 6px 6px 0;border-right:1px solid #ccc}
+  .steps button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none}
+  .mcq.done .fb{display:block}
+  details.show-code{margin:10px 0}
+  details.show-code summary{cursor:pointer;color:#4f46e5;font-weight:600;font-size:15px}
+  .progress{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eee;padding:6px 0;margin:0 -24px 8px;padding-left:24px;font-size:13px;color:#555;display:flex;gap:14px;align-items:center}
+  .progress .pbar{flex:0 0 220px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .progress .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+
+  /* additions for coding-challenge lessons */
+  .wrap footer .ctl{display:flex;align-items:center;gap:8px}
+  .wrap footer select{font-size:13.5px;padding:5px 6px;border:1px solid #ccc;border-radius:6px;background:#fff}
+  .stage{min-height:420px}
+  .src{font-family:Menlo,Consolas,monospace;font-size:11px;background:#1e1e2e;color:#e4e4ef;border-radius:6px;padding:6px 0;margin:0 0 8px;line-height:1.55;overflow-x:auto}
+  .src div{white-space:pre;padding:0 8px 0 0;transition:background .3s}
+  .src div i{display:inline-block;width:24px;text-align:right;margin-right:8px;color:#667;font-style:normal}
+  .src div.hl{background:#ff4f93;color:#fff}.src div.hl i{color:#fff}
+  .src .cm{color:#8be9a8}
+  .work .f b{color:#c2185b}
+  .grow{animation:grow .8s ease both;transform-box:fill-box;transform-origin:left center}
+  @keyframes grow{from{transform:scaleX(var(--s0,0))}}
+  .growy{animation:growy .8s ease both;transform-box:fill-box;transform-origin:center bottom}
+  @keyframes growy{from{transform:scaleY(var(--s0,0))}}
+  .mv{animation:mv .9s ease both}
+  @keyframes mv{from{transform:translate(var(--dx,0px),var(--dy,0px));opacity:.35}}
+  .fadeout{animation:fo .8s ease forwards}
+  @keyframes fo{to{opacity:.25}}
+  .mono{font-family:Menlo,Consolas,monospace}
+  .tokrow{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+  .tokrow span{font-family:Menlo,Consolas,monospace;font-size:13px;background:#f5f3ff;border:1px solid #c9c2ee;border-radius:5px;padding:2px 7px}
+  .tokrow span.hot{background:#ffc9de;border-color:#e91e63}
+  .num-in{width:64px;font-family:Menlo,Consolas,monospace;font-size:14px;padding:4px 6px;border:1px solid #bbb;border-radius:5px}
+  .text-in{width:100%;box-sizing:border-box;font-size:15px;padding:8px 10px;border:1px solid #bbb;border-radius:6px;font-family:inherit}
+  .calc{font-family:Menlo,Consolas,monospace;font-size:13px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:8px 12px;margin:8px 0;line-height:1.75;white-space:pre-wrap;overflow-x:auto}
+  .calc b{color:#c2185b}
+  .cols{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:10px}
+  .col{border:1px solid #e3e3ea;border-radius:8px;padding:8px 10px;font-size:13.5px;min-width:0}
+  .col h5{margin:0 0 6px;font-size:14px}
+  .col table{border-collapse:collapse;width:100%}
+  .col td{padding:3px 4px;border-bottom:1px solid #f0f0f4;font-variant-numeric:tabular-nums;vertical-align:top}
+  .col td.r{text-align:right;white-space:nowrap}
+  .col tr.top td{background:#ffc9de}
+  .doclist{font-size:13.5px;line-height:1.5;margin:6px 0;padding-left:0;list-style:none;counter-reset:none}
+  .doclist li{font-size:13.5px;margin:2px 0;line-height:1.5}
+  .doclist li b{display:inline-block;width:52px;color:#3730a3}
+  .tests{list-style:none;padding:0;margin:8px 0}
+  .tests li{font-size:14px;line-height:1.5;margin:5px 0;padding:6px 10px;border-radius:6px;border:1px solid #e3e3ea}
+  .tests li.ok{background:#f1f8f1;border-color:#a5d6a7}
+  .tests li.bad{background:#fdf1f1;border-color:#ef9a9a}
+  .tests li .w{display:block;font-size:13px;color:#555;margin-top:2px;font-family:Menlo,Consolas,monospace;white-space:pre-wrap}
+  .hintbox{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:8px 12px;margin:8px 0;font-size:15px;line-height:1.6;display:none}
+  .hintbox.on{display:block;animation:fi .3s ease}
+  .btnrow{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+  .solution{display:none}.solution.on{display:block;animation:fi .3s ease}
+  .solution table.plain td:first-child{font-family:Menlo,Consolas,monospace;font-size:12.5px;white-space:pre-wrap;width:48%}
+  .bugcode{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#1e1e2e;color:#e4e4ef;border-radius:6px;padding:6px 0;margin:8px 0;line-height:1.6;overflow-x:auto}
+  .bugcode div{white-space:pre;padding:0 10px;cursor:pointer}
+  .bugcode div:hover{background:#34344a}
+  .bugcode div.right{background:#2e7d32;color:#fff}
+  .bugcode div.wrong{background:#c62828;color:#fff}
+  .bug{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:12px 0}
+  .bug h5{font-size:15px;margin:0 0 4px}
+  .bug .fb{font-size:14.5px;line-height:1.55;margin:6px 0}
+  .legend{font-size:12.5px;color:#555;margin:4px 0}
+  .legend span{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin:0 4px 0 10px}
+
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="progress"><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI coding challenges · Challenge 18 · Hard</div>
+  <h1 class="title">Constrained JSON Decoding with a Schema Walker</h1>
+  <p class="lede">A language model writes text one token at a time, and it can write broken JSON. In this lesson you build a small state machine that knows which tokens are legal next, and you block every other token before the model picks one. The output then always matches the schema, even when the model is pure random noise.</p>
+  <p class="source">Adapted from <a href="https://github.com/ombharatiya/AI-Engineer-Interview-Questions/blob/main/12-coding-challenges/18_constrained_json_decoding.py">18_constrained_json_decoding.py</a> in the <a href="https://github.com/ombharatiya/AI-Engineer-Interview-Questions/tree/main/12-coding-challenges">AI Engineer Interview Questions coding challenges</a>. The problem, the reference solution and the tests come from that file. Small example inputs marked "example values" were written for this page.</p>
+  <div class="toc"><a href="#why">Why it matters</a><a href="#problem">The problem</a><a href="#tokens">Tokens</a><a href="#softmax">Softmax</a><a href="#mask">Masking</a><a href="#dfa">State machine</a><a href="#algo">Algorithm</a><a href="#walk">Walkthroughs</a><a href="#try">Try it</a><a href="#turn">Your turn</a><a href="#bugs">Spot the bug</a><a href="#complexity">Complexity</a><a href="#followups">Follow-ups</a><a href="#quiz">Quiz</a></div>
+
+  <h2 id="why">1. Why this matters</h2>
+  <p>Programs often ask a model for JSON, such as <span class="mono">{"name":"bob","age":41,"active":false}</span>, and then read the fields. If one brace is missing, or the age comes back as text, the program crashes. Constrained decoding makes broken output impossible. Click each card.</p>
+  <div class="cards four" data-activity>
+    <div class="flip"><div class="front"><div class="icon">🎲</div><div class="t">Noise in, valid JSON out</div>What does the file's main test do?</div>
+      <div class="back">It feeds the decoder a "model" that returns random numbers. With the mask, all 500 runs produce JSON that matches the schema. Without the mask, none of the 500 runs matches, and at most 5 are even valid JSON.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🚫</div><div class="t">Block before choosing</div>Where does the blocking happen?</div>
+      <div class="back">On the model's raw scores (the <b>logits</b>), before they are turned into probabilities. A blocked token's score becomes minus infinity, so its probability is exactly 0.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🗺️</div><div class="t">The grammar is the decoder</div>Who decides what may come next?</div>
+      <div class="back">A <b>state machine</b> that walks along the schema. After <span class="mono">{"age":</span> it allows only digits. After the last value it allows only <span class="mono">}</span>, and after that only the end token.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">⚖️</div><div class="t">It changes what the model says</div>Is the output still the model's own choice?</div>
+      <div class="back">Only partly. The decoder picks from the model's probabilities <b>given</b> that the output must be valid. If the model wanted to stop early, it is forced to keep going, into text it found unlikely.</div><span class="hint">click to flip</span></div>
+  </div>
+
+  <h2 id="problem">2. The problem in plain English</h2>
+  <p>A <b>schema</b> here is a list of field names, each with a type: string, integer or boolean. The file's example schema is <span class="mono">{"name": "string", "age": "integer", "active": "boolean"}</span>. You write three pieces.</p>
+  <table class="plain">
+    <tr><th>Piece</th><th>What goes in</th><th>What comes out</th></tr>
+    <tr><td><b>SchemaWalker</b></td><td>The schema, the longest allowed string (8) and the most digits allowed in an integer (4)</td><td>An object with two methods. <span class="mono">allowed_next()</span> returns the ids of the tokens that are legal next. <span class="mono">advance(token)</span> takes one token, or raises ValueError if the token is illegal.</td></tr>
+    <tr><td><b>mask_logits</b></td><td>The model's 42 scores and the set of allowed ids</td><td>A copy of the scores with every other entry set to minus infinity</td></tr>
+    <tr><td><b>constrained_decode</b></td><td>A model function, a walker, a length limit and a random number generator</td><td>The list of token ids, ending with the end token</td></tr>
+  </table>
+  <p>The walker accepts exactly this shape, with no spaces: <span class="mono">{"key1":value1,"key2":value2,...}</span> followed by the end token. Keys come in schema order. A string value has 1 to 8 letters or digits. An integer has no leading zero, except the number 0 itself. A boolean is spelled one letter at a time.</p>
+  <div class="box">
+    <h4>A tiny example</h4>
+    <p class="sub">The schema here is an example value written for this page.</p>
+    <p style="margin:6px 0">With the schema <span class="mono">{"id": "integer", "ok": "boolean"}</span>, the walker accepts <span class="mono">{"id":42,"ok":true}</span>. After the text <span class="mono">{"id":</span> it allows exactly the ten digits. After <span class="mono">{"id":42,"ok":t</span> it allows only <span class="mono">r</span>. After <span class="mono">{"id":0</span> it allows only the comma, because 07 is not a valid JSON number.</p>
+  </div>
+
+  <h2 id="tokens">3. Concept 1: tokens and the vocabulary</h2>
+  <p>A <b>token</b> is one piece of text the model can write in one step. The <b>vocabulary</b> is the full list of tokens, and each token has a number called its <b>id</b>. The file mentions real vocabularies of more than 100,000 tokens, made of pieces of words. This challenge uses a small vocabulary of 42 single characters: the digits 0 to 9 (ids 0 to 9), the letters a to z (ids 10 to 35), the five characters <span class="mono">" { } : ,</span> (ids 36 to 40), and one <b>end token</b>, written EOS for "end of sequence" (id 41). The model writes EOS to say it is finished. Type some text to see its ids.</p>
+  <div class="box" data-activity id="vocw">
+    <h4>Text to token ids</h4>
+    <input class="text-in" id="voc-in" value='{"ok":true}'>
+    <div class="tokrow" id="voc-out"></div>
+    <div class="say" id="voc-say"></div>
+  </div>
+
+  <h2 id="softmax">4. Concept 2: logits and softmax</h2>
+  <p>At every step the model returns one number per token in the vocabulary, so 42 numbers here. These numbers are called <b>logits</b>. A higher logit means the model likes that token more. Logits can be any size and any sign, so they are turned into probabilities with <b>softmax</b>: take e (about 2.718) to the power of each logit, then divide each result by their sum. The probabilities are then all positive and add up to 1. The code first subtracts the largest logit from all of them. That gives the same probabilities and keeps e<sup>x</sup> from growing too large for the computer. Then the decoder <b>samples</b>: it picks a token at random, with each token's chance equal to its probability. Edit the four logits below.</p>
+  <div class="box" data-activity id="smw">
+    <h4>Softmax of four logits</h4>
+    <div class="row" style="flex-wrap:wrap"><span style="flex:0 0 90px">Logits</span><input class="num-in" id="sm-0" value="2"><input class="num-in" id="sm-1" value="1"><input class="num-in" id="sm-2" value="0"><input class="num-in" id="sm-3" value="-1"></div>
+    <div class="calc" id="sm-calc"></div>
+    <div class="bars" id="sm-bars"></div>
+  </div>
+
+  <h2 id="mask">5. Concept 3: masking with minus infinity</h2>
+  <p>To block a token, the code sets its logit to minus infinity, written −inf. Then e<sup>−inf</sup> is exactly 0, so the blocked token gets probability 0, and softmax shares the whole probability among the allowed tokens. This step is called <b>masking</b>, and the list of what is allowed is the <b>mask</b>. Two easy mistakes from the file are setting the blocked logits to 0.0 instead of −inf, and zeroing probabilities after the softmax without dividing by their new sum. The slider below shows the first mistake. It uses the file's own example: an integer field where only the 10 digits are allowed, every logit is −2 except the digit 7 at 1, and the other 32 tokens are blocked.</p>
+  <div class="box" data-activity id="leakw">
+    <h4>What value should a blocked logit get?</h4>
+    <div class="row"><label>Value written into the 32 blocked logits</label><input type="range" id="lk-v" min="-30" max="2" step="1" value="0"><span class="val" id="lk-v-v"></span></div>
+    <div class="row"><label><input type="checkbox" id="lk-inf"> Use −inf instead</label></div>
+    <div class="calc" id="lk-calc"></div>
+    <div class="say" id="lk-say"></div>
+  </div>
+
+  <h2 id="dfa">6. Concept 4: a state machine that knows the grammar</h2>
+  <p>A <b>grammar</b> is the set of rules for which texts are valid. A <b>state machine</b> reads text one token at a time and remembers where it is in the grammar. The place it remembers is called its <b>state</b>, and each token moves it to a next state. When the rules only need a fixed amount of memory, the machine is called a <b>DFA</b> (deterministic finite automaton). A flat schema like ours needs only a fixed amount of memory: which field we are on, how many characters we wrote, and so on. Nested JSON can be any depth deep, so it needs a stack, and the file notes that real engines use a <b>pushdown automaton</b> (a state machine with a stack) for that.</p>
+  <p>The walker's states have names such as <span class="mono">key_chars</span> (spelling a key), <span class="mono">int_body</span> (writing an integer) and <span class="mono">end</span> (only EOS may follow). Try the integer rules alone: type digits below. The limit is 4 digits, as in the file.</p>
+  <div class="box" data-activity id="intw">
+    <h4>The integer part of the walker</h4>
+    <input class="text-in" id="int-in" value="407">
+    <div class="calc" id="int-calc"></div>
+    <div class="say" id="int-say"></div>
+  </div>
+
+  <h2 id="algo">7. The algorithm</h2>
+  <p><b>The walker</b></p>
+  <ol>
+    <li>Start in the state <span class="mono">start</span>, where only <span class="mono">{</span> is allowed.</li>
+    <li>For a key: allow <span class="mono">"</span>, then exactly the next letter of the expected key, then the closing <span class="mono">"</span>, then <span class="mono">:</span>.</li>
+    <li>Choose the value rules from the field's declared type. A string allows <span class="mono">"</span>, then 1 to 8 letters or digits, then <span class="mono">"</span>. An integer allows digits, with no digit after a leading 0 and no more than 4 digits. A boolean allows <span class="mono">t</span> or <span class="mono">f</span>, then the rest of <span class="mono">true</span> or <span class="mono">false</span>.</li>
+    <li>After a value, allow <span class="mono">,</span> if fields remain, otherwise <span class="mono">}</span>. After <span class="mono">}</span>, allow only EOS. After EOS, allow nothing.</li>
+    <li>Every state that is not finished must allow at least one token. A state that allows none is a <b>dead state</b>.</li>
+  </ol>
+  <p><b>Decoding</b></p>
+  <ol>
+    <li>Ask the walker for the allowed set. If it is empty, stop.</li>
+    <li>Ask the model for its 42 logits for the text so far.</li>
+    <li>Mask the logits: copy them and set every disallowed entry to −inf.</li>
+    <li>Softmax the masked logits and sample one token with the random generator.</li>
+    <li>Append the token, advance the walker, and stop after EOS or after max_len steps.</li>
+  </ol>
+
+  <h2 id="walk">8. Step-by-step walkthroughs</h2>
+  <p>Each illustration runs the reference code. The line being run is pink on the right, with the arithmetic below it. Press Play to let it run on its own.</p>
+  <h3 class="sub">Walkthrough 1: the walker reads {"id":42,"ok":true}</h3>
+</div>
+<div id="w-walk"></div>
+<div class="text">
+  <h3 class="sub">Walkthrough 2: masking and softmax for one step, three ways</h3>
+</div>
+<div id="w-mask"></div>
+<div class="text">
+  <h3 class="sub">Walkthrough 3: a model that wants to stop is held to the schema</h3>
+</div>
+<div id="w-dec"></div>
+
+<div class="text">
+  <h2 id="try">9. Try it yourself</h2>
+  <h3 class="sub">Playground 1: you are the model</h3>
+  <p>Click tokens to write JSON yourself. Green tokens are the ones the walker allows next. Click a grey one to see the walker refuse it.</p>
+  <div class="box" data-activity id="kb">
+    <div class="row"><label>Schema</label><select id="kb-schema" class="text-in" style="flex:1"></select></div>
+    <div class="row"><label>Longest string (max_str_len)</label><input type="range" id="kb-s" min="1" max="8" step="1" value="8"><span class="val" id="kb-s-v"></span></div>
+    <div class="row"><label>Most integer digits (max_int_digits)</label><input type="range" id="kb-i" min="1" max="4" step="1" value="4"><span class="val" id="kb-i-v"></span></div>
+    <div class="calc" id="kb-text" style="font-size:15px"></div>
+    <div id="kb-keys" class="tokrow"></div>
+    <div class="btnrow"><button id="kb-undo">Undo one token</button><button id="kb-reset">Start again</button><button id="kb-auto" class="primary">Let a random model finish</button></div>
+    <div class="say" id="kb-say"></div>
+  </div>
+  <h3 class="sub">Playground 2: the masking lab</h3>
+  <p>Five tokens with logits you can change. Tick the tokens the grammar allows, then pick a masking method.</p>
+  <div class="box" data-activity id="ml">
+    <div id="ml-rows"></div>
+    <div class="tabbar" id="ml-meth"><button class="on" data-m="inf">−inf before softmax (correct)</button><button data-m="zero">0.0 before softmax</button><button data-m="post">Zero after softmax</button><button data-m="renorm">Zero after softmax, then divide by the sum</button></div>
+    <div class="calc" id="ml-calc"></div>
+    <div class="say" id="ml-say"></div>
+  </div>
+  <h3 class="sub">Playground 3: random noise, with and without the mask</h3>
+  <p>This runs the file's main test idea in your browser: a "model" that returns random logits between −5 and 5. It uses this page's own random numbers, so the exact outputs differ from the file's numpy seeds.</p>
+  <div class="box" data-activity id="nz">
+    <div class="row"><label>Number of runs</label><input type="range" id="nz-n" min="10" max="500" step="10" value="100"><span class="val" id="nz-n-v"></span></div>
+    <div class="btnrow"><button class="primary" id="nz-run">Run</button></div>
+    <div class="stats"><div class="stat"><div class="v" id="nz-c1">–</div><div class="l">with mask: match the schema</div></div><div class="stat"><div class="v" id="nz-c2">–</div><div class="l">with mask: end with EOS</div></div><div class="stat warn"><div class="v" id="nz-c3">–</div><div class="l">without mask: match the schema</div></div><div class="stat warn"><div class="v" id="nz-c4">–</div><div class="l">without mask: valid JSON at all</div></div></div>
+    <div class="calc" id="nz-ex">Press Run.</div>
+  </div>
+
+  <h2 id="turn">10. Your turn</h2>
+  <p>Fill in <span class="mono">allowed_next</span>, <span class="mono">advance</span>, <span class="mono">mask_logits</span> and <span class="mono">constrained_decode</span>. The vocabulary, the walker's constructor and state fields, and <span class="mono">softmax</span> are already written. Press <b>Run tests</b> to run the file's own tests in your browser. The first run downloads Python and numpy, which takes a few seconds.</p>
+  <div class="box" data-activity id="yt">
+    <div class="code" id="yt-code"><div class="bar"><span>solution.py · Python 3 with numpy</span><span><button id="yt-reset">Reset</button> <button class="primary" id="yt-run">Run tests</button></span></div><textarea id="yt-ta" spellcheck="false" rows="24"></textarea><pre class="out" id="yt-out">Press Run tests to check your code.</pre></div>
+    <ul class="tests" id="yt-tests"></ul>
+    <div class="btnrow"><button id="yt-h1">Show hint 1</button><button id="yt-h2">Show hint 2</button><button id="yt-h3">Show hint 3</button><button id="yt-sol">Show solution</button></div>
+    <div class="hintbox" id="yt-hint1"><b>Hint 1.</b> Start with <span class="mono">mask_logits</span> and <span class="mono">constrained_decode</span>. Copy the logits as float64, build a boolean array that is True for allowed ids, and write <span class="mono">-np.inf</span> where it is False. In the loop, call <span class="mono">softmax(mask_logits(...))</span>, then <span class="mono">rng.choice(VOCAB_SIZE, p=probs)</span>.</div>
+    <div class="hintbox" id="yt-hint2"><b>Hint 2.</b> Write <span class="mono">allowed_next</span> as one <span class="mono">if</span> per state. Compute the separator first: <span class="mono">{COMMA}</span> if <span class="mono">self.field &lt; len(self.keys) - 1</span>, else <span class="mono">{RBRACE}</span>. A string allows its closing quote only when <span class="mono">self.count</span> is above 0. An integer allows the separator only after at least one digit.</div>
+    <div class="hintbox" id="yt-hint3"><b>Hint 3.</b> In <span class="mono">advance</span>, check <span class="mono">token_id in self.allowed_next()</span> first and raise ValueError if not. After the colon, pick the next state from the field's type: <span class="mono">str_open</span>, <span class="mono">int_body</span> or <span class="mono">bool_body</span>. Remember a bare 0 in <span class="mono">self.zero</span>, and the boolean word in <span class="mono">self.literal</span> once its first letter is seen.</div>
+    <div class="solution" id="yt-solution">
+      <h4>Reference solution</h4>
+      <div class="code"><div class="bar"><span>reference solution from the file</span><span><button id="yt-load">Copy into the editor</button></span></div><pre class="out" id="yt-ref" style="color:#e4e4ef;background:#1e1e2e;max-height:520px;overflow:auto"></pre></div>
+      <table class="plain" id="yt-explain"></table>
+    </div>
+  </div>
+
+  <h2 id="bugs">11. Spot the bug</h2>
+  <p>Each version below contains one mistake from the file's list of common mistakes. Click the line you think is wrong. Then run the tests on that version to see which test catches it.</p>
+  <div id="bugs-box" data-activity></div>
+
+  <h2 id="complexity">12. Complexity analysis</h2>
+  <p><b>Time complexity</b> says how the work grows as the input grows. <b>Space complexity</b> says the same for memory. V is the vocabulary size and L is the number of tokens written.</p>
+  <div class="box">
+    <h4>Each step: O(V) time and O(V) space</h4>
+    <p><span class="mono">allowed_next</span> builds a set of at most 37 ids here: the string state allows the 36 letters and digits plus the closing quote. <span class="mono">mask_logits</span> copies V logits and writes a V-sized True/False array, and softmax reads all V entries. So a step costs about 3 × V simple operations, plus the model call.</p>
+    <p>Worked example: here V = 42, so one step is about 3 × 42 = 126 operations. With a real vocabulary of V = 100,000, one step is about 300,000 operations, and a 500-token answer needs 500 × 300,000 = 150,000,000. The file notes that this is a visible part of each step's time. Production systems cache the mask for each walker state, work out token-to-state moves ahead of time, and build the next mask on the CPU while the GPU runs the model.</p>
+  </div>
+  <div class="box">
+    <h4>The whole decode: O(L × V) time</h4>
+    <p>Each of the L steps does the O(V) work above. For the file's schema, the longest valid output is <span class="mono">{"name":"xxxxxxxx","age":9999,"active":false}</span>, which has 45 characters, plus EOS makes 46 steps. That fits inside max_len = 64.</p>
+    <p>The number of walker states is small. The file's test explores every reachable state of the name, age and active schema, and this page counted 52 of them by running the same search. The test only requires more than 30. The state count stays fixed whatever V is, which is why caching one mask per state works.</p>
+  </div>
+
+  <h2 id="followups">13. Follow-up questions an interviewer may ask</h2>
+  <p>The file lists these follow-ups. Think about each one, then click to read a plain explanation.</p>
+  <div class="cards" data-activity>
+    <div class="flip"><div class="front"><div class="t">🪆 Nested objects and arrays</div>What changes when values can contain objects?</div><div class="back">The walker needs a <b>stack</b> of states. Opening <span class="mono">{</span> or <span class="mono">[</span> pushes where we were, and closing pops it. With any depth allowed, a fixed set of states is no longer enough.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🔤 Regex-constrained fields</div>An email or a date in a string field.</div><div class="back">A <b>regular expression</b> (regex) is a text pattern, and every regex can be turned into a DFA. The string state then runs that DFA instead of "any letter or digit".</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🧩 Multi-character tokens</div>What if one token is <span class="mono">":"</span> or <span class="mono">true}</span>?</div><div class="back">Real tokens can cross a grammar boundary. The mask must then check each token's whole string: run every character through a copy of the walker and allow the token only if all of them are legal.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">📏 Pricing the quality cost</div>How far does the mask push the model?</div><div class="back">Measure the <b>KL divergence</b> between the masked and unmasked distributions at each step. For masking with renormalisation it equals −ln(probability mass on the allowed tokens). If the allowed tokens held 0.4761 of the mass, KL = −ln 0.4761 ≈ 0.742.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🔓 "JSON mode" is weaker</div>Why is schema-constrained output stronger?</div><div class="back">"JSON mode" only promises some valid JSON, so keys can be missing or have the wrong type. Schema constraints also fix the keys, their order and their types.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🧾 What is still not guaranteed</div>The JSON is valid. Is it right?</div><div class="back">The mask guarantees the <b>shape</b> only. An age of 9999 or a name of "zzz" passes. Business rules and true values still need checks after decoding.</div><span class="hint">click</span></div>
+  </div>
+
+  <h2 id="quiz">14. Check yourself <span class="score" id="mcq-score"></span></h2>
+  <div id="mcq" data-activity></div>
+
+  <h2>Summary</h2>
+  <ul>
+    <li>A state machine walks along the schema and lists the tokens that keep the output valid.</li>
+    <li>Blocked tokens get the logit −inf before softmax, so their probability is exactly 0 and the rest still adds up to 1.</li>
+    <li>Using 0.0 leaks probability to blocked tokens, and zeroing after softmax without dividing leaves a sum below 1.</li>
+    <li>Every unfinished state must allow at least one token, and EOS is allowed only after the closing brace.</li>
+    <li>The masked output follows the model's probabilities given validity, which can differ from what the model wanted to say.</li>
+  </ul>
+</div>
+</div>
+
+<script id="wdata-json" type="application/json">{"w1": [{"key": ["start", 0, 0, 0, "", false], "allowed": [37]}, {"tok": 37, "key": ["key_quote", 0, 0, 0, "", false], "allowed": [36]}, {"tok": 36, "key": ["key_chars", 0, 0, 0, "", false], "allowed": [18]}, {"tok": 18, "key": ["key_chars", 0, 1, 0, "", false], "allowed": [13]}, {"tok": 13, "key": ["key_chars", 0, 2, 0, "", false], "allowed": [36]}, {"tok": 36, "key": ["colon", 0, 0, 0, "", false], "allowed": [39]}, {"tok": 39, "key": ["int_body", 0, 0, 0, "", false], "allowed": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]}, {"tok": 4, "key": ["int_body", 0, 0, 1, "", false], "allowed": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 40]}, {"tok": 2, "key": ["int_body", 0, 0, 2, "", false], "allowed": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 40]}, {"tok": 40, "key": ["key_quote", 1, 0, 0, "", false], "allowed": [36]}, {"tok": 36, "key": ["key_chars", 1, 0, 0, "", false], "allowed": [24]}, {"tok": 24, "key": ["key_chars", 1, 1, 0, "", false], "allowed": [20]}, {"tok": 20, "key": ["key_chars", 1, 2, 0, "", false], "allowed": [36]}, {"tok": 36, "key": ["colon", 1, 0, 0, "", false], "allowed": [39]}, {"tok": 39, "key": ["bool_body", 1, 0, 0, "", false], "allowed": [15, 29]}, {"tok": 29, "key": ["bool_body", 1, 1, 0, "true", false], "allowed": [27]}, {"tok": 27, "key": ["bool_body", 1, 2, 0, "true", false], "allowed": [30]}, {"tok": 30, "key": ["bool_body", 1, 3, 0, "true", false], "allowed": [14]}, {"tok": 14, "key": ["bool_body", 1, 4, 0, "true", false], "allowed": [38]}, {"tok": 38, "key": ["end", 1, 0, 0, "", false], "allowed": [41]}, {"tok": 41, "key": ["done", 1, 0, 0, "", false], "allowed": []}], "w3": [{"state": "start", "allowed": [37], "p": {"37": 1.0}, "tok": 37, "pfree_eos": 0.9999546021312976, "pfree_rb": 4.5397868702434395e-05, "pfree_tok": 8.756113235770624e-27, "mass": 8.756113235770624e-27}, {"state": "key_quote", "allowed": [36], "p": {"36": 1.0}, "tok": 36, "pfree_eos": 0.9999546021312976, "pfree_rb": 4.5397868702434395e-05, "pfree_tok": 8.756113235770624e-27, "mass": 8.756113235770624e-27}, {"state": "key_chars", "allowed": [24], "p": {"24": 1.0}, "tok": 24, "pfree_eos": 0.9999546021312976, "pfree_rb": 4.5397868702434395e-05, "pfree_tok": 8.756113235770624e-27, "mass": 8.756113235770624e-27}, {"state": "key_chars", "allowed": [20], "p": {"20": 1.0}, "tok": 20, "pfree_eos": 0.9999546021312976, "pfree_rb": 4.5397868702434395e-05, "pfree_tok": 8.756113235770624e-27, "mass": 8.756113235770624e-27}, {"state": "key_chars", "allowed": [36], "p": {"36": 1.0}, "tok": 36, "pfree_eos": 0.9999546021312976, "pfree_rb": 4.5397868702434395e-05, "pfree_tok": 8.756113235770624e-27, "mass": 8.756113235770624e-27}, {"state": "colon", "allowed": [39], "p": {"39": 1.0}, "tok": 39, "pfree_eos": 0.9999546021312976, "pfree_rb": 4.5397868702434395e-05, "pfree_tok": 8.756113235770624e-27, "mass": 8.756113235770624e-27}, {"state": "bool_body", "allowed": [15, 29], "p": {"15": 0.5, "29": 0.5}, "tok": 15, "pfree_eos": 0.9999546021312976, "pfree_rb": 4.5397868702434395e-05, "pfree_tok": 8.756113235770624e-27, "mass": 1.7512226471541248e-26}, {"state": "bool_body", "allowed": [10], "p": {"10": 1.0}, "tok": 10, "pfree_eos": 0.9999546021312976, "pfree_rb": 4.5397868702434395e-05, "pfree_tok": 8.756113235770624e-27, "mass": 8.756113235770624e-27}, {"state": "bool_body", "allowed": [21], "p": {"21": 1.0}, "tok": 21, "pfree_eos": 0.9999546021312976, "pfree_rb": 4.5397868702434395e-05, "pfree_tok": 8.756113235770624e-27, "mass": 8.756113235770624e-27}, {"state": "bool_body", "allowed": [28], "p": {"28": 1.0}, "tok": 28, "pfree_eos": 0.9999546021312976, "pfree_rb": 4.5397868702434395e-05, "pfree_tok": 8.756113235770624e-27, "mass": 8.756113235770624e-27}, {"state": "bool_body", "allowed": [14], "p": {"14": 1.0}, "tok": 14, "pfree_eos": 0.9999546021312976, "pfree_rb": 4.5397868702434395e-05, "pfree_tok": 8.756113235770624e-27, "mass": 8.756113235770624e-27}, {"state": "bool_body", "allowed": [38], "p": {"38": 1.0}, "tok": 38, "pfree_eos": 0.9999546021312976, "pfree_rb": 4.5397868702434395e-05, "pfree_tok": 4.5397868702434395e-05, "mass": 4.5397868702434395e-05}, {"state": "end", "allowed": [41], "p": {"41": 1.0}, "tok": 41, "pfree_eos": 0.9999546021312976, "pfree_rb": 4.5397868702434395e-05, "pfree_tok": 0.9999546021312976, "mass": 0.9999546021312976}], "vocab": ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "\"", "{", "}", ":", ",", "<eos>"]}</script>
+<script id="py-ref" type="text/plain">
+import copy
+import json
+from typing import Callable, Iterable
+
+import numpy as np
+
+# ------------------------------------------------------------------ vocabulary
+
+_STRUCTURAL = ['"', "{", "}", ":", ","]
+VOCAB: list[str] = ([str(d) for d in range(10)]
+                    + [chr(c) for c in range(ord("a"), ord("z") + 1)]
+                    + _STRUCTURAL + ["<eos>"])
+TOKEN_TO_ID: dict[str, int] = {tok: i for i, tok in enumerate(VOCAB)}
+VOCAB_SIZE = len(VOCAB)
+
+EOS = TOKEN_TO_ID["<eos>"]
+QUOTE, LBRACE, RBRACE, COLON, COMMA = (TOKEN_TO_ID[c] for c in _STRUCTURAL)
+DIGITS = frozenset(TOKEN_TO_ID[str(d)] for d in range(10))
+LETTERS = frozenset(TOKEN_TO_ID[chr(c)] for c in range(ord("a"), ord("z") + 1))
+STR_CHARS = DIGITS | LETTERS
+
+
+def decode_tokens(ids: Iterable[int]) -> str:
+    return "".join("" if i == EOS else VOCAB[i] for i in ids)
+
+
+def encode_text(text: str) -> list[int]:
+    return [TOKEN_TO_ID[c] for c in text]
+
+
+# ------------------------------------------------------------------ schema walker
+
+
+class SchemaWalker:
+    """DFA over a flat JSON schema: which token ids keep the output valid."""
+
+    def __init__(self, schema: dict[str, str], max_str_len: int = 8,
+                 max_int_digits: int = 4) -> None:
+        bad_type = any(t not in ("string", "integer", "boolean") for t in schema.values())
+        bad_key = any(not k or any(TOKEN_TO_ID.get(c, -1) not in LETTERS for c in k)
+                      for k in schema)
+        if not schema or bad_type or bad_key:
+            raise ValueError("need lowercase keys and string/integer/boolean types")
+        self.schema, self.keys = dict(schema), list(schema)
+        self.max_str_len, self.max_int_digits = max_str_len, max_int_digits
+        self.reset()
+
+    def reset(self) -> None:
+        self.state = "start"   # position in the grammar
+        self.field = 0         # index into self.keys
+        self.pos = 0           # offset inside a key or a boolean literal
+        self.count = 0         # characters emitted in the current value
+        self.literal = ""      # boolean literal committed to by its first char
+        self.zero = False      # the integer value opened with a bare 0
+        self.tokens: list[int] = []
+
+    def state_key(self) -> tuple:
+        """Identity of the DFA state, ignoring the token history."""
+        return (self.state, self.field, self.pos, self.count, self.literal, self.zero)
+
+    @property
+    def done(self) -> bool:
+        return self.state == "done"
+
+    def allowed_next(self) -> set[int]:
+        s = self.state
+        # After a value: a comma if fields remain, otherwise the closing brace.
+        sep = {COMMA} if self.field < len(self.keys) - 1 else {RBRACE}
+        if s == "start":
+            return {LBRACE}
+        if s in ("key_quote", "str_open"):
+            return {QUOTE}
+        if s == "key_chars":
+            key = self.keys[self.field]
+            return {TOKEN_TO_ID[key[self.pos]]} if self.pos < len(key) else {QUOTE}
+        if s == "colon":
+            return {COLON}
+        if s == "str_body":
+            chars = STR_CHARS if self.count < self.max_str_len else set()
+            return set(chars) | ({QUOTE} if self.count else set())  # no empty strings
+        if s == "int_body":
+            more = self.count < self.max_int_digits and not self.zero
+            return (set(DIGITS) if self.count == 0 or more else set()) | (
+                sep if self.count else set())
+        if s == "bool_body":
+            if not self.literal:
+                return {TOKEN_TO_ID["t"], TOKEN_TO_ID["f"]}
+            return ({TOKEN_TO_ID[self.literal[self.pos]]}
+                    if self.pos < len(self.literal) else sep)
+        if s == "sep":
+            return sep
+        return {EOS} if s == "end" else set()   # "done": nothing follows EOS
+
+    def advance(self, token_id: int) -> None:
+        if token_id not in self.allowed_next():
+            raise ValueError(f"token {VOCAB[token_id]!r} illegal in state {self.state!r}")
+        self.tokens.append(token_id)
+        s, closing = self.state, token_id == QUOTE
+        if s in ("start", "key_quote"):
+            self.state, self.pos = "key_chars" if s == "key_quote" else "key_quote", 0
+        elif s == "key_chars":
+            self.state, self.pos = ("colon", 0) if closing else (s, self.pos + 1)
+        elif s == "colon":
+            self.state = {"string": "str_open", "integer": "int_body",
+                          "boolean": "bool_body"}[self.schema[self.keys[self.field]]]
+            self.count, self.pos, self.literal, self.zero = 0, 0, "", False
+        elif s == "str_open":
+            self.state = "str_body"
+        elif s == "str_body":
+            self.state, self.count = ("sep", 0) if closing else (s, self.count + 1)
+        elif s == "int_body":
+            if token_id in DIGITS:
+                self.zero = self.count == 0 and token_id == TOKEN_TO_ID["0"]
+                self.count += 1
+            else:
+                self._separator(token_id)
+        elif s == "bool_body":
+            if not self.literal:
+                self.literal = "true" if token_id == TOKEN_TO_ID["t"] else "false"
+                self.pos = 1
+            elif self.pos < len(self.literal):
+                self.pos += 1
+            else:
+                self._separator(token_id)
+        elif s == "sep":
+            self._separator(token_id)
+        elif s == "end":
+            self.state = "done"
+
+    def _separator(self, token_id: int) -> None:
+        self.count, self.pos, self.literal, self.zero = 0, 0, "", False
+        if token_id == COMMA:
+            self.field, self.state = self.field + 1, "key_quote"
+        else:
+            self.state = "end"
+
+
+# ------------------------------------------------------------------ masked sampling
+
+
+def mask_logits(logits: np.ndarray, allowed: Iterable[int]) -> np.ndarray:
+    out = np.array(logits, dtype=np.float64, copy=True)
+    keep = np.zeros(out.shape, dtype=bool)
+    for token_id in allowed:
+        keep[token_id] = True
+    out[~keep] = -np.inf
+    return out
+
+
+def softmax(x: np.ndarray) -> np.ndarray:
+    finite = x[np.isfinite(x)]
+    if finite.size == 0:
+        raise ValueError("every token is masked out: the walker is in a dead state")
+    e = np.exp(x - finite.max())                # exp(-inf) is exactly 0.0
+    return e / e.sum()
+
+
+def constrained_decode(model_fn: Callable[[list[int]], np.ndarray], walker: SchemaWalker,
+                       max_len: int = 64,
+                       rng: np.random.Generator | None = None) -> list[int]:
+    rng = np.random.default_rng(0) if rng is None else rng
+    out: list[int] = []
+    for _ in range(max_len):
+        allowed = walker.allowed_next()
+        if not allowed:
+            break
+        probs = softmax(mask_logits(np.asarray(model_fn(out), dtype=np.float64), allowed))
+        token_id = int(rng.choice(VOCAB_SIZE, p=probs))
+        out.append(token_id)
+        walker.advance(token_id)
+        if token_id == EOS:
+            break
+    return out
+</script>
+<script id="py-starter" type="text/plain">
+import copy
+import json
+from typing import Callable, Iterable
+
+import numpy as np
+
+# ------------------------------------------------------------------ vocabulary
+
+_STRUCTURAL = ['"', "{", "}", ":", ","]
+VOCAB: list[str] = ([str(d) for d in range(10)]
+                    + [chr(c) for c in range(ord("a"), ord("z") + 1)]
+                    + _STRUCTURAL + ["<eos>"])
+TOKEN_TO_ID: dict[str, int] = {tok: i for i, tok in enumerate(VOCAB)}
+VOCAB_SIZE = len(VOCAB)
+
+EOS = TOKEN_TO_ID["<eos>"]
+QUOTE, LBRACE, RBRACE, COLON, COMMA = (TOKEN_TO_ID[c] for c in _STRUCTURAL)
+DIGITS = frozenset(TOKEN_TO_ID[str(d)] for d in range(10))
+LETTERS = frozenset(TOKEN_TO_ID[chr(c)] for c in range(ord("a"), ord("z") + 1))
+STR_CHARS = DIGITS | LETTERS
+
+
+def decode_tokens(ids: Iterable[int]) -> str:
+    return "".join("" if i == EOS else VOCAB[i] for i in ids)
+
+
+def encode_text(text: str) -> list[int]:
+    return [TOKEN_TO_ID[c] for c in text]
+
+
+# ------------------------------------------------------------------ schema walker
+
+
+class SchemaWalker:
+    """DFA over a flat JSON schema: which token ids keep the output valid."""
+
+    def __init__(self, schema: dict[str, str], max_str_len: int = 8,
+                 max_int_digits: int = 4) -> None:
+        bad_type = any(t not in ("string", "integer", "boolean") for t in schema.values())
+        bad_key = any(not k or any(TOKEN_TO_ID.get(c, -1) not in LETTERS for c in k)
+                      for k in schema)
+        if not schema or bad_type or bad_key:
+            raise ValueError("need lowercase keys and string/integer/boolean types")
+        self.schema, self.keys = dict(schema), list(schema)
+        self.max_str_len, self.max_int_digits = max_str_len, max_int_digits
+        self.reset()
+
+    def reset(self) -> None:
+        self.state = "start"   # position in the grammar
+        self.field = 0         # index into self.keys
+        self.pos = 0           # offset inside a key or a boolean literal
+        self.count = 0         # characters emitted in the current value
+        self.literal = ""      # boolean literal committed to by its first char
+        self.zero = False      # the integer value opened with a bare 0
+        self.tokens: list[int] = []
+
+    def state_key(self) -> tuple:
+        """Identity of the DFA state, ignoring the token history."""
+        return (self.state, self.field, self.pos, self.count, self.literal, self.zero)
+
+    @property
+    def done(self) -> bool:
+        return self.state == "done"
+
+    def allowed_next(self) -> set[int]:
+        """Token ids that keep a complete document reachable.
+        Empty only after EOS. Use self.state, self.field, self.pos,
+        self.count, self.literal and self.zero to know where you are."""
+        pass  # your code here
+
+    def advance(self, token_id: int) -> None:
+        """Consume one token. Raise ValueError if it is not allowed.
+        Append it to self.tokens and move to the next state."""
+        pass  # your code here
+
+
+# ------------------------------------------------------------------ masked sampling
+
+
+def mask_logits(logits: np.ndarray, allowed: Iterable[int]) -> np.ndarray:
+    """A copy of logits with every disallowed entry set to -inf.
+    The input array must not change."""
+    pass  # your code here
+
+
+def softmax(x: np.ndarray) -> np.ndarray:
+    finite = x[np.isfinite(x)]
+    if finite.size == 0:
+        raise ValueError("every token is masked out: the walker is in a dead state")
+    e = np.exp(x - finite.max())                # exp(-inf) is exactly 0.0
+    return e / e.sum()
+
+
+def constrained_decode(model_fn: Callable[[list[int]], np.ndarray], walker: SchemaWalker,
+                       max_len: int = 64,
+                       rng: np.random.Generator | None = None) -> list[int]:
+    """Up to max_len times: get logits from model_fn(prefix), mask them with
+    walker.allowed_next(), softmax, sample with rng.choice, advance the walker.
+    Stop after EOS. Use np.random.default_rng(0) when rng is None."""
+    pass  # your code here
+</script>
+<script id="py-harness" type="text/plain">
+import json, copy, sys, traceback
+import numpy as np
+
+SETUP = '''
+SCHEMA = {"name": "string", "age": "integer", "active": "boolean"}
+WANT = {"string": str, "integer": int, "boolean": bool}
+
+def conforms(text):
+    try:
+        pairs = json.loads(text, object_pairs_hook=list)
+    except Exception:
+        return False
+    return (isinstance(pairs, list) and [k for k, _ in pairs] == list(SCHEMA)
+            and all(type(v) is WANT[t] for (_, v), t in zip(pairs, SCHEMA.values())))
+
+def is_json(text):
+    try:
+        json.loads(text)
+    except Exception:
+        return False
+    return True
+
+def noise_model(seed):
+    gen = np.random.default_rng(seed)
+    return lambda prefix: gen.uniform(-5.0, 5.0, VOCAB_SIZE)
+
+def walk(prefix, schema=SCHEMA, **kw):
+    walker = SchemaWalker(schema, **kw)
+    for token_id in encode_text(prefix):
+        walker.advance(token_id)
+    return walker
+
+letter = TOKEN_TO_ID
+'''
+
+TESTS = [
+("Pure random noise goes in and schema-conforming JSON comes out, 500 times; the same sampler without the mask never conforms", """
+free_conforming = free_parsed = 0
+for trial in range(500):
+    ids = constrained_decode(noise_model(1000 + trial), SchemaWalker(SCHEMA),
+                             max_len=64, rng=np.random.default_rng(trial))
+    assert ids[-1] == EOS, f"trial {trial} hit max_len: {decode_tokens(ids)!r}"
+    assert conforms(decode_tokens(ids)), f"trial {trial}: {decode_tokens(ids)!r}"
+    model, rng, free = noise_model(1000 + trial), np.random.default_rng(trial), []
+    while len(free) < 64 and EOS not in free:
+        free.append(int(rng.choice(VOCAB_SIZE, p=softmax(model(free)))))
+    free_conforming += conforms(decode_tokens(free))
+    free_parsed += is_json(decode_tokens(free))
+assert free_conforming == 0, "unconstrained sampling should never hit the schema"
+assert free_parsed <= 5, "random text should almost never parse as JSON at all"
+"""),
+("No dead states: every reachable walker state except the final one allows at least one token", """
+start = SchemaWalker(SCHEMA)
+seen, frontier, terminal = {start.state_key()}, [start], 0
+while frontier:
+    walker = frontier.pop()
+    allowed = walker.allowed_next()
+    if walker.done:
+        terminal += 1
+        assert not allowed
+        continue
+    assert allowed, f"dead state: {walker.state_key()}"
+    probs = softmax(mask_logits(np.zeros(VOCAB_SIZE), allowed))
+    assert np.count_nonzero(probs) == len(allowed)
+    assert abs(probs.sum() - 1.0) < 1e-12
+    for token_id in allowed:
+        nxt = copy.deepcopy(walker)
+        nxt.advance(token_id)
+        if nxt.state_key() not in seen:
+            seen.add(nxt.state_key())
+            frontier.append(nxt)
+assert terminal == 1 and len(seen) > 30
+"""),
+("Keys come in schema order, each value follows its declared type, and EOS is allowed only at the very end", """
+for prefix, want in [
+        ("", {LBRACE}),
+        ('{', {QUOTE}),
+        ('{"', {letter["n"]}),
+        ('{"name":"', set(STR_CHARS)),
+        ('{"name":"bob","', {letter["a"]}),
+        ('{"name":"bob","age":', set(DIGITS)),
+        ('{"name":"bob","age":0', {COMMA}),
+        ('{"name":"bob","age":41,"active":', {letter["t"], letter["f"]}),
+        ('{"name":"bob","age":41,"active":f', {letter["a"]}),
+        ('{"name":"bob","age":41,"active":false', {RBRACE}),
+        ('{"name":"bob","age":41,"active":false}', {EOS})]:
+    assert walk(prefix).allowed_next() == want, prefix
+"""),
+("advance() raises ValueError on an illegal token, and nothing is allowed after EOS", """
+for prefix, bad in [('{"', "a"), ('{"name":"bob","age":', '"'), ('{"name', "}")]:
+    try:
+        walk(prefix).advance(TOKEN_TO_ID[bad])
+        assert False, f"accepted {bad!r} after {prefix!r}"
+    except ValueError:
+        pass
+done = walk('{"name":"bob","age":41,"active":false}')
+done.advance(EOS)
+assert done.done and done.allowed_next() == set()
+"""),
+("A model that badly wants to stop early is still held to the schema", """
+def eager_eos(prefix):
+    logits = np.full(VOCAB_SIZE, -10.0)
+    logits[EOS], logits[RBRACE] = 50.0, 40.0
+    return logits
+ids = constrained_decode(eager_eos, SchemaWalker(SCHEMA), rng=np.random.default_rng(7))
+assert conforms(decode_tokens(ids)) and decode_tokens(ids).startswith('{"name":"')
+"""),
+("Masking the logits gives exactly the original probabilities, renormalised over the allowed tokens", """
+logits = np.random.default_rng(11).normal(0.0, 3.0, VOCAB_SIZE)
+allowed = sorted(walk('{"name":"a').allowed_next())
+blocked = sorted(set(range(VOCAB_SIZE)) - set(allowed))
+assert blocked
+masked_probs, full = softmax(mask_logits(logits, allowed)), softmax(logits)
+assert np.allclose(masked_probs[allowed], full[allowed] / full[allowed].sum())
+assert np.all(masked_probs[blocked] == 0.0) and abs(masked_probs.sum() - 1.0) < 1e-12
+post_hoc = full.copy()
+post_hoc[blocked] = 0.0
+assert post_hoc.sum() < 1.0 - 1e-6
+assert np.allclose(post_hoc / post_hoc.sum(), masked_probs)
+"""),
+("Masking with 0.0 lets most of the probability escape; masking with -inf lets none escape; the input logits are not changed", """
+logits = np.random.default_rng(11).normal(0.0, 3.0, VOCAB_SIZE)
+allowed = sorted(walk('{"name":"a').allowed_next())
+int_allowed = sorted(walk('{"name":"a","age":').allowed_next())
+int_blocked = sorted(set(range(VOCAB_SIZE)) - set(int_allowed))
+flat = np.full(VOCAB_SIZE, -2.0)
+flat[TOKEN_TO_ID["7"]] = 1.0
+zeroed = flat.copy()
+zeroed[int_blocked] = 0.0
+assert softmax(zeroed)[int_blocked].sum() > 0.8
+assert softmax(mask_logits(flat, int_allowed))[int_blocked].sum() == 0.0
+before = logits.copy()
+mask_logits(logits, allowed)
+assert np.array_equal(logits, before)
+"""),
+("Other schemas: a lone boolean field, and a string length limit of 2", """
+ids = constrained_decode(noise_model(3), SchemaWalker({"ok": "boolean"}),
+                         max_len=32, rng=np.random.default_rng(5))
+assert decode_tokens(ids) in ('{"ok":true}', '{"ok":false}'), decode_tokens(ids)
+assert walk('{"tag":"ab', {"tag": "string"}, max_str_len=2).allowed_next() == {QUOTE}
+"""),
+]
+
+def run_all(user_code):
+    ns = {"__name__": "lesson"}
+    out = []
+    try:
+        exec(user_code, ns)
+        ns.update({"json": json, "copy": copy, "np": np})
+        exec(SETUP, ns)
+    except Exception as e:
+        return [{"name": "Your code loads", "ok": False,
+                 "why": "Your code could not even load: %s: %s" % (type(e).__name__, e)}]
+    for name, body in TESTS:
+        local = dict(ns)
+        try:
+            exec(body, local)
+            out.append({"name": name, "ok": True, "why": ""})
+        except AssertionError as e:
+            tb = traceback.extract_tb(sys.exc_info()[2])
+            line = ""
+            for fr in tb:
+                if fr.filename == "<string>" and fr.lineno >= 2:
+                    line = body.strip("\n").split("\n")[fr.lineno - 2].strip()
+            msg = "A result was wrong. This check did not hold: " + line
+            if str(e):
+                msg += "  (" + str(e) + ")"
+            out.append({"name": name, "ok": False, "why": msg})
+        except Exception as e:
+            msg = "The code crashed with %s: %s" % (type(e).__name__, e)
+            if "NoneType" in str(e):
+                msg += ". A function returned None, which usually means its body is still empty."
+            out.append({"name": name, "ok": False, "why": msg})
+    return out
+</script>
+<script id="py-bug-post" type="text/plain">
+import copy
+import json
+from typing import Callable, Iterable
+
+import numpy as np
+
+# ------------------------------------------------------------------ vocabulary
+
+_STRUCTURAL = ['"', "{", "}", ":", ","]
+VOCAB: list[str] = ([str(d) for d in range(10)]
+                    + [chr(c) for c in range(ord("a"), ord("z") + 1)]
+                    + _STRUCTURAL + ["<eos>"])
+TOKEN_TO_ID: dict[str, int] = {tok: i for i, tok in enumerate(VOCAB)}
+VOCAB_SIZE = len(VOCAB)
+
+EOS = TOKEN_TO_ID["<eos>"]
+QUOTE, LBRACE, RBRACE, COLON, COMMA = (TOKEN_TO_ID[c] for c in _STRUCTURAL)
+DIGITS = frozenset(TOKEN_TO_ID[str(d)] for d in range(10))
+LETTERS = frozenset(TOKEN_TO_ID[chr(c)] for c in range(ord("a"), ord("z") + 1))
+STR_CHARS = DIGITS | LETTERS
+
+
+def decode_tokens(ids: Iterable[int]) -> str:
+    return "".join("" if i == EOS else VOCAB[i] for i in ids)
+
+
+def encode_text(text: str) -> list[int]:
+    return [TOKEN_TO_ID[c] for c in text]
+
+
+# ------------------------------------------------------------------ schema walker
+
+
+class SchemaWalker:
+    """DFA over a flat JSON schema: which token ids keep the output valid."""
+
+    def __init__(self, schema: dict[str, str], max_str_len: int = 8,
+                 max_int_digits: int = 4) -> None:
+        bad_type = any(t not in ("string", "integer", "boolean") for t in schema.values())
+        bad_key = any(not k or any(TOKEN_TO_ID.get(c, -1) not in LETTERS for c in k)
+                      for k in schema)
+        if not schema or bad_type or bad_key:
+            raise ValueError("need lowercase keys and string/integer/boolean types")
+        self.schema, self.keys = dict(schema), list(schema)
+        self.max_str_len, self.max_int_digits = max_str_len, max_int_digits
+        self.reset()
+
+    def reset(self) -> None:
+        self.state = "start"   # position in the grammar
+        self.field = 0         # index into self.keys
+        self.pos = 0           # offset inside a key or a boolean literal
+        self.count = 0         # characters emitted in the current value
+        self.literal = ""      # boolean literal committed to by its first char
+        self.zero = False      # the integer value opened with a bare 0
+        self.tokens: list[int] = []
+
+    def state_key(self) -> tuple:
+        """Identity of the DFA state, ignoring the token history."""
+        return (self.state, self.field, self.pos, self.count, self.literal, self.zero)
+
+    @property
+    def done(self) -> bool:
+        return self.state == "done"
+
+    def allowed_next(self) -> set[int]:
+        s = self.state
+        # After a value: a comma if fields remain, otherwise the closing brace.
+        sep = {COMMA} if self.field < len(self.keys) - 1 else {RBRACE}
+        if s == "start":
+            return {LBRACE}
+        if s in ("key_quote", "str_open"):
+            return {QUOTE}
+        if s == "key_chars":
+            key = self.keys[self.field]
+            return {TOKEN_TO_ID[key[self.pos]]} if self.pos < len(key) else {QUOTE}
+        if s == "colon":
+            return {COLON}
+        if s == "str_body":
+            chars = STR_CHARS if self.count < self.max_str_len else set()
+            return set(chars) | ({QUOTE} if self.count else set())  # no empty strings
+        if s == "int_body":
+            more = self.count < self.max_int_digits and not self.zero
+            return (set(DIGITS) if self.count == 0 or more else set()) | (
+                sep if self.count else set())
+        if s == "bool_body":
+            if not self.literal:
+                return {TOKEN_TO_ID["t"], TOKEN_TO_ID["f"]}
+            return ({TOKEN_TO_ID[self.literal[self.pos]]}
+                    if self.pos < len(self.literal) else sep)
+        if s == "sep":
+            return sep
+        return {EOS} if s == "end" else set()   # "done": nothing follows EOS
+
+    def advance(self, token_id: int) -> None:
+        if token_id not in self.allowed_next():
+            raise ValueError(f"token {VOCAB[token_id]!r} illegal in state {self.state!r}")
+        self.tokens.append(token_id)
+        s, closing = self.state, token_id == QUOTE
+        if s in ("start", "key_quote"):
+            self.state, self.pos = "key_chars" if s == "key_quote" else "key_quote", 0
+        elif s == "key_chars":
+            self.state, self.pos = ("colon", 0) if closing else (s, self.pos + 1)
+        elif s == "colon":
+            self.state = {"string": "str_open", "integer": "int_body",
+                          "boolean": "bool_body"}[self.schema[self.keys[self.field]]]
+            self.count, self.pos, self.literal, self.zero = 0, 0, "", False
+        elif s == "str_open":
+            self.state = "str_body"
+        elif s == "str_body":
+            self.state, self.count = ("sep", 0) if closing else (s, self.count + 1)
+        elif s == "int_body":
+            if token_id in DIGITS:
+                self.zero = self.count == 0 and token_id == TOKEN_TO_ID["0"]
+                self.count += 1
+            else:
+                self._separator(token_id)
+        elif s == "bool_body":
+            if not self.literal:
+                self.literal = "true" if token_id == TOKEN_TO_ID["t"] else "false"
+                self.pos = 1
+            elif self.pos < len(self.literal):
+                self.pos += 1
+            else:
+                self._separator(token_id)
+        elif s == "sep":
+            self._separator(token_id)
+        elif s == "end":
+            self.state = "done"
+
+    def _separator(self, token_id: int) -> None:
+        self.count, self.pos, self.literal, self.zero = 0, 0, "", False
+        if token_id == COMMA:
+            self.field, self.state = self.field + 1, "key_quote"
+        else:
+            self.state = "end"
+
+
+# ------------------------------------------------------------------ masked sampling
+
+
+def mask_logits(logits: np.ndarray, allowed: Iterable[int]) -> np.ndarray:
+    out = np.array(logits, dtype=np.float64, copy=True)
+    keep = np.zeros(out.shape, dtype=bool)
+    for token_id in allowed:
+        keep[token_id] = True
+    out[~keep] = -np.inf
+    return out
+
+
+def softmax(x: np.ndarray) -> np.ndarray:
+    finite = x[np.isfinite(x)]
+    if finite.size == 0:
+        raise ValueError("every token is masked out: the walker is in a dead state")
+    e = np.exp(x - finite.max())                # exp(-inf) is exactly 0.0
+    return e / e.sum()
+
+
+def constrained_decode(model_fn: Callable[[list[int]], np.ndarray], walker: SchemaWalker,
+                       max_len: int = 64,
+                       rng: np.random.Generator | None = None) -> list[int]:
+    rng = np.random.default_rng(0) if rng is None else rng
+    out: list[int] = []
+    for _ in range(max_len):
+        allowed = walker.allowed_next()
+        if not allowed:
+            break
+        probs = softmax(np.asarray(model_fn(out), dtype=np.float64))
+        probs[[i for i in range(VOCAB_SIZE) if i not in allowed]] = 0.0
+        token_id = int(rng.choice(VOCAB_SIZE, p=probs))
+        out.append(token_id)
+        walker.advance(token_id)
+        if token_id == EOS:
+            break
+    return out
+</script>
+<script id="py-bug-zero" type="text/plain">
+import copy
+import json
+from typing import Callable, Iterable
+
+import numpy as np
+
+# ------------------------------------------------------------------ vocabulary
+
+_STRUCTURAL = ['"', "{", "}", ":", ","]
+VOCAB: list[str] = ([str(d) for d in range(10)]
+                    + [chr(c) for c in range(ord("a"), ord("z") + 1)]
+                    + _STRUCTURAL + ["<eos>"])
+TOKEN_TO_ID: dict[str, int] = {tok: i for i, tok in enumerate(VOCAB)}
+VOCAB_SIZE = len(VOCAB)
+
+EOS = TOKEN_TO_ID["<eos>"]
+QUOTE, LBRACE, RBRACE, COLON, COMMA = (TOKEN_TO_ID[c] for c in _STRUCTURAL)
+DIGITS = frozenset(TOKEN_TO_ID[str(d)] for d in range(10))
+LETTERS = frozenset(TOKEN_TO_ID[chr(c)] for c in range(ord("a"), ord("z") + 1))
+STR_CHARS = DIGITS | LETTERS
+
+
+def decode_tokens(ids: Iterable[int]) -> str:
+    return "".join("" if i == EOS else VOCAB[i] for i in ids)
+
+
+def encode_text(text: str) -> list[int]:
+    return [TOKEN_TO_ID[c] for c in text]
+
+
+# ------------------------------------------------------------------ schema walker
+
+
+class SchemaWalker:
+    """DFA over a flat JSON schema: which token ids keep the output valid."""
+
+    def __init__(self, schema: dict[str, str], max_str_len: int = 8,
+                 max_int_digits: int = 4) -> None:
+        bad_type = any(t not in ("string", "integer", "boolean") for t in schema.values())
+        bad_key = any(not k or any(TOKEN_TO_ID.get(c, -1) not in LETTERS for c in k)
+                      for k in schema)
+        if not schema or bad_type or bad_key:
+            raise ValueError("need lowercase keys and string/integer/boolean types")
+        self.schema, self.keys = dict(schema), list(schema)
+        self.max_str_len, self.max_int_digits = max_str_len, max_int_digits
+        self.reset()
+
+    def reset(self) -> None:
+        self.state = "start"   # position in the grammar
+        self.field = 0         # index into self.keys
+        self.pos = 0           # offset inside a key or a boolean literal
+        self.count = 0         # characters emitted in the current value
+        self.literal = ""      # boolean literal committed to by its first char
+        self.zero = False      # the integer value opened with a bare 0
+        self.tokens: list[int] = []
+
+    def state_key(self) -> tuple:
+        """Identity of the DFA state, ignoring the token history."""
+        return (self.state, self.field, self.pos, self.count, self.literal, self.zero)
+
+    @property
+    def done(self) -> bool:
+        return self.state == "done"
+
+    def allowed_next(self) -> set[int]:
+        s = self.state
+        # After a value: a comma if fields remain, otherwise the closing brace.
+        sep = {COMMA} if self.field < len(self.keys) - 1 else {RBRACE}
+        if s == "start":
+            return {LBRACE}
+        if s in ("key_quote", "str_open"):
+            return {QUOTE}
+        if s == "key_chars":
+            key = self.keys[self.field]
+            return {TOKEN_TO_ID[key[self.pos]]} if self.pos < len(key) else {QUOTE}
+        if s == "colon":
+            return {COLON}
+        if s == "str_body":
+            chars = STR_CHARS if self.count < self.max_str_len else set()
+            return set(chars) | ({QUOTE} if self.count else set())  # no empty strings
+        if s == "int_body":
+            more = self.count < self.max_int_digits and not self.zero
+            return (set(DIGITS) if self.count == 0 or more else set()) | (
+                sep if self.count else set())
+        if s == "bool_body":
+            if not self.literal:
+                return {TOKEN_TO_ID["t"], TOKEN_TO_ID["f"]}
+            return ({TOKEN_TO_ID[self.literal[self.pos]]}
+                    if self.pos < len(self.literal) else sep)
+        if s == "sep":
+            return sep
+        return {EOS} if s == "end" else set()   # "done": nothing follows EOS
+
+    def advance(self, token_id: int) -> None:
+        if token_id not in self.allowed_next():
+            raise ValueError(f"token {VOCAB[token_id]!r} illegal in state {self.state!r}")
+        self.tokens.append(token_id)
+        s, closing = self.state, token_id == QUOTE
+        if s in ("start", "key_quote"):
+            self.state, self.pos = "key_chars" if s == "key_quote" else "key_quote", 0
+        elif s == "key_chars":
+            self.state, self.pos = ("colon", 0) if closing else (s, self.pos + 1)
+        elif s == "colon":
+            self.state = {"string": "str_open", "integer": "int_body",
+                          "boolean": "bool_body"}[self.schema[self.keys[self.field]]]
+            self.count, self.pos, self.literal, self.zero = 0, 0, "", False
+        elif s == "str_open":
+            self.state = "str_body"
+        elif s == "str_body":
+            self.state, self.count = ("sep", 0) if closing else (s, self.count + 1)
+        elif s == "int_body":
+            if token_id in DIGITS:
+                self.zero = self.count == 0 and token_id == TOKEN_TO_ID["0"]
+                self.count += 1
+            else:
+                self._separator(token_id)
+        elif s == "bool_body":
+            if not self.literal:
+                self.literal = "true" if token_id == TOKEN_TO_ID["t"] else "false"
+                self.pos = 1
+            elif self.pos < len(self.literal):
+                self.pos += 1
+            else:
+                self._separator(token_id)
+        elif s == "sep":
+            self._separator(token_id)
+        elif s == "end":
+            self.state = "done"
+
+    def _separator(self, token_id: int) -> None:
+        self.count, self.pos, self.literal, self.zero = 0, 0, "", False
+        if token_id == COMMA:
+            self.field, self.state = self.field + 1, "key_quote"
+        else:
+            self.state = "end"
+
+
+# ------------------------------------------------------------------ masked sampling
+
+
+def mask_logits(logits: np.ndarray, allowed: Iterable[int]) -> np.ndarray:
+    out = np.array(logits, dtype=np.float64, copy=True)
+    keep = np.zeros(out.shape, dtype=bool)
+    for token_id in allowed:
+        keep[token_id] = True
+    out[~keep] = 0.0
+    return out
+
+
+def softmax(x: np.ndarray) -> np.ndarray:
+    finite = x[np.isfinite(x)]
+    if finite.size == 0:
+        raise ValueError("every token is masked out: the walker is in a dead state")
+    e = np.exp(x - finite.max())                # exp(-inf) is exactly 0.0
+    return e / e.sum()
+
+
+def constrained_decode(model_fn: Callable[[list[int]], np.ndarray], walker: SchemaWalker,
+                       max_len: int = 64,
+                       rng: np.random.Generator | None = None) -> list[int]:
+    rng = np.random.default_rng(0) if rng is None else rng
+    out: list[int] = []
+    for _ in range(max_len):
+        allowed = walker.allowed_next()
+        if not allowed:
+            break
+        probs = softmax(mask_logits(np.asarray(model_fn(out), dtype=np.float64), allowed))
+        token_id = int(rng.choice(VOCAB_SIZE, p=probs))
+        out.append(token_id)
+        walker.advance(token_id)
+        if token_id == EOS:
+            break
+    return out
+</script>
+<script id="py-bug-eos" type="text/plain">
+import copy
+import json
+from typing import Callable, Iterable
+
+import numpy as np
+
+# ------------------------------------------------------------------ vocabulary
+
+_STRUCTURAL = ['"', "{", "}", ":", ","]
+VOCAB: list[str] = ([str(d) for d in range(10)]
+                    + [chr(c) for c in range(ord("a"), ord("z") + 1)]
+                    + _STRUCTURAL + ["<eos>"])
+TOKEN_TO_ID: dict[str, int] = {tok: i for i, tok in enumerate(VOCAB)}
+VOCAB_SIZE = len(VOCAB)
+
+EOS = TOKEN_TO_ID["<eos>"]
+QUOTE, LBRACE, RBRACE, COLON, COMMA = (TOKEN_TO_ID[c] for c in _STRUCTURAL)
+DIGITS = frozenset(TOKEN_TO_ID[str(d)] for d in range(10))
+LETTERS = frozenset(TOKEN_TO_ID[chr(c)] for c in range(ord("a"), ord("z") + 1))
+STR_CHARS = DIGITS | LETTERS
+
+
+def decode_tokens(ids: Iterable[int]) -> str:
+    return "".join("" if i == EOS else VOCAB[i] for i in ids)
+
+
+def encode_text(text: str) -> list[int]:
+    return [TOKEN_TO_ID[c] for c in text]
+
+
+# ------------------------------------------------------------------ schema walker
+
+
+class SchemaWalker:
+    """DFA over a flat JSON schema: which token ids keep the output valid."""
+
+    def __init__(self, schema: dict[str, str], max_str_len: int = 8,
+                 max_int_digits: int = 4) -> None:
+        bad_type = any(t not in ("string", "integer", "boolean") for t in schema.values())
+        bad_key = any(not k or any(TOKEN_TO_ID.get(c, -1) not in LETTERS for c in k)
+                      for k in schema)
+        if not schema or bad_type or bad_key:
+            raise ValueError("need lowercase keys and string/integer/boolean types")
+        self.schema, self.keys = dict(schema), list(schema)
+        self.max_str_len, self.max_int_digits = max_str_len, max_int_digits
+        self.reset()
+
+    def reset(self) -> None:
+        self.state = "start"   # position in the grammar
+        self.field = 0         # index into self.keys
+        self.pos = 0           # offset inside a key or a boolean literal
+        self.count = 0         # characters emitted in the current value
+        self.literal = ""      # boolean literal committed to by its first char
+        self.zero = False      # the integer value opened with a bare 0
+        self.tokens: list[int] = []
+
+    def state_key(self) -> tuple:
+        """Identity of the DFA state, ignoring the token history."""
+        return (self.state, self.field, self.pos, self.count, self.literal, self.zero)
+
+    @property
+    def done(self) -> bool:
+        return self.state == "done"
+
+    def allowed_next(self) -> set[int]:
+        s = self.state
+        # After a value: a comma if fields remain, otherwise the closing brace.
+        sep = {COMMA} if self.field < len(self.keys) - 1 else {RBRACE}
+        if s == "start":
+            return {LBRACE}
+        if s in ("key_quote", "str_open"):
+            return {QUOTE}
+        if s == "key_chars":
+            key = self.keys[self.field]
+            return {TOKEN_TO_ID[key[self.pos]]} if self.pos < len(key) else {QUOTE}
+        if s == "colon":
+            return {COLON}
+        if s == "str_body":
+            chars = STR_CHARS if self.count < self.max_str_len else set()
+            return set(chars) | ({QUOTE} if self.count else set())  # no empty strings
+        if s == "int_body":
+            more = self.count < self.max_int_digits and not self.zero
+            return (set(DIGITS) if self.count == 0 or more else set()) | (
+                sep if self.count else set())
+        if s == "bool_body":
+            if not self.literal:
+                return {TOKEN_TO_ID["t"], TOKEN_TO_ID["f"]}
+            return ({TOKEN_TO_ID[self.literal[self.pos]]}
+                    if self.pos < len(self.literal) else sep)
+        if s == "sep":
+            return sep | {EOS}
+        return {EOS} if s == "end" else set()   # "done": nothing follows EOS
+
+    def advance(self, token_id: int) -> None:
+        if token_id not in self.allowed_next():
+            raise ValueError(f"token {VOCAB[token_id]!r} illegal in state {self.state!r}")
+        self.tokens.append(token_id)
+        s, closing = self.state, token_id == QUOTE
+        if s in ("start", "key_quote"):
+            self.state, self.pos = "key_chars" if s == "key_quote" else "key_quote", 0
+        elif s == "key_chars":
+            self.state, self.pos = ("colon", 0) if closing else (s, self.pos + 1)
+        elif s == "colon":
+            self.state = {"string": "str_open", "integer": "int_body",
+                          "boolean": "bool_body"}[self.schema[self.keys[self.field]]]
+            self.count, self.pos, self.literal, self.zero = 0, 0, "", False
+        elif s == "str_open":
+            self.state = "str_body"
+        elif s == "str_body":
+            self.state, self.count = ("sep", 0) if closing else (s, self.count + 1)
+        elif s == "int_body":
+            if token_id in DIGITS:
+                self.zero = self.count == 0 and token_id == TOKEN_TO_ID["0"]
+                self.count += 1
+            else:
+                self._separator(token_id)
+        elif s == "bool_body":
+            if not self.literal:
+                self.literal = "true" if token_id == TOKEN_TO_ID["t"] else "false"
+                self.pos = 1
+            elif self.pos < len(self.literal):
+                self.pos += 1
+            else:
+                self._separator(token_id)
+        elif s == "sep":
+            self._separator(token_id)
+        elif s == "end":
+            self.state = "done"
+
+    def _separator(self, token_id: int) -> None:
+        self.count, self.pos, self.literal, self.zero = 0, 0, "", False
+        if token_id == COMMA:
+            self.field, self.state = self.field + 1, "key_quote"
+        else:
+            self.state = "end"
+
+
+# ------------------------------------------------------------------ masked sampling
+
+
+def mask_logits(logits: np.ndarray, allowed: Iterable[int]) -> np.ndarray:
+    out = np.array(logits, dtype=np.float64, copy=True)
+    keep = np.zeros(out.shape, dtype=bool)
+    for token_id in allowed:
+        keep[token_id] = True
+    out[~keep] = -np.inf
+    return out
+
+
+def softmax(x: np.ndarray) -> np.ndarray:
+    finite = x[np.isfinite(x)]
+    if finite.size == 0:
+        raise ValueError("every token is masked out: the walker is in a dead state")
+    e = np.exp(x - finite.max())                # exp(-inf) is exactly 0.0
+    return e / e.sum()
+
+
+def constrained_decode(model_fn: Callable[[list[int]], np.ndarray], walker: SchemaWalker,
+                       max_len: int = 64,
+                       rng: np.random.Generator | None = None) -> list[int]:
+    rng = np.random.default_rng(0) if rng is None else rng
+    out: list[int] = []
+    for _ in range(max_len):
+        allowed = walker.allowed_next()
+        if not allowed:
+            break
+        probs = softmax(mask_logits(np.asarray(model_fn(out), dtype=np.float64), allowed))
+        token_id = int(rng.choice(VOCAB_SIZE, p=probs))
+        out.append(token_id)
+        walker.advance(token_id)
+        if token_id == EOS:
+            break
+    return out
+</script>
+<script id="py-bug-dead" type="text/plain">
+import copy
+import json
+from typing import Callable, Iterable
+
+import numpy as np
+
+# ------------------------------------------------------------------ vocabulary
+
+_STRUCTURAL = ['"', "{", "}", ":", ","]
+VOCAB: list[str] = ([str(d) for d in range(10)]
+                    + [chr(c) for c in range(ord("a"), ord("z") + 1)]
+                    + _STRUCTURAL + ["<eos>"])
+TOKEN_TO_ID: dict[str, int] = {tok: i for i, tok in enumerate(VOCAB)}
+VOCAB_SIZE = len(VOCAB)
+
+EOS = TOKEN_TO_ID["<eos>"]
+QUOTE, LBRACE, RBRACE, COLON, COMMA = (TOKEN_TO_ID[c] for c in _STRUCTURAL)
+DIGITS = frozenset(TOKEN_TO_ID[str(d)] for d in range(10))
+LETTERS = frozenset(TOKEN_TO_ID[chr(c)] for c in range(ord("a"), ord("z") + 1))
+STR_CHARS = DIGITS | LETTERS
+
+
+def decode_tokens(ids: Iterable[int]) -> str:
+    return "".join("" if i == EOS else VOCAB[i] for i in ids)
+
+
+def encode_text(text: str) -> list[int]:
+    return [TOKEN_TO_ID[c] for c in text]
+
+
+# ------------------------------------------------------------------ schema walker
+
+
+class SchemaWalker:
+    """DFA over a flat JSON schema: which token ids keep the output valid."""
+
+    def __init__(self, schema: dict[str, str], max_str_len: int = 8,
+                 max_int_digits: int = 4) -> None:
+        bad_type = any(t not in ("string", "integer", "boolean") for t in schema.values())
+        bad_key = any(not k or any(TOKEN_TO_ID.get(c, -1) not in LETTERS for c in k)
+                      for k in schema)
+        if not schema or bad_type or bad_key:
+            raise ValueError("need lowercase keys and string/integer/boolean types")
+        self.schema, self.keys = dict(schema), list(schema)
+        self.max_str_len, self.max_int_digits = max_str_len, max_int_digits
+        self.reset()
+
+    def reset(self) -> None:
+        self.state = "start"   # position in the grammar
+        self.field = 0         # index into self.keys
+        self.pos = 0           # offset inside a key or a boolean literal
+        self.count = 0         # characters emitted in the current value
+        self.literal = ""      # boolean literal committed to by its first char
+        self.zero = False      # the integer value opened with a bare 0
+        self.tokens: list[int] = []
+
+    def state_key(self) -> tuple:
+        """Identity of the DFA state, ignoring the token history."""
+        return (self.state, self.field, self.pos, self.count, self.literal, self.zero)
+
+    @property
+    def done(self) -> bool:
+        return self.state == "done"
+
+    def allowed_next(self) -> set[int]:
+        s = self.state
+        # After a value: a comma if fields remain, otherwise the closing brace.
+        sep = {COMMA} if self.field < len(self.keys) - 1 else {RBRACE}
+        if s == "start":
+            return {LBRACE}
+        if s in ("key_quote", "str_open"):
+            return {QUOTE}
+        if s == "key_chars":
+            key = self.keys[self.field]
+            return {TOKEN_TO_ID[key[self.pos]]} if self.pos < len(key) else {QUOTE}
+        if s == "colon":
+            return {COLON}
+        if s == "str_body":
+            chars = STR_CHARS if self.count < self.max_str_len else set()
+            return set(chars) | ({QUOTE} if self.count else set())  # no empty strings
+        if s == "int_body":
+            more = self.count < self.max_int_digits and not self.zero
+            return set(DIGITS) if self.count == 0 or more else set()
+        if s == "bool_body":
+            if not self.literal:
+                return {TOKEN_TO_ID["t"], TOKEN_TO_ID["f"]}
+            return ({TOKEN_TO_ID[self.literal[self.pos]]}
+                    if self.pos < len(self.literal) else sep)
+        if s == "sep":
+            return sep
+        return {EOS} if s == "end" else set()   # "done": nothing follows EOS
+
+    def advance(self, token_id: int) -> None:
+        if token_id not in self.allowed_next():
+            raise ValueError(f"token {VOCAB[token_id]!r} illegal in state {self.state!r}")
+        self.tokens.append(token_id)
+        s, closing = self.state, token_id == QUOTE
+        if s in ("start", "key_quote"):
+            self.state, self.pos = "key_chars" if s == "key_quote" else "key_quote", 0
+        elif s == "key_chars":
+            self.state, self.pos = ("colon", 0) if closing else (s, self.pos + 1)
+        elif s == "colon":
+            self.state = {"string": "str_open", "integer": "int_body",
+                          "boolean": "bool_body"}[self.schema[self.keys[self.field]]]
+            self.count, self.pos, self.literal, self.zero = 0, 0, "", False
+        elif s == "str_open":
+            self.state = "str_body"
+        elif s == "str_body":
+            self.state, self.count = ("sep", 0) if closing else (s, self.count + 1)
+        elif s == "int_body":
+            if token_id in DIGITS:
+                self.zero = self.count == 0 and token_id == TOKEN_TO_ID["0"]
+                self.count += 1
+            else:
+                self._separator(token_id)
+        elif s == "bool_body":
+            if not self.literal:
+                self.literal = "true" if token_id == TOKEN_TO_ID["t"] else "false"
+                self.pos = 1
+            elif self.pos < len(self.literal):
+                self.pos += 1
+            else:
+                self._separator(token_id)
+        elif s == "sep":
+            self._separator(token_id)
+        elif s == "end":
+            self.state = "done"
+
+    def _separator(self, token_id: int) -> None:
+        self.count, self.pos, self.literal, self.zero = 0, 0, "", False
+        if token_id == COMMA:
+            self.field, self.state = self.field + 1, "key_quote"
+        else:
+            self.state = "end"
+
+
+# ------------------------------------------------------------------ masked sampling
+
+
+def mask_logits(logits: np.ndarray, allowed: Iterable[int]) -> np.ndarray:
+    out = np.array(logits, dtype=np.float64, copy=True)
+    keep = np.zeros(out.shape, dtype=bool)
+    for token_id in allowed:
+        keep[token_id] = True
+    out[~keep] = -np.inf
+    return out
+
+
+def softmax(x: np.ndarray) -> np.ndarray:
+    finite = x[np.isfinite(x)]
+    if finite.size == 0:
+        raise ValueError("every token is masked out: the walker is in a dead state")
+    e = np.exp(x - finite.max())                # exp(-inf) is exactly 0.0
+    return e / e.sum()
+
+
+def constrained_decode(model_fn: Callable[[list[int]], np.ndarray], walker: SchemaWalker,
+                       max_len: int = 64,
+                       rng: np.random.Generator | None = None) -> list[int]:
+    rng = np.random.default_rng(0) if rng is None else rng
+    out: list[int] = []
+    for _ in range(max_len):
+        allowed = walker.allowed_next()
+        if not allowed:
+            break
+        probs = softmax(mask_logits(np.asarray(model_fn(out), dtype=np.float64), allowed))
+        token_id = int(rng.choice(VOCAB_SIZE, p=probs))
+        out.append(token_id)
+        walker.advance(token_id)
+        if token_id == EOS:
+            break
+    return out
+</script>
+<script id="py-bug-type" type="text/plain">
+import copy
+import json
+from typing import Callable, Iterable
+
+import numpy as np
+
+# ------------------------------------------------------------------ vocabulary
+
+_STRUCTURAL = ['"', "{", "}", ":", ","]
+VOCAB: list[str] = ([str(d) for d in range(10)]
+                    + [chr(c) for c in range(ord("a"), ord("z") + 1)]
+                    + _STRUCTURAL + ["<eos>"])
+TOKEN_TO_ID: dict[str, int] = {tok: i for i, tok in enumerate(VOCAB)}
+VOCAB_SIZE = len(VOCAB)
+
+EOS = TOKEN_TO_ID["<eos>"]
+QUOTE, LBRACE, RBRACE, COLON, COMMA = (TOKEN_TO_ID[c] for c in _STRUCTURAL)
+DIGITS = frozenset(TOKEN_TO_ID[str(d)] for d in range(10))
+LETTERS = frozenset(TOKEN_TO_ID[chr(c)] for c in range(ord("a"), ord("z") + 1))
+STR_CHARS = DIGITS | LETTERS
+
+
+def decode_tokens(ids: Iterable[int]) -> str:
+    return "".join("" if i == EOS else VOCAB[i] for i in ids)
+
+
+def encode_text(text: str) -> list[int]:
+    return [TOKEN_TO_ID[c] for c in text]
+
+
+# ------------------------------------------------------------------ schema walker
+
+
+class SchemaWalker:
+    """DFA over a flat JSON schema: which token ids keep the output valid."""
+
+    def __init__(self, schema: dict[str, str], max_str_len: int = 8,
+                 max_int_digits: int = 4) -> None:
+        bad_type = any(t not in ("string", "integer", "boolean") for t in schema.values())
+        bad_key = any(not k or any(TOKEN_TO_ID.get(c, -1) not in LETTERS for c in k)
+                      for k in schema)
+        if not schema or bad_type or bad_key:
+            raise ValueError("need lowercase keys and string/integer/boolean types")
+        self.schema, self.keys = dict(schema), list(schema)
+        self.max_str_len, self.max_int_digits = max_str_len, max_int_digits
+        self.reset()
+
+    def reset(self) -> None:
+        self.state = "start"   # position in the grammar
+        self.field = 0         # index into self.keys
+        self.pos = 0           # offset inside a key or a boolean literal
+        self.count = 0         # characters emitted in the current value
+        self.literal = ""      # boolean literal committed to by its first char
+        self.zero = False      # the integer value opened with a bare 0
+        self.tokens: list[int] = []
+
+    def state_key(self) -> tuple:
+        """Identity of the DFA state, ignoring the token history."""
+        return (self.state, self.field, self.pos, self.count, self.literal, self.zero)
+
+    @property
+    def done(self) -> bool:
+        return self.state == "done"
+
+    def allowed_next(self) -> set[int]:
+        s = self.state
+        # After a value: a comma if fields remain, otherwise the closing brace.
+        sep = {COMMA} if self.field < len(self.keys) - 1 else {RBRACE}
+        if s == "start":
+            return {LBRACE}
+        if s in ("key_quote", "str_open"):
+            return {QUOTE}
+        if s == "key_chars":
+            key = self.keys[self.field]
+            return {TOKEN_TO_ID[key[self.pos]]} if self.pos < len(key) else {QUOTE}
+        if s == "colon":
+            return {COLON}
+        if s == "str_body":
+            chars = STR_CHARS if self.count < self.max_str_len else set()
+            return set(chars) | ({QUOTE} if self.count else set())  # no empty strings
+        if s == "int_body":
+            more = self.count < self.max_int_digits and not self.zero
+            return (set(DIGITS) if self.count == 0 or more else set()) | (
+                sep if self.count else set())
+        if s == "bool_body":
+            if not self.literal:
+                return {TOKEN_TO_ID["t"], TOKEN_TO_ID["f"]}
+            return ({TOKEN_TO_ID[self.literal[self.pos]]}
+                    if self.pos < len(self.literal) else sep)
+        if s == "sep":
+            return sep
+        return {EOS} if s == "end" else set()   # "done": nothing follows EOS
+
+    def advance(self, token_id: int) -> None:
+        if token_id not in self.allowed_next():
+            raise ValueError(f"token {VOCAB[token_id]!r} illegal in state {self.state!r}")
+        self.tokens.append(token_id)
+        s, closing = self.state, token_id == QUOTE
+        if s in ("start", "key_quote"):
+            self.state, self.pos = "key_chars" if s == "key_quote" else "key_quote", 0
+        elif s == "key_chars":
+            self.state, self.pos = ("colon", 0) if closing else (s, self.pos + 1)
+        elif s == "colon":
+            self.state = "str_open"
+            self.count, self.pos, self.literal, self.zero = 0, 0, "", False
+        elif s == "str_open":
+            self.state = "str_body"
+        elif s == "str_body":
+            self.state, self.count = ("sep", 0) if closing else (s, self.count + 1)
+        elif s == "int_body":
+            if token_id in DIGITS:
+                self.zero = self.count == 0 and token_id == TOKEN_TO_ID["0"]
+                self.count += 1
+            else:
+                self._separator(token_id)
+        elif s == "bool_body":
+            if not self.literal:
+                self.literal = "true" if token_id == TOKEN_TO_ID["t"] else "false"
+                self.pos = 1
+            elif self.pos < len(self.literal):
+                self.pos += 1
+            else:
+                self._separator(token_id)
+        elif s == "sep":
+            self._separator(token_id)
+        elif s == "end":
+            self.state = "done"
+
+    def _separator(self, token_id: int) -> None:
+        self.count, self.pos, self.literal, self.zero = 0, 0, "", False
+        if token_id == COMMA:
+            self.field, self.state = self.field + 1, "key_quote"
+        else:
+            self.state = "end"
+
+
+# ------------------------------------------------------------------ masked sampling
+
+
+def mask_logits(logits: np.ndarray, allowed: Iterable[int]) -> np.ndarray:
+    out = np.array(logits, dtype=np.float64, copy=True)
+    keep = np.zeros(out.shape, dtype=bool)
+    for token_id in allowed:
+        keep[token_id] = True
+    out[~keep] = -np.inf
+    return out
+
+
+def softmax(x: np.ndarray) -> np.ndarray:
+    finite = x[np.isfinite(x)]
+    if finite.size == 0:
+        raise ValueError("every token is masked out: the walker is in a dead state")
+    e = np.exp(x - finite.max())                # exp(-inf) is exactly 0.0
+    return e / e.sum()
+
+
+def constrained_decode(model_fn: Callable[[list[int]], np.ndarray], walker: SchemaWalker,
+                       max_len: int = 64,
+                       rng: np.random.Generator | None = None) -> list[int]:
+    rng = np.random.default_rng(0) if rng is None else rng
+    out: list[int] = []
+    for _ in range(max_len):
+        allowed = walker.allowed_next()
+        if not allowed:
+            break
+        probs = softmax(mask_logits(np.asarray(model_fn(out), dtype=np.float64), allowed))
+        token_id = int(rng.choice(VOCAB_SIZE, p=probs))
+        out.append(token_id)
+        walker.advance(token_id)
+        if token_id == EOS:
+            break
+    return out
+</script>
+
+<script>
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const SPEEDS={'Slow':3200,'Normal':2000,'Fast':1000};
+function makeWidget(id,title,W,H,slides){
+  const root=document.getElementById(id); root.className='wrap';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next, press the arrow keys while the pointer is over this illustration, or press Play. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work"></div></div><div class="caption"></div>
+   <footer><span class="ctl"><button class="restart">&#8635; Start again</button><button class="play">&#9654; Play</button><select class="speed" aria-label="speed">${Object.keys(SPEEDS).map(k=>`<option${k==='Normal'?' selected':''}>${k}</option>`).join('')}</select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0,timer=null;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${s.svg.replace(/AHH/g,'ahh-'+id).replace(/AH/g,'ah-'+id)}</svg>`;
+    q('.work').innerHTML=s.panel||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  function stop(){if(timer){clearInterval(timer);timer=null}q('.play').innerHTML='&#9654; Play'}
+  function start(){if(cur>=slides.length-1)show(0);q('.play').innerHTML='&#10074;&#10074; Pause';
+    timer=setInterval(()=>{show(cur+1);if(cur>=slides.length-1)stop()},SPEEDS[q('.speed').value])}
+  const api={next:()=>{stop();show(cur+1)},prev:()=>{stop();show(cur-1)},playing:()=>!!timer,cur:()=>cur,n:slides.length};
+  q('.next').onclick=()=>{ACTIVE.w=api;api.next()};q('.prev').onclick=()=>{ACTIVE.w=api;api.prev()};q('.restart').onclick=()=>{stop();show(0)};
+  q('.play').onclick=()=>{ACTIVE.w=api;timer?stop():start()};
+  q('.speed').onchange=()=>{if(timer){clearInterval(timer);timer=null;start()}};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0);root._api=api;return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+function codeView(lines,hl){const H=new Set(hl||[]);return `<div class="src">`+lines.map((l,i)=>`<div class="${H.has(i)?'hl':''}"><i>${i+1}</i>${esc(l).replace(/(#.*)$/,'<span class="cm">$1</span>')}</div>`).join('')+`</div>`}
+function mathView(items,hotSet){return items.map((t,i)=>`<div class="f${hotSet&&hotSet.has(i)?' hot fade-in':''}">${t}</div>`).join('')}
+function T(x,y,s,o={}){return `<text x="${x}" y="${y}" ${o.a?`text-anchor="${o.a}"`:''} font-size="${o.fs||12}" ${o.w?`font-weight="${o.w}"`:''} fill="${o.c||'#222'}" ${o.mono?'font-family="Menlo,monospace"':''} ${o.cls?`class="${o.cls}"`:''}>${esc(s)}</text>`}
+function cell(x,y,w,h,txt,o={}){const hot=o.hot;const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),st=hot?'#e91e63':(o.stroke||'#c9c2ee');
+  return `<g class="${o.cls||(hot?'pop':'')}" ${o.style?`style="${o.style}"`:''}><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${o.rx??4}" fill="${fill}" stroke="${st}" stroke-width="${hot?1.8:1}"/>${txt!==''?`<text x="${x+w/2}" y="${y+h/2+4}" text-anchor="middle" font-size="${o.fs||12}" ${o.mono!==false?'font-family="Menlo,monospace"':''} fill="${o.tc||'#222'}" ${o.w?`font-weight="${o.w}"`:''}>${esc(txt)}</text>`:''}</g>`}
+// a horizontal bar that grows from its previous width w0 to w
+function hbar(x,y,w,h,fill,w0){const s0=w>0?Math.max(0,Math.min(1,(w0||0)/w)):1;return `<rect x="${x}" y="${y}" width="${Math.max(0,w)}" height="${h}" rx="3" fill="${fill}" ${w0!==w?`class="grow" style="--s0:${s0}"`:''}/>`}
+// something that slides into place from (dx,dy) away
+function moved(svg,dx,dy){return `<g class="mv" style="--dx:${dx}px;--dy:${dy}px">${svg}</g>`}
+function arrow(x1,y1,x2,y2,hot,dash){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.4:1.3}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+const f4=x=>(Math.abs(x)<5e-13?0:x).toFixed(4), f6=x=>x.toFixed(6);
+
+/* ================= the challenge's walker, in JavaScript ================= */
+const VOCAB=[...'0123456789',...'abcdefghijklmnopqrstuvwxyz','"','{','}',':',',','<eos>'];
+const TID={};VOCAB.forEach((t,i)=>TID[t]=i);
+const VS=42,EOS=41,QUOTE=36,LBRACE=37,RBRACE=38,COLON=39,COMMA=40;
+const DIG=[...Array(10).keys()],LET=[...Array(26).keys()].map(i=>i+10),STRC=[...DIG,...LET];
+class Walker{
+  constructor(schema,ms=8,mi=4){this.schema=schema;this.keys=Object.keys(schema);this.ms=ms;this.mi=mi;this.reset()}
+  reset(){this.state='start';this.field=0;this.pos=0;this.count=0;this.literal='';this.zero=false;this.tokens=[]}
+  key(){return [this.state,this.field,this.pos,this.count,this.literal,this.zero]}
+  get done(){return this.state==='done'}
+  allowed(){const s=this.state,sep=new Set([this.field<this.keys.length-1?COMMA:RBRACE]);
+    if(s==='start')return new Set([LBRACE]);
+    if(s==='key_quote'||s==='str_open')return new Set([QUOTE]);
+    if(s==='key_chars'){const k=this.keys[this.field];return new Set([this.pos<k.length?TID[k[this.pos]]:QUOTE])}
+    if(s==='colon')return new Set([COLON]);
+    if(s==='str_body'){const r=new Set(this.count<this.ms?STRC:[]);if(this.count)r.add(QUOTE);return r}
+    if(s==='int_body'){const more=this.count<this.mi&&!this.zero;const r=new Set(this.count===0||more?DIG:[]);if(this.count)sep.forEach(x=>r.add(x));return r}
+    if(s==='bool_body'){if(!this.literal)return new Set([TID.t,TID.f]);return this.pos<this.literal.length?new Set([TID[this.literal[this.pos]]]):sep}
+    if(s==='sep')return sep;
+    return s==='end'?new Set([EOS]):new Set()}
+  advance(t){if(!this.allowed().has(t))throw new Error(`ValueError: token '${VOCAB[t]}' illegal in state '${this.state}'`);
+    this.tokens.push(t);const s=this.state,closing=t===QUOTE;
+    if(s==='start'||s==='key_quote'){this.state=s==='key_quote'?'key_chars':'key_quote';this.pos=0}
+    else if(s==='key_chars'){if(closing){this.state='colon';this.pos=0}else this.pos++}
+    else if(s==='colon'){this.state={string:'str_open',integer:'int_body',boolean:'bool_body'}[this.schema[this.keys[this.field]]];this.count=0;this.pos=0;this.literal='';this.zero=false}
+    else if(s==='str_open')this.state='str_body';
+    else if(s==='str_body'){if(closing){this.state='sep';this.count=0}else this.count++}
+    else if(s==='int_body'){if(t<10){this.zero=this.count===0&&t===0;this.count++}else this._sep(t)}
+    else if(s==='bool_body'){if(!this.literal){this.literal=t===TID.t?'true':'false';this.pos=1}else if(this.pos<this.literal.length)this.pos++;else this._sep(t)}
+    else if(s==='sep')this._sep(t);
+    else if(s==='end')this.state='done'}
+  _sep(t){this.count=0;this.pos=0;this.literal='';this.zero=false;if(t===COMMA){this.field++;this.state='key_quote'}else this.state='end'}
+}
+const decodeT=ids=>ids.map(i=>i===EOS?'':VOCAB[i]).join('');
+const tokLabel=i=>i===EOS?'EOS':VOCAB[i];
+const keyStr=k=>`state = ${k[0]}, field = ${k[1]}, pos = ${k[2]}, count = ${k[3]}, literal = "${k[4]}", zero = ${k[5]?'True':'False'}`;
+function softmaxJS(x){let m=-Infinity;x.forEach(v=>{if(isFinite(v)&&v>m)m=v});const e=x.map(v=>v===-Infinity?0:Math.exp(v-m));const s=e.reduce((a,b)=>a+b,0);return e.map(v=>v/s)}
+function rngJS(seed){let a=seed>>>0;return ()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296}}
+function pick(p,u){let c=0;for(let i=0;i<p.length;i++){c+=p[i];if(u<c&&p[i]>0)return i}for(let i=p.length-1;i>=0;i--)if(p[i]>0)return i}
+
+const WD=JSON.parse(document.getElementById('wdata-json').textContent);
+/* ================= Walkthrough 1: the walker ================= */
+(function(){
+  const SCH={id:'integer',ok:'boolean'},TEXT='{"id":42,"ok":true}';
+  const CODE=['def allowed_next(self):',
+    '    s = self.state',
+    '    sep = {COMMA} if self.field < len(self.keys) - 1 else {RBRACE}',
+    '    if s == "start": return {LBRACE}',
+    '    if s in ("key_quote", "str_open"): return {QUOTE}',
+    '    if s == "key_chars":',
+    '        key = self.keys[self.field]',
+    '        return {key[self.pos]} if self.pos < len(key) else {QUOTE}',
+    '    if s == "colon": return {COLON}',
+    '    if s == "str_body":',
+    '        chars = STR_CHARS if self.count < self.max_str_len else set()',
+    '        return chars | ({QUOTE} if self.count else set())',
+    '    if s == "int_body":',
+    '        more = self.count < self.max_int_digits and not self.zero',
+    '        return (DIGITS if self.count == 0 or more else set()) \\',
+    '               | (sep if self.count else set())',
+    '    if s == "bool_body":',
+    '        if not self.literal: return {"t", "f"}',
+    '        if self.pos < len(self.literal):',
+    '            return {self.literal[self.pos]}',
+    '        return sep',
+    '    if s == "sep": return sep',
+    '    return {EOS} if s == "end" else set()'];
+  const LINES={start:[3],key_quote:[4],str_open:[4],key_chars:[5,6,7],colon:[8],str_body:[9,10,11],int_body:[12,13,14,15],bool_body:[16,17,18,19,20],sep:[21],end:[22],done:[22]};
+  const NODE={start:[10,74],key_quote:[110,74],key_chars:[210,74],colon:[310,74],int_body:[110,134],bool_body:[210,134],str_open:[310,134],str_body:[408,134],sep:[408,194],end:[210,194],done:[10,194]};
+  const NW=90,NH=26,C=k=>[NODE[k][0]+NW/2,NODE[k][1]+NH/2];
+  const EDGES=[['start','key_quote'],['key_quote','key_chars'],['key_chars','colon'],['colon','int_body'],['colon','bool_body'],['colon','str_open'],['str_open','str_body'],['str_body','sep'],['sep','end'],['int_body','end'],['bool_body','end'],['end','done']];
+  function edge(a,b,hot){const [x1,y1]=C(a),[x2,y2]=C(b);const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy),ox=dx/L*(Math.abs(dx)>Math.abs(dy)?NW/2:NH/2+2),oy=dy/L*(Math.abs(dx)>Math.abs(dy)?NH/2:NH/2+2);
+    return arrow(x1+ox,y1+oy,x2-ox*1.05,y2-oy*1.05,hot)}
+  const steps=WD.w1;const slides=[];
+  function svg(i){const st=steps[i],k=st.key,prev=i?steps[i-1].key:null;let g='';
+    g+=T(10,18,'Output so far',{w:600,fs:11.5});
+    const txt=steps.slice(1,i+1).map(s=>s.tok);
+    txt.forEach((t,j)=>{const c=cell(10+j*23,26,21,24,tokLabel(t),{hot:j===i-1,fs:t===EOS?8:12,fill:'#eef0ff'});g+=j===i-1?moved(c,0,190):c});
+    if(!txt.length)g+=T(10,44,'(nothing yet)',{c:'#999',fs:11.5});
+    EDGES.forEach(([a,b])=>{const hot=prev&&prev[0]===a&&k[0]===b;g+=edge(a,b,hot)});
+    // the comma goes back to the next key
+    const back=prev&&k[0]==='key_quote'&&prev[0]!=='start';g+=`<path d="M110,147 C 70,147 70,112 128,101" fill="none" stroke="${back?'#e91e63':'#bbb'}" stroke-width="${back?2.4:1.2}" stroke-dasharray="5 4" marker-end="url(#${back?'AHH':'AH'})"/>`+T(14,128,'"," → next key',{fs:10,c:back?'#e91e63':'#888'});
+    Object.keys(NODE).forEach(n=>{const [x,y]=NODE[n];const cur=k[0]===n;g+=cell(x,y,NW,NH,n,{hot:cur,fs:11,fill:'#f5f3ff'})});
+    if(prev&&prev[0]===k[0])g+=T(C(k[0])[0],NODE[k[0]][1]-6,'stays here',{a:'middle',fs:10,c:'#e91e63'});
+    g+=`<rect x="10" y="232" width="480" height="22" rx="5" fill="#fff8e6" stroke="#f3d58a"/>`+T(16,247,keyStr(k),{mono:true,fs:9.5});
+    const al=new Set(st.allowed);g+=T(10,276,`allowed_next() → ${al.size} token${al.size===1?'':'s'}`,{w:600,fs:11.5});
+    for(let t=0;t<VS;t++){const r=Math.floor(t/14),c=t%14;const on=al.has(t);g+=cell(10+c*34,284+r*30,32,26,tokLabel(t),{fill:on?'#c8e6c9':'#f4f4f6',stroke:on?'#43a047':'#ddd',tc:on?'#1b5e20':'#aaa',fs:t===EOS?9:12,w:on?700:400,cls:on?'pop':''})}
+    return g}
+  function explain(i){const st=steps[i],k=st.key,al=st.allowed.map(tokLabel);if(!i)return ['walker = SchemaWalker({"id": "integer", "ok": "boolean"})','state = "start"',`allowed = {${al.join(', ')}}`];
+    const p=steps[i-1].key,t=tokLabel(st.tok);const out=[`advance("${t}"): "${t}" is in the allowed set, so it is legal`];
+    if(p[0]!==k[0])out.push(`state "${p[0]}" → "${k[0]}"`);else out.push(`state stays "${k[0]}"`);
+    if(k[0]==='key_chars')out.push(`key = "${Object.keys(SCH)[k[1]]}", pos = ${k[2]}`+(k[2]<Object.keys(SCH)[k[1]].length?` → next letter key[${k[2]}] = "${Object.keys(SCH)[k[1]][k[2]]}"`:` = len(key) → closing quote`));
+    if(k[0]==='int_body')out.push(`count = ${k[3]}, zero = ${k[5]?'True':'False'}`,`more = ${k[3]} &lt; 4 and not ${k[5]?'True':'False'} = ${k[3]<4&&!k[5]?'True':'False'}`,k[3]?`count &gt; 0, so the separator is allowed too: field ${k[1]} &lt; ${Object.keys(SCH).length-1} → ","`:'count = 0: digits only, no separator yet');
+    if(k[0]==='bool_body')out.push(k[4]?`literal = "${k[4]}", pos = ${k[2]}`+(k[2]<k[4].length?` → literal[${k[2]}] = "${k[4][k[2]]}"`:` = ${k[4].length} → the word is complete, so the separator`):'no literal yet: "t" (true) or "f" (false)');
+    if(k[0]==='key_quote'&&p[0]!=='start')out.push(`"," moved to field ${k[1]}: key "${Object.keys(SCH)[k[1]]}"`);
+    if(k[0]==='end')out.push('the object is closed: only EOS may follow');
+    if(k[0]==='done')out.push('EOS was read: nothing may follow');
+    out.push(`allowed = {${al.length>12?al.slice(0,10).join(', ')+', …':al.join(', ')}}${al.length?'':'  (empty)'}`);return out}
+  const CAP=[`The walker starts in the state <b>start</b>. The only legal first token is <b>{</b>.`];
+  for(let i=1;i<steps.length;i++){const s=steps[i],k=s.key,p=steps[i-1].key,t=tokLabel(s.tok);let c;
+    if(k[0]==='key_quote'&&p[0]==='start')c='After <b>{</b> comes the quote that opens the first key.';
+    else if(k[0]==='key_chars'&&p[0]==='key_quote')c=`The key's opening quote is read. Now the walker spells the expected key "${Object.keys(SCH)[k[1]]}", so only its first letter is allowed.`;
+    else if(k[0]==='key_chars'&&k[2]<Object.keys(SCH)[k[1]].length)c=`"${t}" matches the key. The next letter of the key is the only legal token.`;
+    else if(k[0]==='key_chars')c=`The key is fully spelled, so only the closing quote is allowed.`;
+    else if(k[0]==='colon')c='The key is closed. Only the colon may follow.';
+    else if(k[0]==='int_body'&&k[3]===0)c='The colon is read. The field "id" is declared as an integer, so the walker moves to <b>int_body</b> and allows only digits. A quote is not allowed here.';
+    else if(k[0]==='int_body'&&k[3]===1)c=`One digit, ${t}. More digits are allowed, and so is the comma, because one digit is already a complete number.`;
+    else if(k[0]==='int_body')c=`Two digits, 42. Up to 4 digits are allowed, so digits and the comma stay legal.`;
+    else if(k[0]==='key_quote')c='The comma ends the "id" value and moves to the next field, "ok". The walker expects that key\'s quote.';
+    else if(k[0]==='bool_body'&&!k[4])c='The field "ok" is declared as a boolean. The value can only start with t (true) or f (false).';
+    else if(k[0]==='bool_body'&&k[2]===1)c='"t" commits the walker to the word true. From now on, each next letter is forced.';
+    else if(k[0]==='bool_body'&&k[2]<k[4].length)c=`"${t}" is read. The next letter of "${k[4]}" is the only legal token.`;
+    else if(k[0]==='bool_body')c='"true" is complete. "ok" is the last field, so the separator is the closing brace, not a comma.';
+    else if(k[0]==='end')c='The brace closes the object. Now, and only now, the end token EOS is allowed.';
+    else c='EOS is read and the walker is <b>done</b>. allowed_next() returns the empty set, so decoding stops.';
+    CAP.push(c)}
+  steps.forEach((s,i)=>slides.push({svg:svg(i),panel:codeView(CODE,LINES[s.key[0]])+'<h3>The arithmetic</h3>'+mathView(explain(i),new Set(explain(i).map((_,j)=>j))),caption:CAP[i]}));
+  makeWidget('w-walk','The schema walker reads one token at a time',500,380,slides);
+})();
+
+/* ================= Walkthrough 2: masking one step ================= */
+(function(){
+  const CODE=['def mask_logits(logits, allowed):',
+    '    out = np.array(logits, dtype=np.float64, copy=True)',
+    '    keep = np.zeros(out.shape, dtype=bool)',
+    '    for token_id in allowed:',
+    '        keep[token_id] = True',
+    '    out[~keep] = -np.inf',
+    '    return out',
+    '',
+    'def softmax(x):',
+    '    finite = x[np.isfinite(x)]',
+    '    if finite.size == 0:',
+    '        raise ValueError("every token is masked out")',
+    '    e = np.exp(x - finite.max())   # exp(-inf) is exactly 0.0',
+    '    return e / e.sum()'];
+  const LAB=[...'0123456789','32 blocked'],E3=Math.exp(-3),E1=Math.exp(-1);
+  const slides=[];let prevH={};
+  const BX=50,BW=30,GAP=10,BASE=330,HMAX=180,bx=i=>BX+i*(BW+GAP)+(i===10?14:0);
+  function svg(st){let g='';const ch={};
+    const rows=[['logit',st.lg],['x − max',st.xm],['exp',st.ex]];
+    rows.forEach(([name,vals],r)=>{if(!vals)return;const y=22+r*30;g+=T(BX-6,y+16,name,{a:'end',fs:10.5,w:600});
+      vals.forEach((v,i)=>{g+=cell(bx(i)-4,y,BW+8+(i===10?6:0),22,v,{hot:st.hot===r,fs:String(v).length>5?8.5:9.5,fill:i===10?'#f4f4f6':'#f5f3ff'})})});
+    if(st.p){g+=`<line x1="${BX-4}" x2="${bx(10)+BW+14}" y1="${BASE}" y2="${BASE}" stroke="#999"/>`+T(BX-6,BASE-HMAX+4,'1.0',{a:'end',fs:10,c:'#888'})+`<line x1="${BX-2}" x2="${bx(10)+BW+14}" y1="${BASE-HMAX}" y2="${BASE-HMAX}" stroke="#eee"/>`;
+      st.p.forEach((v,i)=>{const h=v*HMAX;const key='b'+i;const s0=h>0?Math.min(1,(prevH[key]??0)/h):1;
+        g+=`<rect x="${bx(i)}" y="${BASE-h}" width="${BW+(i===10?6:0)}" height="${h}" rx="3" fill="${i===10?(v>0?'#e53935':'#bbb'):(i===7?'#ff4f93':'#7e57c2')}" ${(prevH[key]??0)!==h?`class="growy" style="--s0:${s0}"`:''}/>`;ch[key]=h;
+        g+=T(bx(i)+BW/2+(i===10?3:0),BASE-h-5,v.toFixed(i===10?4:3),{a:'middle',fs:9.5,mono:true})});
+      g+=`<rect x="${BX+30}" y="${BASE-HMAX-22}" width="300" height="20" rx="5" fill="${Math.abs(st.sum-1)<1e-9?'#e8f5e9':'#ffebee'}"/>`+T(BX+180,BASE-HMAX-8,`sum of probabilities = ${st.sum.toFixed(6)}`,{a:'middle',fs:11,w:600,c:Math.abs(st.sum-1)<1e-9?'#2e7d32':'#c62828'})}
+    LAB.forEach((l,i)=>{g+=T(bx(i)+BW/2+(i===10?3:0),BASE+16,l,{a:'middle',fs:i===10?9.5:11,w:i===7?700:400})});
+    if(st.tag)g+=`<g class="pop"><rect x="10" y="356" width="480" height="24" rx="6" fill="${st.tagc||'#eef0ff'}"/>`+T(250,372,st.tag,{a:'middle',fs:11.5,w:600})+`</g>`;
+    prevH=ch;return g}
+  const r6=x=>x.toFixed(6);
+  function snap(st,hl,math,cap){slides.push({svg:svg(st),panel:codeView(CODE,hl)+'<h3>The arithmetic</h3>'+mathView(math,new Set(math.map((_,i)=>i))),caption:cap})}
+  const L=[...Array(10)].map((_,i)=>i===7?'1':'−2');
+  snap({lg:[...L,'−2 each'],tag:'state after {"name":"a","age": → allowed = the 10 digits'},[],['allowed = {0, 1, …, 9}: 10 of 42 tokens','logits = −2 for all 42 tokens, except "7" = 1','(example values from the file\'s test)'],
+    `The walker has just read <span class="mono">{"name":"a","age":</span>, so only digits are allowed. The model's logits, from the file's test, are −2 everywhere except the digit 7 at 1.`);
+  snap({lg:[...L,'−2 each'],tag:'keep = True for 0–9, False for the other 32 tokens'},[1,2,3,4],['out = a copy of logits (the input is not changed)','keep[0] … keep[9] = True','keep for the 32 other tokens = False'],
+    `<b>mask_logits</b> copies the logits and marks which ids are allowed.`);
+  snap({lg:[...L,'−inf'],hot:0,tag:'blocked logits are now −inf'},[5],['out[~keep] = −inf','32 logits become −inf','the 10 digit logits are unchanged'],
+    `Every blocked logit is set to <b>−inf</b>. The 10 digits keep their values.`);
+  snap({lg:[...L,'−inf'],xm:[...L.map(v=>v==='1'?'0':'−3'),'−inf'],hot:1},[9,12],['finite values: ten digits; their max = 1','x − max: digit 7 → 1 − 1 = 0','other digits → −2 − 1 = −3','blocked → −inf − 1 = −inf'],
+    `<b>softmax</b> subtracts the largest finite logit, 1, from every entry.`);
+  snap({lg:[...L,'−inf'],xm:[...L.map(v=>v==='1'?'0':'−3'),'−inf'],ex:[...L.map(v=>v==='1'?'1':'0.0498'),'0'],hot:2},[12],[`exp(0) = 1`,`exp(−3) = ${r6(E3)}`,'exp(−inf) = 0 exactly'],
+    `Taking e to each power gives 1 for the 7, ${r6(E3)} for each other digit, and exactly 0 for every blocked token.`);
+  const S1=9*E3+1,pA7=1/S1,pAo=E3/S1;
+  snap({lg:[...L,'−inf'],xm:[...L.map(v=>v==='1'?'0':'−3'),'−inf'],ex:[...L.map(v=>v==='1'?'1':'0.0498'),'0'],p:[...L.map(v=>v==='1'?pA7:pAo),0],sum:9*pAo+pA7},[13],
+    [`sum = 9 × ${r6(E3)} + 1 + 32 × 0 = ${r6(S1)}`,`p(7) = 1 ÷ ${r6(S1)} = <b>${r6(pA7)}</b>`,`p(other digit) = ${r6(E3)} ÷ ${r6(S1)} = <b>${r6(pAo)}</b>`,'p(blocked) = 0 ÷ … = <b>0</b>'],
+    `Dividing by the sum gives the probabilities. The 7 gets ${pA7.toFixed(4)}, blocked tokens get exactly 0, and the total is 1.`);
+  const S2=9*E3+1+32*E1,pB7=1/S2,pBo=E3/S2,pBb=32*E1/S2;
+  snap({lg:[...L,'0.0'],xm:[...L.map(v=>v==='1'?'0':'−3'),'−1'],ex:[...L.map(v=>v==='1'?'1':'0.0498'),'0.3679'],p:[...L.map(v=>v==='1'?pB7:pBo),pBb],sum:9*pBo+pB7+pBb,tag:'mistake 1: blocked logits set to 0.0 instead of −inf',tagc:'#ffebee'},[5],
+    ['wrong line: out[~keep] = 0.0','blocked: 0 − 1 = −1, exp(−1) = '+r6(E1),`sum = 9 × ${r6(E3)} + 1 + 32 × ${r6(E1)} = ${r6(S2)}`,`p(all 32 blocked) = 32 × ${r6(E1)} ÷ ${r6(S2)} = <b>${r6(pBb)}</b>`],
+    `<b>Mistake 1.</b> If blocked logits are set to 0.0, each still has weight e<sup>0 − 1</sup> = ${E1.toFixed(4)}. Together the 32 blocked tokens take ${(100*pBb).toFixed(1)}% of the probability.`);
+  snap({lg:[...L,'0.0'],xm:[...L.map(v=>v==='1'?'0':'−3'),'−1'],ex:[...L.map(v=>v==='1'?'1':'0.0498'),'0.3679'],p:[...L.map(v=>v==='1'?pB7:pBo),pBb],sum:9*pBo+pB7+pBb,tag:'the sampler picks a quote → advance() raises ValueError',tagc:'#ffebee'},[5],
+    [`chance of a blocked token = ${r6(pBb)}`,'say the sampler picks \'"\' (a blocked token)','walker.advance(QUOTE) → ValueError: token \'"\' illegal in state \'int_body\''],
+    `So the sampler will usually pick a blocked token, and the walker refuses it with a ValueError. The file's test 5 checks that more than 0.8 of the mass escapes this way.`);
+  const S3=41*E3+1,pC7=1/S3,pCo=E3/S3,kept=pC7+9*pCo;
+  snap({lg:[...L,'−2 each'],xm:[...L.map(v=>v==='1'?'0':'−3'),'−3 each'],ex:[...L.map(v=>v==='1'?'1':'0.0498'),'0.0498'],p:[...L.map(v=>v==='1'?pC7:pCo),32*pCo],sum:1,tag:'mistake 2: softmax first over all 42 tokens, mask later',tagc:'#ffebee'},[12,13],
+    [`no mask yet: sum = 41 × ${r6(E3)} + 1 = ${r6(S3)}`,`p(7) = 1 ÷ ${r6(S3)} = ${r6(pC7)}`,`p(any other token) = ${r6(E3)} ÷ ${r6(S3)} = ${r6(pCo)}`,`p(all 32 blocked) = 32 × ${r6(pCo)} = ${r6(32*pCo)}`],
+    `<b>Mistake 2</b> starts with a softmax over all 42 tokens, with no mask. The 7 gets ${pC7.toFixed(4)} and every other token ${pCo.toFixed(4)}.`);
+  snap({lg:[...L,'−2 each'],xm:[...L.map(v=>v==='1'?'0':'−3'),'−3 each'],ex:[...L.map(v=>v==='1'?'1':'0.0498'),'0.0498'],p:[...L.map(v=>v==='1'?pC7:pCo),0],sum:kept,tag:'probs[blocked] = 0 → the sum is below 1',tagc:'#ffebee'},[13],
+    ['probs[blocked] = 0.0 (after the softmax)',`sum = ${r6(pC7)} + 9 × ${r6(pCo)} = <b>${r6(kept)}</b>`,'rng.choice(42, p=probs) → ValueError: probabilities do not sum to 1'],
+    `Then the blocked probabilities are set to 0 afterwards. Only ${kept.toFixed(4)} is left, which is not a probability distribution, and numpy's sampler refuses it.`);
+  snap({lg:[...L,'−2 each'],xm:[...L.map(v=>v==='1'?'0':'−3'),'−3 each'],ex:[...L.map(v=>v==='1'?'1':'0.0498'),'0.0498'],p:[...L.map(v=>v==='1'?pC7/kept:pCo/kept),0],sum:1,tag:'divide by the kept sum → the same answer as masking first',tagc:'#e8f5e9'},[13],
+    [`p(7) = ${r6(pC7)} ÷ ${r6(kept)} = <b>${r6(pC7/kept)}</b>`,`p(other digit) = ${r6(pCo)} ÷ ${r6(kept)} = <b>${r6(pCo/kept)}</b>`,`the same as the −inf mask: ${r6(pA7)} and ${r6(pAo)}`],
+    `Dividing by the kept sum, ${kept.toFixed(4)}, repairs it. The result equals the −inf mask exactly: masking is the model's distribution <b>given</b> that the token is allowed.`);
+  snap({lg:[...L,'−inf'],p:[...L.map(v=>v==='1'?pA7:pAo),0],sum:1,tag:`the price: KL = −ln(${kept.toFixed(4)}) = ${(-Math.log(kept)).toFixed(4)}`},[5,12,13],
+    [`the allowed tokens held ${r6(kept)} of the model's probability`,`each allowed token is scaled up by 1 ÷ ${r6(kept)} = ${(1/kept).toFixed(4)}`,`KL(masked ‖ original) = −ln(${r6(kept)}) = <b>${(-Math.log(kept)).toFixed(4)}</b>`],
+    `Masking moved ${(100*(1-kept)).toFixed(1)}% of the model's probability onto the digits. The KL divergence, a measure of how far one distribution is from another, is −ln of the kept mass, here ${(-Math.log(kept)).toFixed(3)}.`);
+  makeWidget('w-mask','Masking one step: the right way and two mistakes',525,390,slides);
+})();
+
+/* ================= Walkthrough 3: the decode loop ================= */
+(function(){
+  const CODE=['def constrained_decode(model_fn, walker, max_len=64, rng=None):',
+    '    rng = np.random.default_rng(0) if rng is None else rng',
+    '    out = []',
+    '    for _ in range(max_len):',
+    '        allowed = walker.allowed_next()',
+    '        if not allowed:',
+    '            break',
+    '        logits = np.asarray(model_fn(out), dtype=np.float64)',
+    '        probs = softmax(mask_logits(logits, allowed))',
+    '        token_id = int(rng.choice(VOCAB_SIZE, p=probs))',
+    '        out.append(token_id)',
+    '        walker.advance(token_id)',
+    '        if token_id == EOS:',
+    '            break',
+    '    return out'];
+  const D=WD.w3;const slides=[];
+  const sci=x=>x===0?'0':x>=0.001?x.toFixed(6):x.toExponential(2);
+  function svg(i,phase){let g='';const st=D[i];const done=D.slice(0,i+(phase==='end'?1:0)).map(s=>s.tok);
+    g+=T(10,18,'Output so far',{w:600,fs:11.5});
+    done.forEach((t,j)=>{const c=cell(10+j*28,26,26,26,tokLabel(t),{hot:phase==='end'&&j===done.length-1,fill:'#eef0ff',fs:t===EOS?9:12});g+=phase==='end'&&j===done.length-1?moved(c,0,240):c});
+    if(!done.length)g+=T(10,44,'(nothing yet)',{c:'#999',fs:11.5});
+    if(!st)return g;
+    g+=T(10,84,`step ${i+1}: walker state "${st.state}", allowed = {${st.allowed.map(tokLabel).join(', ')}}`,{fs:11.5,w:600});
+    // two bar charts
+    const cand=[EOS,RBRACE,...st.allowed.filter(a=>a!==EOS&&a!==RBRACE)];
+    const colX=[20,265];['The model alone','After the mask'].forEach((h,c)=>{g+=T(colX[c],112,h,{w:700,fs:12})});
+    cand.forEach((t,r)=>{const y=126+r*34;const al=st.allowed.includes(t);
+      const pf=t===EOS?st.pfree_eos:t===RBRACE?st.pfree_rb:st.pfree_tok, pm=al?st.p[String(t)]:0;
+      [[pf,0],[pm,1]].forEach(([v,c])=>{const x=colX[c];g+=cell(x,y,40,24,tokLabel(t),{fill:al?'#c8e6c9':'#f4f4f6',stroke:al?'#43a047':'#ddd',fs:t===EOS?9:12,w:600});
+        g+=`<rect x="${x+46}" y="${y+4}" width="120" height="16" rx="3" fill="#f6f6f9"/>`+(v>0&&!(c&&phase==='pre')?hbar(x+46,y+4,Math.max(1.5,v*120),16,c?(phase!=='pre'?'#ff4f93':'#7e57c2'):'#9e9e9e',phase==='pre'||c===0?Math.max(1.5,v*120):0):'')+T(x+170,y+16,c&&phase==='pre'?'?':sci(v),{fs:10.5,mono:true})})});
+    if(phase==='end')g+=`<g class="pop"><rect x="10" y="${126+cand.length*34+8}" width="480" height="24" rx="6" fill="#e8f5e9"/>`+T(250,126+cand.length*34+24,`sampled "${tokLabel(st.tok)}" → out = ${decodeT(done)}${st.tok===EOS?' + EOS':''}`,{a:'middle',fs:11.5,w:600,mono:true})+`</g>`;
+    return g}
+  function math(i,phase){const st=D[i];const lines=[`allowed = {${st.allowed.map(tokLabel).join(', ')}}`];
+    if(phase==='pre'){lines.push('model logits: EOS = 50, "}" = 40, every other token = −10',`model alone: p(EOS) = e^50 ÷ (e^50 + e^40 + 40·e^−10) = ${sci(st.pfree_eos)}`);return lines}
+    const al=st.allowed;if(al.length===1)lines.push(`one allowed token: p = e^0 ÷ e^0 = <b>1</b>`);else lines.push(`${al.length} allowed tokens, all with logit ${st.allowed.includes(EOS)?50:st.allowed.includes(RBRACE)?40:-10}: p = 1 ÷ ${al.length} = <b>${(1/al.length).toFixed(2)}</b> each`);
+    lines.push(`rng.choice → "${tokLabel(st.tok)}"`,`the model alone gave "${tokLabel(st.tok)}" only ${sci(st.pfree_tok)}`);return lines}
+  slides.push({svg:svg(-1),panel:codeView(CODE,[0,1,2])+'<h3>The arithmetic</h3>'+mathView(['model: every call returns EOS = 50, "}" = 40, others = −10','schema: {"ok": "boolean"}, rng = default_rng(7)','(the model comes from the file\'s test 4; the one-field schema is an example value)'],new Set([0,1,2])),
+    caption:'This model, from the file\'s test 4, always wants to stop: its logit for EOS is 50 and for the closing brace 40. Every other token gets −10. We decode the one-field schema {"ok": "boolean"}.'});
+  D.forEach((st,i)=>{
+    const cap1=i===0?`Step 1. The model's first choice is EOS, with probability ${sci(st.pfree_eos)}. But the walker allows only "{".`:st.allowed.length>1?`Step ${i+1}. The walker allows "t" or "f". Both have the same logit, −10, so after the mask each has probability 0.5.`:st.allowed[0]===EOS?`Step ${i+1}. Now EOS is finally allowed, and it is the model's favourite too.`:st.allowed[0]===RBRACE?`Step ${i+1}. The value is complete, so the closing brace is allowed. The model ranks it second, behind EOS.`:`Step ${i+1}. Only "${tokLabel(st.allowed[0])}" is allowed, so it gets probability 1, whatever the model wants.`;
+    slides.push({svg:svg(i,'pre'),panel:codeView(CODE,[4,7])+'<h3>The arithmetic</h3>'+mathView(math(i,'pre'),new Set([0,1,2])),caption:cap1});
+    slides.push({svg:svg(i,'end'),panel:codeView(CODE,[8,9,10,11])+'<h3>The arithmetic</h3>'+mathView(math(i,'post'),new Set([0,1,2,3])),caption:`The mask leaves ${st.allowed.length===1?'one token':'two tokens'}, softmax renormalises, and the sampler picks <b>${tokLabel(st.tok)}</b>.`+(st.tok===EOS?' The loop stops.':'')})});
+  slides.push({svg:svg(D.length),panel:codeView(CODE,[14])+'<h3>The arithmetic</h3>'+mathView(['out = '+JSON.stringify(decodeT(D.map(s=>s.tok)))+' + EOS','13 tokens; 12 of them had probability below 1e−4 in the model alone'],new Set([0,1])),
+    caption:'The output is <span class="mono">{"ok":false}</span>, valid for the schema, even though the model wanted to stop at every step. This is what "constrained decoding shifts the distribution" means.'});
+  makeWidget('w-dec','The decode loop with a model that wants to stop',500,330,slides);
+})();
+
+</script>
+<script>
+/* ================= shared helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+function markDone(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}}
+document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,.bugcode div'))markDone(e.target)});
+document.addEventListener('input',e=>markDone(e.target));
+$$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+window.__lesson={Walker,VOCAB,TID,EOS};
+
+/* ================= concept widgets ================= */
+(function(){const inp=$('#voc-in');function up(){const ch=[...inp.value];const bad=ch.filter(c=>!(c in TID)||c==='<eos>');
+  $('#voc-out').innerHTML=ch.map(c=>c in TID?`<span>${esc(c)} → ${TID[c]}</span>`:`<span class="hot">${esc(c===' '?'space':c)} → not in the vocabulary</span>`).join('');
+  $('#voc-say').classList.toggle('bad',bad.length>0);
+  $('#voc-say').innerHTML=!ch.length?'Type something.':bad.length?`${bad.length} character${bad.length>1?'s are':' is'} not in the 42-token vocabulary (for example spaces and capital letters), so encode_text would raise a KeyError.`:`${ch.length} characters become ${ch.length} token ids: [${ch.map(c=>TID[c]).join(', ')}]. A decoder would add EOS (id 41) at the end.`}
+  inp.addEventListener('input',up);up()})();
+
+(function(){const g=i=>{const x=parseFloat($('#sm-'+i).value);return isFinite(x)?x:0};
+  function up(){const x=[0,1,2,3].map(g),m=Math.max(...x),e=x.map(v=>Math.exp(v-m)),s=e.reduce((a,b)=>a+b,0),p=e.map(v=>v/s);
+    $('#sm-calc').innerHTML=`largest logit = ${m}\nx − max = [${x.map(v=>+(v-m).toFixed(4)).join(', ')}]\nexp     = [${e.map(v=>v.toFixed(4)).join(', ')}]\nsum     = ${e.map(v=>v.toFixed(4)).join(' + ')} = ${s.toFixed(4)}\np       = [${p.map(v=>'<b>'+v.toFixed(4)+'</b>').join(', ')}], which adds up to ${p.reduce((a,b)=>a+b,0).toFixed(4)}`;
+    $('#sm-bars').innerHTML=p.map((v,i)=>`<div class="br"><span>token ${i+1} (logit ${x[i]})</span><span class="track"><i style="width:${100*v}%"></i></span><span>${v.toFixed(4)}</span></div>`).join('')}
+  $$('#smw input').forEach(i=>i.addEventListener('input',up));up()})();
+
+(function(){function up(){const inf=$('#lk-inf').checked,v=+$('#lk-v').value;$('#lk-v-v').textContent=inf?'−inf':v.toFixed(1);$('#lk-v').disabled=inf;
+  const m=Math.max(1,inf?-Infinity:v),eb=inf?0:Math.exp(v-m),e7=Math.exp(1-m),ed=Math.exp(-2-m),s=e7+9*ed+32*eb,leak=32*eb/s;
+  $('#lk-calc').innerHTML=`largest logit = ${m}\ndigit 7:        exp(1 − ${m}) = ${e7.toFixed(6)}\n9 other digits: exp(−2 − ${m}) = ${ed.toFixed(6)} each\n32 blocked:     exp(${inf?'−inf':v} − ${m}) = ${eb.toPrecision(6)} each\nsum = ${e7.toFixed(6)} + 9 × ${ed.toFixed(6)} + 32 × ${eb.toPrecision(6)} = ${s.toFixed(6)}\nprobability that escapes to blocked tokens = 32 × ${eb.toPrecision(6)} ÷ ${s.toFixed(6)} = <b>${leak.toPrecision(6)}</b>`;
+  const say=$('#lk-say');say.classList.toggle('bad',leak>0);
+  say.innerHTML=inf?'With −inf, e<sup>−inf</sup> is exactly 0, so nothing escapes. This is what the file does.':leak>0.5?`With ${v}, ${(100*leak).toFixed(1)}% of the probability goes to tokens the grammar forbids. The file's test checks that 0.0 leaks more than 0.8.`:`With ${v}, only ${(100*leak).toPrecision(3)}% escapes. That is small but still above 0, so in thousands of steps a forbidden token will eventually be sampled. Only −inf gives exactly 0.`}
+  $('#lk-v').addEventListener('input',up);$('#lk-inf').addEventListener('change',up);up()})();
+
+(function(){const inp=$('#int-in');function up(){const t=inp.value;const w=new Walker({n:'integer'});[...'{"n":'].forEach(c=>w.advance(TID[c]));const lines=[];let err='';
+  const desc=()=>{const a=[...w.allowed()].map(tokLabel);return `count = ${w.count}, zero = ${w.zero?'True':'False'} → allowed: ${a.length>10?'the 10 digits and '+a.filter(x=>x.length===1&&!/\d/.test(x)).join(' '):a.join(' ')||'nothing'}`};
+  lines.push('start of the value: '+desc());
+  for(const c of t){if(!(c in TID)){err=`"${c}" is not in the vocabulary`;break}try{w.advance(TID[c]);lines.push(`read "${c}": `+(w.state==='int_body'?desc():`the integer is finished, state = ${w.state}`))}catch(e){err=e.message;break}if(w.state!=='int_body')break}
+  $('#int-calc').innerHTML=esc(lines.join('\n'))+(err?`\n<b>${esc(err)}</b>`:'');
+  const s=$('#int-say');s.classList.toggle('bad',!!err);
+  s.innerHTML=err?(t.startsWith('0')&&t.length>1&&/\d/.test(t[1])?'A leading 0 is complete on its own: 07 is not a valid JSON number, so after a bare 0 only the separator is allowed.':w.count>=4?'Four digits is the limit (max_int_digits = 4), so a fifth digit is refused.':'The walker refused this character. In this field only digits, and after at least one digit the separator, are legal.'):w.count?`The number so far has ${w.count} digit${w.count>1?'s':''}. Try 007, 12345 or a letter.`:'Type some digits.'}
+  inp.addEventListener('input',up);up()})();
+
+/* ================= playgrounds ================= */
+(function(){const SCH=[['{"name": "string", "age": "integer", "active": "boolean"}',{name:'string',age:'integer',active:'boolean'}],['{"id": "integer", "ok": "boolean"}',{id:'integer',ok:'boolean'}],['{"ok": "boolean"}',{ok:'boolean'}],['{"tag": "string"}',{tag:'string'}]];
+  const sel=$('#kb-schema');SCH.forEach(([l],i)=>{const o=document.createElement('option');o.value=i;o.textContent=l;sel.appendChild(o)});
+  let w,msg='';const rnd=rngJS(12345);
+  function fresh(){w=new Walker(SCH[+sel.value][1],+$('#kb-s').value,+$('#kb-i').value);msg='';draw()}
+  function draw(){$('#kb-s-v').textContent=$('#kb-s').value;$('#kb-i-v').textContent=$('#kb-i').value;const al=w.allowed();
+    $('#kb-text').innerHTML=esc(decodeT(w.tokens))+(w.tokens.includes(EOS)?' <b>+ EOS</b>':'')+'<span style="color:#e91e63">▌</span>\n'+keyStr(w.key());
+    $('#kb-keys').innerHTML=VOCAB.map((t,i)=>`<button data-t="${i}" style="min-width:34px;font-family:Menlo,monospace;${al.has(i)?'background:#c8e6c9;border-color:#43a047;font-weight:700':'color:#999'}">${esc(tokLabel(i))}</button>`).join('');
+    $$('#kb-keys button').forEach(b=>b.onclick=()=>{try{w.advance(+b.dataset.t);msg=''}catch(e){msg=e.message}draw()});
+    const s=$('#kb-say');s.classList.toggle('bad',!!msg);
+    s.innerHTML=msg?`<b>${esc(msg)}</b>. The walker only accepts green tokens.`:w.done?'Finished: the walker read EOS and now allows nothing. '+(()=>{try{JSON.parse(decodeT(w.tokens));return 'The text parses as JSON.'}catch(e){return 'The text does not parse.'}})():`${al.size} token${al.size===1?' is':'s are'} legal next: ${[...al].map(tokLabel).slice(0,12).join(' ')}${al.size>12?' …':''}`}
+  sel.onchange=fresh;$('#kb-s').oninput=fresh;$('#kb-i').oninput=fresh;$('#kb-reset').onclick=fresh;
+  $('#kb-undo').onclick=()=>{const t=w.tokens.slice(0,-1);const n=new Walker(w.schema,w.ms,w.mi);t.forEach(x=>n.advance(x));w=n;msg='';draw()};
+  $('#kb-auto').onclick=()=>{let g=0;while(!w.done&&g++<80){const al=[...w.allowed()];const lg=VOCAB.map(()=>rnd()*10-5);const m=lg.map((v,i)=>al.includes(i)?v:-Infinity);w.advance(pick(softmaxJS(m),rnd()))}msg='';draw()};
+  fresh()})();
+
+(function(){const TOK=['"','7','a','}','<eos>'];let meth='inf';const st=TOK.map((t,i)=>({lg:[1,3,0,-1,2][i],on:[false,true,false,true,false][i]}));
+  $('#ml-rows').innerHTML=TOK.map((t,i)=>`<div class="row"><label style="flex:0 0 200px"><input type="checkbox" data-i="${i}" ${st[i].on?'checked':''}> allowed: <span class="mono">${esc(tokLabel(TID[t]))}</span></label><input type="range" min="-5" max="5" step="0.5" value="${st[i].lg}" data-i="${i}"><span class="val" id="ml-v${i}"></span></div>`).join('');
+  $$('#ml-rows input[type=checkbox]').forEach(c=>c.onchange=()=>{st[+c.dataset.i].on=c.checked;up()});
+  $$('#ml-rows input[type=range]').forEach(r=>r.oninput=()=>{st[+r.dataset.i].lg=+r.value;up()});
+  $$('#ml-meth button').forEach(b=>b.onclick=()=>{$$('#ml-meth button').forEach(x=>x.classList.remove('on'));b.classList.add('on');meth=b.dataset.m;up()});
+  function up(){st.forEach((s,i)=>$('#ml-v'+i).textContent='logit '+s.lg);const lg=st.map(s=>s.lg),on=st.map(s=>s.on),nOn=on.filter(Boolean).length;let p,lines=[];
+    const full=softmaxJS(lg);const kept=full.reduce((a,v,i)=>a+(on[i]?v:0),0);
+    if(!nOn){$('#ml-calc').textContent='No token is allowed. Every logit would be −inf, which is a dead state: softmax would divide 0 by 0. The file\'s softmax raises ValueError here.';$('#ml-say').className='say bad';$('#ml-say').textContent='Tick at least one allowed token.';return}
+    if(meth==='inf'){const m=lg.map((v,i)=>on[i]?v:-Infinity);p=softmaxJS(m);lines.push('masked logits = ['+m.map(v=>v===-Infinity?'−inf':v).join(', ')+']')}
+    else if(meth==='zero'){const m=lg.map((v,i)=>on[i]?v:0);p=softmaxJS(m);lines.push('masked logits = ['+m.join(', ')+']  (0.0 written into blocked entries)')}
+    else if(meth==='post'){lines.push('softmax over all five first = ['+full.map(v=>v.toFixed(4)).join(', ')+']');p=full.map((v,i)=>on[i]?v:0)}
+    else{lines.push('softmax over all five first = ['+full.map(v=>v.toFixed(4)).join(', ')+']');p=full.map((v,i)=>on[i]?v/kept:0);lines.push(`kept mass = ${kept.toFixed(4)}; each kept value ÷ ${kept.toFixed(4)}`)}
+    const sum=p.reduce((a,b)=>a+b,0),leak=p.reduce((a,v,i)=>a+(on[i]?0:v),0);
+    lines.push('probabilities  = ['+p.map((v,i)=>`${tokLabel(TID[TOK[i]])}: ${v.toFixed(4)}`).join(', ')+']',`sum = <b>${sum.toFixed(4)}</b>, on blocked tokens = <b>${leak.toFixed(4)}</b>`);
+    if(meth==='inf'||meth==='renorm')lines.push(`kept mass of the model alone = ${kept.toFixed(4)}, KL = −ln(${kept.toFixed(4)}) = ${(-Math.log(kept)).toFixed(4)}`);
+    $('#ml-calc').innerHTML=lines.join('\n');const s=$('#ml-say');const bad=Math.abs(sum-1)>1e-9||leak>0;s.className='say'+(bad?' bad':'');
+    s.innerHTML=meth==='inf'?'Correct. Blocked tokens get exactly 0, and the allowed ones share all of the probability in the same ratios as before.':meth==='zero'?`Wrong. Blocked tokens keep ${(100*leak).toFixed(1)}% of the probability, because e<sup>0</sup> is not 0.`:meth==='post'?`Wrong. The probabilities add up to only ${sum.toFixed(4)}, so this is not a distribution. numpy's rng.choice raises "probabilities do not sum to 1".`:'This works. Dividing by the kept sum gives exactly the same numbers as the −inf mask.'}
+  up()})();
+
+(function(){const SCH={name:'string',age:'integer',active:'boolean'};const RX=/^\{"name":"[^"]*","age":(0|[1-9][0-9]*),"active":(true|false)\}$/;
+  const isJSON=t=>{try{JSON.parse(t);return true}catch(e){return false}};
+  $('#nz-n').oninput=()=>$('#nz-n-v').textContent=$('#nz-n').value;$('#nz-n-v').textContent=$('#nz-n').value;
+  $('#nz-run').onclick=()=>{const N=+$('#nz-n').value;let c1=0,c2=0,c3=0,c4=0;const ex1=[],ex2=[];
+    for(let t=0;t<N;t++){const r=rngJS(1000+t);const w=new Walker(SCH);const out=[];
+      for(let s=0;s<64;s++){const al=w.allowed();if(!al.size)break;const lg=VOCAB.map(()=>r()*10-5);const tk=pick(softmaxJS(lg.map((v,i)=>al.has(i)?v:-Infinity)),r());out.push(tk);w.advance(tk);if(tk===EOS)break}
+      const txt=decodeT(out);c1+=RX.test(txt);c2+=out[out.length-1]===EOS;if(ex1.length<3)ex1.push(txt);
+      const free=[];while(free.length<64&&!free.includes(EOS)){const lg=VOCAB.map(()=>r()*10-5);free.push(pick(softmaxJS(lg),r()))}
+      const ft=decodeT(free);c3+=RX.test(ft);c4+=isJSON(ft);if(ex2.length<3)ex2.push(ft)}
+    $('#nz-c1').textContent=`${c1} of ${N}`;$('#nz-c2').textContent=`${c2} of ${N}`;$('#nz-c3').textContent=`${c3} of ${N}`;$('#nz-c4').textContent=`${c4} of ${N}`;
+    $('#nz-ex').innerHTML='<b>With the mask, first 3 outputs:</b>\n'+ex1.map(esc).join('\n')+'\n<b>Without the mask, first 3 outputs:</b>\n'+ex2.map(x=>esc(x.length>70?x.slice(0,70)+'…':x)).join('\n')};
+})();
+
+/* ================= Python in the browser ================= */
+let PY=null,HARNESS_READY=false;
+const SRC=id=>document.getElementById(id).textContent.replace(/^\n/,'');
+async function loadPy(out){if(PY)return PY;out.textContent='Loading Python and numpy in your browser… (first time only, a few seconds)';
+  await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+  PY=await loadPyodide();await PY.loadPackage('numpy');return PY}
+async function runTests(code,out,list){
+  const p=await loadPy(out);out.textContent='Running the tests…';
+  if(!HARNESS_READY){await p.runPythonAsync(SRC('py-harness'));HARNESS_READY=true}
+  p.globals.set('USER_CODE',code);
+  const res=JSON.parse(await p.runPythonAsync('json.dumps(run_all(USER_CODE))'));
+  const n=res.filter(r=>r.ok).length;
+  out.textContent=n===res.length?`All ${n} tests passed.`:`${n} of ${res.length} tests passed. ${res.length-n} failed.`;
+  list.innerHTML=res.map((r,i)=>`<li class="${r.ok?'ok':'bad'}">${r.ok?'✅ Passed':'❌ Failed'}: test ${i+1}. ${esc(r.name)}.${r.ok?'':`<span class="w">${esc(r.why)}</span>`}</li>`).join('');
+  return res}
+
+/* ================= your turn ================= */
+(function(){const ta=$('#yt-ta'),out=$('#yt-out'),list=$('#yt-tests'),start=SRC('py-starter');ta.value=start;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  $('#yt-reset').onclick=()=>{ta.value=start;out.textContent='Press Run tests to check your code.';list.innerHTML=''};
+  const run=$('#yt-run');run.onclick=async()=>{run.disabled=true;try{await runTests(ta.value,out,list)}catch(e){out.textContent=String(e.message||e)}run.disabled=false};
+  [1,2,3].forEach(i=>$('#yt-h'+i).onclick=()=>$('#yt-hint'+i).classList.add('on'));
+  $('#yt-ref').textContent=SRC('py-ref');
+  $('#yt-sol').onclick=()=>$('#yt-solution').classList.toggle('on');
+  $('#yt-load').onclick=()=>{ta.value=SRC('py-ref');out.textContent='The reference solution is in the editor. Press Run tests.';list.innerHTML=''};
+  const EX=[
+   ['VOCAB, TOKEN_TO_ID, EOS, QUOTE, ... DIGITS, LETTERS, STR_CHARS','The 42-token vocabulary and named ids, given to you.'],
+   ['SchemaWalker.__init__ / reset / state_key / done','Given: check the schema, then set the state fields. state is the grammar position, field the key index, pos the offset in a key or a boolean word, count the characters in the value, literal the boolean word, zero whether the integer is a bare 0.'],
+   ['sep = {COMMA} if self.field < len(self.keys) - 1 else {RBRACE}','What may follow a value: a comma while fields remain, else the closing brace.'],
+   ['if s == "start": return {LBRACE}\nif s in ("key_quote", "str_open"): return {QUOTE}','The object opens with {, and every key and string value opens with a quote.'],
+   ['if s == "key_chars": ...','Spell the expected key one forced letter at a time, then the closing quote. This is what fixes the key order.'],
+   ['if s == "str_body": ...','Letters and digits until max_str_len, and the closing quote only after at least one character, so strings are never empty.'],
+   ['if s == "int_body": ...','Digits while count is below max_int_digits and the number is not a bare 0. The separator only after at least one digit.'],
+   ['if s == "bool_body": ...','First t or f. Then the rest of true or false, one forced letter at a time, then the separator.'],
+   ['return {EOS} if s == "end" else set()','EOS only after the closing brace. After EOS (state done), nothing.'],
+   ['if token_id not in self.allowed_next(): raise ValueError(...)','advance refuses any token that allowed_next would not offer.'],
+   ['elif s == "colon": self.state = {...}[self.schema[self.keys[self.field]]]','After the colon, the next state comes from the declared type. This is why an integer field cannot open with a quote.'],
+   ['elif s == "int_body": ... self.zero = self.count == 0 and token_id == 0','Remember a leading 0, so that no digit can follow it.'],
+   ['def _separator(self, token_id): ...','A comma moves to the next field and its key quote. A closing brace moves to end.'],
+   ['out = np.array(logits, dtype=np.float64, copy=True)\nout[~keep] = -np.inf','mask_logits works on a copy, so the caller\'s logits never change, and writes −inf into every disallowed entry.'],
+   ['softmax: e = np.exp(x - finite.max()); return e / e.sum()','Given: subtract the largest finite logit, exponentiate (e^−inf is 0), divide by the sum. Raises ValueError if everything is −inf.'],
+   ['for _ in range(max_len): allowed = walker.allowed_next() ...','The decode loop: stop if nothing is allowed, mask, softmax, sample with rng.choice, append, advance, stop after EOS.']];
+  $('#yt-explain').innerHTML='<tr><th>Code</th><th>What it does</th></tr>'+EX.map(([c,e])=>`<tr><td>${esc(c)}</td><td>${e}</td></tr>`).join('');
+})();
+
+/* ================= spot the bug ================= */
+(function(){const BUGS=[
+  {key:'py-bug-post',fn:'constrained_decode',title:'Bug 1: masking after the softmax',bad:'probs[[i for i',
+   why:'The softmax runs over all 42 tokens, and then the blocked probabilities are zeroed. Nothing divides by the new sum, so the probabilities add up to less than 1.',
+   catch:'Test 1 (noise in, JSON out) catches it first: numpy\'s rng.choice raises "probabilities do not sum to 1". Tests 5 and 8 fail the same way.'},
+  {key:'py-bug-zero',fn:'mask_logits',title:'Bug 2: 0.0 instead of −inf',bad:'out[~keep] = 0.0',
+   why:'A blocked logit of 0.0 still has weight e^(0 − max), which is above 0. Blocked tokens keep a large share of the probability.',
+   catch:'Test 1 catches it: the sampler picks a blocked token and advance raises ValueError. Tests 2, 5, 6, 7 and 8 also fail, and test 7 is the one written for exactly this mistake.'},
+  {key:'py-bug-eos',fn:'allowed_next',title:'Bug 3: EOS allowed too early',bad:'return sep | {EOS}',
+   why:'After a value, the walker also offers EOS. The model can then stop in the middle of the object, for example after {"name":"bob".',
+   catch:'Test 1 catches it: some random runs stop early and the text does not match the schema. Tests 2 and 5 also fail.'},
+  {key:'py-bug-dead',fn:'allowed_next',title:'Bug 4: a dead state',bad:'return set(DIGITS) if self.count == 0 or more else set()',
+   why:'The separator was dropped from the integer state. After 4 digits, or after a bare 0, nothing is allowed. Every logit becomes −inf and softmax has nothing to work with.',
+   catch:'Test 2 (no dead states) is written for this and finds the state with 4 digits. Tests 1, 3, 4 and 5 also fail.'},
+  {key:'py-bug-type',fn:'advance',title:'Bug 5: the value grammar ignores the type',bad:'self.state = "str_open"',
+   why:'After every colon, the walker expects a string, whatever the field\'s declared type. So the integer field "age" opens with a quote.',
+   catch:'Test 3 (values follow their declared type) catches it at {"name":"bob","age":, where it expects only digits. Tests 1, 4, 5 and 8 also fail.'}];
+  const root=$('#bugs-box');
+  BUGS.forEach((B,bi)=>{const src=SRC(B.key),lines=src.split('\n');const s=lines.findIndex(l=>l.replace(/^ +/,'').startsWith('def '+B.fn+'('));const ind=lines[s].match(/^ */)[0].length;let e=s+1;while(e<lines.length&&!(lines[e].trim()&&lines[e].match(/^ */)[0].length<=ind&&!lines[e].trim().startsWith(')')))e++;
+    const fl=lines.slice(s,e);while(fl.length&&!fl[fl.length-1].trim())fl.pop();const badIdx=fl.findIndex(l=>l.includes(B.bad));
+    const d=document.createElement('div');d.className='bug';d.innerHTML=`<h5>${B.title}</h5><p class="sub" style="margin:0">Click the wrong line.</p><div class="bugcode">${fl.map((l,i)=>`<div data-i="${i}">${esc(l)||' '}</div>`).join('')}</div><div class="fb"></div><div class="btnrow"><button class="primary bt-run">Run the tests on this version</button></div><div class="bt-out" style="font-size:14px"></div><ul class="tests"></ul>`;
+    $$('.bugcode div',d).forEach(el=>el.onclick=()=>{const i=+el.dataset.i;$$('.bugcode div',d).forEach(x=>x.classList.remove('wrong'));
+      if(i===badIdx){el.classList.add('right');$('.fb',d).innerHTML='✅ Right. '+B.why+'<br><b>Which test catches it:</b> '+B.catch}
+      else{el.classList.add('wrong');$('.fb',d).innerHTML='❌ That line is the same as in the reference solution. Look for the line that computes '+['the probabilities.','the blocked logits.','what may follow a value.','what the integer state allows.','the state after the colon.'][bi]}});
+    const btn=$('.bt-run',d);btn.onclick=async()=>{btn.disabled=true;try{await runTests(src,$('.bt-out',d),$('.tests',d))}catch(err){$('.bt-out',d).textContent=String(err.message||err)}btn.disabled=false};
+    root.appendChild(d)})})();
+
+/* ================= quiz ================= */
+(function(){const Q=[
+ ['Why is a blocked logit set to −inf and not to 0.0?',['−inf is faster to store','e^−inf is exactly 0, so a blocked token gets probability 0; e^0 is 1','0.0 would make the allowed tokens negative','numpy cannot store 0.0'],1,'In the file\'s integer example, writing 0.0 leaves the 32 blocked tokens 0.8905 of the probability.'],
+ ['You run softmax first and then set blocked probabilities to 0. What goes wrong?',['Nothing, it is the same','The probabilities no longer add up to 1, unless you divide by their new sum','The allowed tokens get probability 0','The walker crashes'],1,'In the file\'s example only 0.4761 is left. Dividing by 0.4761 gives exactly the −inf result.'],
+ ['After {"name":"bob","age": which tokens does the walker allow?',['Only a quote','The 10 digits','Digits and the comma','Any letter or digit'],1,'age is an integer, so the value must start with a digit. A comma is not allowed before at least one digit.'],
+ ['What is a dead state?',['The state after EOS','A state that is not finished but allows no token','A state with only one allowed token','A state the model never visits'],1,'Every logit would become −inf and softmax would have nothing to share out. The file\'s test 2 walks every state to prove there are none.'],
+ ['Why is a DFA enough for this challenge but not for arbitrary JSON?',['JSON is too long','A flat schema needs a fixed amount of memory, while arbitrarily deep nesting needs a stack','DFAs cannot read quotes','Arbitrary JSON has no grammar'],1,'Matching braces at any depth needs a stack, so the file names pushdown automata for nested JSON.'],
+ ['The model wants to stop with probability 0.99995, but the walker allows only "o". What does the decoder write?',['EOS','"o"','Nothing, it raises an error','A random token'],1,'After masking, "o" is the only token left, so its probability is 1. Constrained decoding follows the grammar even against the model, which is how it shifts the distribution.']];
+ let right=0,done=0;const root=$('#mcq');
+ Q.forEach(([q,opts,ans,why],qi)=>{const d=document.createElement('div');d.className='mcq';d.innerHTML=`<div class="q">${qi+1}. ${q}</div>`+opts.map(o=>`<button class="opt">${o}</button>`).join('')+`<div class="fb"></div>`;
+  $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');done++;if(i===ans)right++;b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');
+   d.querySelector('.fb').innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;$('#mcq-score').textContent=`(${right} of ${done} right)`});root.appendChild(d)})})();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,1267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token-Bucket Rate Limiter and Retry with Backoff</title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:28px 24px 80px}
+  .text{max-width:830px}
+  .crumb{font-size:13px;color:#777;margin-bottom:6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:40px 0 10px}
+  h3.sub{font-size:17px;margin:24px 0 8px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  blockquote{margin:12px 0;padding:10px 16px;background:#f7f7fb;border-left:4px solid #9fa0e8;font-size:16px;line-height:1.6;font-style:italic}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8;overflow-x:auto}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .callout b{color:#8a5a00}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  table.plain td.num{text-align:right;font-variant-numeric:tabular-nums}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin-bottom:10px;line-height:1.9}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:14px;white-space:nowrap}
+  ol.algo{padding-left:24px}
+  ol.algo li{margin-bottom:8px}
+  ol.algo ol{list-style:lower-alpha;margin-top:6px}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage2{display:grid;grid-template-columns:390px minmax(0,1fr);gap:16px;padding:14px 18px 4px}
+  .srcbox{background:#1e1e2e;border-radius:8px;max-height:560px;overflow:auto;position:relative}
+  .srcbox .fn{font-size:11px;color:#aab;padding:6px 10px 0;font-family:Menlo,Consolas,monospace}
+  .srcbox pre{margin:0;padding:6px 0 10px;font-family:Menlo,Consolas,monospace;font-size:11.3px;line-height:1.55;color:#e4e4ef}
+  .srcbox pre .l{display:block;padding:0 8px 0 34px;text-indent:-34px;white-space:pre-wrap;overflow-wrap:anywhere;transition:background .35s}
+  .srcbox pre .l i{display:inline-block;width:26px;text-indent:0;text-align:right;margin-right:8px;color:#667;font-style:normal;user-select:none}
+  .srcbox pre .l.hl{background:#ff4f93;color:#fff}
+  .srcbox pre .l.hl i{color:#fff}
+  .srcbox pre .cm{color:#8b9}
+  .right{min-width:0}
+  .chart svg{display:block;width:100%;height:auto}
+  .work{font-size:13.5px;line-height:1.55;margin-top:8px}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work td.num{text-align:right}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.55;overflow-x:auto}
+  .f.hot{background:#ffc9de;border-color:#f48fb1}
+  .hot,tr.hot td{background:#ffc9de !important;transition:background .4s}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:48px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 20px;border-top:1px solid #eee;flex-wrap:wrap}
+  .wrap footer .grp{display:flex;align-items:center;gap:6px}
+  .wrap footer select{font-size:14px;padding:5px 6px;border-radius:6px;border:1px solid #ccc}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer;font-family:inherit}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444;min-width:60px;text-align:center}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .enter{animation:pp .55s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  svg .pulse{animation:pu 1s ease}
+  @keyframes pu{0%{opacity:.3}50%{opacity:1}75%{opacity:.6}100%{opacity:1}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555;gap:8px;flex-wrap:wrap}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code button{font-size:13px;padding:4px 12px}
+  .results{padding:10px 14px;background:#fafafa;border-top:1px solid #ddd;font-size:14.5px;line-height:1.55;min-height:30px}
+  .results .tr{border-radius:6px;padding:7px 10px;margin:6px 0;border:1px solid #e3e3ea}
+  .results .tr.ok{background:#eef7ee;border-color:#a5d6a7}
+  .results .tr.bad{background:#fdf1f1;border-color:#ef9a9a}
+  .results .tr .d{font-size:13.5px;color:#333;margin-top:4px}
+  .results .tr code{font-size:12px;white-space:pre-wrap}
+  .results .sum{font-weight:700;margin-top:6px}
+  .hints{margin:10px 0;display:flex;gap:8px;flex-wrap:wrap}
+  .hint-text{display:none;background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:8px 12px;margin:6px 0;font-size:15px;line-height:1.6}
+  .hint-text.on{display:block;animation:fi .3s ease}
+  .solx{display:none;margin-top:10px}
+  .solx.on{display:block;animation:fi .3s ease}
+  .solx table{border-collapse:collapse;width:100%}
+  .solx td{border:1px solid #e3e3ea;vertical-align:top;padding:6px 10px;font-size:14px;line-height:1.55}
+  .solx td pre{margin:0;font-family:Menlo,Consolas,monospace;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;background:#1e1e2e;color:#e4e4ef;padding:6px 8px;border-radius:4px;max-width:470px}
+  .solx td:first-child{width:56%}
+  /* bug game */
+  .bugsnip{background:#1e1e2e;border-radius:8px;padding:8px 0;margin:8px 0;max-height:420px;overflow:auto}
+  .bugsnip .bl{display:block;font-family:Menlo,Consolas,monospace;font-size:12.5px;line-height:1.6;color:#e4e4ef;white-space:pre;padding:0 10px;cursor:pointer;border-left:3px solid transparent}
+  .bugsnip .bl:hover{background:#34344c;border-left-color:#9fa0e8}
+  .bugsnip .bl i{display:inline-block;width:26px;text-align:right;margin-right:10px;color:#667;font-style:normal}
+  .bugsnip .bl.picked-ok{background:#2e7d32;color:#fff}
+  .bugsnip .bl.picked-bad{background:#c62828;color:#fff}
+  .bugfb{font-size:15px;line-height:1.6;margin:6px 0}
+  /* interactive pieces */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.four{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:120px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:26px}
+  .flip .t{font-weight:700;font-size:16px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px;line-height:1.5}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px}
+  .row label{flex:0 0 290px}
+  .row input[type=range]{flex:1}
+  .row input[type=text],.row input[type=number]{flex:1;font-family:Menlo,Consolas,monospace;font-size:14px;padding:6px 8px;border:1px solid #bbb;border-radius:6px}
+  .row .val{flex:0 0 100px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .stat.good{background:#e8f5e9}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .score{font-weight:700;color:#3730a3}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane ul{margin:6px 0;padding-left:20px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .seg{display:inline-flex;margin:4px 0}
+  .seg button{border-radius:0;border-right:none;font-size:13.5px;padding:6px 10px}
+  .seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0;border-right:1px solid #ccc}
+  .seg button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none;line-height:1.55}
+  .mcq.done .fb{display:block}
+  .chip{display:inline-block;font-family:Menlo,Consolas,monospace;font-size:13px;padding:2px 8px;margin:2px;border-radius:12px;background:#ece9fb;border:1px solid #c9cdf6;transition:background .3s}
+  .chip.match{background:#c8e6c9;border-color:#66bb6a}
+  .chip.miss{background:#f5f5f5;color:#999;border-color:#ddd}
+  .chip.hot{background:#ffc9de;border-color:#e91e63}
+  .progress{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eee;padding:6px 0;margin:0 -24px 8px;padding-left:24px;font-size:13px;color:#555;display:flex;gap:14px;align-items:center}
+  .progress .pbar{flex:0 0 220px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .progress .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="progress"><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI coding challenges · Challenge 11 · Medium</div>
+  <h1 class="title">Token-Bucket Rate Limiter and Retry with Backoff</h1>
+  <p class="lede">LLM services refuse requests when you send too many, so every program that calls them needs two small tools. You will build a token bucket that decides when your program may send a request, and a retry wrapper that waits a growing, random amount of time after each refusal.</p>
+  <p class="source">Adapted from <a href="https://github.com/ombharatiya/AI-Engineer-Interview-Questions/blob/main/12-coding-challenges/11_rate_limiter_and_retry.py">12-coding-challenges/11_rate_limiter_and_retry.py</a> in the AI Engineer Interview Questions repository. The problem, the reference solution, the tests and the interview notes all come from that file. The worked numbers on this page come from running that reference solution.</p>
+  <div class="toc"><a href="#why">1. Why you need it</a><a href="#problem">2. The problem</a><a href="#concepts">3. Concepts</a><a href="#algo">4. The algorithm</a><a href="#walk">5. Step by step</a><a href="#try">6. Try it</a><a href="#yours">7. Your turn</a><a href="#bugs">8. Spot the bug</a><a href="#cost">9. Complexity</a><a href="#follow">10. Follow-ups</a><a href="#quiz">11. Quiz</a></div>
+
+  <h2 id="why">1. Why you need this</h2>
+  <p>An <b>LLM</b> (large language model) is an AI model that reads and writes text. An <b>API</b> is a service your program calls over the network, such as a company that runs an LLM for you. Each call is a <b>request</b>. The provider answers every request with an <b>HTTP status code</b>, a number that says what happened: 200 means "OK", and <b>429</b> means "too many requests, slow down".</p>
+  <p>A <b>rate limit</b> is the provider's rule for how many requests you may send in a time window. When your program goes over the rate limit, the provider answers 429. Your program must then slow down and try again without making the overload worse. Click each card to see the idea behind it.</p>
+  <div class="cards" data-activity>
+    <div class="flip"><div class="front"><div class="icon">🪣</div><div class="t">Token bucket</div>How does a program pace its own requests?</div>
+      <div class="back">The program keeps a count of <b>tokens</b>. Each request spends one token. Tokens come back at a steady rate, up to a maximum. No token means no request yet.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">⏳</div><div class="t">Exponential backoff</div>How long should a program wait after a 429?</div>
+      <div class="back">Each failure doubles the waiting limit: 1 second, then 2, then 4, then 8. A <b>maximum delay</b> stops the doubling, for example at 30 seconds.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🎲</div><div class="t">Full jitter</div>Why add randomness to the wait?</div>
+      <div class="back">If 1,000 programs all wait exactly 1 second, all 1,000 come back in the same instant and get refused again. A random wait between 0 and the limit spreads them out.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">📨</div><div class="t">Retry-After</div>What if the server says how long to wait?</div>
+      <div class="back">A 429 can carry a <b>Retry-After</b> hint, such as "wait 7.5 seconds". The server knows its own window, so the program waits at least that long.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🕰️</div><div class="t">Fake clock</div>How do you test code that waits?</div>
+      <div class="back">The code reads the time and waits only through functions you pass in. Tests pass in a fake clock and a fake wait, so the whole test suite runs in milliseconds.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🚫</div><div class="t">Fail fast</div>Which requests should never wait?</div>
+      <div class="back">A request for more tokens than the bucket can ever hold. A bucket of 1,000 can never hold 1,001 tokens, so waiting is pointless. The code raises an error at once.</div><span class="hint">click to flip</span></div>
+  </div>
+
+  <h2 id="problem">2. The problem in plain English</h2>
+  <p>You write three pieces of Python. The file asks for exactly these:</p>
+  <table class="plain">
+    <tr><th>Piece</th><th>What goes in</th><th>What comes out</th></tr>
+    <tr><td><code>TokenBucket(capacity, refill_rate, clock)</code></td><td>The most tokens the bucket can hold, how many tokens come back each second, and a function that tells the time.</td><td>A bucket object. It starts full.</td></tr>
+    <tr><td><code>bucket.try_acquire(tokens=1)</code></td><td>How many tokens this request needs.</td><td><code>True</code> and the tokens are spent, or <code>False</code> and nothing changes. It never waits.</td></tr>
+    <tr><td><code>bucket.time_until_available(tokens=1)</code></td><td>How many tokens you want.</td><td>How many seconds until the bucket will have them.</td></tr>
+    <tr><td><code>RateLimitError(retry_after=None)</code></td><td>An optional Retry-After hint in seconds.</td><td>An <b>exception</b>, which is Python's way of reporting an error. Code <i>raises</i> an exception, and other code can <i>catch</i> it with <code>try</code>/<code>except</code>.</td></tr>
+    <tr><td><code>@retry(max_attempts, base_delay, max_delay, ...)</code></td><td>Your function, plus the waiting rules.</td><td>A new function that calls yours, and on a <code>RateLimitError</code> waits and calls it again.</td></tr>
+  </table>
+  <p><code>@retry</code> is a <b>decorator</b>: a function that takes your function and gives back a wrapped version with extra behaviour. Writing <code>@retry(...)</code> on the line above <code>def</code> applies it.</p>
+  <h3 class="sub">A tiny example you can check by hand</h3>
+  <p>These numbers come from the file's first two tests.</p>
+  <ul>
+    <li><b>The bucket.</b> A bucket holds at most 5 tokens and gains 1 token per second. At time 0 it is full. Five requests arrive at once, and all five are allowed, leaving 0 tokens. A sixth request at the same moment is refused. One token comes back after 1 second, so <code>time_until_available()</code> says (1 − 0) ÷ 1 = <b>1.0 second</b>.</li>
+    <li><b>The retry.</b> A function fails 3 times with a 429, then works. The base delay is 1 second, and the test makes the random number always 0.5. The waits are 0.5 × 1 = <b>0.5</b>, then 0.5 × 2 = <b>1.0</b>, then 0.5 × 4 = <b>2.0</b> seconds. The 4th call succeeds.</li>
+  </ul>
+
+  <h2 id="concepts">3. The concepts, one at a time</h2>
+  <h3 class="sub">3.1 The bucket gains tokens over time</h3>
+  <p>The bucket stores two numbers: how many tokens it has, and the time it last checked. When someone asks, it works out how many seconds have passed since that last check. It adds seconds × refill rate tokens, but never goes above the capacity.</p>
+  <div class="eq">new tokens = min(capacity, old tokens + seconds passed × refill rate)</div>
+  <p><code>min</code> picks the smaller of two numbers. Here <code>min</code> stops the bucket from overflowing. Try it:</p>
+  <div class="box" data-activity id="c-refill">
+    <h4>Refill calculator</h4>
+    <div class="row"><label>Tokens in the bucket at the last check</label><input type="range" id="cr-old" min="0" max="10" step="0.5" value="0"><span class="val" id="cr-old-v"></span></div>
+    <div class="row"><label>Seconds since the last check</label><input type="range" id="cr-sec" min="0" max="20" step="0.25" value="2"><span class="val" id="cr-sec-v"></span></div>
+    <div class="row"><label>Refill rate (tokens per second)</label><input type="range" id="cr-rate" min="0.5" max="10" step="0.5" value="1"><span class="val" id="cr-rate-v"></span></div>
+    <div class="row"><label>Capacity (most tokens it can hold)</label><input type="range" id="cr-cap" min="1" max="10" step="1" value="5"><span class="val" id="cr-cap-v"></span></div>
+    <div class="eq" id="cr-eq"></div>
+    <div class="say" id="cr-say"></div>
+  </div>
+  <p>The bucket only does this arithmetic when a request asks for tokens. Nothing runs in the background. The file calls this <b>lazy refill</b>. The other way would be a <b>background thread</b>, a second line of work inside the program that adds tokens every so often. The interview notes call lazy refill "simpler, exact, and trivially testable", because the answer depends only on the clock reading.</p>
+
+  <h3 class="sub">3.2 Burst and sustained rate</h3>
+  <p>The two settings control two different things. The <b>capacity</b> is the biggest <b>burst</b>: how many requests can go out at the same instant when the bucket is full. The <b>refill rate</b> is the <b>sustained rate</b>: how many requests per second can go out over a long time. In any window, a full bucket lets through at most capacity + refill rate × window length.</p>
+  <div class="box" data-activity id="c-burst">
+    <h4>Most requests allowed in a window</h4>
+    <div class="row"><label>Capacity</label><input type="range" id="cb-cap" min="1" max="50" step="1" value="5"><span class="val" id="cb-cap-v"></span></div>
+    <div class="row"><label>Refill rate (tokens per second)</label><input type="range" id="cb-rate" min="0.5" max="20" step="0.5" value="1"><span class="val" id="cb-rate-v"></span></div>
+    <div class="row"><label>Window length (seconds)</label><input type="range" id="cb-win" min="1" max="120" step="1" value="60"><span class="val" id="cb-win-v"></span></div>
+    <div class="stats"><div class="stat"><div class="v" id="cb-b"></div><div class="l">burst at the first instant</div></div><div class="stat"><div class="v" id="cb-r"></div><div class="l">added by refill</div></div><div class="stat"><div class="v" id="cb-t"></div><div class="l">most in the window</div></div><div class="stat"><div class="v" id="cb-a"></div><div class="l">average per second</div></div></div>
+    <div class="say" id="cb-say"></div>
+  </div>
+
+  <h3 class="sub">3.3 Exponential backoff: the waiting limit doubles</h3>
+  <p>Number the attempts from 0. After attempt 0 fails, the waiting limit is the <b>base delay</b>. After each later failure the limit doubles. "Exponential" means it grows by multiplying, here by 2 each time. A <b>maximum delay</b> caps it. The file writes this limit as:</p>
+  <div class="eq">cap = min(max_delay, base_delay × 2<sup>attempt</sup>)</div>
+  <div class="box" data-activity id="c-cap">
+    <h4>Waiting limit after each failed attempt</h4>
+    <div class="row"><label>Base delay (seconds)</label><input type="range" id="cc-base" min="0.1" max="5" step="0.1" value="1"><span class="val" id="cc-base-v"></span></div>
+    <div class="row"><label>Maximum delay (seconds)</label><input type="range" id="cc-max" min="1" max="120" step="1" value="30"><span class="val" id="cc-max-v"></span></div>
+    <div class="row"><label>Show the cap as switched off</label><input type="checkbox" id="cc-off"><span class="val"></span></div>
+    <div id="cc-table"></div>
+    <div class="say" id="cc-say"></div>
+  </div>
+
+  <h3 class="sub">3.4 Full jitter: a random wait below the limit</h3>
+  <p><b>Jitter</b> is randomness added to a wait. With <b>full jitter</b>, the program picks a random number between 0 and 1 and multiplies it by the cap. The function that gives the random number is called <code>rng</code> in the file, short for random number generator.</p>
+  <div class="eq">delay = rng() × cap</div>
+  <p>So every wait lands anywhere between 0 and the cap. If many programs fail at the same moment, they come back at different moments. Roll the dice to see one program's waits:</p>
+  <div class="box" data-activity id="c-jit">
+    <h4>One program's waits with full jitter</h4>
+    <p class="sub">Base delay 1 second, maximum delay 30 seconds. Each roll picks new random numbers in your browser.</p>
+    <p><button class="primary" id="cj-roll">🎲 Roll new random numbers</button> <button id="cj-half">Use 0.5 every time (like test 2)</button></p>
+    <div id="cj-table"></div>
+    <div class="say" id="cj-say"></div>
+  </div>
+
+  <h3 class="sub">3.5 Retry-After: the server's hint is a floor</h3>
+  <p>A <b>floor</b> is a lowest allowed value. If the 429 carries a Retry-After hint, the program waits for the larger of the jittered delay and the hint. Retrying sooner would only "burn attempts on guaranteed 429s", as the interview notes put it.</p>
+  <div class="eq">delay = max(rng() × cap, retry_after)</div>
+  <div class="box" data-activity id="c-hint">
+    <h4>Jittered delay against the server's hint</h4>
+    <div class="row"><label>Random number from rng()</label><input type="range" id="ch-r" min="0" max="1" step="0.01" value="0"><span class="val" id="ch-r-v"></span></div>
+    <div class="row"><label>Cap for this attempt (seconds)</label><input type="range" id="ch-cap" min="0.5" max="30" step="0.5" value="1"><span class="val" id="ch-cap-v"></span></div>
+    <div class="row"><label>Server sent a Retry-After hint</label><input type="checkbox" id="ch-on" checked><span class="val"></span></div>
+    <div class="row"><label>Retry-After hint (seconds)</label><input type="range" id="ch-h" min="0" max="20" step="0.5" value="7.5"><span class="val" id="ch-h-v"></span></div>
+    <div class="eq" id="ch-eq"></div>
+    <div class="say" id="ch-say"></div>
+  </div>
+
+  <h3 class="sub">3.6 Fake clocks and fake waits</h3>
+  <p>The bucket reads the time only by calling <code>clock()</code>, and <code>retry</code> waits only by calling <code>sleep(seconds)</code>. Both are passed in as arguments. Passing in the things a piece of code depends on is called <b>dependency injection</b>. The tests pass in a <code>FakeClock</code>, whose time moves only when the test calls <code>advance()</code>, and a fake <code>sleep</code> that just writes the number down in a list. Tick the tests to see how long they would take with real waiting:</p>
+  <div class="box" data-activity id="c-fake">
+    <h4>Time the tests would spend really waiting</h4>
+    <div id="cf-list"></div>
+    <div class="stats"><div class="stat warn"><div class="v" id="cf-real"></div><div class="l">seconds with real sleep</div></div><div class="stat good"><div class="v">0</div><div class="l">seconds with the fake sleep</div></div></div>
+    <div class="say" id="cf-say"></div>
+  </div>
+
+  <h3 class="sub">3.7 Which errors should be retried?</h3>
+  <p>Only errors in the <code>retryable</code> tuple are retried. By default that is just <code>RateLimitError</code>. A <b>tuple</b> is a fixed list in Python, written in round brackets. Decide for each error:</p>
+  <div class="box" data-activity>
+    <h4>Retry it or not? <span class="score" id="rs-score"></span></h4>
+    <div id="rs-list"></div>
+  </div>
+
+  <h2 id="algo">4. The algorithm</h2>
+  <p><b>The token bucket</b></p>
+  <ol class="algo">
+    <li>On creation, check that capacity and refill rate are both above 0. Store them as decimal numbers. Fill the bucket: tokens = capacity. Remember the time of this moment as the last check.</li>
+    <li>For <code>try_acquire(tokens)</code>:
+      <ol><li>If tokens is more than the capacity, raise <code>ValueError</code>. No wait could ever satisfy it.</li>
+      <li>Refill: read the clock, add seconds passed × refill rate, cap the total at capacity, and store the new time as the last check.</li>
+      <li>If the bucket has at least that many tokens, subtract them and return <code>True</code>. Otherwise return <code>False</code> and change nothing.</li></ol></li>
+    <li>For <code>time_until_available(tokens)</code>: do the same check and refill, then return the missing tokens divided by the refill rate, or 0 if nothing is missing.</li>
+  </ol>
+  <p><b>The retry decorator</b></p>
+  <ol class="algo">
+    <li>If max_attempts is below 1, raise <code>ValueError</code>.</li>
+    <li>For attempt = 0, 1, …, max_attempts − 1:
+      <ol><li>Call the function. If it returns, return its result at once.</li>
+      <li>If it raises an error that is not retryable, let that error go up unchanged.</li>
+      <li>If this was the last attempt, raise the error again. Never wait after the final failure.</li>
+      <li>Otherwise compute cap = min(max_delay, base_delay × 2<sup>attempt</sup>) and delay = rng() × cap.</li>
+      <li>If the error carries a Retry-After hint, set delay = max(delay, hint). Then call sleep(delay).</li></ol></li>
+  </ol>
+
+  <h2 id="walk">5. Step by step</h2>
+  <p>Each illustration runs one of the file's own tests through the reference solution. The numbers come from running that code.</p>
+  <h3 class="sub">5.1 A burst, a refusal and a refill (test 1)</h3>
+</div>
+<div id="w-bucket"></div>
+<div class="text">
+  <h3 class="sub">5.2 Backoff with jitter (tests 2 and 3)</h3>
+</div>
+<div id="w-retry"></div>
+<div class="text">
+  <h3 class="sub">5.3 Retry-After, and the bucket and retry working together (tests 4 and 5)</h3>
+</div>
+<div id="w-hint"></div>
+<div class="text">
+  <h3 class="sub">5.4 Big requests and fractions of a token (tests 7 and 8)</h3>
+  <p>Providers often limit tokens per minute as well as requests per minute. Here a <b>token</b> means a piece of text the LLM reads or writes, roughly a short word. One bucket can count those text tokens, so <code>try_acquire(900)</code> charges a request that will use about 900 of them.</p>
+</div>
+<div id="w-tpm"></div>
+
+<div class="text">
+  <h2 id="try">6. Try it</h2>
+  <h3 class="sub">6.1 Token bucket simulator</h3>
+  <p>Requests arrive at a steady pace, plus an optional burst at time 0. Each arriving request calls <code>try_acquire()</code> on a bucket that runs the same arithmetic as the reference solution. Move the sliders and watch the token level.</p>
+  <div class="box" data-activity id="sim">
+    <div class="row"><label>Capacity (largest burst)</label><input type="range" id="sim-cap" min="1" max="20" step="1" value="5"><span class="val" id="sim-cap-v"></span></div>
+    <div class="row"><label>Refill rate (tokens per second)</label><input type="range" id="sim-rate" min="0.5" max="10" step="0.5" value="1"><span class="val" id="sim-rate-v"></span></div>
+    <div class="row"><label>Steady arrivals (requests per second)</label><input type="range" id="sim-in" min="0" max="10" step="0.5" value="2"><span class="val" id="sim-in-v"></span></div>
+    <div class="row"><label>Extra burst of requests at time 0</label><input type="range" id="sim-burst" min="0" max="30" step="1" value="6"><span class="val" id="sim-burst-v"></span></div>
+    <div id="sim-svg"></div>
+    <div class="stats"><div class="stat"><div class="v" id="sim-n"></div><div class="l">requests in 20 s</div></div><div class="stat good"><div class="v" id="sim-ok"></div><div class="l">allowed</div></div><div class="stat warn"><div class="v" id="sim-no"></div><div class="l">refused</div></div><div class="stat"><div class="v" id="sim-late"></div><div class="l">allowed per second, seconds 10 to 20</div></div></div>
+    <div class="say" id="sim-say"></div>
+  </div>
+  <h3 class="sub">6.2 The thundering herd</h3>
+  <p>A <b>thundering herd</b> is many clients retrying at the same instant. A <b>client</b> is one program that calls the API. Here every client gets a 429 at time 0. The picture shows when their next four retries would arrive if every retry failed again, counted in quarter-second slots. Base delay 1 second, maximum delay 30 seconds. The random numbers are drawn in your browser, so each draw differs a little.</p>
+  <div class="box" data-activity id="herd">
+    <div class="row"><label>Number of clients</label><input type="range" id="hd-n" min="10" max="500" step="10" value="200"><span class="val" id="hd-n-v"></span></div>
+    <div class="row"><label>How each client picks its wait</label><span class="seg" id="hd-mode"><button data-m="none">No jitter: wait = cap</button><button data-m="ten">±10%: cap × (0.9 to 1.1)</button><button data-m="full" class="on">Full jitter: rng() × cap</button></span></div>
+    <div class="row"><label>Server can take per quarter second</label><input type="range" id="hd-cap" min="5" max="100" step="5" value="25"><span class="val" id="hd-cap-v"></span></div>
+    <div id="hd-svg"></div>
+    <div class="stats"><div class="stat warn"><div class="v" id="hd-peak"></div><div class="l">most retries in one slot</div></div><div class="stat"><div class="v" id="hd-over"></div><div class="l">slots over the server's limit</div></div><div class="stat"><div class="v" id="hd-tot"></div><div class="l">retries shown</div></div><div class="stat"><div class="v" id="hd-first"></div><div class="l">first retries in the busiest slot</div></div></div>
+    <p style="margin:8px 0 0"><button id="hd-redraw">🎲 New random draw</button></p>
+    <div class="say" id="hd-say"></div>
+  </div>
+
+  <h2 id="yours">7. Your turn</h2>
+  <p>The editor holds the starter: the signatures and docstrings with empty bodies. A <b>docstring</b> is the text in triple quotes under a <code>def</code> that says what the function must do. Fill in the bodies, then press <b>Run tests</b>. The page runs the challenge file's own 8 tests with real Python inside your browser, using Pyodide. The tests bring their own <code>FakeClock</code>, so you do not need to write it.</p>
+  <div id="editor" data-activity></div>
+  <div class="hints" data-activity><button data-h="1">Show hint 1</button><button data-h="2">Show hint 2</button><button data-h="3">Show hint 3</button><button class="primary" id="show-sol">Show the solution</button></div>
+  <div class="hint-text" id="hint-1"><b>Hint 1.</b> Give the bucket a private helper that refills. It reads <code>now = self.clock()</code>, adds <code>(now - self._last) * self.refill_rate</code> to the tokens, caps the total with <code>min(self.capacity, ...)</code>, and stores <code>self._last = now</code>. Call it at the start of both <code>try_acquire</code> and <code>time_until_available</code>. Keep the tokens as a float, so 2.5 tokens stays 2.5.</div>
+  <div class="hint-text" id="hint-2"><b>Hint 2.</b> <code>retry(...)</code> returns a decorator, and the decorator returns a wrapper. So there are three nested functions: <code>retry</code> → <code>decorator(fn)</code> → <code>wrapper(*args, **kwargs)</code>. Use <code>@functools.wraps(fn)</code> on the wrapper so it keeps the original function's name.</div>
+  <div class="hint-text" id="hint-3"><b>Hint 3.</b> Inside the wrapper, loop <code>for attempt in range(max_attempts)</code>. Put <code>return fn(*args, **kwargs)</code> in a <code>try</code>, and catch <code>except retryable as exc</code>. In the except block: if <code>attempt == max_attempts - 1</code>, use a bare <code>raise</code>. Otherwise compute the cap and the delay, take <code>max(delay, exc.retry_after)</code> when the hint is not <code>None</code>, and call <code>sleep(delay)</code>.</div>
+  <div class="solx" id="solution"></div>
+
+  <h2 id="bugs">8. Spot the bug <span class="score" id="bug-score"></span></h2>
+  <p>Each version below has one wrong line, taken from the interview notes' list of common mistakes. Click the line you think is wrong. Then run the tests on that version to see which test catches it.</p>
+  <div id="buggame" data-activity></div>
+
+  <h2 id="cost">9. Complexity analysis</h2>
+  <p><b>Big-O</b> notation describes how the work grows as the input grows. <b>O(1)</b> means the work stays the same whatever the size.</p>
+  <h3 class="sub">Time</h3>
+  <p><code>try_acquire</code> and <code>time_until_available</code> are <b>O(1)</b>: one clock read, one multiplication, one <code>min</code> and one comparison, however big the bucket is. A bucket of 5 tokens and a bucket of 1,000,000 tokens do the same four steps.</p>
+  <p><code>retry</code> calls the function at most <code>max_attempts</code> times and sleeps at most <code>max_attempts − 1</code> times. The total wait is at most the sum of the caps:</p>
+  <table class="plain">
+    <tr><th>Settings</th><th>Caps after each failure</th><th>Longest total wait</th></tr>
+    <tr><td>5 attempts, base 1 s, max 30 s (the defaults)</td><td>1, 2, 4, 8</td><td class="num">1 + 2 + 4 + 8 = 15 s</td></tr>
+    <tr><td>10 attempts, base 1 s, max 30 s</td><td>1, 2, 4, 8, 16, 30, 30, 30, 30</td><td class="num">151 s</td></tr>
+    <tr><td>13 attempts, base 1 s, <b>no cap</b></td><td>… the 13th attempt waits up to 2<sup>12</sup> = 4,096 s first</td><td class="num">4,096 s ÷ 60 ≈ 68 minutes for that one wait</td></tr>
+  </table>
+  <h3 class="sub">Space</h3>
+  <p>A bucket stores four numbers and the clock function: capacity, refill rate, tokens and the last check time. That is <b>O(1)</b>. Retry stores only the loop counter and the current error, also <b>O(1)</b>.</p>
+  <h3 class="sub">Load on the server</h3>
+  <p>Retries multiply traffic during an outage. If 1,000 clients each make 5 attempts, the server receives up to 1,000 × 5 = 5,000 requests for 1,000 pieces of work. That is why the follow-ups suggest a retry budget or a circuit breaker.</p>
+
+  <h2 id="follow">10. Follow-up questions</h2>
+  <p>Interviewers often ask for these next. Click a tab.</p>
+  <div class="box tabs" data-activity>
+    <div class="tabbar"><button class="on">Thread-safe bucket</button><button>Async version</button><button>Many processes</button><button>Retry budget</button><button>Read the headers</button><button>Two buckets</button></div>
+    <div class="tabpane on">A <b>thread</b> is a separate line of work inside one program. If two threads call <code>try_acquire</code> at the same moment, both may see 1 token and both take it. A <b>lock</b> lets only one thread at a time run the refill-and-take steps. Wrap the body of <code>try_acquire</code> and <code>time_until_available</code> in <code>with self._lock:</code>, where <code>self._lock = threading.Lock()</code>.</div>
+    <div class="tabpane"><b>Async</b> code runs many waiting tasks in one thread, using Python's <code>asyncio</code>. The retry wrapper must then <code>await asyncio.sleep(delay)</code> instead of calling <code>time.sleep</code>, so other tasks keep running during the wait. The repository's README suggests porting this file to asyncio with a concurrency cap, a per-call timeout, idempotency keys and cancellation.</div>
+    <div class="tabpane">This bucket lives inside one process. Ten copies of your service would each have their own bucket, so together they could send 10 times the limit. The notes suggest a shared bucket in <b>Redis</b>, a database held in memory that every process can reach, updated by a small <b>Lua</b> script. Redis runs the whole script as one step, so two processes cannot both take the last token.</div>
+    <div class="tabpane">During a long outage, every request is retried <code>max_attempts</code> times, which multiplies the load. A <b>retry budget</b> allows retries only while they stay below a set share of all requests. A <b>circuit breaker</b> stops calling the service for a while after many failures in a row, then tries one request to see if it has recovered.</div>
+    <div class="tabpane">Providers send response headers that say how many requests and tokens you have left. A <b>header</b> is a named value sent with the response. The notes say the names vary by provider. Reading these values lets the client slow down before it gets a 429. Real Retry-After headers may carry a number of seconds or a date and time, and the notes say to parse both.</div>
+    <div class="tabpane">LLM limits are usually two buckets: <b>requests per minute</b> (RPM) and <b>tokens per minute</b> (TPM). A request must get a token from both. For TPM, charge the estimated prompt plus the maximum output tokens, which is why <code>try_acquire(tokens=n)</code> takes a number instead of always 1.</div>
+  </div>
+
+  <h2 id="quiz">11. Check yourself <span class="score" id="quiz-score"></span></h2>
+  <div id="quizbox" data-activity></div>
+
+  <h2>Summary</h2>
+  <ul>
+    <li>A token bucket stores a token count and the last check time. It refills lazily: tokens = min(capacity, tokens + seconds × rate).</li>
+    <li>Capacity sets the biggest burst. Refill rate sets the long-run rate.</li>
+    <li>Retry waits rng() × min(max_delay, base × 2<sup>attempt</sup>) after each failure, and never after the last one.</li>
+    <li>Full jitter spreads many clients' retries apart. A Retry-After hint sets the lowest wait.</li>
+    <li>Only retryable errors are retried. A request bigger than the bucket fails at once.</li>
+    <li>Passing in the clock, the sleep and the random numbers lets the tests run in milliseconds.</li>
+  </ul>
+</div>
+
+</div>
+<script id="py-solution" type="text/plain">
+import functools
+import random
+import time
+from typing import Callable
+
+
+class RateLimitError(Exception):
+    """Client-visible 429. May carry the server's Retry-After hint (seconds)."""
+
+    def __init__(self, message: str = "rate limited", retry_after: float | None = None):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+class TokenBucket:
+    def __init__(self, capacity: float, refill_rate: float,
+                 clock: Callable[[], float] = time.monotonic):
+        if capacity <= 0 or refill_rate <= 0:
+            raise ValueError("capacity and refill_rate must be positive")
+        self.capacity = float(capacity)
+        self.refill_rate = float(refill_rate)
+        self.clock = clock
+        self._tokens = float(capacity)  # start full: allows an initial burst
+        self._last = clock()
+
+    def _refill(self) -> None:
+        now = self.clock()
+        self._tokens = min(self.capacity, self._tokens + (now - self._last) * self.refill_rate)
+        self._last = now
+
+    def _check(self, tokens: float) -> None:
+        if tokens > self.capacity:
+            raise ValueError(f"{tokens} tokens can never fit a bucket of {self.capacity}")
+
+    def try_acquire(self, tokens: float = 1.0) -> bool:
+        self._check(tokens)
+        self._refill()
+        if self._tokens >= tokens:
+            self._tokens -= tokens
+            return True
+        return False
+
+    def time_until_available(self, tokens: float = 1.0) -> float:
+        self._check(tokens)
+        self._refill()
+        return max(0.0, (tokens - self._tokens) / self.refill_rate)
+
+
+def retry(max_attempts: int = 5, base_delay: float = 1.0, max_delay: float = 30.0,
+          retryable: tuple[type[Exception], ...] = (RateLimitError,),
+          sleep: Callable[[float], None] = time.sleep,
+          rng: Callable[[], float] = random.random):
+    """Exponential backoff with full jitter; honours exc.retry_after if present."""
+    if max_attempts < 1:
+        raise ValueError("max_attempts must be >= 1")
+
+    def decorator(fn: Callable) -> Callable:
+        @functools.wraps(fn)
+        def wrapper(*args, **kwargs):
+            for attempt in range(max_attempts):
+                try:
+                    return fn(*args, **kwargs)
+                except retryable as exc:
+                    if attempt == max_attempts - 1:
+                        raise  # exhausted: surface the last error
+                    cap = min(max_delay, base_delay * (2 ** attempt))
+                    delay = rng() * cap  # full jitter: uniform in [0, cap]
+                    hint = getattr(exc, "retry_after", None)
+                    if hint is not None:
+                        delay = max(delay, hint)
+                    sleep(delay)
+        return wrapper
+    return decorator
+
+
+class FakeClock:
+    """Deterministic monotonic clock for tests."""
+
+    def __init__(self, start: float = 0.0):
+        self.t = start
+
+    def __call__(self) -> float:
+        return self.t
+
+    def advance(self, dt: float) -> None:
+        self.t += dt
+
+
+</script>
+<script id="py-starter" type="text/plain">
+import functools
+import random
+import time
+from typing import Callable
+
+
+class RateLimitError(Exception):
+    """Client-visible 429. May carry the server's Retry-After hint (seconds).
+
+    Keep the hint in self.retry_after (None when the server sent no hint).
+    """
+
+    def __init__(self, message: str = "rate limited", retry_after: float | None = None):
+        pass
+
+
+class TokenBucket:
+    def __init__(self, capacity: float, refill_rate: float,
+                 clock: Callable[[], float] = time.monotonic):
+        """Start full. Refill at refill_rate tokens per second, never above capacity.
+
+        Raise ValueError if capacity or refill_rate is not positive.
+        Read the time only through clock(), so tests can use a fake clock.
+        """
+        pass
+
+    def try_acquire(self, tokens: float = 1.0) -> bool:
+        """If `tokens` tokens are in the bucket, remove them and return True.
+        Otherwise remove nothing and return False. Never waits.
+
+        Raise ValueError if tokens > capacity.
+        """
+        pass
+
+    def time_until_available(self, tokens: float = 1.0) -> float:
+        """Seconds until `tokens` tokens will be in the bucket (0.0 if they are there now).
+
+        Raise ValueError if tokens > capacity.
+        """
+        pass
+
+
+def retry(max_attempts: int = 5, base_delay: float = 1.0, max_delay: float = 30.0,
+          retryable: tuple[type[Exception], ...] = (RateLimitError,),
+          sleep: Callable[[float], None] = time.sleep,
+          rng: Callable[[], float] = random.random):
+    """Decorator: retry the wrapped function with exponential backoff and full jitter.
+
+    After failed attempt number `attempt` (counting from 0), wait
+        rng() * min(max_delay, base_delay * 2**attempt)
+    but at least exc.retry_after seconds when the error carries that hint.
+    Only errors in `retryable` are retried. Re-raise the last error after
+    max_attempts failed attempts, and never wait after the final one.
+    Raise ValueError if max_attempts < 1.
+    """
+    pass
+</script>
+<script id="py-tests" type="text/plain">
+import random
+import traceback
+
+
+class FakeClock:
+    """Deterministic monotonic clock for tests."""
+
+    def __init__(self, start=0.0):
+        self.t = start
+
+    def __call__(self):
+        return self.t
+
+    def advance(self, dt):
+        self.t += dt
+
+
+TESTS = []
+
+
+def test(desc):
+    def deco(fn):
+        TESTS.append((desc, fn))
+        return fn
+    return deco
+
+
+@test("Test 1: a full bucket of 5 allows a burst of 5, rejects the 6th request, refills 2 tokens in 2 seconds, and never holds more than 5")
+def t1():
+    clock = FakeClock()
+    bucket = TokenBucket(capacity=5, refill_rate=1.0, clock=clock)
+    assert all(bucket.try_acquire() for _ in range(5)), "burst up to capacity"
+    assert not bucket.try_acquire(), "6th immediate request must be rejected"
+    assert abs(bucket.time_until_available() - 1.0) < 1e-9
+    clock.advance(2.0)
+    assert bucket.try_acquire() and bucket.try_acquire()
+    assert not bucket.try_acquire()
+    clock.advance(100.0)
+    assert sum(bucket.try_acquire() for _ in range(10)) == 5
+
+
+@test("Test 2: a call that fails 3 times with a 429 succeeds on the 4th try, after waits of 0.5, 1 and 2 seconds")
+def t2():
+    sleeps = []
+    attempts = {"n": 0}
+
+    @retry(max_attempts=5, base_delay=1.0, max_delay=30.0,
+           sleep=sleeps.append, rng=lambda: 0.5)
+    def flaky():
+        attempts["n"] += 1
+        if attempts["n"] <= 3:
+            raise RateLimitError()
+        return "ok"
+
+    assert flaky() == "ok"
+    assert attempts["n"] == 4
+    assert sleeps == [0.5, 1.0, 2.0]
+
+
+@test("Test 3: a call that always fails is tried 6 times, waits only 5 times, and every wait stays between 0 and its cap")
+def t3():
+    sleeps = []
+    r = random.Random(1234)
+    always_429 = retry(max_attempts=6, base_delay=1.0, max_delay=4.0,
+                       sleep=sleeps.append, rng=r.random)(
+        lambda: (_ for _ in ()).throw(RateLimitError()))
+    try:
+        always_429()
+        assert False, "must raise after exhausting attempts"
+    except RateLimitError:
+        pass
+    assert len(sleeps) == 5, "no sleep after the final attempt"
+    for attempt, d in enumerate(sleeps):
+        assert 0.0 <= d <= min(4.0, 2.0 ** attempt)
+
+
+@test("Test 4: when the server says Retry-After 7.5 seconds, the wait is 7.5 seconds even though the jitter picked 0")
+def t4():
+    sleeps = []
+    calls = {"n": 0}
+
+    @retry(max_attempts=3, base_delay=1.0, sleep=sleeps.append, rng=lambda: 0.0)
+    def hinted():
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RateLimitError(retry_after=7.5)
+        return "ok"
+
+    assert hinted() == "ok"
+    assert sleeps == [7.5], "jitter said 0.0 but server hint must win"
+
+
+@test("Test 5: retry and the bucket work together: the second call waits exactly the 2 seconds the bucket needs, then succeeds")
+def t5():
+    clock = FakeClock()
+    bucket = TokenBucket(capacity=1, refill_rate=0.5, clock=clock)
+
+    def guarded_api():
+        if not bucket.try_acquire():
+            raise RateLimitError(retry_after=bucket.time_until_available())
+        return "response"
+
+    call = retry(max_attempts=4, base_delay=0.1, sleep=clock.advance,
+                 rng=lambda: 0.0)(guarded_api)
+    assert call() == "response"
+    assert call() == "response"
+    assert abs(clock.t - 2.0) < 1e-9
+
+
+@test("Test 6: an error that is not a rate limit (KeyError) is raised at once, with one call and no wait")
+def t6():
+    sleeps = []
+    boom_calls = {"n": 0}
+
+    @retry(max_attempts=5, sleep=sleeps.append)
+    def boom():
+        boom_calls["n"] += 1
+        raise KeyError("nope")
+
+    try:
+        boom()
+        assert False, "KeyError must propagate"
+    except KeyError:
+        pass
+    assert boom_calls["n"] == 1 and sleeps == [], "non-retryable must not retry"
+
+
+@test("Test 7: fractions of a token are kept: after 0.25 seconds at 10 per second the bucket gains 2.5 tokens, so a 150-token request waits 4.75 seconds")
+def t7():
+    clock = FakeClock()
+    tpm = TokenBucket(capacity=1000, refill_rate=10.0, clock=clock)
+    assert tpm.try_acquire(900) and not tpm.try_acquire(150)
+    assert abs(tpm.time_until_available(150) - 5.0) < 1e-9
+    clock.advance(0.25)
+    assert abs(tpm.time_until_available(150) - 4.75) < 1e-9
+
+
+@test("Test 8: asking for 1,001 tokens from a bucket that holds at most 1,000 raises ValueError at once")
+def t8():
+    clock = FakeClock()
+    tpm = TokenBucket(capacity=1000, refill_rate=10.0, clock=clock)
+    for oversized in (tpm.try_acquire, tpm.time_until_available):
+        try:
+            oversized(1001)
+            assert False, "tokens > capacity must be rejected"
+        except ValueError:
+            pass
+</script>
+<script id="py-driver" type="text/plain">
+import json, linecache, traceback
+
+def run_suite(cand_src, tests_src):
+    for name, src in (("your_code.py", cand_src), ("tests.py", tests_src)):
+        linecache.cache[name] = (len(src), None, src.splitlines(True), name)
+    g = {"__name__": "your_code"}
+    try:
+        exec(compile(cand_src, "your_code.py", "exec"), g)
+    except BaseException as e:
+        fr = [f for f in traceback.extract_tb(e.__traceback__) if f.filename == "your_code.py"]
+        ln = getattr(e, "lineno", None) or (fr[-1].lineno if fr else None)
+        return json.dumps({"load_error": type(e).__name__ + ": " + str(e), "line": ln})
+    exec(compile(tests_src, "tests.py", "exec"), g)
+    out = []
+    for desc, fn in g["TESTS"]:
+        try:
+            fn()
+            out.append({"ok": True, "desc": desc})
+        except BaseException as e:
+            frames = traceback.extract_tb(e.__traceback__)
+            t = [f for f in frames if f.filename == "tests.py"]
+            y = [f for f in frames if f.filename == "your_code.py"]
+            out.append({"ok": False, "desc": desc, "err": type(e).__name__, "msg": str(e),
+                        "check": t[-1].line if t else "",
+                        "yours": [y[-1].lineno, y[-1].line] if y else None})
+    return json.dumps(out)
+</script>
+<script>
+/* ================= shared helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const SRC=id=>document.getElementById(id).textContent.replace(/^\n/,'');
+// cut a region out of a source text: from the first line containing `a` up to (not including) the first later line containing `b`
+function region(src,a,b){const L=src.split('\n');let i=L.findIndex(l=>l.includes(a));if(i<0)throw new Error('region start '+a);let j=b?L.findIndex((l,k)=>k>i&&l.includes(b)):L.length;if(j<0)j=L.length;while(j>i&&L[j-1].trim()==='')j--;return L.slice(i,j).join('\n')}
+// 1-based line number of the first line containing `needle` (after line `after`)
+function lineOf(text,needle,after=0){const L=text.split('\n');const i=L.findIndex((l,k)=>k>=after&&l.includes(needle));if(i<0)throw new Error('line not found: '+needle);return i+1}
+
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+const ANIM=['x','y','width','height','cx','cy','r','x1','y1','x2','y2','opacity'];
+function readGeom(el){const o={};ANIM.forEach(a=>{if(el.hasAttribute(a)){const v=parseFloat(el.getAttribute(a));if(!isNaN(v))o[a]=v}});
+  const m=(el.getAttribute('transform')||'').match(/translate\(\s*([-\d.]+)[\s,]+([-\d.]+)\s*\)/);if(m){o.tx=+m[1];o.ty=+m[2]}return o}
+function setGeom(el,a,v){if(a==='tx'||a==='ty'){const g=readGeom(el);const tx=a==='tx'?v:(g.tx||0),ty=a==='ty'?v:(g.ty||0);el.setAttribute('transform',`translate(${tx},${ty})`)}else el.setAttribute(a,v)}
+function makeWidget(id,title,opt,slides){
+  const root=document.getElementById(id); root.className='wrap';
+  const code=opt.code||'';const codeLines=code.split('\n');
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next, press Play, or use the arrow keys while the pointer is over this illustration. The code line that runs is pink on the left. Whatever just changed in the picture turns pink.</p></header>
+   <div class="stage2"><div class="srcbox"><div class="fn">${esc(opt.file||'solution.py')}</div><pre>${codeLines.map((l,i)=>`<span class="l"><i>${i+1}</i>${esc(l)||' '}</span>`).join('')}</pre></div>
+   <div class="right"><div class="chart"></div><div class="work"></div></div></div><div class="caption"></div>
+   <footer><span class="grp"><button class="restart">&#8635; Start again</button><button class="play">&#9654; Play</button><select class="speed" title="Autoplay speed"><option value="0.5">Slow</option><option value="1" selected>Normal</option><option value="2">Fast</option><option value="4">Very fast</option></select></span><span class="counter"></span><span class="grp"><button class="prev">&#8249; Back</button><button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0, raf=0, timer=null;
+  const W=opt.W||600,H=opt.H||300;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  function tween(svg,old){cancelAnimationFrame(raf);const jobs=[];
+    svg.querySelectorAll('[data-k]').forEach(el=>{const o=old[el.dataset.k];const n=readGeom(el);const pairs=[];
+      if(o){for(const a in n){if(o[a]!=null&&Math.abs(o[a]-n[a])>1e-6)pairs.push([a,o[a],n[a]])}}
+      else{el.classList.add('enter');const dy=parseFloat(el.dataset.dy||'0'),dx=parseFloat(el.dataset.dx||'0');
+        if(dy||dx){if('ty' in n){pairs.push(['ty',n.ty+dy,n.ty]);if(dx)pairs.push(['tx',n.tx+dx,n.tx])}else{for(const a of ['y','cy','y1','y2'])if(a in n&&dy)pairs.push([a,n[a]+dy,n[a]]);for(const a of ['x','cx','x1','x2'])if(a in n&&dx)pairs.push([a,n[a]+dx,n[a]])}}
+        if(el.dataset.grow&&'width' in n)pairs.push(['width',0,n.width]);if(el.dataset.growh&&'height' in n){pairs.push(['height',0,n.height]);if('y' in n)pairs.push(['y',n.y+n.height,n.y])}}
+      if(pairs.length){pairs.forEach(([a,f])=>setGeom(el,a,f));jobs.push([el,pairs])}});
+    if(!jobs.length)return;const t0=performance.now(),D=opt.dur||650;
+    const step=t=>{let p=Math.min(1,(t-t0)/D);const e=p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
+      jobs.forEach(([el,pairs])=>pairs.forEach(([a,f,to])=>setGeom(el,a,f+(to-f)*e)));if(p<1)raf=requestAnimationFrame(step)};raf=requestAnimationFrame(step)}
+  function show(i){const prev=cur;cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    const oldSvg=q('.chart svg');const old={};if(oldSvg&&Math.abs(prev-cur)===1)oldSvg.querySelectorAll('[data-k]').forEach(el=>old[el.dataset.k]=readGeom(el));
+    q('.chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${s.svg.replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`;
+    if(oldSvg)tween(q('.chart svg'),old);
+    q('.work').innerHTML=s.panel||'';
+    const ls=$$('.srcbox .l',root);ls.forEach(l=>l.classList.remove('hl'));const hl=[].concat(s.line||[]).map(x=>typeof x==='number'?x:lineOf(code,x,s.after||0));
+    hl.forEach(n=>ls[n-1]&&ls[n-1].classList.add('hl'));
+    if(hl.length){const box=q('.srcbox'),el=ls[hl[0]-1];if(el){const top=el.offsetTop-box.clientHeight/2+20;box.scrollTo({top:Math.max(0,top),behavior:'smooth'})}}
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1;
+    if(cur===slides.length-1)stop()}
+  function stop(){clearInterval(timer);timer=null;q('.play').innerHTML='&#9654; Play'}
+  function play(){if(timer){stop();return}if(cur===slides.length-1)show(0);q('.play').innerHTML='&#10074;&#10074; Pause';
+    const sp=+q('.speed').value;timer=setInterval(()=>{if(cur>=slides.length-1){stop();return}show(cur+1)},2600/sp)}
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1),show,get cur(){return cur},n:slides.length,playing:()=>!!timer};root.__api=api;
+  q('.next').onclick=()=>{ACTIVE.w=api;show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;show(cur-1)};q('.restart').onclick=()=>{stop();show(0)};
+  q('.play').onclick=()=>{ACTIVE.w=api;play()};q('.speed').onchange=()=>{if(timer){stop();play()}};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0);return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+// slide builder: keeps a mutable state S; snap() freezes a copy
+function builder(){const S={};const out=[];return {S,out,snap(o){out.push(Object.assign({S:JSON.parse(JSON.stringify(S))},o,{hot:new Set(o.hot||[])}))}}}
+// svg primitives (k = animation key; the same key on two slides makes the element move between them)
+const PINK='#e91e63',PINKF='#ffc9de';
+function R(k,x,y,w,h,fill,stroke,extra=''){return `<rect ${k?`data-k="${k}"`:''} x="${x}" y="${y}" width="${w}" height="${h}" ${extra.includes('rx=')?'':'rx="5"'} fill="${fill}" stroke="${stroke||'none'}" ${extra}/>`}
+function T(x,y,s,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.a||'middle'}" font-size="${o.fs||12}" font-weight="${o.fw||400}" fill="${o.c||'#222'}" ${o.k?`data-k="${o.k}"`:''} ${o.mono?'font-family="Menlo,Consolas,monospace"':''}>${esc(s)}</text>`}
+function Lk(k,x1,y1,x2,y2,c='#999',w=1.4,extra=''){return `<line ${k?`data-k="${k}"`:''} x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}" ${extra}/>`}
+function arrow(x1,y1,x2,y2,hot,dash){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?PINK:'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+const F=(s,hot)=>`<div class="f${hot?' hot':''}">${s}</div>`;
+const fx=(v,d=4)=>{const s=(+v).toFixed(d);return s.replace(/\.?0+$/,'')||'0'};
+
+/* ================= progress, flips, tabs, quiz ================= */
+function initPage(){
+  const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+  window.markDone=function(el){const a=el.closest&&el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}};
+  document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,.bl'))markDone(e.target)});
+  document.addEventListener('input',e=>markDone(e.target));
+  $$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+  $$('.tabs').forEach(root=>{const bs=$$(':scope > .tabbar button',root),ps=$$(':scope > .tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})});
+}
+function buildQuiz(rootId,scoreId,QS){let right=0,done=0;const root=document.getElementById(rootId);
+  QS.forEach(([q,opts,ans,why],qi)=>{const d=document.createElement('div');d.className='mcq';d.innerHTML=`<div class="q">${qi+1}. ${q}</div>${opts.map(o=>`<button class="opt">${o}</button>`).join('')}<div class="fb"></div>`;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');done++;const ok=i===ans;if(ok)right++;b.classList.add(ok?'right':'wrong');$$('.opt',d)[ans].classList.add('right');
+      d.querySelector('.fb').innerHTML=(ok?'✅ Right. ':'❌ Not quite. ')+why;document.getElementById(scoreId).textContent=`${right} of ${done} right`});root.appendChild(d)})}
+
+/* ================= Python in the browser (Pyodide) ================= */
+let PY=null,PYP=null;
+function loadPy(status){if(PY)return Promise.resolve(PY);if(PYP)return PYP;status('Loading Python in your browser. The first time takes about 10 seconds…');
+  PYP=new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)})
+    .then(()=>loadPyodide()).then(async p=>{if(window.PY_PACKAGES)await p.loadPackage(window.PY_PACKAGES);p.runPython(SRC('py-driver'));PY=p;return p}).catch(e=>{PYP=null;throw e});return PYP}
+function explainErr(r){const m=r.msg||'';
+  if(r.err==='AssertionError')return m?`The test expected a different result. The test's own note says: "${esc(m)}".`:'The test expected a different result from the one your code gave.';
+  if(r.err==='TypeError'&&/NoneType' object is not callable/.test(m))return 'Something your code returned was <b>None</b> (nothing), but the test needed to call it. A function whose body is only <code>pass</code> returns None.';
+  if(r.err==='TypeError'&&/NoneType/.test(m))return `Your code gave <b>None</b> (nothing) where the test needed a value. Python said: ${esc(m)}.`;
+  if(r.err==='AttributeError'&&/NoneType/.test(m))return `Your function returned <b>None</b> (nothing), so the test could not read a value from it. Python said: ${esc(m)}.`;
+  if(r.err==='AttributeError')return `The test looked for something your object does not have. Python said: ${esc(m)}.`;
+  if(r.err==='NameError')return `The test used a name your code does not define. Python said: ${esc(m)}.`;
+  return `Python stopped with an error that nothing caught: <b>${esc(r.err)}</b>${m?': '+esc(m):''}.`}
+async function runTests(cand,testsId,box){const status=t=>box.innerHTML=`<div>${esc(t)}</div>`;
+  let p;try{p=await loadPy(status)}catch(e){status(String(e.message||e));return null}
+  status('Running the tests…');await new Promise(r=>setTimeout(r,30));
+  let res;try{res=JSON.parse(p.globals.get('run_suite')(cand,SRC(testsId)))}catch(e){status('The test runner itself failed: '+(e.message||e));return null}
+  if(!Array.isArray(res)){box.innerHTML=`<div class="tr bad">❌ Your code could not run at all, so no test could start.<div class="d">Python said: <code>${esc(res.load_error)}</code>${res.line?` (line ${res.line})`:''}</div></div>`;box.dataset.result='load-error';return {load:true,failed:[]}}
+  const n=res.filter(r=>r.ok).length;
+  box.innerHTML=res.map(r=>r.ok?`<div class="tr ok">✅ <b>Passed.</b> ${esc(r.desc)}</div>`:
+    `<div class="tr bad">❌ <b>Failed.</b> ${esc(r.desc)}<div class="d">What went wrong: ${explainErr(r)}</div>${r.check?`<div class="d">The check that failed: <code>${esc(r.check.trim())}</code></div>`:''}${r.yours?`<div class="d">Python was running your line ${r.yours[0]} when it stopped: <code>${esc((r.yours[1]||'').trim())}</code></div>`:''}</div>`).join('')
+    +`<div class="sum">${n} of ${res.length} tests passed.${n===res.length?' 🎉 Every test passes.':''}</div>`;
+  box.dataset.result=`${n}/${res.length}`;
+  return {passed:n,total:res.length,failed:res.map((r,i)=>r.ok?null:i+1).filter(x=>x)}}
+// "Your turn" editor
+function buildEditor(rootId,o){const root=document.getElementById(rootId);
+  root.innerHTML=`<div class="code"><div class="bar"><span>your_code.py · Python 3 in your browser</span><span><button class="reset">Reset to the starter</button> <button class="run primary">Run tests</button></span></div><textarea spellcheck="false" rows="${o.rows||24}"></textarea><div class="results">Write your code, then press Run tests. The tests are the challenge file's own tests.</div></div>`;
+  const ta=$('textarea',root),out=$('.results',root),run=$('.run',root);ta.value=SRC(o.starter);
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  $('.reset',root).onclick=()=>{ta.value=SRC(o.starter);out.textContent='Back to the starter. Press Run tests.'};
+  run.onclick=async()=>{run.disabled=true;await runTests(ta.value,o.tests,out);run.disabled=false};
+  return {set:v=>{ta.value=v},ta,out}}
+// line-by-line solution explanation: rows = [[firstLineSubstring, lastLineSubstring, explanation], ...]
+function buildSolution(rootId,src,rows,editor){const root=document.getElementById(rootId);
+  root.innerHTML=`<table>${rows.map(([a,b,t])=>`<tr><td><pre>${esc(region(src,a,null).split('\n').slice(0,lineOf(region(src,a,null),b)).join('\n'))}</pre></td><td>${t}</td></tr>`).join('')}</table><p><button class="primary put">Put the reference solution in the editor</button> Then press Run tests to see every test pass.</p>`;
+  $('.put',root).onclick=()=>{editor.set(src);editor.ta.scrollIntoView({block:'center'})}}
+// spot-the-bug game. bugs: [{title, intro, from, to, region:[a,b], why, catches:[test numbers]}]
+function buildBugs(rootId,scoreId,solution,testsId,bugs){const root=document.getElementById(rootId);let found=0,tried=0;
+  root.innerHTML=`<div class="tabs"><div class="tabbar">${bugs.map((b,i)=>`<button class="${i?'':'on'}">Bug ${i+1}</button>`).join('')}</div>${bugs.map((b,i)=>`<div class="tabpane${i?'':' on'}" data-bug="${i}"></div>`).join('')}</div>`;
+  bugs.forEach((b,i)=>{const pane=$(`[data-bug="${i}"]`,root);if(solution.split(b.from).length!==2)throw new Error('bug source not unique: '+b.from);
+    const full=solution.replace(b.from,b.to);const snip=region(full,b.region[0],b.region[1]);const lines=snip.split('\n');const bad=lineOf(snip,b.to.split('\n')[0]);
+    pane.innerHTML=`<p style="margin:4px 0"><b>${b.title}</b> ${b.intro}</p><div class="bugsnip">${lines.map((l,k)=>`<span class="bl" data-n="${k+1}"><i>${k+1}</i>${esc(l)||' '}</span>`).join('')}</div><div class="bugfb">Click the line you think is wrong.</div><p><button class="runbug">Run the tests on this buggy version</button></p><div class="results" style="border:1px solid #eee;border-radius:6px">The results appear here.</div>`;
+    let answered=false;
+    $$('.bl',pane).forEach(el=>el.onclick=()=>{const n=+el.dataset.n;$$('.bl',pane).forEach(x=>x.classList.remove('picked-ok','picked-bad'));
+      if(n===bad){el.classList.add('picked-ok');$('.bugfb',pane).innerHTML='✅ <b>Yes, line '+n+' is the bug.</b> '+b.why;if(!answered){answered=true;found++;tried++}}
+      else{el.classList.add('picked-bad');$('.bugfb',pane).innerHTML='❌ Line '+n+' is fine. '+(b.nudge||'Look for the line that does what the bug title describes.');if(!answered)tried++,answered='miss'}
+      if(answered==='miss'&&n===bad){found++;answered=true}
+      document.getElementById(scoreId).textContent=`${found} of ${bugs.length} bugs found`});
+    $('.runbug',pane).onclick=async e=>{const btn=e.target;btn.disabled=true;const box=$('.results',pane);const r=await runTests(full,testsId,box);btn.disabled=false;if(!r)return;
+      const want=b.catches;const hit=want.filter(t=>r.failed.includes(t));
+      box.insertAdjacentHTML('beforeend',`<div class="say${hit.length===want.length?'':' bad'}" data-check="${hit.length===want.length?'ok':'mismatch'}">${hit.length===want.length?`As expected, ${want.length>1?'tests '+want.slice(0,-1).join(', ')+' and '+want[want.length-1]:'test '+want[0]} ${want.length>1?'catch':'catches'} this bug.`:'The tests did not fail the way this page says they should.'}</div>`)}})}
+
+</script>
+<script>
+const SOL=SRC('py-solution');
+const f1=v=>(+v).toFixed(1), f2=v=>(+v).toFixed(2), f4=v=>(+v).toFixed(4);
+const CODE_BUCKET=region(SOL,'class TokenBucket','def retry');
+const CODE_RETRY=region(SOL,'def retry','class FakeClock');
+const CODE_BOTH=region(SOL,'class TokenBucket','class FakeClock');
+function lines(code){const ln=(n,a)=>lineOf(code,n,a?lineOf(code,a):0);return {
+  cap:ln('self.capacity = float(capacity)'),rate:ln('self.refill_rate = float'),tok0:ln('self._tokens = float(capacity)'),last0:ln('self._last = clock()'),
+  now:ln('now = self.clock()'),min:ln('self._tokens = min('),lastnow:ln('self._last = now'),
+  chkif:ln('if tokens > self.capacity'),chkraise:ln('raise ValueError(f"'),
+  tachk:ln('self._check(tokens)','def try_acquire'),taref:ln('self._refill()','def try_acquire'),taif:ln('if self._tokens >= tokens'),tasub:ln('self._tokens -= tokens'),tatrue:ln('return True'),tafalse:ln('return False'),
+  tuachk:ln('self._check(tokens)','def time_until_available'),tuaref:ln('self._refill()','def time_until_available'),tuaret:ln('return max(0.0')}}
+function rlines(code){const ln=n=>lineOf(code,n);return {def:ln('def retry'),chk:ln('if max_attempts < 1'),wrap:ln('def wrapper'),for:ln('for attempt in range'),call:ln('return fn(*args'),exc:ln('except retryable as exc'),
+  last:ln('if attempt == max_attempts - 1'),raise:ln('raise  # exhausted'),cap:ln('cap = min('),delay:ln('delay = rng() * cap'),hint:ln('hint = getattr'),hintif:ln('if hint is not None'),max:ln('delay = max(delay, hint)'),sleep:ln('sleep(delay)')}}
+
+/* ================= 5.1 bucket burst and refill ================= */
+(function(){
+  const L=lines(CODE_BUCKET);const b=builder(),S=b.S;
+  S.tokens=[];S.level=null;S.t=0;S.last=null;S.reqs=[];S.moving=[];S.result='';S.note='';S.made=false;let nid=0;
+  const reqXY=n=>n<=9?[236+(n-1)*38,108]:[236+(n-10)*37,206];
+  function svg(st,hot){let g='';
+    g+=T(120,40,'Bucket: holds at most 5 tokens',{fw:600})+T(120,56,'gains 1 token per second',{fs:11,c:'#666'});
+    g+=`<path d="M40,72 L200,72 L186,292 L54,292 Z" fill="${st.made?'#f7f7fb':'#fff'}" stroke="${st.made?'#9c8fe0':'#ccc'}" stroke-width="2"/>`;
+    st.tokens.forEach((id,i)=>{const h=hot.has(id);g+=`<g data-k="${id}" data-dy="-170" transform="translate(120,${268-i*42})"><circle r="17" fill="${h?PINKF:'#ffe082'}" stroke="${h?PINK:'#f9a825'}" stroke-width="2"/>${T(0,4,'token',{fs:9,c:'#6d4c00'})}</g>`});
+    if(st.level!=null)g+=T(120,318,'_tokens = '+f1(st.level),{fw:700,fs:14,c:hot.has('level')?PINK:'#222'});
+    g+=R('',236,14,170,48,hot.has('clock')?PINKF:'#eef0ff',hot.has('clock')?PINK:'#9c8fe0')+T(321,33,'The fake clock reads',{fs:11,c:'#555'})+T(321,53,'t = '+f1(st.t)+' s',{fs:15,fw:700});
+    g+=R('',414,14,186,48,hot.has('last')?PINKF:'#eef0ff',hot.has('last')?PINK:'#9c8fe0')+T(507,33,'_last: time of the last check',{fs:11,c:'#555'})+T(507,53,st.last==null?'not set yet':f1(st.last)+' s',{fs:15,fw:700});
+    g+=T(236,98,'Requests while the clock reads 0 or 2 seconds',{a:'start',fs:11,c:'#555'})+T(236,196,'Requests while the clock reads 102 seconds',{a:'start',fs:11,c:'#555'});
+    st.reqs.forEach(r=>{const [x,y]=reqXY(r.n);const h=hot.has('r'+r.n);const c=r.st==='ok'?['#e8f5e9','#43a047','✓']:r.st==='no'?['#ffebee','#e53935','✗']:['#fff8e1','#f9a825','?'];
+      g+=`<g class="${h?'enter':''}">${R('',x,y,30,30,c[0],h?PINK:c[1],`stroke-width="${h?3:1.5}"`)}${T(x+15,y+21,c[2],{fs:17,fw:700,c:c[1]})}${T(x+15,y+43,'#'+r.n,{fs:9.5,c:'#666'})}</g>`});
+    st.moving.forEach(([id,n])=>{const [x,y]=reqXY(n);g+=`<g data-k="${id}" transform="translate(${x+15},${y+15})"><circle r="12" fill="${PINKF}" stroke="${PINK}" stroke-width="2"/></g>`});
+    if(st.result)g+=T(236,276,st.result,{a:'start',fs:13,fw:600,c:hot.has('result')?PINK:'#333'});
+    if(st.note)g+=T(236,300,st.note,{a:'start',fs:12,c:PINK});
+    return g}
+  const settle=()=>{S.moving.forEach(([id,n])=>{S.reqs.find(r=>r.n===n).st='ok'});S.moving=[]};
+  const take=n=>{const id=S.tokens.pop();S.moving.push([id,n]);S.level-=1};
+  const ask=n=>{settle();S.reqs.push({n,st:'pend'})};
+  b.snap({line:[L.cap,L.rate],caption:'The test creates <code>TokenBucket(capacity=5, refill_rate=1.0, clock=clock)</code>. The bucket stores the capacity, 5.0, and the refill rate, 1.0 token per second.',
+    panel:'<h3>Store the settings</h3>'+F('capacity    = float(5)   = 5.0')+F('refill_rate = float(1.0) = 1.0')+'<p><code>float()</code> turns a number into a decimal number, so the bucket can hold half a token later.</p>'});
+  S.made=true;for(let i=0;i<5;i++)S.tokens.push('t'+(nid++));S.level=5;
+  b.snap({line:L.tok0,hot:[...S.tokens,'level'],caption:'The bucket starts full, with 5 tokens. A full bucket lets a burst of 5 requests go out at the same moment.',panel:'<h3>Start full</h3>'+F('_tokens = float(capacity) = 5.0',1)});
+  S.last=0;
+  b.snap({line:L.last0,hot:['last','clock'],caption:'It reads the fake clock once and stores the answer, 0.0 seconds, as the time of the last check.',panel:'<h3>Remember the time</h3>'+F('_last = clock() = 0.0',1)+'<p>The fake clock only moves when the test calls <code>clock.advance()</code>.</p>'});
+  ask(1);
+  b.snap({line:[L.tachk,L.chkif],hot:['r1'],caption:'Request 1 calls <code>try_acquire()</code>, which asks for 1 token. First the bucket checks that 1 token could ever fit. It could, because 1 is not more than 5.',
+    panel:'<h3>Check the size</h3>'+F('tokens > capacity ?<br>1 > 5.0  →  False',1)+'<p>So no error is raised.</p>'});
+  b.snap({line:[L.taref,L.min],hot:['level'],caption:'Next it refills. No time has passed since the last check, so it adds 0 tokens.',
+    panel:'<h3>Refill</h3>'+F('now     = clock() = 0.0')+F('elapsed = now − _last = 0.0 − 0.0 = 0.0')+F('_tokens = min(5.0, 5.0 + 0.0 × 1.0)<br>        = min(5.0, 5.0) = 5.0',1)});
+  take(1);S.result='try_acquire() returned True';
+  b.snap({line:[L.taif,L.tasub,L.tatrue],hot:['t4','level','result'],caption:'The bucket has 5.0 tokens, which is at least 1. It spends one token, leaving 4.0, and returns <code>True</code>. Request 1 may go.',
+    panel:'<h3>Spend a token</h3>'+F('5.0 >= 1  →  True')+F('_tokens = 5.0 − 1 = 4.0',1)});
+  for(let n=2;n<=5;n++){ask(n);const before=S.level;take(n);
+    b.snap({line:[L.taref,L.tasub],hot:[S.moving[0][0],'level','r'+n],caption:`Request ${n} does the same steps. No time has passed, so the refill adds nothing. ${f1(before)} − 1 = ${f1(S.level)} tokens are left.`,
+      panel:`<h3>Request ${n}</h3>`+F('elapsed = 0.0 − 0.0 = 0.0, so + 0.0 tokens')+F(`${f1(before)} >= 1  →  True`)+F(`_tokens = ${f1(before)} − 1 = ${f1(S.level)}`,1)})}
+  ask(6);S.reqs.find(r=>r.n===6).st='no';S.result='try_acquire() returned False';
+  b.snap({line:[L.taif,L.tafalse],hot:['r6','result'],caption:'Request 6 arrives at the same moment. The bucket has 0.0 tokens, which is less than 1, so <code>try_acquire()</code> returns <code>False</code> and spends nothing. The test checks for this refusal.',
+    panel:'<h3>Refuse</h3>'+F('elapsed = 0.0, so + 0.0 tokens')+F('0.0 >= 1  →  False',1)+'<p>The bucket does not wait. The caller decides what to do next.</p>'});
+  S.result='time_until_available() returned 1.0';
+  b.snap({line:[L.tuaref,L.tuaret],hot:['result'],caption:'The test asks how long until 1 token is back. One token is missing, and tokens come back at 1 per second, so the answer is 1.0 second.',
+    panel:'<h3>How long to wait?</h3>'+F('missing = 1 − 0.0 = 1.0')+F('seconds = 1.0 ÷ 1.0 = 1.0')+F('max(0.0, 1.0) = 1.0',1)});
+  S.t=2;S.result='';
+  b.snap({line:[],hot:['clock'],caption:'The test moves the fake clock forward 2 seconds. The bucket still shows 0.0 tokens, because it refills only when someone calls it.',
+    panel:'<h3>Time passes</h3>'+F('clock.advance(2.0): t = 0.0 + 2.0 = 2.0',1)+F('_tokens is still 0.0')+'<p>This is lazy refill. Nothing runs in the background.</p>'});
+  ask(7);S.tokens.push('t'+(nid++),'t'+(nid++));S.level=2;S.last=2;
+  b.snap({line:[L.taref,L.min,L.lastnow],hot:[...S.tokens,'level','last','r7'],caption:'Request 7 calls <code>try_acquire()</code>. The refill sees 2.0 seconds since the last check and adds 2.0 × 1.0 = 2.0 tokens. Two tokens drop into the bucket.',
+    panel:'<h3>Refill after 2 seconds</h3>'+F('now     = 2.0')+F('elapsed = 2.0 − 0.0 = 2.0')+F('_tokens = min(5.0, 0.0 + 2.0 × 1.0)<br>        = min(5.0, 2.0) = 2.0',1)+F('_last   = 2.0',1)});
+  take(7);S.result='try_acquire() returned True';
+  b.snap({line:[L.taif,L.tasub],hot:[S.moving[0][0],'level','result'],caption:'2.0 is at least 1, so request 7 spends a token. 2.0 − 1 = 1.0 token is left.',panel:'<h3>Spend</h3>'+F('2.0 >= 1  →  True')+F('_tokens = 2.0 − 1 = 1.0',1)});
+  ask(8);take(8);
+  b.snap({line:[L.taref,L.tasub],hot:[S.moving[0][0],'level','r8'],caption:'Request 8 comes at the same moment. The refill adds 0, because 2.0 − 2.0 = 0.0 seconds passed. 1.0 − 1 = 0.0 tokens are left.',panel:'<h3>Request 8</h3>'+F('elapsed = 2.0 − 2.0 = 0.0')+F('1.0 >= 1  →  True')+F('_tokens = 1.0 − 1 = 0.0',1)});
+  ask(9);S.reqs.find(r=>r.n===9).st='no';S.result='try_acquire() returned False';
+  b.snap({line:[L.tafalse],hot:['r9','result'],caption:'Request 9 is refused, because 0.0 is less than 1. The test expected two successes and then one refusal, and that is what happened.',panel:'<h3>Refuse</h3>'+F('0.0 >= 1  →  False',1)});
+  S.t=102;S.result='';
+  b.snap({line:[],hot:['clock'],caption:'Now the test moves the clock forward 100 seconds, to 102. The bucket still holds 0.0 tokens until someone asks.',panel:'<h3>A long pause</h3>'+F('clock.advance(100.0): t = 2.0 + 100.0 = 102.0',1)});
+  settle();S.reqs.push({n:10,st:'pend'});for(let i=0;i<5;i++)S.tokens.push('t'+(nid++));S.level=5;S.last=102;S.note='100 tokens of refill arrived, but min() kept only 5.';
+  b.snap({line:[L.min,L.lastnow],hot:[...S.tokens,'level','last','r10'],caption:'Request 10 triggers a refill. 100 seconds at 1 token per second would add 100 tokens, but <code>min()</code> stops at the capacity, 5. The other 95 are thrown away.',
+    panel:'<h3>Refill, capped</h3>'+F('elapsed = 102.0 − 2.0 = 100.0')+F('0.0 + 100.0 × 1.0 = 100.0')+F('_tokens = min(5.0, 100.0) = 5.0',1)});
+  take(10);S.note='';S.result='try_acquire() returned True';
+  b.snap({line:[L.tasub],hot:[S.moving[0][0],'level','result'],caption:'Request 10 spends one token. 5.0 − 1 = 4.0 tokens are left.',panel:'<h3>Spend</h3>'+F('_tokens = 5.0 − 1 = 4.0',1)});
+  settle();for(let n=11;n<=14;n++){S.reqs.push({n,st:'pend'});take(n)}
+  b.snap({line:[L.tasub],hot:[...S.moving.map(m=>m[0]),'level','r11','r12','r13','r14'],caption:'Requests 11 to 14 each spend one token: 4.0 → 3.0 → 2.0 → 1.0 → 0.0.',panel:'<h3>Four more</h3>'+F('4.0 − 1 = 3.0<br>3.0 − 1 = 2.0<br>2.0 − 1 = 1.0<br>1.0 − 1 = 0.0',1)});
+  settle();for(let n=15;n<=19;n++)S.reqs.push({n,st:'no'});S.result='10 calls: 5 returned True, 5 returned False';
+  b.snap({line:[L.tafalse],hot:['r15','r16','r17','r18','r19','result'],caption:'Requests 15 to 19 are all refused. Out of 10 calls after the long pause, exactly 5 succeed, the capacity. Test 1 passes.',
+    panel:'<h3>The test\'s last check</h3>'+F('sum(bucket.try_acquire() for _ in range(10))<br>= 1+1+1+1+1+0+0+0+0+0 = 5',1)+'<p>A long pause never gives more than one full bucket.</p>'});
+  makeWidget('w-bucket','Test 1: a bucket of 5 tokens, step by step',{code:CODE_BUCKET,file:'solution.py · class TokenBucket',W:610,H:330},b.out.map(s=>({svg:svg(s.S,s.hot),line:s.line,caption:s.caption,panel:s.panel})));
+})();
+
+/* ================= timeline drawing shared by 5.2 and 5.3 ================= */
+function gantt(st,hot,o){let g='';const X0=o.x0,X1=o.x1,sx=t=>X0+t/st.scale*(X1-X0),Y0=o.y0,RH=o.rh;
+  // tiles
+  o.tiles.forEach(([key,label],i)=>{const w=(o.tw||112),x=o.tx0+i*(w+6),h=hot.has('v-'+key);g+=R('',x,10,w,46,h?PINKF:'#f5f3ff',h?PINK:'#c9cdf6')+T(x+w/2,27,label,{fs:10.5,c:'#555'})+T(x+w/2,47,st.vars[key]??'',{fs:13.5,fw:700})});
+  // axis
+  const ay=Y0+o.rows*RH+8;g+=Lk('',X0,ay,X1,ay,'#999',1);
+  for(let t=0;t<=st.scale+1e-9;t+=st.tick){g+=Lk('',sx(t),ay,sx(t),ay+5,'#999',1)+T(sx(t),ay+18,fx(t,2)+' s',{fs:10,c:'#666'})}
+  g+=T(X1,ay+34,'time the program spends waiting (seconds)',{a:'end',fs:10.5,c:'#777'});
+  st.att.forEach(a=>{const y=Y0+a.i*RH;g+=T(o.lx,y+RH/2+4,a.label||('attempt '+a.i),{a:'start',fs:11,c:'#444'});g+=Lk('',X0,y+RH/2,X1,y+RH/2,'#f0f0f4',1)});
+  st.bars.forEach(bb=>{const y=Y0+bb.i*RH;if(bb.cap!=null)g+=`<rect data-k="cap${bb.i}" x="${sx(bb.t0)}" y="${y+5}" width="${sx(bb.cap)-X0}" height="${RH-10}" fill="none" stroke="#7e57c2" stroke-dasharray="4 3" rx="3" data-grow="1"/>`;
+    if(bb.d!=null){const h=hot.has('bar'+bb.i);g+=`<rect data-k="bar${bb.i}" x="${sx(bb.t0)}" y="${y+8}" width="${Math.max(0.01,sx(bb.d)-X0)}" height="${RH-16}" rx="3" fill="${h?PINK:'#26a69a'}" opacity="0.85" data-grow="1"/>`}});
+  st.bars.forEach(bb=>{if(bb.capLabel){const y=Y0+bb.i*RH,xe=sx(bb.t0+Math.max(bb.cap,bb.d||0))+4;g+=T(xe,y+RH/2+4,bb.capLabel,{a:'start',fs:9.5,c:'#7e57c2'})}});
+  st.att.forEach(a=>{if(a.t==null)return;const y=Y0+a.i*RH+RH/2,h=hot.has('a'+a.i);const c=a.st==='ok'?'#43a047':a.st==='no'?'#e53935':'#f9a825';
+    g+=`<g data-k="m${a.i}" transform="translate(${sx(a.t)},${y})"><circle r="9" fill="${h?PINKF:'#fff'}" stroke="${h?PINK:c}" stroke-width="2.4"/>${T(0,4.5,a.st==='ok'?'✓':a.st==='no'?'✗':'…',{fs:12,fw:700,c})}</g>`});
+  // list of recorded sleeps
+  const ly=ay+46;g+=T(o.lx,ly+17,o.listLabel,{a:'start',fs:11.5,fw:600,c:'#444'});
+  st.sleeps.forEach((v,i)=>{const x=o.lx+o.listX+i*70,h=hot.has('s'+i);g+=`<g data-k="sl${i}" data-dy="-40">${R('',x,ly,64,26,h?PINKF:'#eef7ee',h?PINK:'#66bb6a')}${T(x+32,ly+17,v,{fs:12,fw:700,mono:1})}</g>`});
+  if(st.result)g+=T(o.lx,ly+50,st.result,{a:'start',fs:12.5,fw:600,c:hot.has('result')?PINK:'#333'});
+  return g}
+
+/* ================= 5.2 retry with backoff ================= */
+(function(){
+  const L=rlines(CODE_RETRY);const b=builder(),S=b.S;
+  S.scale=4;S.tick=0.5;S.att=[];S.bars=[];S.sleeps=[];S.vars={attempt:'',cap:'',rng:'',delay:'',hint:''};S.result='';
+  const O={x0:90,x1:590,y0:70,rh:30,rows:6,lx:8,tx0:8,tiles:[['attempt','attempt'],['cap','cap (seconds)'],['rng','rng()'],['delay','delay'],['hint','retry_after']],listLabel:'sleeps =',listX:66};
+  let T0=0;
+  const fail=(i,t)=>{S.att.push({i,t,st:'no'})};
+  b.snap({line:L.def,hot:['v-rng'],caption:'Test 2 wraps <code>flaky()</code> with <code>@retry(max_attempts=5, base_delay=1.0, max_delay=30.0, sleep=sleeps.append, rng=lambda: 0.5)</code>. The random number is always 0.5, and each wait is only written into the list <code>sleeps</code>.',
+    panel:'<h3>The settings</h3>'+F('max_attempts = 5<br>base_delay   = 1.0<br>max_delay    = 30.0<br>rng()        → always 0.5<br>sleep(x)     → sleeps.append(x)')+'<p><code>flaky()</code> raises <code>RateLimitError</code> on its first 3 calls and returns "ok" on the 4th.</p>'});
+  S.vars.rng='0.5';
+  b.snap({line:[L.chk,L.wrap],caption:'5 attempts is at least 1, so the settings are accepted. The decorator wraps <code>flaky</code> in a new function, <code>wrapper</code>. From now on, calling <code>flaky()</code> runs <code>wrapper</code>.',
+    panel:'<h3>Build the wrapper</h3>'+F('max_attempts < 1 ?  5 < 1  →  False')+'<p>The test then calls <code>flaky()</code> once and expects "ok" back.</p>'});
+  S.vars.attempt='0';S.att.push({i:0,t:0,st:'run'});
+  b.snap({line:[L.for,L.call],hot:['v-attempt','a0'],caption:'The loop starts with attempt 0 and calls the real <code>flaky()</code>.',panel:'<h3>Attempt 0</h3>'+F('for attempt in range(5): attempt = 0',1)+F('flaky() call number 1')});
+  S.att[0].st='no';
+  b.snap({line:L.exc,hot:['a0'],caption:'<code>flaky()</code> raises <code>RateLimitError</code>. That error is in the <code>retryable</code> tuple, so the <code>except</code> block catches it.',panel:'<h3>Caught</h3>'+F('isinstance(exc, (RateLimitError,))  →  True',1)});
+  b.snap({line:L.last,caption:'Was this the last allowed attempt? The last one is number 4, because 5 attempts are numbered 0 to 4. This is attempt 0, so the code keeps going.',panel:'<h3>Last attempt?</h3>'+F('attempt == max_attempts − 1 ?<br>0 == 5 − 1  →  0 == 4  →  False',1)});
+  S.vars.cap='1.0';S.bars.push({i:0,t0:0,cap:1,capLabel:'cap 1.0'});
+  b.snap({line:L.cap,hot:['v-cap'],caption:'The waiting limit for attempt 0 is the base delay times 2 to the power 0. 2 to the power 0 is 1, so the cap is 1.0 second. The dashed outline shows it.',panel:'<h3>The cap</h3>'+F('cap = min(30.0, 1.0 × 2<sup>0</sup>)<br>    = min(30.0, 1.0 × 1)<br>    = min(30.0, 1.0) = 1.0',1)});
+  S.vars.delay='0.5';S.bars[0].d=0.5;
+  b.snap({line:L.delay,hot:['v-delay','bar0'],caption:'Full jitter multiplies the cap by the random number. 0.5 × 1.0 = 0.5 seconds. The green bar fills half of the dashed cap.',panel:'<h3>Full jitter</h3>'+F('delay = rng() × cap = 0.5 × 1.0 = 0.5',1)});
+  S.vars.hint='None';
+  b.snap({line:[L.hint,L.hintif],hot:['v-hint'],caption:'This error carries no Retry-After hint, so <code>hint</code> is <code>None</code> and the delay stays 0.5.',panel:'<h3>Any hint?</h3>'+F('hint = getattr(exc, "retry_after", None) = None')+F('hint is not None  →  False',1)});
+  S.sleeps.push('0.5');
+  b.snap({line:L.sleep,hot:['s0'],caption:'<code>sleep(0.5)</code> runs. In this test, sleep only appends 0.5 to the list, so no real time passes.',panel:'<h3>Wait</h3>'+F('sleeps.append(0.5)<br>sleeps = [0.5]',1)});
+  const step=(i,t,cap,capPow,d,list)=>{
+    S.vars.attempt=String(i);S.vars.hint='';S.vars.cap='';S.vars.delay='';fail(i,t);
+    b.snap({line:[L.for,L.call],hot:['v-attempt','a'+i],caption:`Attempt ${i} starts after ${fx(t,2)} seconds of waiting so far. <code>flaky()</code> fails again, and the error is caught.`,panel:`<h3>Attempt ${i}</h3>`+F(`flaky() call number ${i+1}  →  RateLimitError`)+F(`attempt == 4 ?  ${i} == 4  →  False`,1)});
+    S.vars.cap=f1(cap);S.bars.push({i,t0:t,cap,capLabel:'cap '+f1(cap)});
+    b.snap({line:L.cap,hot:['v-cap'],caption:`The cap doubles: 1.0 × 2<sup>${i}</sup> = ${f1(cap)} seconds. It is still far below the 30-second maximum.`,panel:'<h3>The cap</h3>'+F(`cap = min(30.0, 1.0 × 2<sup>${i}</sup>)<br>    = min(30.0, 1.0 × ${capPow})<br>    = ${f1(cap)}`,1)});
+    S.vars.delay=f1(d);S.bars[S.bars.length-1].d=d;S.sleeps.push(f1(d));S.vars.hint='None';
+    b.snap({line:[L.delay,L.sleep],hot:['v-delay','bar'+i,'s'+(S.sleeps.length-1)],caption:`Jitter gives 0.5 × ${f1(cap)} = ${f1(d)} seconds. There is no hint, so <code>sleep(${f1(d)})</code> records ${f1(d)}.`,panel:'<h3>Jitter and wait</h3>'+F(`delay = 0.5 × ${f1(cap)} = ${f1(d)}`,1)+F(`sleeps = [${list}]`)})};
+  step(1,0.5,2,2,1.0,'0.5, 1.0');
+  step(2,1.5,4,4,2.0,'0.5, 1.0, 2.0');
+  S.vars.attempt='3';S.vars.cap='';S.vars.delay='';S.vars.hint='';S.att.push({i:3,t:3.5,st:'ok'});S.result='flaky() returned "ok"';
+  b.snap({line:L.call,hot:['v-attempt','a3','result'],caption:'Attempt 3 is the 4th call. This time <code>flaky()</code> returns "ok", and <code>return fn(...)</code> hands it straight back to the test.',panel:'<h3>Attempt 3</h3>'+F('flaky() call number 4  →  "ok"',1)+'<p>The loop ends at the return. No sleep follows a success.</p>'});
+  b.snap({line:[],hot:['s0','s1','s2'],caption:'The test checks two things. <code>flaky</code> ran 4 times, and the recorded waits are exactly 0.5, 1.0 and 2.0, which is half of the caps 1, 2 and 4. Test 2 passes.',
+    panel:'<h3>The test\'s checks</h3>'+F('attempts["n"] == 4      ✓')+F('sleeps == [0.5, 1.0, 2.0]  ✓',1)+'<p>Total time waited: 0.5 + 1.0 + 2.0 = 3.5 seconds.</p>'});
+  // test 3
+  const RV=[0.9664535356921388,0.4407325991753527,0.007491470058587191,0.9109759624491242,0.939268997363764];
+  S.scale=10;S.tick=1;S.att=[];S.bars=[];S.sleeps=[];S.result='';S.vars={attempt:'',cap:'',rng:'random',delay:'',hint:''};
+  b.snap({line:L.def,hot:['v-rng'],caption:'Test 3 uses a function that always fails, with 6 attempts, a 4-second maximum, and real random numbers from <code>random.Random(1234)</code>. A fixed seed (1234) makes the same numbers come out every run.',
+    panel:'<h3>The settings</h3>'+F('max_attempts = 6<br>base_delay   = 1.0<br>max_delay    = 4.0<br>rng          = random.Random(1234).random')+'<p>The first five random numbers it gives, from running Python, are 0.9665, 0.4407, 0.0075, 0.9110 and 0.9393.</p>'});
+  let t=0;
+  for(let i=0;i<5;i++){const cap=Math.min(4,2**i),d=RV[i]*cap;S.vars.attempt=String(i);S.vars.cap=f1(cap);S.vars.rng=f4(RV[i]);S.vars.delay=f4(d);S.vars.hint='None';
+    S.att.push({i,t,st:'no'});S.bars.push({i,t0:t,cap,capLabel:'cap '+f1(cap),d});S.sleeps.push(f4(d));
+    const capTxt=2**i>4?`cap = min(4.0, 1.0 × 2<sup>${i}</sup>)<br>    = min(4.0, ${2**i}.0) = 4.0  ← the maximum wins`:`cap = min(4.0, 1.0 × 2<sup>${i}</sup>) = ${f1(cap)}`;
+    b.snap({line:[L.call,L.cap,L.delay,L.sleep],hot:['a'+i,'bar'+i,'v-cap','v-rng','v-delay','s'+i],
+      caption:i===3?`Attempt 3 fails. 1.0 × 2<sup>3</sup> would be 8 seconds, but the maximum delay is 4, so the cap stays at 4.0. The wait is ${f4(RV[i])} × 4.0 = ${f4(d)} seconds.`:
+        i===4?`Attempt 4 fails. 2<sup>4</sup> = 16 is also cut down to 4.0. The wait is ${f4(RV[i])} × 4.0 = ${f4(d)} seconds.`:
+        `Attempt ${i} fails at ${f4(t)} seconds. The cap is ${f1(cap)}, the random number is ${f4(RV[i])}, so the wait is ${f4(RV[i])} × ${f1(cap)} = ${f4(d)} seconds.`,
+      panel:`<h3>Attempt ${i}</h3>`+F(capTxt)+F(`delay = ${f4(RV[i])} × ${f1(cap)} = ${f4(d)}`,1)+F(`0 ≤ ${f4(d)} ≤ ${f1(cap)}  ✓`)});
+    t+=d}
+  S.vars.attempt='5';S.vars.cap='';S.vars.delay='';S.vars.rng='';S.vars.hint='';S.att.push({i:5,t,st:'no'});S.result='RateLimitError is raised to the test';
+  b.snap({line:[L.last,L.raise],hot:['a5','v-attempt','result'],caption:`Attempt 5 fails at ${f4(t)} seconds. 5 equals 6 − 1, so this is the last attempt. The bare <code>raise</code> sends the error up to the test, and there is no sleep after it.`,
+    panel:'<h3>The last attempt</h3>'+F('attempt == max_attempts − 1 ?<br>5 == 6 − 1  →  True',1)+F('raise  →  RateLimitError reaches the caller')});
+  b.snap({line:[],hot:['s0','s1','s2','s3','s4'],caption:`The test checks that the error came out, that there are exactly 5 waits for 6 attempts, and that each wait is between 0 and its cap. Test 3 passes. The total wait was ${f4(t)} seconds.`,
+    panel:'<h3>The test\'s checks</h3>'+F('len(sleeps) == 5   ✓  (6 attempts, 5 gaps)')+F('0.9665 ≤ 1 · 0.8815 ≤ 2 · 0.0300 ≤ 4<br>3.6439 ≤ 4 · 3.7571 ≤ 4   ✓',1)+F(`total = 0.9665 + 0.8815 + 0.0300 + 3.6439 + 3.7571 = ${f4(t)}`)});
+  makeWidget('w-retry','Tests 2 and 3: exponential backoff with full jitter',{code:CODE_RETRY,file:'solution.py · def retry',W:610,H:360},b.out.map(s=>({svg:gantt(s.S,s.hot,O),line:s.line,caption:s.caption,panel:s.panel})));
+})();
+
+/* ================= 5.3 Retry-After and the integration test ================= */
+(function(){
+  const L=lines(CODE_BOTH),RL=rlines(CODE_BOTH);const b=builder(),S=b.S;
+  S.scale=8;S.tick=1;S.att=[];S.bars=[];S.sleeps=[];S.vars={attempt:'',cap:'',delay:'',hint:'',final:''};S.result='';S.bk=null;
+  const O={x0:250,x1:590,y0:70,rh:34,rows:3,lx:168,tx0:168,tw:80,tiles:[['attempt','attempt'],['cap','cap'],['delay','rng() × cap'],['hint','retry_after'],['final','final delay']],listLabel:'',listX:120};
+  function svg(st,hot){let g='';
+    if(st.bk){const k=st.bk,H=150,Y=95;g+=T(80,30,'Bucket: capacity 1',{fw:600})+T(80,46,'refills 0.5 token per second',{fs:10.5,c:'#666'});
+      g+=R('',50,Y,60,H,'#f7f7fb','#9c8fe0','stroke-width="2"');const lh=H*k.level;g+=`<rect data-k="lvl" x="52" y="${Y+H-lh}" width="56" height="${lh}" fill="${hot.has('level')?PINK:'#ffca28'}" rx="3"/>`;
+      g+=T(80,Y+H+20,'_tokens = '+f1(k.level),{fw:700,c:hot.has('level')?PINK:'#222'});
+      g+=R('',10,280,140,40,hot.has('clock')?PINKF:'#eef0ff',hot.has('clock')?PINK:'#9c8fe0')+T(80,296,'fake clock',{fs:10.5,c:'#555'})+T(80,314,'t = '+f1(k.t)+' s',{fs:14,fw:700});
+      g+=T(80,338,'_last = '+f1(k.last)+' s',{fs:11,c:hot.has('last')?PINK:'#555'})}
+    else g+=T(80,180,'(no bucket in test 4)',{fs:11,c:'#aaa'});
+    return g+gantt(st,hot,Object.assign({},O,{listLabel:st.listLabel}))}
+  S.listLabel='sleeps =';
+  b.snap({line:RL.def,caption:'Test 4 retries <code>hinted()</code> with up to 3 attempts. The random number is always 0.0, so jitter alone would give a wait of 0 seconds.',
+    panel:'<h3>The settings</h3>'+F('max_attempts = 3<br>base_delay   = 1.0<br>max_delay    = 30.0 (default)<br>rng()        → always 0.0<br>sleep(x)     → sleeps.append(x)')+'<p><code>hinted()</code> fails once with <code>RateLimitError(retry_after=7.5)</code>, then returns "ok".</p>'});
+  S.vars.attempt='0';S.att.push({i:0,t:0,st:'no'});
+  b.snap({line:[RL.call,RL.exc,RL.last],hot:['a0','v-attempt'],caption:'Attempt 0 fails. The error carries a hint from the server: retry after 7.5 seconds. It is caught, and 0 is not the last attempt (2).',panel:'<h3>Attempt 0</h3>'+F('hinted() → RateLimitError(retry_after=7.5)')+F('0 == 3 − 1 ?  →  False',1)});
+  S.vars.cap='1.0';S.bars.push({i:0,t0:0,cap:1,capLabel:'cap 1.0'});
+  b.snap({line:RL.cap,hot:['v-cap'],caption:'The cap is 1.0 × 2<sup>0</sup> = 1.0 second.',panel:'<h3>The cap</h3>'+F('cap = min(30.0, 1.0 × 1) = 1.0',1)});
+  S.vars.delay='0.0';S.bars[0].d=0;
+  b.snap({line:RL.delay,hot:['v-delay'],caption:'Jitter gives 0.0 × 1.0 = 0.0 seconds. On its own, the program would retry at once.',panel:'<h3>Jitter</h3>'+F('delay = 0.0 × 1.0 = 0.0',1)});
+  S.vars.hint='7.5';
+  b.snap({line:[RL.hint,RL.hintif],hot:['v-hint'],caption:'This error has a hint. <code>getattr(exc, "retry_after", None)</code> reads it: 7.5 seconds.',panel:'<h3>Read the hint</h3>'+F('hint = exc.retry_after = 7.5')+F('hint is not None  →  True',1)});
+  S.vars.final='7.5';S.bars[0].d=7.5;
+  b.snap({line:RL.max,hot:['v-final','bar0'],caption:'The delay becomes the larger of the two: max(0.0, 7.5) = 7.5 seconds. The green bar grows far past the dashed 1-second cap.',panel:'<h3>The hint is a floor</h3>'+F('delay = max(0.0, 7.5) = 7.5',1)+'<p>The cap limits only the jitter. The server\'s hint can be longer than the cap.</p>'});
+  S.sleeps.push('7.5');
+  b.snap({line:RL.sleep,hot:['s0'],caption:'<code>sleep(7.5)</code> records 7.5.',panel:'<h3>Wait</h3>'+F('sleeps = [7.5]',1)});
+  S.vars={attempt:'1',cap:'',delay:'',hint:'',final:''};S.att.push({i:1,t:7.5,st:'ok'});S.result='hinted() returned "ok"';
+  b.snap({line:RL.call,hot:['a1','result','s0'],caption:'Attempt 1 succeeds. The test checks <code>sleeps == [7.5]</code>: jitter said 0.0, but the server\'s hint won. Test 4 passes.',panel:'<h3>The test\'s check</h3>'+F('sleeps == [7.5]  ✓',1)});
+  // test 5
+  S.scale=3;S.tick=0.5;S.att=[];S.bars=[];S.sleeps=[];S.result='';S.vars={attempt:'',cap:'',delay:'',hint:'',final:''};S.bk={level:1,t:0,last:0};S.listLabel='advance calls:';
+  b.snap({line:[L.tok0,L.last0],hot:['level','clock'],caption:'Test 5 joins the two tools. A bucket holds 1 token and refills 0.5 token per second, so 1 token every 2 seconds. Here <code>sleep</code> is <code>clock.advance</code>, so every wait moves the fake clock.',
+    panel:'<h3>The setup</h3>'+F('bucket = TokenBucket(capacity=1, refill_rate=0.5, clock=clock)<br>_tokens = 1.0, _last = 0.0')+F('call = retry(max_attempts=4, base_delay=0.1,<br>             sleep=clock.advance, rng=lambda: 0.0)(guarded_api)')+'<p><code>guarded_api()</code> takes a token, or raises <code>RateLimitError(retry_after=bucket.time_until_available())</code>.</p>'});
+  S.vars.attempt='0';S.att.push({i:0,t:0,st:'ok',label:'call 1'});S.bk.level=0;S.result='call 1 returned "response"';
+  b.snap({line:[L.taref,L.tasub],hot:['level','a0','result'],caption:'The first <code>call()</code> asks the bucket for a token. It has 1.0, so it spends it, and the call returns "response" at once.',panel:'<h3>Call 1, attempt 0</h3>'+F('elapsed = 0.0 − 0.0 = 0.0, so + 0.0')+F('1.0 >= 1  →  True')+F('_tokens = 1.0 − 1 = 0.0',1)});
+  S.att.push({i:1,t:0,st:'run',label:'call 2'});S.result='';
+  b.snap({line:[L.taif,L.tafalse],hot:['a1'],caption:'The second <code>call()</code> also starts at time 0. The bucket has 0.0 tokens, so <code>try_acquire()</code> returns <code>False</code>.',panel:'<h3>Call 2, attempt 0</h3>'+F('elapsed = 0.0, so + 0.0')+F('0.0 >= 1  →  False',1)});
+  S.att[1].st='no';S.vars.hint='2.0';
+  b.snap({line:L.tuaret,hot:['a1','v-hint'],caption:'So <code>guarded_api</code> asks how long the wait will be. One token is missing at 0.5 per second, which is 2.0 seconds. It raises <code>RateLimitError(retry_after=2.0)</code>.',panel:'<h3>The bucket writes the hint</h3>'+F('missing = 1 − 0.0 = 1.0')+F('seconds = 1.0 ÷ 0.5 = 2.0',1)+F('raise RateLimitError(retry_after=2.0)')});
+  S.vars.attempt='0';S.vars.cap='0.1';S.vars.delay='0.0';S.bars.push({i:1,t0:0,cap:0.1,d:0});
+  b.snap({line:[RL.exc,RL.cap,RL.delay],hot:['v-cap','v-delay'],caption:'Retry catches the error. The cap is 0.1 × 2<sup>0</sup> = 0.1 second, and jitter gives 0.0 × 0.1 = 0.0.',panel:'<h3>Backoff</h3>'+F('0 == 4 − 1 ?  →  False')+F('cap   = min(30.0, 0.1 × 1) = 0.1')+F('delay = 0.0 × 0.1 = 0.0',1)});
+  S.vars.final='2.0';S.bars[0].d=2;
+  b.snap({line:[RL.hint,RL.max],hot:['v-final','bar1'],caption:'The hint from the bucket wins: max(0.0, 2.0) = 2.0 seconds.',panel:'<h3>Floor</h3>'+F('delay = max(0.0, 2.0) = 2.0',1)});
+  S.sleeps.push('2.0');S.bk.t=2;
+  b.snap({line:RL.sleep,hot:['s0','clock'],caption:'<code>sleep(2.0)</code> is <code>clock.advance(2.0)</code>, so the fake clock jumps to 2.0 seconds. The bucket still shows 0.0 until it is asked.',panel:'<h3>Wait = move the clock</h3>'+F('clock.advance(2.0): t = 0.0 + 2.0 = 2.0',1)});
+  S.att.push({i:2,t:2,st:'run',label:'call 2'});S.vars={attempt:'1',cap:'',delay:'',hint:'',final:''};S.bk.level=1;S.bk.last=2;
+  b.snap({line:[L.min,L.lastnow],hot:['level','last','a2','v-attempt'],caption:'Attempt 1 asks the bucket again. 2.0 seconds have passed, so the refill adds 2.0 × 0.5 = 1.0 token.',panel:'<h3>Refill</h3>'+F('elapsed = 2.0 − 0.0 = 2.0')+F('_tokens = min(1.0, 0.0 + 2.0 × 0.5)<br>        = min(1.0, 1.0) = 1.0',1)});
+  S.bk.level=0;S.att[2].st='ok';S.result='call 2 returned "response"';
+  b.snap({line:L.tasub,hot:['level','a2','result'],caption:'1.0 is at least 1, so the token is spent and the second call returns "response".',panel:'<h3>Spend</h3>'+F('1.0 >= 1  →  True')+F('_tokens = 1.0 − 1 = 0.0',1)});
+  b.snap({line:[],hot:['clock'],caption:'The test checks that the clock reads exactly 2.0 seconds. The retry waited exactly as long as the bucket needed. Test 5 passes.',panel:'<h3>The test\'s check</h3>'+F('abs(clock.t − 2.0) < 1e-9  ✓',1)+'<p>Without the hint, the jitter would have retried after 0.0, 0.0 and 0.0 seconds, and all 4 attempts would fail inside the same instant.</p>'});
+  makeWidget('w-hint','Tests 4 and 5: the Retry-After hint, then the bucket and retry together',{code:CODE_BOTH,file:'solution.py · TokenBucket and retry',W:610,H:360},b.out.map(s=>({svg:svg(s.S,s.hot),line:s.line,caption:s.caption,panel:s.panel})));
+})();
+
+/* ================= 5.4 tokens per minute ================= */
+(function(){
+  const L=lines(CODE_BUCKET);const b=builder(),S=b.S;S.level=1000;S.t=0;S.req=null;S.res='';S.err=false;S.sent=false;
+  const Y0=40,HH=250,py=v=>HH*v/1000;
+  function svg(st,hot){let g='';g+=T(10,22,'Bucket: holds 1,000 tokens, refills 10 per second',{a:'start',fw:600,fs:11.5});
+    g+=R('',70,Y0,80,HH,'#f7f7fb','#9c8fe0','stroke-width="2"');
+    [0,250,500,750,1000].forEach(v=>{g+=Lk('',62,Y0+HH-py(v),70,Y0+HH-py(v),'#999',1)+T(58,Y0+HH-py(v)+4,String(v),{a:'end',fs:10,c:'#666'})});
+    g+=`<rect data-k="lvl" x="72" y="${Y0+HH-py(st.level)}" width="76" height="${py(st.level)}" fill="${hot.has('level')?PINK:'#ffca28'}" rx="2"/>`;
+    g+=T(110,Y0+HH+22,'_tokens = '+fx(st.level,2),{fw:700,c:hot.has('level')?PINK:'#222'});
+    if(st.req){const r=st.req,x=st.sent?470:190,h=py(r.n);g+=`<g data-k="req${r.n}" transform="translate(${x},0)">${R('',0,Y0+HH-h,60,h,r.bad?'#ffebee':'#e3f2fd',r.bad?'#e53935':'#1e88e5','stroke-width="2"')}${T(30,Y0+HH-h-6,'needs '+r.n,{fs:11,fw:700,c:r.bad?'#c62828':'#1565c0'})}</g>`;
+      if(r.gap&&!st.sent){const top=Y0+HH-py(r.n),lv=Y0+HH-py(st.level);g+=`<rect x="152" y="${top}" width="34" height="${lv-top}" fill="${PINKF}" stroke="${PINK}" stroke-dasharray="3 2"/>`+T(169,top-6,'short '+fx(r.n-st.level,2),{fs:10,c:PINK,fw:700})}}
+    g+=R('',290,40,150,46,hot.has('clock')?PINKF:'#eef0ff',hot.has('clock')?PINK:'#9c8fe0')+T(365,58,'fake clock',{fs:11,c:'#555'})+T(365,78,'t = '+fx(st.t,2)+' s',{fs:15,fw:700});
+    if(st.sent)g+=T(500,Y0+HH+22,'sent',{fs:11,c:'#1565c0'});
+    if(st.res)g+=`<g class="enter">${R('',290,110,300,46,st.err?'#ffebee':(hot.has('res')?PINKF:'#f5f3ff'),st.err?'#e53935':(hot.has('res')?PINK:'#c9cdf6'))}${T(440,138,st.res,{fs:13,fw:700,c:st.err?'#c62828':'#222'})}</g>`;
+    return g}
+  b.snap({line:[L.cap,L.tok0],hot:['level'],caption:'Test 7 makes a bucket for text tokens: it holds 1,000 and refills 10 per second. It starts full.',panel:'<h3>Create</h3>'+F('tpm = TokenBucket(capacity=1000, refill_rate=10.0, clock=clock)')+F('_tokens = 1000.0, _last = 0.0',1)});
+  S.req={n:900};
+  b.snap({line:[L.tachk,L.chkif],caption:'A request needs 900 text tokens: its prompt plus the most output it may produce. 900 is not more than 1,000, so it could fit.',panel:'<h3>try_acquire(900)</h3>'+F('900 > 1000.0 ?  →  False',1)});
+  S.level=100;S.sent=true;S.res='try_acquire(900) returned True';
+  b.snap({line:[L.taif,L.tasub],hot:['level','res'],caption:'The bucket has 1,000.0, which is at least 900. It subtracts 900, leaving 100.0, and the request goes.',panel:'<h3>Spend 900</h3>'+F('elapsed = 0.0, so + 0.0')+F('1000.0 >= 900  →  True')+F('_tokens = 1000.0 − 900 = 100.0',1)});
+  S.req={n:150,gap:true};S.sent=false;S.res='try_acquire(150) returned False';
+  b.snap({line:[L.taif,L.tafalse],hot:['res'],caption:'The next request needs 150. The bucket has only 100.0, so it is 50 short. <code>try_acquire(150)</code> returns <code>False</code> and takes nothing.',panel:'<h3>try_acquire(150)</h3>'+F('100.0 >= 150  →  False',1)+F('_tokens stays 100.0')});
+  S.res='time_until_available(150) = 5.0 s';
+  b.snap({line:L.tuaret,hot:['res'],caption:'How long until 150 are there? 50 are missing, and 10 come back each second, so 50 ÷ 10 = 5.0 seconds.',panel:'<h3>Wait time</h3>'+F('missing = 150 − 100.0 = 50.0')+F('seconds = 50.0 ÷ 10.0 = 5.0',1)});
+  S.t=0.25;S.res='';
+  b.snap({line:[],hot:['clock'],caption:'The test moves the clock forward a quarter of a second, to 0.25.',panel:'<h3>Time passes</h3>'+F('clock.advance(0.25): t = 0.25',1)});
+  S.level=102.5;
+  b.snap({line:[L.tuaref,L.min],hot:['level'],caption:'Asking again triggers a refill. 0.25 seconds × 10 per second = 2.5 tokens. The bucket keeps the half token, so it now has 102.5.',panel:'<h3>Refill a fraction</h3>'+F('elapsed = 0.25 − 0.0 = 0.25')+F('0.25 × 10.0 = 2.5')+F('_tokens = min(1000.0, 100.0 + 2.5) = 102.5',1)});
+  S.res='time_until_available(150) = 4.75 s';
+  b.snap({line:L.tuaret,hot:['res'],caption:'Now 150 − 102.5 = 47.5 are missing, and 47.5 ÷ 10 = 4.75 seconds. If the bucket had rounded 2.5 down to 2, the answer would be 4.8 and the test would fail.',panel:'<h3>Wait time again</h3>'+F('missing = 150 − 102.5 = 47.5')+F('seconds = 47.5 ÷ 10.0 = 4.75',1)+F('with whole tokens: (150 − 102) ÷ 10 = 4.8  ✗')});
+  S.req={n:1001,bad:true};S.res='ValueError: 1001 tokens can never fit';S.err=true;
+  b.snap({line:[L.tachk,L.chkif,L.chkraise],hot:['res'],caption:'Test 8 asks for 1,001 tokens. The bucket can never hold more than 1,000, so no wait could ever help. <code>_check</code> raises <code>ValueError</code> at once.',panel:'<h3>try_acquire(1001)</h3>'+F('1001 > 1000.0  →  True',1)+F('raise ValueError("1001 tokens can never fit a bucket of 1000.0")')});
+  b.snap({line:[L.tuachk,L.chkraise],hot:['res'],caption:'<code>time_until_available(1001)</code> runs the same check first and raises the same error. Without the check, it would answer about 90 seconds, a wait that could never end in success. Test 8 passes.',
+    panel:'<h3>time_until_available(1001)</h3>'+F('1001 > 1000.0  →  raise ValueError',1)+'<p>Without the check: (1001 − 102.5) ÷ 10 = 89.85 seconds, and after that wait the bucket would still hold at most 1,000.</p>'});
+  makeWidget('w-tpm','Tests 7 and 8: charging many tokens at once',{code:CODE_BUCKET,file:'solution.py · class TokenBucket',W:610,H:320},b.out.map(s=>({svg:svg(s.S,s.hot),line:s.line,caption:s.caption,panel:s.panel})));
+})();
+
+/* ================= concept widgets ================= */
+function bind(ids,fn){ids.forEach(i=>$('#'+i).addEventListener('input',fn));fn()}
+bind(['cr-old','cr-sec','cr-rate','cr-cap'],()=>{const o=+$('#cr-old').value,s=+$('#cr-sec').value,r=+$('#cr-rate').value,c=+$('#cr-cap').value;
+  $('#cr-old-v').textContent=fx(o,2);$('#cr-sec-v').textContent=fx(s,2)+' s';$('#cr-rate-v').textContent=fx(r,2)+' /s';$('#cr-cap-v').textContent=c;
+  const raw=o+s*r,nw=Math.min(c,raw);
+  $('#cr-eq').innerHTML=`new tokens = min(${c}, ${fx(o,2)} + ${fx(s,2)} × ${fx(r,2)})<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;= min(${c}, ${fx(raw,3)}) = <b>${fx(nw,3)}</b>`;
+  $('#cr-say').innerHTML=raw>c?`The refill would reach ${fx(raw,3)} tokens, but the bucket holds at most ${c}, so ${fx(raw-c,3)} tokens are thrown away.`:`${fx(s,2)} seconds × ${fx(r,2)} per second = ${fx(s*r,3)} new tokens, which still fits under the capacity of ${c}.`});
+bind(['cb-cap','cb-rate','cb-win'],()=>{const c=+$('#cb-cap').value,r=+$('#cb-rate').value,w=+$('#cb-win').value;
+  $('#cb-cap-v').textContent=c;$('#cb-rate-v').textContent=fx(r,1)+' /s';$('#cb-win-v').textContent=w+' s';const add=r*w,tot=c+add;
+  $('#cb-b').textContent=c;$('#cb-r').textContent=fx(add,1);$('#cb-t').textContent=fx(tot,1);$('#cb-a').textContent=fx(tot/w,2);
+  $('#cb-say').innerHTML=`At the first instant a full bucket lets ${c} requests through. Over ${w} seconds the refill adds ${fx(r,1)} × ${w} = ${fx(add,1)} more. So at most ${c} + ${fx(add,1)} = <b>${fx(tot,1)}</b> requests fit in the window, an average of ${fx(tot/w,2)} per second. Over a longer window the average moves toward the refill rate, ${fx(r,1)} per second.`});
+bind(['cc-base','cc-max','cc-off'],()=>{const bs=+$('#cc-base').value,mx=+$('#cc-max').value,off=$('#cc-off').checked;$('#cc-base-v').textContent=fx(bs,1)+' s';$('#cc-max-v').textContent=mx+' s';
+  let rows='',hit=-1;for(let a=0;a<13;a++){const raw=bs*2**a,cap=off?raw:Math.min(mx,raw);if(!off&&raw>mx&&hit<0)hit=a;
+    rows+=`<tr class="${!off&&raw>mx?'':''}"><td>${a}</td><td class="num">${fx(bs,1)} × 2<sup>${a}</sup> = ${fx(raw,2)}</td><td class="num"><b>${fx(cap,2)}</b>${!off&&raw>mx?' (the maximum)':''}</td></tr>`}
+  $('#cc-table').innerHTML=`<table class="plain"><tr><th>Attempt that failed</th><th>base × 2<sup>attempt</sup></th><th>cap (seconds)</th></tr>${rows}</table>`;
+  $('#cc-say').className='say'+(off?' bad':'');
+  $('#cc-say').innerHTML=off?`With the cap switched off, the wait after attempt 12 could be ${fx(bs*4096,1)} seconds, about ${fx(bs*4096/60,1)} minutes. That is the notes' warning: with a 1-second base, the 13th try may wait over an hour.`:
+    hit>=0?`From attempt ${hit} on, base × 2<sup>attempt</sup> passes the maximum, so <code>min()</code> holds the cap at ${mx} seconds.`:`Within these 13 attempts the doubling never reaches the maximum of ${mx} seconds.`});
+(function(){let vals=null;
+  function draw(){let rows='';let tot=0;for(let a=0;a<5;a++){const cap=Math.min(30,2**a),d=vals[a]*cap;tot+=d;rows+=`<tr><td>${a}</td><td class="num">${fx(cap,1)}</td><td class="num">${vals[a].toFixed(4)}</td><td class="num"><b>${vals[a].toFixed(4)} × ${fx(cap,1)} = ${d.toFixed(4)}</b></td></tr>`}
+    $('#cj-table').innerHTML=`<table class="plain"><tr><th>Attempt that failed</th><th>cap</th><th>rng()</th><th>delay = rng() × cap</th></tr>${rows}</table>`;
+    $('#cj-say').innerHTML=`Each wait lands somewhere between 0 and its cap. These 5 waits add up to ${tot.toFixed(4)} seconds. If every number were 1, they would add up to 1 + 2 + 4 + 8 + 16 = 31 seconds.`}
+  $('#cj-roll').onclick=()=>{vals=Array.from({length:5},()=>Math.random());draw()};$('#cj-half').onclick=()=>{vals=[.5,.5,.5,.5,.5];draw()};vals=[.5,.5,.5,.5,.5];draw()})();
+bind(['ch-r','ch-cap','ch-on','ch-h'],()=>{const r=+$('#ch-r').value,c=+$('#ch-cap').value,on=$('#ch-on').checked,h=+$('#ch-h').value;
+  $('#ch-r-v').textContent=r.toFixed(2);$('#ch-cap-v').textContent=fx(c,1)+' s';$('#ch-h-v').textContent=on?fx(h,1)+' s':'none';$('#ch-h').disabled=!on;
+  const j=r*c,fin=on?Math.max(j,h):j;
+  $('#ch-eq').innerHTML=`jittered = ${r.toFixed(2)} × ${fx(c,1)} = ${fx(j,3)}<br>`+(on?`delay = max(${fx(j,3)}, ${fx(h,1)}) = <b>${fx(fin,3)}</b>`:`no hint, so delay = <b>${fx(fin,3)}</b>`);
+  $('#ch-say').innerHTML=!on?'Without a hint, the jittered delay is used as it is.':h>j?`The server's hint (${fx(h,1)} s) is longer than the jittered delay (${fx(j,3)} s), so the program waits ${fx(h,1)} s. Retrying sooner would only get another 429.`:`The jittered delay (${fx(j,3)} s) is already at least the hint (${fx(h,1)} s), so it is kept.`});
+(function(){const T5=[['Test 1 moves the fake clock 2 s, then 100 s',102],['Test 2 records waits of 0.5 + 1.0 + 2.0 s',3.5],['Test 3 records 5 random waits that add up to 9.2789 s',9.2789],['Test 4 records one wait of 7.5 s',7.5],['Test 5 moves the clock 2.0 s through clock.advance',2],['Test 7 moves the clock 0.25 s',0.25]];
+  $('#cf-list').innerHTML=T5.map(([t,s],i)=>`<label class="chk" style="display:flex;gap:8px;font-size:14.5px;margin:5px 0"><input type="checkbox" data-i="${i}" checked> ${t}<span style="margin-left:auto;font-variant-numeric:tabular-nums">${s} s</span></label>`).join('');
+  const up=()=>{const on=$$('#cf-list input').filter(x=>x.checked).map(x=>+x.dataset.i);const tot=on.reduce((a,i)=>a+T5[i][1],0);$('#cf-real').textContent=fx(tot,2);
+    $('#cf-say').innerHTML=on.length?`With a real clock and real sleep, the ticked tests would sit idle for ${on.map(i=>T5[i][1]).join(' + ')} = <b>${fx(tot,2)} seconds</b>. With the fake clock and fake sleep they finish in milliseconds, and they give the same numbers on every run.`:'Tick a test to add its waiting time.'};
+  $$('#cf-list input').forEach(x=>x.addEventListener('change',up));up()})();
+(function(){const items=[['<code>RateLimitError</code>: the API answered 429',1,'This is what retry is for. <code>RateLimitError</code> is in the <code>retryable</code> tuple by default.'],
+  ['<code>KeyError</code> from a typo in your own code',0,'A bug fails the same way every time. Test 6 checks that a <code>KeyError</code> goes straight up, after one call and no wait.'],
+  ['<code>ValueError</code>: a request asked for 1,001 tokens from a bucket of 1,000',0,'No wait can ever make it fit, so the code fails at once. Test 8 checks this.'],
+  ['A tool call that already sent an email, and then the connection dropped',0,'The interview notes list "retrying non-idempotent side effects" as a common mistake. <b>Non-idempotent</b> means doing it twice has a different effect from doing it once. A retry could send the email twice.'],
+  ['HTTP 503 from the provider (a <b>5xx</b> code means the server itself failed)',1,'The repository\'s README suggests retrying with backoff "on 429s and 5xx only". A server error is often temporary.']];
+  let right=0,done=0;const root=$('#rs-list');
+  items.forEach(([t,ans,why])=>{const d=document.createElement('div');d.className='item';d.style.cssText='border:1px solid #e3e3ea;border-radius:8px;padding:9px 12px;margin:7px 0;font-size:15px';
+    d.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>${t}</span><span style="flex:0 0 auto"><button>Retry it</button> <button>Do not retry</button></span></div><div class="why" style="display:none;font-size:14px;margin-top:6px"></div>`;
+    $$('button',d).forEach((bt,i)=>bt.onclick=()=>{if(d.dataset.a)return;d.dataset.a=1;done++;const ok=(i===0)===(ans===1);if(ok)right++;d.style.background=ok?'#f1f8f1':'#fdf1f1';d.style.borderColor=ok?'#43a047':'#e53935';bt.style.fontWeight='700';
+      const w=$('.why',d);w.style.display='block';w.innerHTML=(ok?'✅ Right. ':'❌ Not this time. ')+why;$('#rs-score').textContent=`${right} of ${done} right`});root.appendChild(d)})})();
+
+/* ================= playground 1: bucket simulator ================= */
+(function(){
+  function sim(cap,rate,lam,burst){let tokens=cap,last=0;const ev=[],pts=[[0,cap]];
+    const refill=now=>{tokens=Math.min(cap,tokens+(now-last)*rate);last=now};
+    const times=[];for(let i=0;i<burst;i++)times.push(0);if(lam>0)for(let k=1;k/lam<20-1e-9;k++)times.push(k/lam);
+    const grid=[];for(let t=0.05;t<20;t+=0.05)grid.push(+t.toFixed(2));
+    let gi=0;for(const t of times){while(gi<grid.length&&grid[gi]<t){refill(grid[gi]);pts.push([grid[gi],tokens]);gi++}
+      refill(t);pts.push([t,tokens]);const ok=tokens>=1;if(ok)tokens-=1;pts.push([t,tokens]);ev.push({t,ok})}
+    while(gi<grid.length){refill(grid[gi]);pts.push([grid[gi],tokens]);gi++}return {ev,pts}}
+  function up(){const cap=+$('#sim-cap').value,rate=+$('#sim-rate').value,lam=+$('#sim-in').value,burst=+$('#sim-burst').value;
+    $('#sim-cap-v').textContent=cap;$('#sim-rate-v').textContent=fx(rate,1)+' /s';$('#sim-in-v').textContent=fx(lam,1)+' /s';$('#sim-burst-v').textContent=burst;
+    const {ev,pts}=sim(cap,rate,lam,burst);const X0=60,X1=820,Y0=20,YH=150,sx=t=>X0+t/20*(X1-X0),sy=v=>Y0+YH-v/cap*YH;
+    let g=`<svg viewBox="0 0 840 260" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial" font-size="11">`;
+    g+=`<rect x="${X0}" y="${Y0}" width="${X1-X0}" height="${YH}" fill="#fafaff" stroke="#ddd"/>`;
+    g+=`<text x="${X0-6}" y="${Y0+4}" text-anchor="end" fill="#666">${cap}</text><text x="${X0-6}" y="${Y0+YH+4}" text-anchor="end" fill="#666">0</text><text x="12" y="${Y0+YH/2}" fill="#444" font-weight="600" transform="rotate(-90 12 ${Y0+YH/2})" text-anchor="middle">tokens</text>`;
+    g+=`<polyline fill="none" stroke="#f9a825" stroke-width="2" points="${pts.map(([t,v])=>sx(t).toFixed(1)+','+sy(v).toFixed(1)).join(' ')}"/>`;
+    for(let t=0;t<=20;t+=2)g+=`<line x1="${sx(t)}" x2="${sx(t)}" y1="${Y0+YH}" y2="${Y0+YH+4}" stroke="#999"/><text x="${sx(t)}" y="${Y0+YH+16}" text-anchor="middle" fill="#666">${t} s</text>`;
+    const by=200;g+=`<text x="4" y="${by+4}" fill="#444" font-weight="600">requests</text>`;
+    const b0=ev.filter(e=>e.t===0),okb=b0.filter(e=>e.ok).length;
+    if(b0.length){g+=`<rect x="${sx(0)-4}" y="${by-14}" width="8" height="28" fill="#eee"/><text x="${sx(0)+8}" y="${by+24}" fill="#555">burst at 0 s: ${okb} allowed, ${b0.length-okb} refused</text>`}
+    ev.filter(e=>e.t>0).forEach(e=>{g+=`<circle cx="${sx(e.t)}" cy="${by}" r="3.4" fill="${e.ok?'#43a047':'#e53935'}"/>`});
+    g+=`<circle cx="${X1-170}" cy="245" r="4" fill="#43a047"/><text x="${X1-162}" y="249" fill="#555">allowed</text><circle cx="${X1-100}" cy="245" r="4" fill="#e53935"/><text x="${X1-92}" y="249" fill="#555">refused</text>`;
+    $('#sim-svg').innerHTML=g+'</svg>';
+    const ok=ev.filter(e=>e.ok).length,late=ev.filter(e=>e.ok&&e.t>=10).length/10;
+    $('#sim-n').textContent=ev.length;$('#sim-ok').textContent=ok;$('#sim-no').textContent=ev.length-ok;$('#sim-late').textContent=fx(late,2);
+    $('#sim-say').innerHTML=(b0.length?`The burst of ${b0.length} at time 0 met a full bucket of ${cap}, so ${okb} got through at once and ${b0.length-okb} ${b0.length-okb===1?'was':'were'} refused. `:'')+
+      (lam>rate?`Steady arrivals (${fx(lam,1)} per second) come faster than the refill (${fx(rate,1)} per second), so the bucket stays near empty and only about ${fx(rate,1)} per second get through. Seconds 10 to 20 show ${fx(late,2)} per second.`:
+       lam>0?`Steady arrivals (${fx(lam,1)} per second) are no faster than the refill (${fx(rate,1)} per second), so after any burst the bucket keeps up. Seconds 10 to 20 show ${fx(late,2)} allowed per second.`:'There are no steady arrivals, so the bucket refills back to full and stays there.')}
+  bind(['sim-cap','sim-rate','sim-in','sim-burst'],up)})();
+
+/* ================= playground 2: thundering herd ================= */
+(function(){let mode='full',seed=7;
+  function rng(s){return function(){s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+  function up(){const N=+$('#hd-n').value,lim=+$('#hd-cap').value;$('#hd-n-v').textContent=N;$('#hd-cap-v').textContent=lim;
+    const r=rng(seed),bins=new Array(64).fill(0),first=new Array(64).fill(0);
+    for(let c=0;c<N;c++){let t=0;for(let a=0;a<4;a++){const cap=Math.min(30,2**a);const w=mode==='none'?cap:mode==='ten'?cap*(0.9+0.2*r()):r()*cap;t+=w;const bi=Math.min(63,Math.floor(t/0.25));bins[bi]++;if(a===0)first[bi]++}}
+    const peak=Math.max(...bins),pi=bins.indexOf(peak),over=bins.filter(v=>v>lim).length;
+    const X0=50,X1=820,Y0=14,YH=170,top=Math.max(peak,lim)*1.08,bw=(X1-X0)/64;
+    let g=`<svg viewBox="0 0 840 230" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial" font-size="11"><rect x="${X0}" y="${Y0}" width="${X1-X0}" height="${YH}" fill="#fafaff" stroke="#ddd"/>`;
+    bins.forEach((v,i)=>{const h=v/top*YH;g+=`<rect x="${X0+i*bw+1}" y="${Y0+YH-h}" width="${bw-2}" height="${h}" fill="${v>lim?'#e53935':'#7e57c2'}" style="transition:all .4s"/>`});
+    const ly=Y0+YH-lim/top*YH;g+=`<line x1="${X0}" x2="${X1}" y1="${ly}" y2="${ly}" stroke="#2e7d32" stroke-dasharray="6 4" stroke-width="1.5"/><text x="${X1-4}" y="${ly-4}" text-anchor="end" fill="#2e7d32">server limit: ${lim} per quarter second</text>`;
+    for(let t=0;t<=16;t+=2)g+=`<text x="${X0+t/0.25*bw}" y="${Y0+YH+16}" text-anchor="middle" fill="#666">${t} s</text>`;
+    g+=`<text x="${X0-6}" y="${Y0+10}" text-anchor="end" fill="#666">${Math.round(top)}</text><text x="${X0-6}" y="${Y0+YH}" text-anchor="end" fill="#666">0</text><text x="${(X0+X1)/2}" y="${Y0+YH+32}" text-anchor="middle" fill="#555">when the retries arrive (each bar is a quarter second)</text>`;
+    $('#hd-svg').innerHTML=g+'</svg>';
+    $('#hd-peak').textContent=peak;$('#hd-over').textContent=over;$('#hd-tot').textContent=4*N;$('#hd-first').textContent=first[pi];
+    const say=$('#hd-say');say.className='say'+(over?' bad':'');
+    say.innerHTML=mode==='none'?`With no jitter, all ${N} clients wait exactly 1, 2, 4 and 8 seconds, so they come back together at 1, 3, 7 and 15 seconds. Each wave has all ${N} clients in one quarter second, and ${over} slot${over===1?'':'s'} go over the server's limit of ${lim}.`:
+      mode==='ten'?`With ±10% jitter, each wave spreads over only 20% of its wait. The busiest quarter second still has ${peak} of the ${N} clients, and ${over} slot${over===1?'':'s'} go over the limit. The notes say this "barely decorrelates" the clients.`:
+      `With full jitter, each wait can be anywhere from 0 to the cap, so the ${4*N} retries spread out. The busiest quarter second has ${peak}, against ${N} with no jitter. ${over?`${over} slot${over===1?'':'s'} still go over the limit, because ${N} clients are a lot for a limit of ${lim}.`:'No slot goes over the limit.'}`}
+  $$('#hd-mode button').forEach(bt=>bt.onclick=()=>{$$('#hd-mode button').forEach(x=>x.classList.remove('on'));bt.classList.add('on');mode=bt.dataset.m;up()});
+  $('#hd-redraw').onclick=()=>{seed=(seed*48271+11)%2147483647;up()};bind(['hd-n','hd-cap'],up)})();
+
+/* ================= your turn, solution, bugs, quiz ================= */
+const ED=buildEditor('editor',{starter:'py-starter',tests:'py-tests',rows:30});
+$$('.hints [data-h]').forEach(bt=>bt.onclick=()=>$('#hint-'+bt.dataset.h).classList.add('on'));
+buildSolution('solution',SOL,[
+  ['class RateLimitError','self.retry_after = retry_after','A custom exception. It passes the message to the parent <code>Exception</code>, then keeps the Retry-After hint so <code>retry</code> can read it later.'],
+  ['class TokenBucket','self._last = clock()','Refuse a capacity or rate of 0 or less. Store both as floats so fractions of a token survive. The bucket starts full, which allows the first burst. It reads the clock once to remember when it was last checked.'],
+  ['def _refill','self._last = now','Lazy refill. Seconds since the last check × refill rate gives the new tokens. <code>min()</code> caps the total at the capacity. The current time becomes the new last check.'],
+  ['def _check','raise ValueError','A request bigger than the bucket can never succeed, so it fails at once instead of waiting.'],
+  ['def try_acquire','return False','Check, refill, then spend the tokens only if they are all there. It never waits. The caller decides what to do with <code>False</code>.'],
+  ['def time_until_available','return max(0.0','Missing tokens ÷ refill rate = seconds to wait. <code>max(0.0, …)</code> turns a negative answer, which means nothing is missing, into 0.'],
+  ['def retry(','raise ValueError("max_attempts','The settings, with the waiting and the random numbers passed in so tests can replace them. Fewer than 1 attempt makes no sense, so it is refused straight away.'],
+  ['    def decorator','return fn(*args, **kwargs)','Three nested functions. <code>retry()</code> holds the settings, <code>decorator()</code> receives your function, and <code>wrapper()</code> runs each time your function is called. <code>functools.wraps</code> copies your function\'s name onto the wrapper. Each loop pass is one attempt, and a normal return ends the loop at once.'],
+  ['except retryable as exc','raise  # exhausted','Only retryable errors land here. Any other error goes straight up to the caller. On the last attempt, the bare <code>raise</code> re-raises the same error, so there is never a sleep after the final failure.'],
+  ['cap = min(max_delay','sleep(delay)','The exponential cap, then full jitter, then the Retry-After hint as a floor, then the wait.'],
+  ['return wrapper','return decorator','Hand back the wrapper from the decorator, and the decorator from <code>retry</code>.'],
+  ['class FakeClock','self.t += dt','Used only by the tests. Its time moves only when <code>advance()</code> is called.']],ED);
+$('#show-sol').onclick=()=>$('#solution').classList.add('on');
+const RG=['def retry','class FakeClock'];
+buildBugs('buggame','bug-score',SOL,'py-tests',[
+  {title:'Bug 1: a call that always fails ends quietly.',intro:'With this version, the last failure is never raised.',from:'if attempt == max_attempts - 1:',to:'if attempt == max_attempts:',region:RG,catches:[3],
+   why:'Attempts are numbered from 0, so with 6 attempts the last one is number 5. <code>attempt</code> never equals 6. The loop sleeps after the final failure and then ends without raising. The notes call this the off-by-one that "sleeps after the final failure".'},
+  {title:'Bug 2: fractions of a token get lost.',intro:'This bucket gives the wrong wait time after a quarter of a second.',from:'self._tokens + (now - self._last) * self.refill_rate)',to:'self._tokens + int((now - self._last) * self.refill_rate))',region:['class TokenBucket','def _check'],catches:[7],
+   why:'<code>int()</code> rounds 2.5 new tokens down to 2. The last-check time still moves on, so the half token is gone for good. The notes call this "int token counts that leak fractional refill".'},
+  {title:'Bug 3: the wait can grow without limit.',intro:'This version ignores one of its settings.',from:'cap = min(max_delay, base_delay * (2 ** attempt))',to:'cap = base_delay * (2 ** attempt)',region:RG,catches:[3],
+   why:'Without <code>min(max_delay, …)</code>, the wait after attempt 3 can be up to 8 seconds even though <code>max_delay</code> is 4. With a 1-second base, attempt 12 could wait 2<sup>12</sup> = 4,096 seconds.'},
+  {title:'Bug 4: the server\'s Retry-After hint is ignored.',intro:'This version reads the hint, but uses it the wrong way.',from:'delay = max(delay, hint)',to:'delay = min(delay, hint)',region:RG,catches:[4,5],
+   why:'<code>min()</code> picks the smaller number, so a jitter of 0.0 beats a hint of 7.5 and the program retries at once. The hint must be a floor, so the code needs <code>max()</code>.'},
+  {title:'Bug 5: a plain bug in the caller\'s code gets retried.',intro:'This version retries errors it should let through.',from:'except retryable as exc:',to:'except Exception as exc:',region:RG,catches:[6],
+   why:'<code>except Exception</code> catches every error, including a <code>KeyError</code> from a typo. That call fails the same way every time, so retrying only wastes 4 more calls and 4 waits.'},
+  {title:'Bug 6: the jitter barely spreads the clients.',intro:'This version adds randomness, but too little.',from:'delay = rng() * cap  # full jitter: uniform in [0, cap]',to:'delay = cap * (0.9 + 0.2 * rng())  # +/- 10% jitter',region:RG,catches:[2,3],
+   why:'This wait is always between 90% and 110% of the cap, so 1,000 clients still come back inside a narrow window. It can also go above the cap. Full jitter picks anywhere from 0 to the cap.'}]);
+buildQuiz('quizbox','quiz-score',[
+  ['A bucket has capacity 10 and refill rate 2 per second. It is empty, and its last check was at time 0. At time 3, a request calls <code>try_acquire(5)</code>. What happens?',['False, because only 3 seconds passed','True, and 1 token is left','True, and 6 tokens are left','ValueError, because 5 is too many'],1,'Refill: min(10, 0 + 3 × 2) = 6 tokens. 6 is at least 5, so it spends 5 and returns True. 6 − 5 = 1 token is left.'],
+  ['base_delay is 1, max_delay is 30, and rng() always gives 0.5. Attempt 3 (counting from 0) has just failed. How long is the wait?',['1.5 seconds','4.0 seconds','8.0 seconds','0.5 seconds'],1,'cap = min(30, 1 × 2<sup>3</sup>) = 8. delay = 0.5 × 8 = 4.0 seconds.'],
+  ['With <code>max_attempts=5</code>, a function fails every time. How many times does retry call <code>sleep</code>?',['5','4','6','0'],1,'Sleeps happen only between attempts. 5 attempts have 4 gaps, and there is no sleep after the final failure.'],
+  ['The jitter picks 0.3 seconds, and the 429 carries <code>retry_after=7.5</code>. How long does the program wait?',['0.3 seconds','7.8 seconds','7.5 seconds','It does not wait'],2,'The hint is a floor: max(0.3, 7.5) = 7.5 seconds.'],
+  ['A request needs 1,200 tokens from a bucket with capacity 1,000. What should <code>try_acquire</code> do?',['Return False, so the caller retries later','Wait until 1,200 tokens are there','Raise ValueError at once','Take the 1,000 it has'],2,'The bucket can never hold more than 1,000 tokens, so no wait could ever satisfy it. Raising at once stops a loop of pointless retries.'],
+  ['Why does full jitter help when 1,000 clients get a 429 at the same moment?',['It makes each client wait longer in total','It spreads their retries over the whole range from 0 to the cap','It lets the server skip the rate limit','It stops clients from retrying at all'],1,'Without jitter, all 1,000 retry in the same instant and get refused together. A random wait between 0 and the cap spreads them out, as the thundering herd playground shows.']]);
+initPage();
+
+</script>
+</body>
+</html>

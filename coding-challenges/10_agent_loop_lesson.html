@@ -1,0 +1,1257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A Minimal Agent Loop with Tool Use</title>
+<style>
+
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:28px 24px 80px}
+  .text{max-width:830px}
+  .crumb{font-size:13px;color:#777;margin-bottom:6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:40px 0 10px}
+  h3.sub{font-size:17px;margin:24px 0 8px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  blockquote{margin:12px 0;padding:10px 16px;background:#f7f7fb;border-left:4px solid #9fa0e8;font-size:16px;line-height:1.6;font-style:italic}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .callout b{color:#8a5a00}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin-bottom:10px;line-height:1.9}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:14px;white-space:nowrap}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:18px;padding:14px 20px 4px;min-height:400px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work td.num{text-align:right}
+  .work pre{font-family:Menlo,Consolas,monospace;font-size:11.5px;background:#1e1e2e;color:#e4e4ef;padding:8px 10px;border-radius:6px;white-space:pre-wrap;margin:0 0 8px;line-height:1.45}
+  .work pre .tag{color:#ffb86c}.work pre .hl{background:#ff4f93;color:#fff}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45}
+  .hot,tr.hot td{background:#ffc9de !important;transition:background .4s}
+  .f.hot{border-color:#f48fb1}
+  .badge{display:inline-block;font-size:11px;font-weight:700;padding:0 6px;border-radius:3px;color:#fff}
+  .b-allow{background:#2e7d32}.b-deny{background:#c62828}.b-info{background:#5c6bc0}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:66px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  details.q{border:1px solid #e3e3ea;border-radius:6px;padding:10px 14px;margin:10px 0}
+  details.q summary{cursor:pointer;font-weight:600;font-size:15.5px;line-height:1.5}
+  details.q p{margin:8px 0 0}
+
+  /* interactive pieces */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.four{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:120px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:26px}
+  .flip .t{font-weight:700;font-size:16px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px}
+  .row label{flex:0 0 290px}
+  .row input[type=range]{flex:1}
+  .row .val{flex:0 0 100px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .qa{margin:6px 0}
+  .qa .qbtn{display:block;width:100%;text-align:left;font-size:15px;border-radius:8px;background:#faf9ff;border-color:#d7d3ee}
+  .qa .qbtn:before{content:"💬 "}
+  .qa .qans{display:none;margin:4px 0 10px 26px;padding:8px 12px;background:#eef0ff;border-radius:8px;font-size:15px;line-height:1.55}
+  .qa.on .qans{display:block;animation:fi .3s ease}
+  .qa.on .qbtn{border-color:#4f46e5}
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:9px 12px;margin:7px 0;font-size:15px}
+  .item .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .item .btns{flex:0 0 auto}
+  .item .btns button{margin-left:6px;font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{font-size:14px;color:#333;margin-top:6px;display:none}
+  .item.right .why,.item.wrong .why{display:block}
+  .score{font-weight:700;color:#3730a3}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane ul{margin:6px 0;padding-left:20px}
+  .kv{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0}
+  .pg-wrap{position:relative;margin:8px 0}
+  .pg-wrap input,.pg-over{font-family:Menlo,Consolas,monospace;font-size:15px;padding:10px 12px;border:1px solid #bbb;border-radius:6px;width:100%;box-sizing:border-box;white-space:pre;line-height:20px}
+  .pg-over{position:absolute;inset:0;pointer-events:none;border-color:transparent;overflow:hidden}
+  .pg-typed{color:transparent}.pg-g{color:#9aa0b8;font-style:italic}
+  .pg-log{white-space:pre;font-size:13px;font-family:Menlo,Consolas,monospace;background:#f7f7fb;border-radius:6px;padding:6px 10px;min-height:96px;margin-top:8px;line-height:1.6}
+  .chk{display:flex;align-items:center;gap:8px;font-size:14.5px;margin:5px 0}
+  .chk .tok{margin-left:auto;color:#666;font-variant-numeric:tabular-nums}
+  .meter{height:18px;background:#eee;border-radius:9px;overflow:hidden;margin:10px 0 4px;position:relative}
+  .meter i{display:block;height:100%;background:#7e57c2;transition:width .3s}
+  .meter.over i{background:#e53935}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  textarea.red{width:100%;box-sizing:border-box;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:10px;border:1px solid #bbb;border-radius:6px;min-height:150px}
+  pre.redout{font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:10px;background:#1e1e2e;color:#e4e4ef;border-radius:6px;min-height:150px;margin:0;white-space:pre-wrap}
+  pre.redout mark{background:#ff4f93;color:#fff;border-radius:3px;padding:0 2px}
+  .policy{font-size:13.5px;background:#f7f7fb;border-radius:8px;padding:8px 12px;margin-bottom:8px;line-height:1.6}
+  .call{font-family:Menlo,Consolas,monospace;font-size:13.5px}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 190px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .3s}
+  .bars .br .track i.grey{background:#bdbdbd}
+  .bars .br span:last-child{flex:0 0 100px;font-variant-numeric:tabular-nums;font-weight:600}
+  .steps{display:flex;gap:0;margin:10px 0}
+  .steps button{flex:1;border-radius:0;border-right:none;font-size:13.5px;padding:8px 4px}
+  .steps button:first-child{border-radius:6px 0 0 6px}.steps button:last-child{border-radius:0 6px 6px 0;border-right:1px solid #ccc}
+  .steps button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none}
+  .mcq.done .fb{display:block}
+  details.show-code{margin:10px 0}
+  details.show-code summary{cursor:pointer;color:#4f46e5;font-weight:600;font-size:15px}
+  .progress{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eee;padding:6px 0;margin:0 -24px 8px;padding-left:24px;font-size:13px;color:#555;display:flex;gap:14px;align-items:center}
+  .progress .pbar{flex:0 0 220px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .progress .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  /* ===== additions for the coding-challenge lessons ===== */
+  .stage2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;padding:14px 20px 4px}
+  .codecol .codehead{font-size:12px;color:#777;margin:0 0 4px}
+  pre.src{font-family:Menlo,Consolas,monospace;font-size:11.5px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;border-radius:6px;margin:0;padding:6px 0;max-height:440px;overflow:auto;white-space:pre-wrap}
+  pre.src .ln{display:block;padding:0 10px 0 36px;text-indent:-36px;transition:background .35s}
+  pre.src .ln .no{display:inline-block;text-indent:0;width:26px;text-align:right;margin-right:10px;color:#6c6c88;user-select:none}
+  pre.src .ln.hl{background:#ff4f93;color:#fff}
+  pre.src .ln.hl .no{color:#fff}
+  pre.src .ln.was{background:rgba(255,79,147,.18)}
+  .pic{position:relative;padding:12px 20px 6px;border-top:1px dashed #eee;margin-top:10px}
+  .pic .lab{font-size:12px;color:#666;margin:6px 0 4px;font-weight:600}
+  .cells{position:relative;display:inline-flex;margin:20px 0 28px}
+  .cell{display:inline-flex;flex-direction:column;align-items:center;width:22px;box-sizing:border-box;border:1px solid #d7d3ee;border-right:none;background:#faf9ff;font-family:Menlo,Consolas,monospace;transition:background .5s}
+  .cell:last-child{border-right:1px solid #d7d3ee}
+  .cell b{font-weight:600;font-size:13px;line-height:24px;height:24px;color:#222}
+  .cell b.ws{color:#a6a6c3}
+  .cell i{font-style:normal;font-size:9px;color:#888;line-height:12px;border-top:1px solid #eee;width:100%;text-align:center;background:#fff}
+  .cell.in{background:#e3defc}.cell.in2{background:#c9bff5}
+  .cell.hot{background:#ffc9de !important}
+  .cell.done{background:#e6f4ea}
+  .cell.miss{background:#ffebee}
+  .win{position:absolute;top:-6px;height:44px;border:2.5px solid #e91e63;border-radius:6px;box-sizing:border-box;pointer-events:none;background:rgba(233,30,99,.06)}
+  .win.old{border-color:#9c8fe0;border-style:dashed;background:none}
+  .win span{position:absolute;top:46px;left:0;font-size:10.5px;color:#e91e63;white-space:nowrap;font-weight:600}
+  .win.old span{color:#7a6fd0}
+  .win.under{top:auto;bottom:-14px;height:8px;border-width:0 2px 2px 2px;border-radius:0 0 4px 4px;background:none}
+  .mark{position:absolute;top:-16px;width:22px;text-align:center;font-size:10px;color:#e91e63;font-weight:700}
+  .chunks{display:flex;flex-wrap:wrap;gap:8px;min-height:40px;align-items:flex-start}
+  .chunk{display:inline-block;font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#f5f3ff;border:1px solid #9c8fe0;border-radius:6px;padding:4px 8px;white-space:pre}
+  .chunk small{display:block;font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:10.5px;color:#666}
+  .chunk.hot{background:#ffc9de;border-color:#e91e63}
+  .chunk.faded{opacity:.45}
+  .chunk.bad{background:#ffebee;border-color:#e53935}
+  .ws{color:#a6a6c3}
+  .enter{animation:enter .55s ease}
+  @keyframes enter{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+  .bufbox{display:flex;align-items:center;gap:10px;margin:6px 0;font-size:13px}
+  .bufbar{position:relative;flex:0 0 280px;height:16px;background:#eee;border-radius:8px;overflow:hidden}
+  .bufbar i{position:absolute;left:0;top:0;bottom:0;background:#7e57c2;border-radius:8px}
+  .bufbar i.over{background:#e53935}
+  .bufbar i.hot{background:#e91e63}
+  .frame{border:1px solid #d7d3ee;border-radius:8px;padding:6px 10px;margin:6px 0;background:#fcfcff;font-size:12.5px}
+  .frame.hot{border-color:#e91e63;box-shadow:0 0 0 2px #ffc9de}
+  .frame .fh{font-weight:700;font-size:12px;color:#3730a3;margin-bottom:4px}
+  .frame .fr{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:3px 0}
+  .frame .fr > em{font-style:normal;color:#666;font-size:11.5px;flex:0 0 92px}
+  .chip{display:inline-block;font-family:Menlo,Consolas,monospace;font-size:11.5px;background:#f5f3ff;border:1px solid #c9c1f0;border-radius:5px;padding:2px 6px;white-space:pre}
+  .chip small{font-family:-apple-system,Helvetica,Arial,sans-serif;color:#666;font-size:10px;margin-left:4px}
+  .chip.hot{background:#ffc9de;border-color:#e91e63}
+  .chip.done{opacity:.45}
+  .chip.ok{background:#e6f4ea;border-color:#43a047}
+  .runbox{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .runbox .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555;gap:8px;flex-wrap:wrap}
+  .runbox textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .runbox button{font-size:13px;padding:4px 12px}
+  .results{padding:10px 14px;background:#fafafa;border-top:1px solid #ddd;font-size:14px;line-height:1.55;min-height:30px}
+  .results .tr{padding:3px 0}
+  .results .tr.ok{color:#1b5e20}.results .tr.no{color:#b71c1c}
+  .results .tr span{color:#444}
+  .results .sum{font-weight:700;margin-bottom:4px}
+  .hintbox{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:8px 12px;margin:8px 0;font-size:15px;line-height:1.55;display:none}
+  .hintbox.on{display:block;animation:fi .3s ease}
+  .explain{display:none}
+  .explain.on{display:block;animation:fi .3s ease}
+  table.lines{border-collapse:collapse;width:100%;margin:8px 0}
+  table.lines td{border-bottom:1px solid #eee;padding:4px 8px;vertical-align:top;font-size:14px;line-height:1.5}
+  table.lines td:first-child{font-family:Menlo,Consolas,monospace;font-size:12px;white-space:pre;background:#1e1e2e;color:#e4e4ef;width:48%}
+  .bug{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:12px 0}
+  .bug h4{margin:0 0 4px;font-size:15.5px}
+  .bug pre.src .ln{cursor:pointer}
+  .bug pre.src .ln:hover{background:#3a3a55}
+  .bug pre.src .ln.picked-right{background:#2e7d32;color:#fff}
+  .bug pre.src .ln.picked-wrong{background:#c62828;color:#fff}
+  .bug .say{display:none}.bug .say.on{display:block}
+  .seg{white-space:pre-wrap;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.9;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:8px 10px;word-break:break-all}
+  .seg span{border-radius:3px;padding:1px 0}
+  .seg .c0{background:#e3defc}.seg .c1{background:#cdeffd}.seg .c2{background:#fde2c9}.seg .c3{background:#d7f5dc}
+  .seg .cut{display:inline-block;width:2px;height:16px;background:#e91e63;vertical-align:middle;margin:0 1px}
+  .checks div{font-size:14.5px;margin:3px 0}
+  .wrap footer select{font-size:13.5px;padding:5px 6px;border-radius:6px;border:1px solid #ccc;margin-left:4px}
+  .wrap footer .play{min-width:92px}
+  input.txt,textarea.txt{width:100%;box-sizing:border-box;font-family:Menlo,Consolas,monospace;font-size:14px;padding:8px 10px;border:1px solid #bbb;border-radius:6px;line-height:1.5}
+  .msg{font-family:Menlo,Consolas,monospace;font-size:11.5px;border-radius:6px;padding:4px 8px;margin:4px 0;white-space:pre-wrap;word-break:break-word;border:1px solid}
+  .msg b{font-family:-apple-system,Helvetica,Arial,sans-serif}
+  .msg.user{background:#e8f0fe;border-color:#90b4f5}
+  .msg.assistant{background:#f5f3ff;border-color:#9c8fe0}
+  .msg.tool{background:#e6f4ea;border-color:#81c784}
+  .msg.tool.err{background:#ffebee;border-color:#e57373}
+  .msg.hot{box-shadow:0 0 0 2px #e91e63}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="progress"><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI coding challenges · Challenge 10 (Medium)</div>
+  <h1 class="title">A Minimal Agent Loop with Tool Use</h1>
+  <p class="lede">An AI agent is a loop: ask the model what to do, do it, show the model the result, and repeat. You will build that loop with a pretend model, give it three safe tools, and watch it recover from mistakes and stop when it runs too long.</p>
+  <p class="source">Adapted from <a href="https://github.com/ombharatiya/AI-Engineer-Interview-Questions/blob/main/12-coding-challenges/10_agent_loop.py">Challenge 10: Minimal Agent Loop with Tool Use</a> in the AI Engineer Interview Questions repository. The problem, the interview notes, the reference solution and the tests all come from that file.</p>
+  <div class="toc"><a href="#why">1. Why it matters</a><a href="#problem">2. The problem</a><a href="#concepts">3. Concepts</a><a href="#algo">4. The algorithm</a><a href="#walk">5. Step by step</a><a href="#try">6. Try it</a><a href="#yourturn">7. Your turn</a><a href="#bugs">8. Spot the bug</a><a href="#cx">9. Complexity</a><a href="#follow">10. Follow-ups</a><a href="#quiz">11. Quiz</a></div>
+
+  <h2 id="why">1. Why it matters</h2>
+  <p>A <b>language model</b> (LLM) is a program that reads text and writes text. It cannot run code or read a database by itself. A <b>tool</b> is an ordinary function that the program around the model can run for it, such as a calculator or a fact lookup. An <b>agent</b> is that program: it lets the model ask for tools, runs them, and feeds the results back until the model gives an answer.</p>
+  <p>The interview notes say the whole agent loop is "model → action → execute → observe → repeat", and that planning and reflection are layers on top of this skeleton. Click each card for the four ideas this challenge tests.</p>
+  <div class="cards four" data-activity>
+    <div class="flip"><div class="front"><div class="icon">🔁</div><div class="t">The loop</div>Ask, act, observe, repeat.</div><div class="back">Each round, the model sees the full history and returns one action. Either it asks for a tool, or it gives the final answer and the loop ends.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🩹</div><div class="t">Errors are observations</div>A failing tool must not crash the loop.</div><div class="back">If the model asks for a tool that does not exist, or a tool raises an error, the error text goes back to the model as the tool's result. The model can then correct itself, which is how production agents recover.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🛡️</div><div class="t">A safe calculator</div>Never run text a model wrote.</div><div class="back"><code>eval()</code> runs any Python code, so a model, or a web page the model read, could make it delete files. The safe calculator reads the expression as a tree and computes only numbers and + − × ÷ ** %. It also works in floats, so a huge power fails at once.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">⏱️</div><div class="t">An iteration cap</div>Stop after N model calls.</div><div class="back">A model can get stuck asking for tools forever. Every model call costs tokens and money, so the loop stops after <code>max_iterations</code> calls and reports that it hit the limit.</div><span class="hint">click to flip</span></div>
+  </div>
+
+  <h2 id="problem">2. The problem in plain English</h2>
+  <p>The real model is replaced by a pretend one, so the tests always behave the same. The pretend model is any function <code>llm(history)</code>. It reads the <b>history</b>, a list of messages so far, and returns one <b>action</b>. An action is a Python <b>dictionary</b> (a set of named values), in one of two shapes:</p>
+  <div class="eq">{"tool": "calculator", "args": {"expression": "6 * 7"}} &nbsp;&nbsp;← please run this tool with these arguments<br>{"final": "42"} &nbsp;&nbsp;← I am done, and this is the answer</div>
+  <p>You write <code>run_agent(llm, tools, task, max_iterations=8)</code> and three tools. Each message in the history has a <b>role</b>, which says who wrote it:</p>
+  <table class="plain">
+    <tr><th>Role</th><th>Who writes it</th><th>Example from test 1</th></tr>
+    <tr><td><code>user</code></td><td>the person, once, at the start</td><td><code>"How many miles is (3+4)*2 km?"</code></td></tr>
+    <tr><td><code>assistant</code></td><td>the model, one per round</td><td><code>{"tool": "calculator", "args": {"expression": "(3 + 4) * 2"}}</code></td></tr>
+    <tr><td><code>tool</code></td><td>the loop, after running a tool</td><td><code>"14.0"</code></td></tr>
+  </table>
+  <p>Test 1 runs like this. The model asks the calculator for (3 + 4) × 2, and the loop answers "14.0". The model asks to convert 14.0 km to miles, and the loop answers "8.699196691322676". The model returns the final answer "That distance is about 8.70 miles." The history then holds 6 messages. The three tools are:</p>
+  <table class="plain">
+    <tr><th>Tool</th><th>What it does</th><th>Example</th></tr>
+    <tr><td><code>calculator(expression)</code></td><td>Safe arithmetic with + − * / ** % and brackets.</td><td><code>"(3 + 4) * 2"</code> → 14.0</td></tr>
+    <tr><td><code>convert(value, from_unit, to_unit)</code></td><td>Converts km, m, mi (length) and kg, lb (mass).</td><td><code>14.0, "km", "mi"</code> → 8.699196691322676</td></tr>
+    <tr><td><code>lookup(key)</code></td><td>Reads a small fact table.</td><td><code>"marathon_km"</code> → 42.195</td></tr>
+  </table>
+
+  <h2 id="concepts">3. The ideas you need, one at a time</h2>
+  <h3 class="sub">3.1 Errors become messages</h3>
+  <p>An <b>exception</b> is Python's way of saying "this went wrong", such as <code>KeyError</code> when a key is missing. Normally an exception stops the program. The loop catches it with <code>try</code> / <code>except</code> and writes it into the history as text instead. Pick a request below to see both sides.</p>
+  <div class="box" data-activity id="c-err">
+    <h4>What the loop does with a request</h4>
+    <div class="tabbar" id="er-tab"></div>
+    <div class="two"><div><div class="lab" style="font-size:13px;font-weight:600">Without try / except</div><div class="say bad" id="er-a"></div></div><div><div class="lab" style="font-size:13px;font-weight:600">What run_agent appends to the history</div><div id="er-b"></div></div></div>
+    <div class="say" id="er-say"></div>
+  </div>
+
+  <h3 class="sub">3.2 Parse trees</h3>
+  <p>To <b>parse</b> text means to read it and work out its structure without running it. Python's <code>ast</code> module parses an expression into a <b>parse tree</b>, also called an AST (abstract syntax tree). Each box in the tree is a <b>node</b>: a number (<code>Constant</code>), an operation on two values (<code>BinOp</code>), a sign in front of one value (<code>UnaryOp</code>), a name (<code>Name</code>), a function call (<code>Call</code>), and so on. The safe calculator accepts only the first three kinds. Type an expression and watch the tree change.</p>
+  <div class="box" data-activity id="c-tree">
+    <h4>Parse tree viewer</h4>
+    <input class="txt" id="tr-in" value="-(2 ** 3) % 5">
+    <div id="tr-pic" style="overflow-x:auto;margin-top:10px"></div>
+    <div class="say" id="tr-say"></div>
+  </div>
+  <p>Two Python rules show up in that tree. <code>**</code> is done before a minus sign in front of it, so <code>-2 ** 2</code> is −(2²) = −4.0. And <code>%</code> gives a result with the same sign as the number on its right: −8 % 5 = 2, because −8 = 5 × (−2) + 2.</p>
+
+  <h3 class="sub">3.3 Why the calculator uses floats</h3>
+  <p>Python has two kinds of number. An <b>int</b> is a whole number with no size limit. A <b>float</b> is a number with a decimal point, stored in a fixed amount of memory, so its largest value is about 1.8 × 10<sup>308</sup>. The notes warn that <code>9 ** 9 ** 9</code> with ints "builds a number with hundreds of millions of digits and hangs the worker". With floats it fails at once. Move the slider to raise 9 to a bigger and bigger power.</p>
+  <div class="box" data-activity id="c-pow">
+    <h4>9 to the power n</h4>
+    <div class="row"><label>n</label><input type="range" id="pw-n" min="1" max="400" value="300"><span class="val" id="pw-n-v"></span></div>
+    <div class="stats" style="grid-template-columns:repeat(2,1fr)"><div class="stat"><div class="v" id="pw-int"></div><div class="l">digits in the int 9 ** n</div></div><div class="stat" id="pw-fbox"><div class="v" id="pw-flt"></div><div class="l">the float 9.0 ** n</div></div></div>
+    <div class="say" id="pw-say"></div>
+  </div>
+
+  <h3 class="sub">3.4 Converting through a base unit</h3>
+  <p>Each unit has a <b>dimension</b> (length or mass) and a factor that turns it into the base unit: metres for length, kilograms for mass. To convert, multiply by the "from" factor to reach the base unit, then divide by the "to" factor. Units of different dimensions cannot be converted.</p>
+  <div class="box" data-activity id="c-conv">
+    <h4>Unit converter</h4>
+    <div class="row"><label>value</label><input type="number" class="txt" id="cv-v" value="14" style="flex:0 0 140px"><label style="flex:0 0 50px;text-align:right">from</label><select id="cv-f"></select><label style="flex:0 0 30px;text-align:right">to</label><select id="cv-t"></select></div>
+    <div class="eq" id="cv-eq"></div>
+  </div>
+
+  <h2 id="algo">4. The algorithm</h2>
+  <ol>
+    <li>Start the history with one message: <code>{"role": "user", "content": task}</code>.</li>
+    <li>Repeat at most <code>max_iterations</code> times:
+      <ol><li>Call <code>llm(history)</code> to get an action, and append it as an <code>assistant</code> message.</li>
+      <li>If the action has <code>"final"</code>, return its text with the history.</li>
+      <li>Otherwise read the tool name. If it is not a known tool, the observation is an error that lists the known tools.</li>
+      <li>If it is known, call the tool with the action's arguments. The observation is <code>repr</code> of the result, which is Python's text form of a value, such as <code>"14.0"</code>. If the tool raises an exception, the observation is <code>"Error: &lt;type&gt;: &lt;message&gt;"</code>.</li>
+      <li>Append the observation as a <code>tool</code> message.</li></ol></li>
+    <li>If the rounds run out, return no output with <code>stopped_at_limit = True</code>.</li>
+  </ol>
+  <p>The safe calculator parses the expression into a tree and walks it from the top. A number becomes a float. An allowed BinOp or UnaryOp works out its children first, then combines them. Any other node raises <code>ValueError("disallowed syntax: …")</code>.</p>
+
+  <h2 id="walk">5. Step by step</h2>
+  <p>Each illustration runs the reference solution on one of the challenge's own tests. On the left is the code, with the running line in pink. On the right is the arithmetic. Underneath, the loop diagram shows which step is happening, and the history shows every message as it is added.</p>
+  <h3 class="sub">5.1 A three-step task</h3>
+</div>
+<div id="w-loop"></div>
+<div class="text"><h3 class="sub">5.2 A mistake the model recovers from</h3><p>Test 3 works the same way with a different failure: <code>lookup("speed_of_sound")</code> raises a <code>KeyError</code>, the error goes back to the model, and the model asks for <code>marathon_km</code> instead.</p></div>
+<div id="w-err"></div>
+<div class="text"><h3 class="sub">5.3 Stopping a model that never finishes</h3></div>
+<div id="w-cap"></div>
+<div class="text"><h3 class="sub">5.4 Inside the safe calculator</h3><p>This illustration walks the parse tree for three inputs from the tests: the arithmetic <code>-(2 ** 3) % 5</code>, an attack that tries to run a command, and the power tower <code>9 ** 9 ** 9</code>.</p></div>
+<div id="w-calc"></div>
+
+<div class="text">
+  <h2 id="try">6. Try it</h2>
+  <h3 class="sub">6.1 You are the model</h3>
+  <p>Here you play the model, and the page runs the same loop as <code>run_agent</code> with the same three tools. Choose an action and press "Send this action". Try a misspelt tool, a missing fact, a unit that does not exist, or never answering at all.</p>
+  <div class="box" data-activity id="me">
+    <div class="row"><label>max_iterations</label><input type="range" id="me-max" min="1" max="8" value="4"><span class="val" id="me-max-v"></span></div>
+    <div class="row"><label>Task for this run</label><input class="txt" id="me-task" value="How many pounds is 3 kg plus the length of a marathon in miles?" style="flex:1"></div>
+    <div class="tabbar" id="me-kind"><button class="on" data-k="calculator">calculator</button><button data-k="convert">convert</button><button data-k="lookup">lookup</button><button data-k="other">another tool name</button><button data-k="final">final answer</button></div>
+    <div id="me-args"></div>
+    <p style="margin:8px 0"><button class="primary" id="me-send">Send this action</button> <button id="me-reset">Start a new run</button></p>
+    <div class="stats"><div class="stat"><div class="v" id="me-calls">0</div><div class="l">model calls used</div></div><div class="stat"><div class="v" id="me-msgs">1</div><div class="l">messages in the history</div></div><div class="stat"><div class="v" id="me-errs">0</div><div class="l">error observations</div></div><div class="stat"><div class="v" id="me-state">running</div><div class="l">state</div></div></div>
+    <div class="say" id="me-say">The history holds the task. Choose your first action.</div>
+    <div id="me-hist" style="margin-top:8px;max-height:340px;overflow:auto"></div>
+  </div>
+
+  <h3 class="sub">6.2 Attack the calculator</h3>
+  <p>Try to make the safe calculator do something other than arithmetic. Click an attack, or type your own. The page parses it the same way Python does and shows where the walk stops. For text that is not valid Python, the page's error message can differ slightly from Python's. The OverflowError text shown here is the one Python gives on a Mac. Other systems word the part in brackets differently.</p>
+  <div class="box" data-activity id="atk">
+    <div class="tabbar" id="atk-pre"></div>
+    <div class="row"><input class="txt" id="atk-in" value="__import__('os').system('rm -rf /')" style="flex:1"><button class="primary" id="atk-go">Calculate</button></div>
+    <div id="atk-pic" style="overflow-x:auto"></div>
+    <div class="say" id="atk-say"></div>
+    <div class="lab" style="font-size:13px;font-weight:600;margin-top:8px">Your attempts <span class="score" id="atk-score"></span></div>
+    <table class="plain" id="atk-log" style="font-size:13px"></table>
+  </div>
+
+  <h2 id="yourturn">7. Your turn</h2>
+  <p>Fill in <code>calculator</code>, <code>convert</code>, <code>lookup</code> and <code>run_agent</code>, then press "Run tests". The tests are the challenge file's own checks, split into 9 named tests, and they bring their own copy of <code>MockLLM</code>. If a test runs for more than 8 seconds, the page stops it, restarts Python and goes on with the next test.</p>
+  <div id="runner" data-rows="30" data-activity></div>
+  <p><button data-hint="h1">Show hint 1</button> <button data-hint="h2" disabled>Show hint 2</button> <button data-hint="h3" disabled>Show hint 3</button> <button id="sol-btn">Show solution</button></p>
+  <div class="hintbox" id="h1"><b>Hint 1.</b> In <code>calculator</code>, write an inner function <code>ev(node)</code>. Start with <code>ev(ast.parse(expression, mode="eval"))</code>. For <code>ast.Expression</code> return <code>ev(node.body)</code>. For a number constant return <code>float(node.value)</code>, but refuse <code>True</code> and <code>False</code>, which Python also counts as numbers.</div>
+  <div class="hintbox" id="h2"><b>Hint 2.</b> For <code>ast.BinOp</code>, look up <code>type(node.op)</code> in <code>_ALLOWED_BINOPS</code> and apply it to <code>ev(node.left)</code> and <code>ev(node.right)</code>. Anything that matches no rule ends with <code>raise ValueError(f"disallowed syntax: {type(node).__name__}")</code>.</div>
+  <div class="hintbox" id="h3"><b>Hint 3.</b> In <code>run_agent</code>, use <code>for _ in range(max_iterations):</code>. Put the tool call inside <code>try</code>, and in <code>except Exception as e</code> set the observation to <code>f"Error: {type(e).__name__}: {e}"</code>. Check <code>name not in tools</code> before the call, so the error can list <code>sorted(tools)</code>.</div>
+  <div class="explain" id="sol">
+    <p>Here is the reference solution from the challenge file, one part at a time. Press "Load into the editor" to run its tests.</p>
+    <table class="lines" id="sol-table"></table>
+    <p><button id="sol-load">Load into the editor</button></p>
+  </div>
+
+  <h2 id="bugs">8. Spot the bug <span class="score" id="bug-score"></span></h2>
+  <p>The interview notes list the usual mistakes: <code>eval()</code> on strings a model wrote, no iteration cap, swallowing tool errors instead of returning them to the model, and sharing one history list across runs. Each version below has one mistake. Click the wrong line, then run the tests on that version.</p>
+  <div id="buggame"></div>
+
+  <h2 id="cx">9. Complexity analysis</h2>
+  <p>Let <b>k</b> be the number of rounds the loop runs, at most <code>max_iterations</code>. <b>Time complexity</b> is how the work grows, and <b>space complexity</b> is how the memory grows.</p>
+  <ul>
+    <li><b>Model calls.</b> At most k calls, one per round. With the default <code>max_iterations = 8</code>, a stuck model costs at most 8 calls.</li>
+    <li><b>History size.</b> Each tool round adds 2 messages, so after k rounds the history holds 1 + 2k messages. Test 4 uses 3 rounds: 1 + 2 × 3 = 7 messages. The space is O(k).</li>
+    <li><b>Messages the model reads.</b> Round i sends the whole history, which then holds 1 + 2(i − 1) messages. In test 1 the model saw 1, then 3, then 5 messages. Over k rounds the total is 1 + 3 + 5 + … = k², so it grows with the square of k. For k = 8 that is 8 × 8 = 64 messages read. If each message were 200 tokens (an example value), that is 64 × 200 = 12,800 tokens of history. This is why the follow-ups add token budgets next to the iteration cap.</li>
+    <li><b>The calculator.</b> The walk visits each node once, so it is O(m) for a tree of m nodes. <code>-(2 ** 3) % 5</code> has 6 nodes below the Expression box. Working in floats keeps every step small: 9.0 ** 387420489.0 fails at once, while the int 9 ** 387,420,489 would have 387,420,489 × log₁₀ 9 ≈ 369,693,100 digits.</li>
+  </ul>
+
+  <h2 id="follow">10. Follow-up questions</h2>
+  <p>The interview notes list these follow-ups. Click each card for a plain explanation.</p>
+  <div class="cards" data-activity>
+    <div class="flip"><div class="front"><div class="icon">🔀</div><div class="t">Parallel tool calls</div>Several tools in one round.</div><div class="back">The model may ask for several tools at once. Each request gets a <b>call id</b>, and each result carries the same id, so every result can be matched to its request. The notes say this is how native tool-calling APIs pair them.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">💰</div><div class="t">Token and time budgets</div>More limits than a round count.</div><div class="back">A round count does not limit how long each round takes or how many tokens it uses. Add a limit on total tokens and on wall-clock time (real elapsed seconds), and stop when any limit is reached.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔄</div><div class="t">Stuck-loop detection</div>The same call again and again.</div><div class="back">If the model asks for the same tool with the same arguments several times in a row, it is stuck. Test 4's model asks for <code>1 + 1</code> each round. The loop can spot the repeat and stop early, or tell the model it is repeating itself.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">📋</div><div class="t">JSON Schema tool definitions</div>Check arguments before running.</div><div class="back"><b>JSON Schema</b> is a standard way to describe the shape of data, such as "value is a number, from_unit is one of km, m, mi". Validating the model's arguments against it before running the tool gives clear errors. The notes say MCP tools and function-calling APIs share this shape.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🙋</div><div class="t">Human approval gates</div>Ask a person first.</div><div class="back">A <b>side-effecting</b> tool changes something in the world, such as sending an email or deleting a file. For those tools, the loop pauses and asks a person to approve the call before running it.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">💾</div><div class="t">Resumable runs</div>Save the history.</div><div class="back">The history is the whole state of a run. Save it after every message, and a run that was interrupted can continue from the last saved message instead of starting over.</div><span class="hint">click to flip</span></div>
+  </div>
+
+  <h2 id="quiz">11. Quiz <span class="score" id="mcq-score"></span></h2>
+  <div id="mcq" data-activity></div>
+
+  <h2>Summary</h2>
+  <ul>
+    <li>The agent loop calls the model with the full history, records its action, runs the tool it asked for, records the result, and repeats until the model returns "final".</li>
+    <li>An unknown tool and a tool that raises are both turned into "Error: …" messages, so the model can read the error and try again.</li>
+    <li>The loop stops after <code>max_iterations</code> model calls and says so with <code>stopped_at_limit = True</code>.</li>
+    <li>The calculator parses the text into a tree and computes only number constants and the allowed operators. It never calls <code>eval()</code>, and it works in floats so huge powers fail at once.</li>
+    <li>Passing in <code>llm</code> and the tools as arguments lets the tests use a scripted model, with no network calls.</li>
+  </ul>
+</div>
+</div>
+<script id="harness" type="text/plain">
+import time as _time
+def _run_tests(user_code, start=0, post=None):
+    import json as _json
+    ns = {"__name__": "lesson"}
+    try:
+        exec(user_code, ns)
+    except Exception as e:
+        r = [{"name": "Your code loads", "ok": False, "why": f"Python could not run your code: {type(e).__name__}: {e}"}]
+        if post:
+            post(_json.dumps({"names": ["Your code loads"]}))
+            post(_json.dumps(r[0]))
+        return r
+
+    class MockLLM:
+        """Plays back a scripted list of actions; records every history it saw."""
+        def __init__(self, script):
+            self.script = list(script)
+            self.seen_histories = []
+        def __call__(self, history):
+            self.seen_histories.append([dict(m) for m in history])
+            if not self.script:
+                raise RuntimeError("MockLLM script exhausted")
+            return self.script.pop(0)
+
+    run_agent = lambda *a, **k: ns["run_agent"](*a, **k)
+    calculator = lambda *a, **k: ns["calculator"](*a, **k)
+
+    def t1():
+        llm = MockLLM([
+            {"tool": "calculator", "args": {"expression": "(3 + 4) * 2"}},
+            {"tool": "convert", "args": {"value": 14.0, "from_unit": "km", "to_unit": "mi"}},
+            {"final": "That distance is about 8.70 miles."},
+        ])
+        result = run_agent(llm, ns["TOOLS"], "How many miles is (3+4)*2 km?")
+        assert result.output == "That distance is about 8.70 miles.", f"the output was {result.output!r} instead of the final answer"
+        assert not result.stopped_at_limit, "stopped_at_limit is True although the model finished"
+        tool_msgs = [m for m in result.history if m["role"] == "tool"]
+        assert len(tool_msgs) >= 2, f"the history holds {len(tool_msgs)} tool messages instead of 2"
+        assert tool_msgs[0]["content"] == "14.0", f"the calculator observation was {tool_msgs[0]['content']!r} instead of '14.0'"
+        assert tool_msgs[1]["content"].startswith("8.699"), f"the convert observation was {tool_msgs[1]['content']!r}; it should start with 8.699"
+        assert any(m["role"] == "tool" for m in llm.seen_histories[1]), "the model's second call did not see the calculator result"
+    def t2():
+        llm = MockLLM([
+            {"tool": "calculater", "args": {"expression": "6 * 7"}},
+            {"tool": "calculator", "args": {"expression": "6 * 7"}},
+            {"final": "42"},
+        ])
+        result = run_agent(llm, ns["TOOLS"], "What is 6*7?")
+        assert result.output == "42", f"the output was {result.output!r} instead of '42'"
+        errors = [m for m in result.history if m["role"] == "tool" and m["content"].startswith("Error: unknown tool")]
+        assert len(errors) == 1, f"expected 1 observation starting 'Error: unknown tool', found {len(errors)}"
+        assert "calculator" in errors[0]["content"], "the error does not list the available tools"
+    def t3():
+        llm = MockLLM([
+            {"tool": "lookup", "args": {"key": "speed_of_sound"}},
+            {"tool": "lookup", "args": {"key": "marathon_km"}},
+            {"final": "42.195 km"},
+        ])
+        result = run_agent(llm, ns["TOOLS"], "How long is a marathon?")
+        assert result.output == "42.195 km", f"the output was {result.output!r} instead of '42.195 km'"
+        assert any("KeyError" in m["content"] for m in result.history if m["role"] == "tool"), "no tool observation mentions the KeyError, so the model never heard about the failure"
+    def t4():
+        llm = MockLLM([{"tool": "calculator", "args": {"expression": "1 + 1"}}] * 10)
+        result = run_agent(llm, ns["TOOLS"], "Loop forever", max_iterations=3)
+        assert result.stopped_at_limit and result.output is None, "the loop did not report stopping at the limit with output None"
+        n = sum(1 for m in result.history if m["role"] == "assistant")
+        assert n == 3, f"the model was called {n} times instead of 3"
+    def t5():
+        for evil in ("__import__('os').system('rm -rf /')", "open('x')", "[1]*9**9"):
+            try:
+                calculator(evil)
+            except (ValueError, SyntaxError):
+                continue
+            raise AssertionError(f"the calculator accepted {evil!r}; it should raise ValueError")
+    def t6():
+        r = calculator("-(2 ** 3) % 5")
+        assert r == 2.0, f"-(2 ** 3) % 5 gave {r!r} instead of 2.0"
+    def t7():
+        for bad in ("True + 1", "'a' * 3"):
+            try:
+                calculator(bad)
+            except ValueError:
+                continue
+            raise AssertionError(f"the calculator accepted {bad!r}; it should raise ValueError")
+    def t8():
+        t_start = _time.perf_counter()
+        try:
+            calculator("9 ** 9 ** 9")
+        except OverflowError:
+            pass
+        else:
+            raise AssertionError("9 ** 9 ** 9 did not raise OverflowError")
+        took = _time.perf_counter() - t_start
+        assert took < 1.0, f"9 ** 9 ** 9 took {took:.1f} seconds; it must fail in under 1 second"
+    def t9():
+        llm = MockLLM([{"tool": "calculator", "args": {"expression": "9 ** 9 ** 9"}}, {"final": "too large"}])
+        result = run_agent(llm, ns["TOOLS"], "Compute 9^9^9")
+        assert result.output == "too large", f"the output was {result.output!r} instead of 'too large'"
+        assert "OverflowError" in result.history[2]["content"], f"history[2] is {result.history[2]['content']!r}; it should report the OverflowError"
+    tests = [
+        ("Test 1: a three-step task: calculate, convert, answer", t1),
+        ("Test 2: a misspelt tool name is reported back, and the model recovers", t2),
+        ("Test 3: a tool that raises an error is reported back, and the model recovers", t3),
+        ("Test 4: the loop stops after max_iterations = 3 model calls", t4),
+        ("Test 5: the calculator refuses code such as __import__, open and lists", t5),
+        ("Test 6: the calculator gives -(2 ** 3) % 5 = 2.0", t6),
+        ("Test 7: the calculator refuses True + 1 and 'a' * 3", t7),
+        ("Test 8: 9 ** 9 ** 9 fails fast with OverflowError", t8),
+        ("Test 9: the overflow reaches the model as an observation", t9),
+    ]
+    if post:
+        post(_json.dumps({"names": [n for n, _ in tests]}))
+    out = []
+    for name, fn in tests[start:]:
+        try:
+            fn()
+            out.append({"name": name, "ok": True, "why": "passed"})
+        except AssertionError as e:
+            out.append({"name": name, "ok": False, "why": str(e) or "a check failed"})
+        except RecursionError:
+            out.append({"name": name, "ok": False, "why": "the function kept calling itself and never stopped (RecursionError)"})
+        except Exception as e:
+            if isinstance(e, KeyError) and e.args and e.args[0] in ("run_agent", "calculator", "TOOLS"):
+                msg = f"{e.args[0]} is not defined in your code"
+            else:
+                msg = f"the code stopped with an error: {type(e).__name__}: {e}"
+                if "NoneType" in str(e):
+                    msg += ". This usually means a function body is still empty, so it gives back None (nothing)."
+            out.append({"name": name, "ok": False, "why": msg})
+        if post:
+            post(_json.dumps(out[-1]))
+    return out
+</script>
+<script id="starter" type="text/plain">
+import ast
+import operator
+import time
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+
+# --------------------------------------------------------------------------- tools
+_ALLOWED_BINOPS: dict[type, Callable] = {
+    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+    ast.Div: operator.truediv, ast.Pow: operator.pow, ast.Mod: operator.mod,
+}
+_ALLOWED_UNARY: dict[type, Callable] = {ast.USub: operator.neg, ast.UAdd: operator.pos}
+
+
+def calculator(expression: str) -> float:
+    """Safely evaluate an arithmetic expression by walking its AST.
+    Allow only number constants (not True/False), + - * / ** % and unary - +.
+    Anything else raises ValueError("disallowed syntax: <node type>").
+    Work in floats, so 9 ** 9 ** 9 raises OverflowError at once.
+    Never use eval() or exec()."""
+    pass
+
+
+# unit -> (dimension, factor to base unit)
+_UNITS = {"m": ("length", 1.0), "km": ("length", 1000.0), "mi": ("length", 1609.344),
+          "kg": ("mass", 1.0), "lb": ("mass", 0.45359237)}
+
+
+def convert(value: float, from_unit: str, to_unit: str) -> float:
+    """Convert through the base unit: value * factor(from) / factor(to).
+    Unknown unit, or length to mass, raises ValueError."""
+    pass
+
+
+_FACTS = {"speed_of_light_kmps": 299792.458, "boiling_point_c": 100,
+          "marathon_km": 42.195}
+
+
+def lookup(key: str) -> Any:
+    """Return _FACTS[key]. A missing key raises KeyError naming the known keys."""
+    pass
+
+
+TOOLS: dict[str, Callable] = {"calculator": calculator, "convert": convert, "lookup": lookup}
+
+
+# --------------------------------------------------------------------------- loop
+@dataclass
+class AgentResult:
+    output: str | None
+    history: list[dict]
+    stopped_at_limit: bool = False
+
+
+def run_agent(llm: Callable[[list[dict]], dict], tools: dict[str, Callable],
+              task: str, max_iterations: int = 8) -> AgentResult:
+    """history starts as [{"role": "user", "content": task}].
+    Each model action is appended as {"role": "assistant", "content": action}.
+    {"final": text} ends the run. {"tool": name, "args": {...}} runs the tool,
+    and repr(result), or an "Error: ..." string, is appended as
+    {"role": "tool", "content": observation}. An unknown tool gives an
+    observation starting "Error: unknown tool" that lists the tools.
+    After max_iterations model calls, return output=None, stopped_at_limit=True."""
+    pass
+</script>
+<script id="solution" type="text/plain">
+import ast
+import operator
+import time
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+
+# --------------------------------------------------------------------------- tools
+
+_ALLOWED_BINOPS: dict[type, Callable] = {
+    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+    ast.Div: operator.truediv, ast.Pow: operator.pow, ast.Mod: operator.mod,
+}
+_ALLOWED_UNARY: dict[type, Callable] = {ast.USub: operator.neg, ast.UAdd: operator.pos}
+
+
+def calculator(expression: str) -> float:
+    """Safely evaluate an arithmetic expression by walking its AST."""
+    def ev(node: ast.AST) -> float:
+        if isinstance(node, ast.Expression):
+            return ev(node.body)
+        if (isinstance(node, ast.Constant) and isinstance(node.value, (int, float))
+                and not isinstance(node.value, bool)):
+            # floats, not ints: 9**9**9 raises OverflowError at once instead
+            # of spending minutes building a giant integer
+            return float(node.value)
+        if isinstance(node, ast.BinOp) and type(node.op) in _ALLOWED_BINOPS:
+            return _ALLOWED_BINOPS[type(node.op)](ev(node.left), ev(node.right))
+        if isinstance(node, ast.UnaryOp) and type(node.op) in _ALLOWED_UNARY:
+            return _ALLOWED_UNARY[type(node.op)](ev(node.operand))
+        raise ValueError(f"disallowed syntax: {type(node).__name__}")
+    return float(ev(ast.parse(expression, mode="eval")))
+
+
+# unit -> (dimension, factor to base unit)
+_UNITS = {"m": ("length", 1.0), "km": ("length", 1000.0), "mi": ("length", 1609.344),
+          "kg": ("mass", 1.0), "lb": ("mass", 0.45359237)}
+
+
+def convert(value: float, from_unit: str, to_unit: str) -> float:
+    if from_unit not in _UNITS or to_unit not in _UNITS:
+        raise ValueError(f"unknown unit; supported: {sorted(_UNITS)}")
+    (dim_f, f), (dim_t, t) = _UNITS[from_unit], _UNITS[to_unit]
+    if dim_f != dim_t:
+        raise ValueError(f"cannot convert {dim_f} to {dim_t}")
+    return value * f / t
+
+
+_FACTS = {"speed_of_light_kmps": 299792.458, "boiling_point_c": 100,
+          "marathon_km": 42.195}
+
+
+def lookup(key: str) -> Any:
+    if key not in _FACTS:
+        raise KeyError(f"no fact for {key!r}; known keys: {sorted(_FACTS)}")
+    return _FACTS[key]
+
+
+TOOLS: dict[str, Callable] = {"calculator": calculator, "convert": convert, "lookup": lookup}
+
+
+# --------------------------------------------------------------------------- loop
+
+@dataclass
+class AgentResult:
+    output: str | None
+    history: list[dict]
+    stopped_at_limit: bool = False
+
+
+class MockLLM:
+    """Plays back a scripted list of actions; records every history it saw."""
+
+    def __init__(self, script: list[dict]):
+        self.script = list(script)
+        self.seen_histories: list[list[dict]] = []
+
+    def __call__(self, history: list[dict]) -> dict:
+        self.seen_histories.append([dict(m) for m in history])
+        if not self.script:
+            raise RuntimeError("MockLLM script exhausted")
+        return self.script.pop(0)
+
+
+def run_agent(llm: Callable[[list[dict]], dict], tools: dict[str, Callable],
+              task: str, max_iterations: int = 8) -> AgentResult:
+    history: list[dict] = [{"role": "user", "content": task}]
+    for _ in range(max_iterations):
+        action = llm(history)
+        history.append({"role": "assistant", "content": action})
+
+        if "final" in action:
+            return AgentResult(output=action["final"], history=history)
+
+        name = action.get("tool")
+        if name not in tools:
+            observation = f"Error: unknown tool {name!r}. Available tools: {sorted(tools)}"
+        else:
+            try:
+                observation = repr(tools[name](**action.get("args", {})))
+            except Exception as e:  # tool failure is an observation, not a crash
+                observation = f"Error: {type(e).__name__}: {e}"
+        history.append({"role": "tool", "content": observation})
+
+    return AgentResult(output=None, history=history, stopped_at_limit=True)
+
+
+</script>
+<script>
+const VARIANTS={"B1": "import ast\nimport operator\nimport time\nfrom dataclasses import dataclass, field\nfrom typing import Any, Callable\n\n\n# --------------------------------------------------------------------------- tools\n\n_ALLOWED_BINOPS: dict[type, Callable] = {\n    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,\n    ast.Div: operator.truediv, ast.Pow: operator.pow, ast.Mod: operator.mod,\n}\n_ALLOWED_UNARY: dict[type, Callable] = {ast.USub: operator.neg, ast.UAdd: operator.pos}\n\n\ndef calculator(expression: str) -> float:\n    \"\"\"Safely evaluate an arithmetic expression by walking its AST.\"\"\"\n    def ev(node: ast.AST) -> float:\n        if isinstance(node, ast.Expression):\n            return ev(node.body)\n        if (isinstance(node, ast.Constant) and isinstance(node.value, (int, float))\n                and not isinstance(node.value, bool)):\n            # floats, not ints: 9**9**9 raises OverflowError at once instead\n            # of spending minutes building a giant integer\n            return float(node.value)\n        if isinstance(node, ast.BinOp) and type(node.op) in _ALLOWED_BINOPS:\n            return _ALLOWED_BINOPS[type(node.op)](ev(node.left), ev(node.right))\n        if isinstance(node, ast.UnaryOp) and type(node.op) in _ALLOWED_UNARY:\n            return _ALLOWED_UNARY[type(node.op)](ev(node.operand))\n        raise ValueError(f\"disallowed syntax: {type(node).__name__}\")\n    return float(eval(expression, {\"__builtins__\": {}}))\n\n\n# unit -> (dimension, factor to base unit)\n_UNITS = {\"m\": (\"length\", 1.0), \"km\": (\"length\", 1000.0), \"mi\": (\"length\", 1609.344),\n          \"kg\": (\"mass\", 1.0), \"lb\": (\"mass\", 0.45359237)}\n\n\ndef convert(value: float, from_unit: str, to_unit: str) -> float:\n    if from_unit not in _UNITS or to_unit not in _UNITS:\n        raise ValueError(f\"unknown unit; supported: {sorted(_UNITS)}\")\n    (dim_f, f), (dim_t, t) = _UNITS[from_unit], _UNITS[to_unit]\n    if dim_f != dim_t:\n        raise ValueError(f\"cannot convert {dim_f} to {dim_t}\")\n    return value * f / t\n\n\n_FACTS = {\"speed_of_light_kmps\": 299792.458, \"boiling_point_c\": 100,\n          \"marathon_km\": 42.195}\n\n\ndef lookup(key: str) -> Any:\n    if key not in _FACTS:\n        raise KeyError(f\"no fact for {key!r}; known keys: {sorted(_FACTS)}\")\n    return _FACTS[key]\n\n\nTOOLS: dict[str, Callable] = {\"calculator\": calculator, \"convert\": convert, \"lookup\": lookup}\n\n\n# --------------------------------------------------------------------------- loop\n\n@dataclass\nclass AgentResult:\n    output: str | None\n    history: list[dict]\n    stopped_at_limit: bool = False\n\n\nclass MockLLM:\n    \"\"\"Plays back a scripted list of actions; records every history it saw.\"\"\"\n\n    def __init__(self, script: list[dict]):\n        self.script = list(script)\n        self.seen_histories: list[list[dict]] = []\n\n    def __call__(self, history: list[dict]) -> dict:\n        self.seen_histories.append([dict(m) for m in history])\n        if not self.script:\n            raise RuntimeError(\"MockLLM script exhausted\")\n        return self.script.pop(0)\n\n\ndef run_agent(llm: Callable[[list[dict]], dict], tools: dict[str, Callable],\n              task: str, max_iterations: int = 8) -> AgentResult:\n    history: list[dict] = [{\"role\": \"user\", \"content\": task}]\n    for _ in range(max_iterations):\n        action = llm(history)\n        history.append({\"role\": \"assistant\", \"content\": action})\n\n        if \"final\" in action:\n            return AgentResult(output=action[\"final\"], history=history)\n\n        name = action.get(\"tool\")\n        if name not in tools:\n            observation = f\"Error: unknown tool {name!r}. Available tools: {sorted(tools)}\"\n        else:\n            try:\n                observation = repr(tools[name](**action.get(\"args\", {})))\n            except Exception as e:  # tool failure is an observation, not a crash\n                observation = f\"Error: {type(e).__name__}: {e}\"\n        history.append({\"role\": \"tool\", \"content\": observation})\n\n    return AgentResult(output=None, history=history, stopped_at_limit=True)\n\n\n", "B2": "import ast\nimport operator\nimport time\nfrom dataclasses import dataclass, field\nfrom typing import Any, Callable\n\n\n# --------------------------------------------------------------------------- tools\n\n_ALLOWED_BINOPS: dict[type, Callable] = {\n    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,\n    ast.Div: operator.truediv, ast.Pow: operator.pow, ast.Mod: operator.mod,\n}\n_ALLOWED_UNARY: dict[type, Callable] = {ast.USub: operator.neg, ast.UAdd: operator.pos}\n\n\ndef calculator(expression: str) -> float:\n    \"\"\"Safely evaluate an arithmetic expression by walking its AST.\"\"\"\n    def ev(node: ast.AST) -> float:\n        if isinstance(node, ast.Expression):\n            return ev(node.body)\n        if (isinstance(node, ast.Constant) and isinstance(node.value, (int, float))\n                and not isinstance(node.value, bool)):\n            # floats, not ints: 9**9**9 raises OverflowError at once instead\n            # of spending minutes building a giant integer\n            return float(node.value)\n        if isinstance(node, ast.BinOp) and type(node.op) in _ALLOWED_BINOPS:\n            return _ALLOWED_BINOPS[type(node.op)](ev(node.left), ev(node.right))\n        if isinstance(node, ast.UnaryOp) and type(node.op) in _ALLOWED_UNARY:\n            return _ALLOWED_UNARY[type(node.op)](ev(node.operand))\n        raise ValueError(f\"disallowed syntax: {type(node).__name__}\")\n    return float(ev(ast.parse(expression, mode=\"eval\")))\n\n\n# unit -> (dimension, factor to base unit)\n_UNITS = {\"m\": (\"length\", 1.0), \"km\": (\"length\", 1000.0), \"mi\": (\"length\", 1609.344),\n          \"kg\": (\"mass\", 1.0), \"lb\": (\"mass\", 0.45359237)}\n\n\ndef convert(value: float, from_unit: str, to_unit: str) -> float:\n    if from_unit not in _UNITS or to_unit not in _UNITS:\n        raise ValueError(f\"unknown unit; supported: {sorted(_UNITS)}\")\n    (dim_f, f), (dim_t, t) = _UNITS[from_unit], _UNITS[to_unit]\n    if dim_f != dim_t:\n        raise ValueError(f\"cannot convert {dim_f} to {dim_t}\")\n    return value * f / t\n\n\n_FACTS = {\"speed_of_light_kmps\": 299792.458, \"boiling_point_c\": 100,\n          \"marathon_km\": 42.195}\n\n\ndef lookup(key: str) -> Any:\n    if key not in _FACTS:\n        raise KeyError(f\"no fact for {key!r}; known keys: {sorted(_FACTS)}\")\n    return _FACTS[key]\n\n\nTOOLS: dict[str, Callable] = {\"calculator\": calculator, \"convert\": convert, \"lookup\": lookup}\n\n\n# --------------------------------------------------------------------------- loop\n\n@dataclass\nclass AgentResult:\n    output: str | None\n    history: list[dict]\n    stopped_at_limit: bool = False\n\n\nclass MockLLM:\n    \"\"\"Plays back a scripted list of actions; records every history it saw.\"\"\"\n\n    def __init__(self, script: list[dict]):\n        self.script = list(script)\n        self.seen_histories: list[list[dict]] = []\n\n    def __call__(self, history: list[dict]) -> dict:\n        self.seen_histories.append([dict(m) for m in history])\n        if not self.script:\n            raise RuntimeError(\"MockLLM script exhausted\")\n        return self.script.pop(0)\n\n\ndef run_agent(llm: Callable[[list[dict]], dict], tools: dict[str, Callable],\n              task: str, max_iterations: int = 8) -> AgentResult:\n    history: list[dict] = [{\"role\": \"user\", \"content\": task}]\n    while True:\n        action = llm(history)\n        history.append({\"role\": \"assistant\", \"content\": action})\n\n        if \"final\" in action:\n            return AgentResult(output=action[\"final\"], history=history)\n\n        name = action.get(\"tool\")\n        if name not in tools:\n            observation = f\"Error: unknown tool {name!r}. Available tools: {sorted(tools)}\"\n        else:\n            try:\n                observation = repr(tools[name](**action.get(\"args\", {})))\n            except Exception as e:  # tool failure is an observation, not a crash\n                observation = f\"Error: {type(e).__name__}: {e}\"\n        history.append({\"role\": \"tool\", \"content\": observation})\n\n    return AgentResult(output=None, history=history, stopped_at_limit=True)\n\n\n", "B3": "import ast\nimport operator\nimport time\nfrom dataclasses import dataclass, field\nfrom typing import Any, Callable\n\n\n# --------------------------------------------------------------------------- tools\n\n_ALLOWED_BINOPS: dict[type, Callable] = {\n    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,\n    ast.Div: operator.truediv, ast.Pow: operator.pow, ast.Mod: operator.mod,\n}\n_ALLOWED_UNARY: dict[type, Callable] = {ast.USub: operator.neg, ast.UAdd: operator.pos}\n\n\ndef calculator(expression: str) -> float:\n    \"\"\"Safely evaluate an arithmetic expression by walking its AST.\"\"\"\n    def ev(node: ast.AST) -> float:\n        if isinstance(node, ast.Expression):\n            return ev(node.body)\n        if (isinstance(node, ast.Constant) and isinstance(node.value, (int, float))\n                and not isinstance(node.value, bool)):\n            # floats, not ints: 9**9**9 raises OverflowError at once instead\n            # of spending minutes building a giant integer\n            return float(node.value)\n        if isinstance(node, ast.BinOp) and type(node.op) in _ALLOWED_BINOPS:\n            return _ALLOWED_BINOPS[type(node.op)](ev(node.left), ev(node.right))\n        if isinstance(node, ast.UnaryOp) and type(node.op) in _ALLOWED_UNARY:\n            return _ALLOWED_UNARY[type(node.op)](ev(node.operand))\n        raise ValueError(f\"disallowed syntax: {type(node).__name__}\")\n    return float(ev(ast.parse(expression, mode=\"eval\")))\n\n\n# unit -> (dimension, factor to base unit)\n_UNITS = {\"m\": (\"length\", 1.0), \"km\": (\"length\", 1000.0), \"mi\": (\"length\", 1609.344),\n          \"kg\": (\"mass\", 1.0), \"lb\": (\"mass\", 0.45359237)}\n\n\ndef convert(value: float, from_unit: str, to_unit: str) -> float:\n    if from_unit not in _UNITS or to_unit not in _UNITS:\n        raise ValueError(f\"unknown unit; supported: {sorted(_UNITS)}\")\n    (dim_f, f), (dim_t, t) = _UNITS[from_unit], _UNITS[to_unit]\n    if dim_f != dim_t:\n        raise ValueError(f\"cannot convert {dim_f} to {dim_t}\")\n    return value * f / t\n\n\n_FACTS = {\"speed_of_light_kmps\": 299792.458, \"boiling_point_c\": 100,\n          \"marathon_km\": 42.195}\n\n\ndef lookup(key: str) -> Any:\n    if key not in _FACTS:\n        raise KeyError(f\"no fact for {key!r}; known keys: {sorted(_FACTS)}\")\n    return _FACTS[key]\n\n\nTOOLS: dict[str, Callable] = {\"calculator\": calculator, \"convert\": convert, \"lookup\": lookup}\n\n\n# --------------------------------------------------------------------------- loop\n\n@dataclass\nclass AgentResult:\n    output: str | None\n    history: list[dict]\n    stopped_at_limit: bool = False\n\n\nclass MockLLM:\n    \"\"\"Plays back a scripted list of actions; records every history it saw.\"\"\"\n\n    def __init__(self, script: list[dict]):\n        self.script = list(script)\n        self.seen_histories: list[list[dict]] = []\n\n    def __call__(self, history: list[dict]) -> dict:\n        self.seen_histories.append([dict(m) for m in history])\n        if not self.script:\n            raise RuntimeError(\"MockLLM script exhausted\")\n        return self.script.pop(0)\n\n\ndef run_agent(llm: Callable[[list[dict]], dict], tools: dict[str, Callable],\n              task: str, max_iterations: int = 8) -> AgentResult:\n    history: list[dict] = [{\"role\": \"user\", \"content\": task}]\n    for _ in range(max_iterations):\n        action = llm(history)\n        history.append({\"role\": \"assistant\", \"content\": action})\n\n        if \"final\" in action:\n            return AgentResult(output=action[\"final\"], history=history)\n\n        name = action.get(\"tool\")\n        if name not in tools:\n            observation = f\"Error: unknown tool {name!r}. Available tools: {sorted(tools)}\"\n        else:\n            try:\n                observation = repr(tools[name](**action.get(\"args\", {})))\n            except Exception as e:  # tool failure is an observation, not a crash\n                observation = \"None\"\n        history.append({\"role\": \"tool\", \"content\": observation})\n\n    return AgentResult(output=None, history=history, stopped_at_limit=True)\n\n\n", "B4": "import ast\nimport operator\nimport time\nfrom dataclasses import dataclass, field\nfrom typing import Any, Callable\n\n\n# --------------------------------------------------------------------------- tools\n\n_ALLOWED_BINOPS: dict[type, Callable] = {\n    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,\n    ast.Div: operator.truediv, ast.Pow: operator.pow, ast.Mod: operator.mod,\n}\n_ALLOWED_UNARY: dict[type, Callable] = {ast.USub: operator.neg, ast.UAdd: operator.pos}\n\n\ndef calculator(expression: str) -> float:\n    \"\"\"Safely evaluate an arithmetic expression by walking its AST.\"\"\"\n    def ev(node: ast.AST) -> float:\n        if isinstance(node, ast.Expression):\n            return ev(node.body)\n        if (isinstance(node, ast.Constant) and isinstance(node.value, (int, float))\n                and not isinstance(node.value, bool)):\n            # floats, not ints: 9**9**9 raises OverflowError at once instead\n            # of spending minutes building a giant integer\n            return float(node.value)\n        if isinstance(node, ast.BinOp) and type(node.op) in _ALLOWED_BINOPS:\n            return _ALLOWED_BINOPS[type(node.op)](ev(node.left), ev(node.right))\n        if isinstance(node, ast.UnaryOp) and type(node.op) in _ALLOWED_UNARY:\n            return _ALLOWED_UNARY[type(node.op)](ev(node.operand))\n        raise ValueError(f\"disallowed syntax: {type(node).__name__}\")\n    return float(ev(ast.parse(expression, mode=\"eval\")))\n\n\n# unit -> (dimension, factor to base unit)\n_UNITS = {\"m\": (\"length\", 1.0), \"km\": (\"length\", 1000.0), \"mi\": (\"length\", 1609.344),\n          \"kg\": (\"mass\", 1.0), \"lb\": (\"mass\", 0.45359237)}\n\n\ndef convert(value: float, from_unit: str, to_unit: str) -> float:\n    if from_unit not in _UNITS or to_unit not in _UNITS:\n        raise ValueError(f\"unknown unit; supported: {sorted(_UNITS)}\")\n    (dim_f, f), (dim_t, t) = _UNITS[from_unit], _UNITS[to_unit]\n    if dim_f != dim_t:\n        raise ValueError(f\"cannot convert {dim_f} to {dim_t}\")\n    return value * f / t\n\n\n_FACTS = {\"speed_of_light_kmps\": 299792.458, \"boiling_point_c\": 100,\n          \"marathon_km\": 42.195}\n\n\ndef lookup(key: str) -> Any:\n    if key not in _FACTS:\n        raise KeyError(f\"no fact for {key!r}; known keys: {sorted(_FACTS)}\")\n    return _FACTS[key]\n\n\nTOOLS: dict[str, Callable] = {\"calculator\": calculator, \"convert\": convert, \"lookup\": lookup}\n\n\n# --------------------------------------------------------------------------- loop\n\n@dataclass\nclass AgentResult:\n    output: str | None\n    history: list[dict]\n    stopped_at_limit: bool = False\n\n\nclass MockLLM:\n    \"\"\"Plays back a scripted list of actions; records every history it saw.\"\"\"\n\n    def __init__(self, script: list[dict]):\n        self.script = list(script)\n        self.seen_histories: list[list[dict]] = []\n\n    def __call__(self, history: list[dict]) -> dict:\n        self.seen_histories.append([dict(m) for m in history])\n        if not self.script:\n            raise RuntimeError(\"MockLLM script exhausted\")\n        return self.script.pop(0)\n\n\ndef run_agent(llm: Callable[[list[dict]], dict], tools: dict[str, Callable],\n              task: str, max_iterations: int = 8) -> AgentResult:\n    history: list[dict] = [{\"role\": \"user\", \"content\": task}]\n    for _ in range(max_iterations):\n        action = llm(history)\n        history.append({\"role\": \"assistant\", \"content\": action})\n\n        if \"final\" in action:\n            return AgentResult(output=action[\"final\"], history=history)\n\n        name = action.get(\"tool\")\n        try:\n            observation = repr(tools[name](**action.get(\"args\", {})))\n        except Exception as e:  # tool failure is an observation, not a crash\n            observation = f\"Error: {type(e).__name__}: {e}\"\n        history.append({\"role\": \"tool\", \"content\": observation})\n\n    return AgentResult(output=None, history=history, stopped_at_limit=True)\n\n\n", "B5": "import ast\nimport operator\nimport time\nfrom dataclasses import dataclass, field\nfrom typing import Any, Callable\n\n\n# --------------------------------------------------------------------------- tools\n\n_ALLOWED_BINOPS: dict[type, Callable] = {\n    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,\n    ast.Div: operator.truediv, ast.Pow: operator.pow, ast.Mod: operator.mod,\n}\n_ALLOWED_UNARY: dict[type, Callable] = {ast.USub: operator.neg, ast.UAdd: operator.pos}\n\n\ndef calculator(expression: str) -> float:\n    \"\"\"Safely evaluate an arithmetic expression by walking its AST.\"\"\"\n    def ev(node: ast.AST) -> float:\n        if isinstance(node, ast.Expression):\n            return ev(node.body)\n        if (isinstance(node, ast.Constant) and isinstance(node.value, (int, float))\n                and not isinstance(node.value, bool)):\n            # floats, not ints: 9**9**9 raises OverflowError at once instead\n            # of spending minutes building a giant integer\n            return float(node.value)\n        if isinstance(node, ast.BinOp) and type(node.op) in _ALLOWED_BINOPS:\n            return _ALLOWED_BINOPS[type(node.op)](ev(node.left), ev(node.right))\n        if isinstance(node, ast.UnaryOp) and type(node.op) in _ALLOWED_UNARY:\n            return _ALLOWED_UNARY[type(node.op)](ev(node.operand))\n        raise ValueError(f\"disallowed syntax: {type(node).__name__}\")\n    return float(ev(ast.parse(expression, mode=\"eval\")))\n\n\n# unit -> (dimension, factor to base unit)\n_UNITS = {\"m\": (\"length\", 1.0), \"km\": (\"length\", 1000.0), \"mi\": (\"length\", 1609.344),\n          \"kg\": (\"mass\", 1.0), \"lb\": (\"mass\", 0.45359237)}\n\n\ndef convert(value: float, from_unit: str, to_unit: str) -> float:\n    if from_unit not in _UNITS or to_unit not in _UNITS:\n        raise ValueError(f\"unknown unit; supported: {sorted(_UNITS)}\")\n    (dim_f, f), (dim_t, t) = _UNITS[from_unit], _UNITS[to_unit]\n    if dim_f != dim_t:\n        raise ValueError(f\"cannot convert {dim_f} to {dim_t}\")\n    return value * f / t\n\n\n_FACTS = {\"speed_of_light_kmps\": 299792.458, \"boiling_point_c\": 100,\n          \"marathon_km\": 42.195}\n\n\ndef lookup(key: str) -> Any:\n    if key not in _FACTS:\n        raise KeyError(f\"no fact for {key!r}; known keys: {sorted(_FACTS)}\")\n    return _FACTS[key]\n\n\nTOOLS: dict[str, Callable] = {\"calculator\": calculator, \"convert\": convert, \"lookup\": lookup}\n\n\n# --------------------------------------------------------------------------- loop\n\n@dataclass\nclass AgentResult:\n    output: str | None\n    history: list[dict]\n    stopped_at_limit: bool = False\n\n\nclass MockLLM:\n    \"\"\"Plays back a scripted list of actions; records every history it saw.\"\"\"\n\n    def __init__(self, script: list[dict]):\n        self.script = list(script)\n        self.seen_histories: list[list[dict]] = []\n\n    def __call__(self, history: list[dict]) -> dict:\n        self.seen_histories.append([dict(m) for m in history])\n        if not self.script:\n            raise RuntimeError(\"MockLLM script exhausted\")\n        return self.script.pop(0)\n\n\ndef run_agent(llm: Callable[[list[dict]], dict], tools: dict[str, Callable],\n              task: str, max_iterations: int = 8, history: list[dict] = []) -> AgentResult:\n    history.append({\"role\": \"user\", \"content\": task})\n    for _ in range(max_iterations):\n        action = llm(history)\n        history.append({\"role\": \"assistant\", \"content\": action})\n\n        if \"final\" in action:\n            return AgentResult(output=action[\"final\"], history=history)\n\n        name = action.get(\"tool\")\n        if name not in tools:\n            observation = f\"Error: unknown tool {name!r}. Available tools: {sorted(tools)}\"\n        else:\n            try:\n                observation = repr(tools[name](**action.get(\"args\", {})))\n            except Exception as e:  # tool failure is an observation, not a crash\n                observation = f\"Error: {type(e).__name__}: {e}\"\n        history.append({\"role\": \"tool\", \"content\": observation})\n\n    return AgentResult(output=None, history=history, stopped_at_limit=True)\n\n\n"};
+/* ================= shared helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const fmt=n=>Number(n).toLocaleString('en-US');
+// show a string with visible spaces and newlines
+function vis(s){return esc(s).replace(/ /g,'<span class="ws">·</span>').replace(/\n/g,'<span class="ws">↵</span>')}
+function q(s){return '"'+vis(s)+'"'}
+
+/* FLIP: elements with data-k glide from where they were on the last slide.
+   data-from="key" makes a new element fly out of an element of the last slide.
+   Elements with class "grow" also animate their width. */
+function flipRender(box,html){
+  const prev={};
+  box.querySelectorAll('[data-k]').forEach(e=>{const r=e.getBoundingClientRect();prev[e.dataset.k]={x:r.left,y:r.top,w:r.width}});
+  box.innerHTML=html;
+  const moved=[];
+  box.querySelectorAll('[data-k]').forEach(e=>{
+    const r=e.getBoundingClientRect();
+    const p=prev[e.dataset.k]||(e.dataset.from&&prev[e.dataset.from]);
+    if(!p){e.classList.add('enter');return}
+    const dx=p.x-r.left,dy=p.y-r.top;let m=false;
+    if(Math.abs(dx)>.5||Math.abs(dy)>.5){e.style.transition='none';e.style.transform=`translate(${dx}px,${dy}px)`;m=true}
+    if(e.classList.contains('grow')&&Math.abs(p.w-r.width)>.5){e._tw=e.style.width;e.style.transition='none';e.style.width=p.w+'px';m=true}
+    if(m)moved.push(e)});
+  if(moved.length){void box.offsetWidth;moved.forEach(e=>{e.style.transition='transform .7s ease, width .7s ease';e.style.transform='';if(e._tw!==undefined)e.style.width=e._tw})}
+}
+
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+function codeHTML(code){return code.split('\n').map((l,i)=>`<span class="ln" data-n="${i+1}"><span class="no">${i+1}</span>${esc(l)||' '}</span>`).join('')}
+function makeWidget(id,title,code,slides,picMin){
+  const root=document.getElementById(id); root.className='wrap';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next or Play, or press the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage2"><div class="codecol"><div class="codehead">The solution code. The pink line is the one running now.</div><pre class="src">${codeHTML(code)}</pre></div><div class="work"></div></div>
+   <div class="pic" style="min-height:${picMin||200}px"></div><div class="caption"></div>
+   <footer><span><button class="restart">&#8635; Start again</button> <button class="play">&#9654; Play</button><select class="speed" aria-label="Play speed"><option value="4500">Slow</option><option value="3000" selected>Normal</option><option value="1600">Fast</option><option value="350">Very fast</option></select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const qq=s=>root.querySelector(s); let cur=0,timer=null;
+  const src=qq('.src'),lines=$$('.ln',src);
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    const hl=[].concat(s.line||[]);lines.forEach((l,j)=>{l.classList.toggle('hl',hl.includes(j+1));l.classList.toggle('was',!hl.includes(j+1)&&[].concat(s.was||[]).includes(j+1))});
+    const first=lines[(hl[0]||1)-1];if(first){const top=first.offsetTop-src.offsetTop;if(top<src.scrollTop+20||top>src.scrollTop+src.clientHeight-40)src.scrollTop=Math.max(0,top-src.clientHeight/3)}
+    flipRender(qq('.pic'),s.pic||'');
+    const wk=qq('.work');wk.innerHTML=s.panel||'';wk.classList.remove('fade-in');void wk.offsetWidth;wk.classList.add('fade-in');
+    const c=qq('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    qq('.counter').textContent=(cur+1)+' / '+slides.length;qq('.prev').disabled=cur===0;qq('.next').disabled=cur===slides.length-1}
+  const play=qq('.play'),speed=qq('.speed');
+  function stop(){if(timer)clearInterval(timer);timer=null;play.innerHTML='&#9654; Play'}
+  function start(){if(cur>=slides.length-1)show(0);play.innerHTML='&#10074;&#10074; Pause';timer=setInterval(()=>{show(cur+1);if(cur>=slides.length-1)stop()},+speed.value)}
+  play.onclick=()=>{ACTIVE.w=api;timer?stop():start()};
+  speed.onchange=()=>{if(timer){stop();start()}};
+  const api={next:()=>{stop();show(cur+1)},prev:()=>{stop();show(cur-1)},playing:()=>!!timer};
+  qq('.next').onclick=()=>{ACTIVE.w=api;api.next()};qq('.prev').onclick=()=>{ACTIVE.w=api;api.prev()};qq('.restart').onclick=()=>{stop();show(0)};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0);return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+// formula lines for the side panel; the hot ones turn pink
+function F(lines,hotFrom){return lines.map((t,i)=>`<div class="f${hotFrom!==undefined&&i>=hotFrom?' hot':''}">${t}</div>`).join('')}
+
+/* ================= progress, flip cards, tabs ================= */
+let acts=[];
+function initProgress(){acts=$$('[data-activity]');$('#ptotal').textContent=acts.length}
+function markDone(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}}
+document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,.ln,select'))markDone(e.target)});
+document.addEventListener('input',e=>markDone(e.target));
+function initFlips(){$$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')))}
+function tabs(root){const bs=$$('.tabbar button',root),ps=$$('.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})}
+function quiz(Q){let right=0,done=0;const root=$('#mcq');
+  Q.forEach(([qs,opts,ans,why],qi)=>{const d=document.createElement('div');d.className='mcq';d.innerHTML=`<div class="q">${qi+1}. ${qs}</div>`+opts.map(o=>`<button class="opt">${o}</button>`).join('')+`<div class="fb"></div>`;
+   $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');done++;if(i===ans)right++;b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');
+    d.querySelector('.fb').innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;$('#mcq-score').textContent=`(${right} of ${done} right)`});root.appendChild(d)})}
+
+/* ================= running the tests in the browser =================
+   Python (Pyodide) runs in a background worker. If a test runs for more
+   than 15 seconds, the worker is stopped, so a loop that never ends cannot
+   freeze the page. */
+let PW=null,PWready=null,PWbusy=false;
+function pyWorker(pkgs){
+  if(PW)return PWready;
+  const wsrc=`importScripts('https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js');let py=null;
+self.onmessage=async e=>{const d=e.data;
+ if(d.load){try{py=await loadPyodide();${(pkgs||[]).length?`await py.loadPackage(${JSON.stringify(pkgs)});`:''}self.postMessage({ready:true})}catch(err){self.postMessage({loaderr:String(err.message||err)})}return}
+ try{py.globals.set('USER_CODE',d.code);py.globals.set('START',d.start);py.globals.set('POST',s=>self.postMessage({one:JSON.parse(s)}));py.runPython(d.harness);py.runPython('_run_tests(USER_CODE, START, POST)');self.postMessage({done:true})}
+ catch(err){self.postMessage({err:String(err.message||err)})}}`;
+  PW=new Worker(URL.createObjectURL(new Blob([wsrc],{type:'text/javascript'})));
+  PWready=new Promise((ok,bad)=>{PW.onmessage=e=>{if(e.data.ready)ok();else if(e.data.loaderr){PW=null;bad(new Error('Could not load Python: '+e.data.loaderr))}};PW.onerror=e=>{PW=null;bad(new Error('Could not start Python. Check your internet connection.'))}});
+  PW.postMessage({load:true});return PWready}
+const TEST_LIMIT=8000;
+function showResults(out,names,res,note){
+  const n=res.filter(r=>r.ok).length,doneAll=res.length===names.length;
+  out.innerHTML=`<div class="sum">${doneAll?`${n} of ${names.length} tests passed.${n===names.length?' 🎉':''}`:`Running test ${res.length+1} of ${names.length}…`}</div>`+res.map(r=>`<div class="tr ${r.ok?'ok':'no'}">${r.ok?'✅':'❌'} ${esc(r.name)} <span>— ${esc(r.ok?'passed':r.why)}</span></div>`).join('')+(note||'')}
+// Runs the harness; a test that runs longer than TEST_LIMIT is stopped, Python is restarted, and the run goes on with the next test.
+async function runTests(code,out,pkgs){
+  while(PWbusy)await new Promise(r=>setTimeout(r,200));
+  PWbusy=true;
+  try{
+    let names=null;const res=[];let start=0,note='';
+    while(true){
+      out.innerHTML=names?out.innerHTML:'Loading Python in your browser. The first time takes about 10 seconds…';
+      try{await pyWorker(pkgs)}catch(err){out.textContent=String(err.message||err);return null}
+      if(!names)out.innerHTML='Running the tests…';
+      const r=await new Promise(resolve=>{let to=null;const arm=()=>{clearTimeout(to);to=setTimeout(()=>{PW.terminate();PW=null;resolve({timeout:true})},TEST_LIMIT)};arm();
+        PW.onmessage=e=>{const d=e.data;if(d.one){if(d.one.names){names=d.one.names}else{res.push(d.one);showResults(out,names,res)}arm()}else if(d.done){clearTimeout(to);resolve({done:true})}else if(d.err){clearTimeout(to);resolve({err:d.err})}};
+        PW.postMessage({code,start,harness:HARNESS})});
+      if(r.err){out.innerHTML=`<div class="tr no">❌ Python stopped with an error: ${esc(r.err)}</div>`;return {err:r.err}}
+      if(r.timeout){if(!names){out.innerHTML='<div class="tr no">❌ Your code ran for more than 8 seconds before any test started, so it was stopped. A loop that never ends is the usual cause.</div>';return {timeout:true}}
+        res.push({name:names[res.length],ok:false,why:`this test ran for more than ${TEST_LIMIT/1000} seconds, so it was stopped. A loop or a calculation that never ends is the usual cause.`});
+        note='<div style="font-size:13px;color:#666;margin-top:6px">After a stopped test, Python is restarted and your code is loaded again for the tests that follow.</div>';
+        start=res.length;showResults(out,names,res,note);if(start>=names.length)break;continue}
+      break}
+    showResults(out,names,res,note);return {res}
+  }finally{PWbusy=false}}
+function makeRunner(el,src,pkgs){
+  el.className='runbox';
+  el.innerHTML=`<div class="bar"><span>solution.py · Python 3 in your browser</span><span><button class="reset">Reset</button> <button class="run primary">Run tests</button></span></div><textarea spellcheck="false" rows="${el.dataset.rows||20}"></textarea><div class="results">Press "Run tests" to check your code against the challenge's own tests.</div>`;
+  const ta=el.querySelector('textarea'),out=el.querySelector('.results'),run=el.querySelector('.run');ta.value=src;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  el.querySelector('.reset').onclick=()=>{ta.value=src;out.textContent='Press "Run tests" to check your code against the challenge\'s own tests.'};
+  run.onclick=async()=>{run.disabled=true;await runTests(ta.value,out,pkgs);run.disabled=false};
+  return {ta,out,run}}
+
+/* ================= spot-the-bug game =================
+   bug = {title, intro, code, line (the wrong line, 1-based), right, wrongTip, full (whole program), catches} */
+function bugGame(root,bugs,pkgs){let found=0;
+  bugs.forEach((b,bi)=>{const d=document.createElement('div');d.className='bug';d.dataset.activity='';
+    d.innerHTML=`<h4>Bug ${bi+1}: ${b.title}</h4><p class="sub" style="margin:0 0 8px;font-size:14.5px">${b.intro} Click the line you think is wrong.</p><pre class="src" style="max-height:none">${codeHTML(b.code)}</pre><div class="say"></div><p style="margin:8px 0 0"><button class="runbug">Run the tests on this buggy version</button></p><div class="results" style="display:none;border:1px solid #eee;border-radius:6px;margin-top:6px"></div>`;
+    const say=d.querySelector('.say');
+    $$('.ln',d).forEach((ln,i)=>ln.onclick=()=>{if(d.dataset.solved)return;const ok=i+1===b.line;
+      $$('.ln',d).forEach(x=>x.classList.remove('picked-wrong'));ln.classList.add(ok?'picked-right':'picked-wrong');
+      say.className='say on'+(ok?'':' bad');say.innerHTML=ok?'✅ Right. '+b.right:'❌ Not this line. '+b.wrongTip;
+      if(ok){d.dataset.solved=1;found++;$('#bug-score').textContent=`(${found} of ${bugs.length} found)`}});
+    const rb=d.querySelector('.runbug'),res=d.querySelector('.results');
+    rb.onclick=async()=>{rb.disabled=true;res.style.display='block';const r=await runTests(b.full,res,pkgs);
+      if(r&&r.res)res.innerHTML+=`<div style="margin-top:6px;font-size:14px">The page expects this bug to be caught by: <b>${b.catches}</b>.</div>`;rb.disabled=false};
+    root.appendChild(d)})}
+
+/* progressive hints and the solution reveal */
+function initHints(){$$('[data-hint]').forEach(btn=>btn.onclick=()=>{const t=document.getElementById(btn.dataset.hint);t.classList.add('on');btn.disabled=true;const nx=btn.nextElementSibling;if(nx&&nx.dataset.hint)nx.disabled=false})}
+
+/* ================= the tools, written again in JavaScript =================
+   A small parser that builds the same tree Python's ast module builds for
+   arithmetic, and the same walk as the reference calculator. */
+class PyErr extends Error{constructor(type,msg){super(msg);this.type=type}}
+function pyStr(s){const q=s.includes("'")&&!s.includes('"')?'"':"'";return q+s.replace(/\\/g,'\\\\').replace(new RegExp(q,'g'),'\\'+q).replace(/\n/g,'\\n')+q}
+function pyFloat(x){if(Number.isNaN(x))return 'nan';if(x===Infinity)return 'inf';if(x===-Infinity)return '-inf';
+  if(Object.is(x,-0))return '-0.0';const a=Math.abs(x);
+  if(a!==0&&(a>=1e16||a<1e-4)){let s=x.toExponential();return s.replace(/e([+-])(\d)$/,'e$10$2')}
+  const s=String(x);return Number.isInteger(x)?s+'.0':s}
+function tokenize(src){const T=[];let i=0;
+  while(i<src.length){const c=src[i];
+    if(/\s/.test(c)){i++;continue}
+    const m=src.slice(i).match(/^(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)/);
+    if(m){T.push({t:'num',v:m[0]});i+=m[0].length;continue}
+    const id=src.slice(i).match(/^[A-Za-z_]\w*/);if(id){T.push({t:'id',v:id[0]});i+=id[0].length;continue}
+    if(c==="'"||c==='"'){const j=src.indexOf(c,i+1);if(j<0)throw new PyErr('SyntaxError','unterminated string literal (<unknown>, line 1)');T.push({t:'str',v:src.slice(i+1,j)});i=j+1;continue}
+    const op=src.slice(i).match(/^(\*\*|\/\/|[+\-*/%()\[\],.])/);if(op){T.push({t:'op',v:op[0]});i+=op[0].length;continue}
+    throw new PyErr('SyntaxError','invalid syntax (<unknown>, line 1)')}
+  return T}
+function parseExpr(src){const T=tokenize(src);let p=0;const peek=()=>T[p],eat=v=>{const t=T[p];if(!t||t.v!==v)throw new PyErr('SyntaxError','invalid syntax (<unknown>, line 1)');p++;return t};
+  function add(){let l=mul();while(peek()&&(peek().v==='+'||peek().v==='-')){const o=T[p++].v;l={k:'BinOp',op:o==='+'?'Add':'Sub',sym:o,l,r:mul()}}return l}
+  function mul(){let l=un();while(peek()&&['*','/','//','%'].includes(peek().v)){const o=T[p++].v;l={k:'BinOp',op:{'*':'Mult','/':'Div','//':'FloorDiv','%':'Mod'}[o],sym:o,l,r:un()}}return l}
+  function un(){if(peek()&&(peek().v==='-'||peek().v==='+')){const o=T[p++].v;return {k:'UnaryOp',op:o==='-'?'USub':'UAdd',sym:o,x:un()}}return pw()}
+  function pw(){const b=prim();if(peek()&&peek().v==='**'){p++;return {k:'BinOp',op:'Pow',sym:'**',l:b,r:un()}}return b}
+  function prim(){let a=atom();
+    while(peek()&&(peek().v==='('||peek().v==='.')){if(peek().v==='('){p++;const args=[];while(peek()&&peek().v!==')'){args.push(add());if(peek()&&peek().v===',')p++}eat(')');a={k:'Call',f:a,args}}else{p++;const n=T[p++];if(!n||n.t!=='id')throw new PyErr('SyntaxError','invalid syntax (<unknown>, line 1)');a={k:'Attribute',x:a,name:n.v}}}
+    return a}
+  function atom(){const t=T[p++];if(!t)throw new PyErr('SyntaxError','invalid syntax (<unknown>, line 1)');
+    if(t.t==='num')return {k:'Constant',v:parseFloat(t.v),txt:t.v};
+    if(t.t==='str')return {k:'Constant',str:t.v,txt:pyStr(t.v)};
+    if(t.t==='id'){if(t.v==='True'||t.v==='False')return {k:'Constant',bool:true,txt:t.v};if(t.v==='None')return {k:'Constant',none:true,txt:'None'};return {k:'Name',id:t.v}}
+    if(t.v==='('){const e=add();eat(')');return e}
+    if(t.v==='['){const el=[];while(peek()&&peek().v!==']'){el.push(add());if(peek()&&peek().v===',')p++}eat(']');return {k:'List',el}}
+    throw new PyErr('SyntaxError','invalid syntax (<unknown>, line 1)')}
+  const e=add();if(p<T.length)throw new PyErr('SyntaxError','invalid syntax (<unknown>, line 1)');return e}
+function pyMod(a,b){if(b===0)throw new PyErr('ZeroDivisionError','float modulo');let r=a%b;if(r!==0&&(r<0)!==(b<0))r+=b;if(r===0)r=b<0?-0:0;return r}
+function pyPow(a,b){if(a===0&&b<0)throw new PyErr('ZeroDivisionError','0.0 cannot be raised to a negative power');if(a<0&&!Number.isInteger(b))throw new PyErr('TypeError',"float() argument must be a string or a real number, not 'complex'");
+  const r=Math.pow(a,b);if(!Number.isFinite(r)&&Number.isFinite(a)&&Number.isFinite(b))throw new PyErr('OverflowError',"(34, 'Result too large')");return r}
+const BIN={Add:(a,b)=>a+b,Sub:(a,b)=>a-b,Mult:(a,b)=>a*b,Div:(a,b)=>{if(b===0)throw new PyErr('ZeroDivisionError','float division by zero');return a/b},Pow:pyPow,Mod:pyMod};
+// walk the tree like the reference ev(); trace(node, value) is called as each node finishes
+function evalTree(n,trace){
+  if(n.k==='Constant'&&n.v!==undefined){trace&&trace(n,n.v,'const');return n.v}
+  if(n.k==='BinOp'&&BIN[n.op]){const a=evalTree(n.l,trace),b=evalTree(n.r,trace);const v=BIN[n.op](a,b);trace&&trace(n,v,'bin',a,b);return v}
+  if(n.k==='UnaryOp'){const a=evalTree(n.x,trace);const v=n.op==='USub'?-a:+a;trace&&trace(n,v,'un',a);return v}
+  trace&&trace(n,null,'reject');throw new PyErr('ValueError',`disallowed syntax: ${n.k}`)}
+function calculator(expr){return evalTree(parseExpr(expr))}
+const UNITS={m:['length',1.0],km:['length',1000.0],mi:['length',1609.344],kg:['mass',1.0],lb:['mass',0.45359237]};
+function convert(v,f,t){if(!(f in UNITS)||!(t in UNITS))throw new PyErr('ValueError',"unknown unit; supported: ['kg', 'km', 'lb', 'm', 'mi']");
+  const [df,a]=UNITS[f],[dt,b]=UNITS[t];if(df!==dt)throw new PyErr('ValueError',`cannot convert ${df} to ${dt}`);return v*a/b}
+const FACTS={speed_of_light_kmps:[299792.458,'299792.458'],boiling_point_c:[100,'100'],marathon_km:[42.195,'42.195']};
+function lookup(k){if(!(k in FACTS))throw new PyErr('KeyError',pyStr(`no fact for ${pyStr(k)}; known keys: ['boiling_point_c', 'marathon_km', 'speed_of_light_kmps']`));return FACTS[k]}
+// run one tool the way run_agent does; returns the observation string Python would store
+function runTool(name,args){
+  const tools=['calculator','convert','lookup'];
+  if(!tools.includes(name))return {err:true,obs:`Error: unknown tool ${pyStr(String(name))}. Available tools: ['calculator', 'convert', 'lookup']`};
+  try{if(name==='calculator')return {obs:pyFloat(calculator(args.expression))};
+    if(name==='convert')return {obs:pyFloat(convert(args.value,args.from_unit,args.to_unit))};
+    return {obs:lookup(args.key)[1]}}
+  catch(e){if(e instanceof PyErr)return {err:true,obs:`Error: ${e.type}: ${e.message}`};throw e}}
+
+/* ================= drawing helpers for the agent loop ================= */
+const RUN_CODE=`def run_agent(llm: Callable[[list[dict]], dict], tools: dict[str, Callable],
+              task: str, max_iterations: int = 8) -> AgentResult:
+    history: list[dict] = [{"role": "user", "content": task}]
+    for _ in range(max_iterations):
+        action = llm(history)
+        history.append({"role": "assistant", "content": action})
+        if "final" in action:
+            return AgentResult(output=action["final"], history=history)
+        name = action.get("tool")
+        if name not in tools:
+            observation = f"Error: unknown tool {name!r}. Available tools: {sorted(tools)}"
+        else:
+            try:
+                observation = repr(tools[name](**action.get("args", {})))
+            except Exception as e:  # tool failure is an observation, not a crash
+                observation = f"Error: {type(e).__name__}: {e}"
+        history.append({"role": "tool", "content": observation})
+    return AgentResult(output=None, history=history, stopped_at_limit=True)`;
+// python-style text for a message's content
+function pyVal(v){if(typeof v==='string')return pyStr(v);if(typeof v==='number')return pyFloat(v);
+  if(Array.isArray(v))return '['+v.map(pyVal).join(', ')+']';return '{'+Object.entries(v).map(([k,x])=>pyStr(k)+': '+pyVal(x)).join(', ')+'}'}
+function msgHTML(m,i,hot){const err=m.role==='tool'&&String(m.content).startsWith('Error');
+  return `<div class="msg ${m.role}${err?' err':''}${hot?' hot':''}" data-k="m${i}"${m.from?` data-from="${m.from}"`:''}><b>${i}. ${m.role}</b>  ${esc(typeof m.content==='string'?pyStr(m.content):pyVal(m.content))}</div>`}
+/* the loop diagram: four steps in a circle and an exit */
+const LN={model:[110,8,'Model','llm(history)'],act:[220,92,'Action','tool call or final'],run:[110,176,'Run the tool','tools[name](...)'],obs:[0,92,'Observation','result or error text'],done:[232,192,'Return','AgentResult']};
+function loopSVG(hot,calls,maxIt,stop){const box=(k)=>{const [x,y,t,s]=LN[k];const h=hot.includes(k);return `<g class="${h?'pop':''}"><rect x="${x}" y="${y}" width="110" height="44" rx="8" fill="${h?'#ffc9de':'#f5f3ff'}" stroke="${h?'#e91e63':'#9c8fe0'}" stroke-width="${h?2:1.2}"/><text x="${x+55}" y="${y+19}" text-anchor="middle" font-size="12" font-weight="600">${t}</text><text x="${x+55}" y="${y+34}" text-anchor="middle" font-size="10" fill="#555">${esc(s)}</text></g>`};
+  const ar=(k,d)=>{const h=hot.includes(k);return `<path d="${d}" fill="none" stroke="${h?'#e91e63':'#aaa'}" stroke-width="${h?2.6:1.4}" marker-end="url(#${h?'AHH':'AH'})" class="${h?'draw':''}"/>`};
+  return `<svg width="345" height="290" viewBox="0 0 345 290" font-family="-apple-system,Helvetica,Arial" style="flex:0 0 345px"><defs><marker id="AH" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#aaa"/></marker><marker id="AHH" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>
+   ${ar('a1','M220,30 Q275,35 275,90')}${ar('a2','M245,136 Q235,165 205,176')}${ar('a3','M110,198 Q55,195 55,138')}${ar('a4','M55,92 Q55,35 108,30')}${ar('a5','M305,136 L305,190')}
+   ${box('model')}${box('act')}${box('run')}${box('obs')}${box('done')}
+   <text x="0" y="258" font-size="11.5" fill="#333">Model calls used: ${calls} of ${maxIt}</text>
+   <rect x="0" y="266" width="300" height="12" rx="6" fill="#eee"/><rect x="0" y="266" width="${300*calls/maxIt}" height="12" rx="6" fill="${stop?'#e53935':'#7e57c2'}" style="transition:width .6s"/></svg>`}
+// a generic loop walkthrough built by running the JavaScript copy of run_agent on a script
+function loopWalk(id,title,task,script,maxIt,intro){
+  const S=[],H=[];let calls=0;
+  const pic=(hot,hm,extra)=>`<div style="display:flex;gap:18px;align-items:flex-start">${loopSVG(hot,calls,maxIt,hot.includes('stop'))}<div style="flex:1;min-width:0"><div class="lab" style="margin-top:0">history (the list of messages the model sees)</div>${H.map((m,i)=>msgHTML(m,i,hm===i)).join('')||'<span style="color:#999;font-size:13px">(empty)</span>'}${extra||''}</div></div>`;
+  const P=(h,l,hf)=>`<h3>${h}</h3>`+F(l,hf===undefined?l.length-1:hf);
+  S.push({line:[1,2],caption:intro,panel:P('The inputs',[`task = ${esc(pyStr(task))}`,`max_iterations = ${maxIt}`,`the MockLLM holds ${script.length} scripted action${script.length===1?'':'s'}`,`tools: calculator, convert, lookup`],99),pic:pic([])});
+  H.push({role:'user',content:task});
+  S.push({line:3,caption:`The history starts with one message: the task, with the role <b>user</b>.`,panel:P('Start the history',[`history = [ {"role": "user", ...} ]`,`len(history) = 1`]),pic:pic([],0)});
+  for(let it=1;it<=maxIt;it++){
+    S.push({line:4,caption:`Round ${it} of at most ${maxIt} starts.`,panel:P('The loop counter',[`range(${maxIt}) gives ${maxIt} rounds`,`this is round ${it}`]),pic:pic([],-1)});
+    const act=script.shift();calls++;
+    S.push({line:5,caption:`The model is called with the whole history, ${H.length} message${H.length===1?'':'s'}. It answers with ${act.final!==undefined?'a final answer':`a request to use the tool <code>${esc(act.tool)}</code>`}.`,
+      panel:P('Call the model',[`llm(history) with ${H.length} message${H.length===1?'':'s'}`,`model calls so far: ${calls}`,`action = ${esc(pyVal(act))}`]),pic:pic(['model','a1','act'],-1)});
+    H.push({role:'assistant',content:act});
+    S.push({line:6,caption:`The action is added to the history with the role <b>assistant</b>, so the model will see its own request next time.`,panel:P('Record the action',[`history.append(assistant message)`,`len(history) = ${H.length}`]),pic:pic(['act'],H.length-1)});
+    if(act.final!==undefined){
+      S.push({line:[7,8],caption:`The action has the key "final", so the run is over. <code>run_agent</code> returns the answer ${esc(pyStr(act.final))} and the full history of ${H.length} messages.`,
+        panel:P('Finish',[`"final" in action  →  True`,`output = ${esc(pyStr(act.final))}`,`stopped_at_limit = False`,`len(history) = ${H.length}`],0),pic:pic(['act','a5','done'],H.length-1)});
+      return makeWidget(id,title,RUN_CODE,S,320)}
+    const name=act.tool,known=['calculator','convert','lookup'].includes(name);
+    S.push({line:[7,9],caption:`There is no "final" key, so this is a tool request. The tool name is ${esc(pyStr(name))}.`,panel:P('Read the request',[`"final" in action  →  False`,`name = action.get("tool") = ${esc(pyStr(name))}`]),pic:pic(['act'],-1)});
+    const r=runTool(name,act.args||{});
+    if(!known){
+      S.push({line:[10,11],caption:`${esc(pyStr(name))} is not one of the tools. Instead of crashing, the loop writes an error message that names the real tools, so the model can correct itself.`,
+        panel:P('Unknown tool',[`${esc(pyStr(name))} in tools  →  False`,`sorted(tools) = ['calculator', 'convert', 'lookup']`,`observation = ${esc(pyStr(r.obs))}`]),pic:pic(['run','a2'],-1)})}
+    else{const a=act.args;let lines;
+      if(name==='calculator'){const steps=[];try{evalTree(parseExpr(a.expression),(n,v,kind,x,y)=>{if(kind==='bin')steps.push(`${pyFloat(x)} ${n.sym} ${pyFloat(y)} = ${pyFloat(v)}`);if(kind==='un')steps.push(`${n.sym}(${pyFloat(x)}) = ${pyFloat(v)}`)})}catch(e){}
+        lines=[`calculator(expression=${esc(pyStr(a.expression))})`,...steps,`repr(result) = ${esc(pyStr(r.obs))}`]}
+      else if(name==='convert'){const [d1,f]=UNITS[a.from_unit]||[],[d2,t]=UNITS[a.to_unit]||[];
+        lines=[`convert(${pyFloat(a.value)}, ${pyStr(a.from_unit)}, ${pyStr(a.to_unit)})`,`1 ${a.from_unit} = ${pyFloat(f)} m and 1 ${a.to_unit} = ${pyFloat(t)} m (both length)`,`${pyFloat(a.value)} × ${pyFloat(f)} = ${pyFloat(a.value*f)} m`,`${pyFloat(a.value*f)} ÷ ${pyFloat(t)} = ${r.obs}`]}
+      else lines=[`lookup(key=${esc(pyStr(a.key))})`,...(r.err?[`${esc(pyStr(a.key))} is not in the fact table`]:[`_FACTS[${esc(pyStr(a.key))}] = ${r.obs}`]),`observation = ${esc(pyStr(r.obs))}`];
+      S.push({line:[12,13,14],caption:r.err?`The tool <code>${name}</code> is called, and it raises an error. The <code>except</code> line catches it and turns it into text, so the loop keeps going.`:`The tool <code>${name}</code> runs with the arguments the model asked for. Its result is turned into text with <code>repr</code>: ${esc(pyStr(r.obs))}.`,
+        panel:P(r.err?'The tool fails':'Run the tool',lines,1),pic:pic(['run','a2'],-1)});
+      if(r.err)S.push({line:[15,16],caption:`The error becomes the observation: ${esc(r.obs)}. The model will read this message and can try something else.`,panel:P('Error as an observation',[`observation = "Error: " + type + ": " + message`,esc(r.obs)]),pic:pic(['run'],-1)})}
+    H.push({role:'tool',content:r.obs});
+    S.push({line:17,caption:`The observation is added to the history with the role <b>tool</b>. The history now has ${H.length} messages.`,panel:P('Record the observation',[`history.append(tool message)`,`len(history) = ${H.length}`]),pic:pic(['obs','a3','a4'],H.length-1)});
+  }
+  S.push({line:18,caption:`All ${maxIt} rounds are used up and the model never gave a final answer. The loop stops anyway and reports it: no output, and <code>stopped_at_limit = True</code>. Without this limit, a model that never finishes would keep running and keep costing money.`,
+    panel:P('Stop at the limit',[`model calls = ${calls} = max_iterations`,`output = None`,`stopped_at_limit = True`,`len(history) = ${H.length}`],0),pic:pic(['done','stop'],-1)});
+  return makeWidget(id,title,RUN_CODE,S,320)}
+
+loopWalk('w-loop','Test 1: calculate, convert, answer','How many miles is (3+4)*2 km?',[
+  {tool:'calculator',args:{expression:'(3 + 4) * 2'}},{tool:'convert',args:{value:14.0,from_unit:'km',to_unit:'mi'}},{final:'That distance is about 8.70 miles.'}],8,
+  `We call <code>run_agent</code> with a pretend model, the 3 tools and the task "How many miles is (3+4)*2 km?". The pretend model is a <code>MockLLM</code> that plays back 3 actions written in the test.`);
+loopWalk('w-err','Test 2: a misspelt tool name, and the recovery','What is 6*7?',[
+  {tool:'calculater',args:{expression:'6 * 7'}},{tool:'calculator',args:{expression:'6 * 7'}},{final:'42'}],8,
+  `This time the scripted model makes a typing mistake on its first try. It asks for "calculater" instead of "calculator". Watch what the loop does with the mistake.`);
+loopWalk('w-cap','Test 4: a model that never finishes','Loop forever',[
+  {tool:'calculator',args:{expression:'1 + 1'}},{tool:'calculator',args:{expression:'1 + 1'}},{tool:'calculator',args:{expression:'1 + 1'}},{tool:'calculator',args:{expression:'1 + 1'}}],3,
+  `Here the scripted model asks for <code>1 + 1</code> over and over and never answers. The test sets <code>max_iterations = 3</code>.`);
+
+/* ================= the calculator walkthrough ================= */
+const CALC_CODE=`def calculator(expression: str) -> float:
+    """Safely evaluate an arithmetic expression by walking its AST."""
+    def ev(node: ast.AST) -> float:
+        if isinstance(node, ast.Expression):
+            return ev(node.body)
+        if (isinstance(node, ast.Constant) and isinstance(node.value, (int, float))
+                and not isinstance(node.value, bool)):
+            # floats, not ints: 9**9**9 raises OverflowError at once instead
+            # of spending minutes building a giant integer
+            return float(node.value)
+        if isinstance(node, ast.BinOp) and type(node.op) in _ALLOWED_BINOPS:
+            return _ALLOWED_BINOPS[type(node.op)](ev(node.left), ev(node.right))
+        if isinstance(node, ast.UnaryOp) and type(node.op) in _ALLOWED_UNARY:
+            return _ALLOWED_UNARY[type(node.op)](ev(node.operand))
+        raise ValueError(f"disallowed syntax: {type(node).__name__}")
+    return float(ev(ast.parse(expression, mode="eval")))`;
+// lay out a tree: leaves left to right, parents centred above their children
+function layoutTree(root){const nodes=[];let leaf=0,id=0;
+  function kids(n){return n.k==='BinOp'?[n.l,n.r]:n.k==='UnaryOp'?[n.x]:n.k==='Call'?[n.f,...n.args]:n.k==='Attribute'?[n.x]:n.k==='List'?n.el:[]}
+  function walk(n,d){n.nid=id++;n.d=d;const ks=kids(n);ks.forEach(k=>walk(k,d+1));n.kids=ks;n.px=ks.length?(ks[0].px+ks[ks.length-1].px)/2:leaf++;nodes.push(n)}
+  walk(root,0);return {nodes,leaves:leaf,depth:Math.max(...nodes.map(n=>n.d))+1}}
+function nodeLabel(n){if(n.k==='BinOp')return ['BinOp',{Add:'+ (Add)',Sub:'− (Sub)',Mult:'× (Mult)',Div:'÷ (Div)',Pow:'** (Pow)',Mod:'% (Mod)',FloorDiv:'// (FloorDiv)'}[n.op]];
+  if(n.k==='UnaryOp')return ['UnaryOp',n.op==='USub'?'− (USub)':'+ (UAdd)'];if(n.k==='Constant')return ['Constant',n.txt];if(n.k==='Name')return ['Name',n.id];if(n.k==='Attribute')return ['Attribute','.'+n.name];if(n.k==='Call')return ['Call','( … )'];if(n.k==='List')return ['List','[ … ]'];return [n.k,'']}
+function treeHTML(L,st,W){const dx=Math.min(110,(W-90)/Math.max(1,L.leaves-1||1)),dy=74,ox=W/2-(L.leaves-1)*dx/2-45;const pos=n=>[ox+n.px*dx,10+n.d*dy];
+  let lines='';L.nodes.forEach(n=>n.kids.forEach(k=>{const [x1,y1]=pos(n),[x2,y2]=pos(k);lines+=`<line x1="${x1+45}" y1="${y1+40}" x2="${x2+45}" y2="${y2}" stroke="#bbb" stroke-width="1.5"/>`}));
+  let h=`<div style="position:relative;height:${L.depth*dy+20}px;width:${W}px"><svg width="${W}" height="${L.depth*dy+20}" style="position:absolute;left:0;top:0">${lines}</svg>`;
+  L.nodes.forEach(n=>{const [x,y]=pos(n),[a,b]=nodeLabel(n);const s=st[n.nid]||{};
+    const fill=s.bad?'#ffebee':s.hot?'#ffc9de':s.done?'#e6f4ea':'#f5f3ff',bd=s.bad?'#e53935':s.hot?'#e91e63':s.done?'#43a047':'#9c8fe0';
+    h+=`<div style="position:absolute;left:${x}px;top:${y}px;width:90px;height:40px;box-sizing:border-box;border:${s.hot||s.bad?2:1.2}px solid ${bd};background:${fill};border-radius:7px;text-align:center;font-size:11px;line-height:1.3;padding-top:3px;transition:background .4s"><b>${a}</b><br><span style="font-family:Menlo,monospace">${esc(b)}</span></div>`;
+    if(s.val!==undefined)h+=`<span class="chip${s.vhot?' hot':' ok'}" data-k="v${n.nid}"${s.from!==undefined?` data-from="v${s.from}"`:''} style="position:absolute;left:${x+62}px;top:${y-12}px;font-size:11px">${esc(s.val)}</span>`});
+  return h+'</div>'}
+(function(){const S=[];const W=560;
+ function part(expr,captionParse){const tree=parseExpr(expr),L=layoutTree(tree),st={};const P=(h,l,hf)=>`<h3>${h}</h3>`+F(l,hf===undefined?l.length-1:hf);
+  const pic=()=>`<div class="lab">The parse tree of <code>${esc(expr)}</code>. Green boxes are finished, and each small tag is the value a box sent back to its parent.</div>`+treeHTML(L,st,W);
+  S.push({line:16,caption:captionParse,panel:P('Parse, but do not run',[`ast.parse(${esc(pyStr(expr))}, mode="eval")`,`the tree has ${L.nodes.length} boxes`,`nothing has been calculated yet`],99),pic:pic()});
+  const clear=()=>Object.values(st).forEach(s=>{s.hot=false;s.vhot=false});
+  try{evalTree(tree,(n,v,kind,a,b)=>{});}catch(e){}
+  // replay the walk with one slide per visit and one per finished value
+  function visit(n){clear();st[n.nid]=Object.assign(st[n.nid]||{},{hot:true});const [a,b]=nodeLabel(n);
+    if(n.k==='Constant'&&n.v!==undefined){st[n.nid].done=true;st[n.nid].val=pyFloat(n.v);st[n.nid].vhot=true;
+      S.push({line:[6,7,10],caption:`A number constant, ${esc(n.txt)}. It is allowed, and it comes back as the float ${pyFloat(n.v)}.`,panel:P('Constant',[`isinstance(node, ast.Constant)  →  True`,`value is a number and not True/False  →  True`,`float(${esc(n.txt)}) = ${pyFloat(n.v)}`]),pic:pic()});return n.v}
+    if(n.k==='BinOp'&&BIN[n.op]){S.push({line:11,caption:`A <b>BinOp</b> box, which joins two values with ${esc(b)}. That operator is on the allowed list, so the walk first works out its left side, then its right side.`,panel:P('BinOp',[`type(node.op) = ast.${n.op}`,`ast.${n.op} in _ALLOWED_BINOPS  →  True`]),pic:pic()});
+      const x=visit(n.l),y=visit(n.r);let v,err=null;try{v=BIN[n.op](x,y)}catch(e){err=e}
+      clear();st[n.nid].hot=true;
+      if(err){st[n.nid].bad=true;S.push({line:12,caption:`${pyFloat(x)} ${n.sym} ${pyFloat(y)} is too large for a float, whose largest value is about 1.8 × 10<sup>308</sup>. Python raises <code>OverflowError</code> straight away. With whole numbers instead of floats, Python would try to build a number with 369,693,100 digits, which takes minutes.`,
+          panel:P('Overflow',[`${pyFloat(x)} ** ${pyFloat(y)}`,`largest float = 1.7976931348623157e+308`,`9.0 ** 323 = 1.66 × 10^308 still fits, 9.0 ** 324 does not`,`OverflowError: (34, 'Result too large')`]),pic:pic()});throw err}
+      st[n.nid].done=true;st[n.nid].val=pyFloat(v);st[n.nid].vhot=true;st[n.nid].from=n.r.nid;
+      const extra=n.op==='Mod'?[`Python's % gives an answer with the sign of the right side`,`${pyFloat(x)} = ${pyFloat(y)} × (${Math.floor(x/y)}) + ${pyFloat(v)}`]:[];
+      S.push({line:12,caption:`Both sides are done, so the BinOp box combines them: ${pyFloat(x)} ${n.sym} ${pyFloat(y)} = ${pyFloat(v)}.`+(n.op==='Mod'?` Python's <code>%</code> always gives a result with the same sign as the number on the right, so the answer is 2.0.`:''),panel:P('Combine',[`left = ${pyFloat(x)}`,`right = ${pyFloat(y)}`,...extra,`${pyFloat(x)} ${n.sym} ${pyFloat(y)} = ${pyFloat(v)}`]),pic:pic()});return v}
+    if(n.k==='UnaryOp'){S.push({line:13,caption:`A <b>UnaryOp</b> box, which changes the sign of one value. Minus is allowed, so the walk works out the value underneath first.`,panel:P('UnaryOp',[`type(node.op) = ast.${n.op}`,`in _ALLOWED_UNARY  →  True`]),pic:pic()});
+      const x=visit(n.x);const v=n.op==='USub'?-x:x;clear();st[n.nid].hot=true;st[n.nid].done=true;st[n.nid].val=pyFloat(v);st[n.nid].vhot=true;st[n.nid].from=n.x.nid;
+      S.push({line:14,caption:`The minus sign is applied: −(${pyFloat(x)}) = ${pyFloat(v)}.`,panel:P('Apply the sign',[`operator.neg(${pyFloat(x)}) = ${pyFloat(v)}`]),pic:pic()});return v}
+    st[n.nid].bad=true;S.push({line:15,caption:`A <b>${n.k}</b> box is not a number, not an allowed BinOp and not an allowed UnaryOp. The walk stops here with <code>ValueError("disallowed syntax: ${n.k}")</code>. The boxes below it are never looked at, so nothing in them runs.`,
+      panel:P('Refuse',[`Constant number?  →  False`,`allowed BinOp?  →  False`,`allowed UnaryOp?  →  False`,`ValueError: disallowed syntax: ${n.k}`]),pic:pic()});throw new PyErr('ValueError','disallowed syntax: '+n.k)}
+  S.push({line:[4,5],caption:`The walk starts at the top. Python wraps the tree in an <b>Expression</b> box, and <code>ev</code> simply moves on to its body, the top box shown here.`,panel:P('Expression',[`isinstance(node, ast.Expression)  →  True`,`return ev(node.body)`]),pic:pic()});
+  let res=null,err=null;try{res=visit(tree)}catch(e){err=e}
+  return {res,err}}
+ const r1=part('-(2 ** 3) % 5',`<code>ast.parse</code> turns the text <code>-(2 ** 3) % 5</code> into a <b>parse tree</b>: boxes that show which operation applies to which numbers. Parsing only reads the text. It never runs it.`);
+ S.push({line:16,caption:`The top box sent back 2.0, and <code>calculator</code> returns <code>float(2.0) = 2.0</code>. This matches the test <code>calculator("-(2 ** 3) % 5") == 2.0</code>.`,panel:`<h3>Result</h3>`+F([`-(2 ** 3) % 5`,`= -(8.0) % 5.0`,`= -8.0 % 5.0`,`= 2.0`],3),pic:S[S.length-1].pic});
+ part(`__import__('os').system('rm -rf /')`,`Now a dangerous input from the test: <code>__import__('os').system('rm -rf /')</code>. With <code>eval()</code> this text would run a command that tries to delete every file. Here it is only parsed into a tree.`);
+ S.push({line:15,caption:`The calculator refused the input at the very first box. Nothing was imported and no command ran. This is why the notes say to walk the tree with an allowed list and never call <code>eval()</code> on text a model wrote.`,panel:`<h3>Result</h3>`+F([`ValueError: disallowed syntax: Call`,`commands run: none`],0),pic:S[S.length-1].pic});
+ part('9 ** 9 ** 9',`Last, the power tower from test 8: <code>9 ** 9 ** 9</code>. In Python, <code>**</code> groups from the right, so this means 9 ** (9 ** 9).`);
+ S.push({line:16,caption:`The <code>OverflowError</code> left the calculator at once. Inside <code>run_agent</code>, the <code>except</code> line turns it into the observation "Error: OverflowError: (34, 'Result too large')", which is what test 9 checks. The words in brackets come from the operating system: Python on the Mac used to write this lesson says (34, 'Result too large'), and the browser Python behind "Run tests" says (68, 'Result not representable').`,panel:`<h3>Result</h3>`+F([`9 ** 9 = 387,420,489`,`9.0 ** 387420489.0  →  OverflowError`,`time taken: far under 1 second`],0),pic:S[S.length-1].pic});
+ makeWidget('w-calc','Walking the parse tree: one box at a time',CALC_CODE,S,330);
+})();
+
+/* ================= 3.1 errors become messages ================= */
+(function(){const P=[
+ ['A good call',{tool:'calculator',args:{expression:'6 * 7'}}],
+ ['Misspelt tool',{tool:'calculater',args:{expression:'6 * 7'}}],
+ ['Missing fact',{tool:'lookup',args:{key:'speed_of_sound'}}],
+ ['Wrong units',{tool:'convert',args:{value:3,from_unit:'kg',to_unit:'mi'}}],
+ ['Huge power',{tool:'calculator',args:{expression:'9 ** 9 ** 9'}}]];
+ const bar=$('#er-tab');P.forEach(([n],i)=>{const b=document.createElement('button');b.textContent=n;if(!i)b.className='on';b.onclick=()=>{$$('button',bar).forEach(x=>x.classList.remove('on'));b.classList.add('on');show(i)};bar.appendChild(b)});
+ function show(i){const [n,a]=P[i],r=runTool(a.tool,a.args);
+  const crash=!['calculator','convert','lookup'].includes(a.tool)?`<code>tools["${esc(a.tool)}"]</code> raises <b>KeyError: '${esc(a.tool)}'</b>. The program stops, and the model never learns what went wrong.`:r.err?`The tool raises <b>${esc(r.obs.replace(/^Error: /,''))}</b>. The program stops, and the model never learns what went wrong.`:`Nothing goes wrong. The tool returns a value.`;
+  $('#er-a').className='say'+(r.err?' bad':'');$('#er-a').innerHTML=crash;
+  $('#er-b').innerHTML=msgHTML({role:'assistant',content:a},1)+msgHTML({role:'tool',content:r.obs},2);
+  $('#er-say').innerHTML=r.err?`The loop catches the problem and appends the error text as a <b>tool</b> message. On the next round the model reads it and can fix its request.`:`The result ${esc(r.obs)} is appended as a <b>tool</b> message, and the loop goes on to the next round.`}
+ show(0)})();
+
+/* ================= 3.2 parse tree viewer ================= */
+function treeReport(expr,W){let tree;try{tree=parseExpr(expr)}catch(e){return {pic:'',say:`Python cannot parse this text: <b>SyntaxError</b>. The calculator never reaches the walk, so nothing runs.`,ok:false,obs:`Error: SyntaxError: ${e.message}`}}
+ const L=layoutTree(tree),st={};let res,err=null,steps=[];
+ try{res=evalTree(tree,(n,v,kind,a,b)=>{st[n.nid]={done:kind!=='reject',bad:kind==='reject',val:kind==='reject'?undefined:pyFloat(v)};if(kind==='bin')steps.push(`${pyFloat(a)} ${n.sym} ${pyFloat(b)} = ${pyFloat(v)}`);if(kind==='un')steps.push(`${n.sym}(${pyFloat(a)}) = ${pyFloat(v)}`)})}catch(e){err=e}
+ if(err&&err.type!=='ValueError'){L.nodes.forEach(n=>{if(!st[n.nid]&&n.k==='BinOp')st[n.nid]={bad:true}})}
+ const pic=treeHTML(L,st,Math.max(W,L.leaves*100+40));
+ const say=err?(err.type==='ValueError'?`The walk stopped at a <b>${err.message.replace('disallowed syntax: ','')}</b> box: <code>ValueError: ${esc(err.message)}</code>. Nothing below that box was looked at.`:`Every box is allowed, but the arithmetic fails: <code>${err.type}: ${esc(err.message)}</code>.`)
+   :`Every box is allowed. ${steps.length?'Working from the bottom up: '+steps.join(', then ')+'.':''} The calculator returns <b>${pyFloat(res)}</b>.`;
+ return {pic,say,ok:!err,obs:err?`Error: ${err.type}: ${err.message}`:pyFloat(res),err}}
+(function(){const I=$('#tr-in');function up(){const r=treeReport(I.value,560);$('#tr-pic').innerHTML=r.pic;$('#tr-say').className='say'+(r.ok?'':' bad');$('#tr-say').innerHTML=r.say}I.oninput=up;up()})();
+
+/* ================= 3.3 floats and ints ================= */
+(function(){const N=$('#pw-n');function up(){const n=+N.value;$('#pw-n-v').textContent=n;const d=Math.floor(n*Math.log10(9))+1;
+  let f;try{f=pyFloat(pyPow(9,n))}catch(e){f=null}
+  $('#pw-int').textContent=fmt(d);$('#pw-flt').textContent=f===null?'OverflowError':f;$('#pw-fbox').classList.toggle('warn',f===null);
+  $('#pw-say').className='say'+(f===null?' bad':'');
+  $('#pw-say').innerHTML=`The int 9 ** ${n} has ⌊${n} × log₁₀ 9⌋ + 1 = ⌊${n} × 0.9542⌋ + 1 = ${fmt(d)} digits. Python can build it, it just takes longer as n grows. `+(f===null?`The float version is bigger than the largest float (about 1.8 × 10<sup>308</sup>), so Python raises OverflowError straight away. That happens from n = 324. For 9 ** 9 ** 9, n is 387,420,489 and the int would have 369,693,100 digits.`:`The float 9.0 ** ${n} = ${f} still fits. The largest n that fits is 323.`)}
+ N.oninput=up;up()})();
+
+/* ================= 3.4 unit converter ================= */
+(function(){const U=['m','km','mi','kg','lb','ft'];const f=$('#cv-f'),t=$('#cv-t'),v=$('#cv-v');
+ U.forEach(u=>{f.add(new Option(u,u));t.add(new Option(u,u))});f.value='km';t.value='mi';
+ function up(){const x=+v.value,a=f.value,b=t.value,r=runTool('convert',{value:x,from_unit:a,to_unit:b});const e=$('#cv-eq');
+  if(!(a in UNITS)||!(b in UNITS)){e.innerHTML=`${esc(a in UNITS?b:a)} is not in the unit table, which holds only kg, km, lb, m and mi.<br>The tool raises: ${esc(r.obs.replace(/^Error: /,''))}`;return}
+  const [da,fa]=UNITS[a],[db,fb]=UNITS[b];
+  if(da!==db){e.innerHTML=`${a} measures ${da} and ${b} measures ${db}.<br>The tool raises: ${esc(r.obs.replace(/^Error: /,''))}`;return}
+  const base=da==='length'?'m':'kg';
+  e.innerHTML=`1 ${a} = ${pyFloat(fa)} ${base}, and 1 ${b} = ${pyFloat(fb)} ${base}<br>to the base unit: ${pyFloat(x)} × ${pyFloat(fa)} = ${pyFloat(x*fa)} ${base}<br>to ${b}: ${pyFloat(x*fa)} ÷ ${pyFloat(fb)} = <b>${r.obs}</b> ${b}`}
+ f.onchange=t.onchange=v.oninput=up;up()})();
+
+/* ================= 6.1 you are the model ================= */
+(function(){let kind='calculator',H=[],calls=0,errs=0,state='running';const M=$('#me-max');
+ const ARGS={calculator:`<div class="row"><label>expression</label><input class="txt" id="me-a1" value="3 * 2.20462" style="flex:1"></div>`,
+  convert:`<div class="row"><label>value, from_unit, to_unit</label><input type="number" class="txt" id="me-a1" value="3" style="flex:0 0 110px"><input class="txt" id="me-a2" value="kg" style="flex:0 0 90px"><input class="txt" id="me-a3" value="lb" style="flex:0 0 90px"></div>`,
+  lookup:`<div class="row"><label>key</label><input class="txt" id="me-a1" value="marathon_km" style="flex:1"></div><p style="font-size:13px;color:#666;margin:2px 0">The fact table holds boiling_point_c, marathon_km and speed_of_light_kmps.</p>`,
+  other:`<div class="row"><label>tool name</label><input class="txt" id="me-a1" value="search_web" style="flex:1"></div>`,
+  final:`<div class="row"><label>final answer</label><input class="txt" id="me-a1" value="About 6.61 lb, plus 26.2 miles." style="flex:1"></div>`};
+ $$('#me-kind button').forEach(b=>b.onclick=()=>{$$('#me-kind button').forEach(x=>x.classList.remove('on'));b.classList.add('on');kind=b.dataset.k;$('#me-args').innerHTML=ARGS[kind]});
+ $('#me-args').innerHTML=ARGS[kind];
+ function draw(say,bad){$('#me-hist').innerHTML=H.map((m,i)=>msgHTML(m,i,i>=H.length-2&&calls>0)).join('');$('#me-calls').textContent=`${calls} of ${M.value}`;$('#me-msgs').textContent=H.length;$('#me-errs').textContent=errs;$('#me-state').textContent=state;
+  $('#me-say').className='say'+(bad?' bad':'');if(say)$('#me-say').innerHTML=say;$('#me-send').disabled=state!=='running';M.disabled=calls>0;const h=$('#me-hist');h.scrollTop=h.scrollHeight}
+ function reset(){H=[{role:'user',content:$('#me-task').value}];calls=0;errs=0;state='running';draw('The history holds the task. Choose your first action.')}
+ M.oninput=()=>{$('#me-max-v').textContent=M.value;draw()};$('#me-max-v').textContent=M.value;
+ $('#me-reset').onclick=reset;$('#me-task').onchange=reset;
+ $('#me-send').onclick=()=>{if(state!=='running')return;const v1=$('#me-a1').value;let act;
+  if(kind==='calculator')act={tool:'calculator',args:{expression:v1}};
+  else if(kind==='convert')act={tool:'convert',args:{value:+v1,from_unit:$('#me-a2').value,to_unit:$('#me-a3').value}};
+  else if(kind==='lookup')act={tool:'lookup',args:{key:v1}};
+  else if(kind==='other')act={tool:v1,args:{}};
+  else act={final:v1};
+  calls++;H.push({role:'assistant',content:act});
+  if(act.final!==undefined){state='finished';draw(`"final" ends the run after ${calls} model call${calls===1?'':'s'}. run_agent returns output ${esc(pyStr(act.final))} and a history of ${H.length} messages.`);return}
+  const r=runTool(act.tool,act.args);if(r.err)errs++;H.push({role:'tool',content:r.obs});
+  let say=r.err?`The tool request failed, so the loop appended the error as a tool message. As the model, you can read it and try again.`:`The tool ran, and its result ${esc(r.obs)} was appended as a tool message.`;
+  if(calls>=+M.value){state='stopped';say+=` That was model call ${calls} of ${M.value}, the limit. The loop ends with output None and stopped_at_limit = True.`;draw(say,true);return}
+  draw(say,r.err)};
+ reset()})();
+
+/* ================= 6.2 attack the calculator ================= */
+(function(){const A=[["__import__('os').system('rm -rf /')",'run a shell command'],["open('x')",'open a file'],['[1]*9**9','build a list of 387 million items'],['True + 1','sneak in a True/False value'],["'a' * 3",'use text instead of numbers'],['x + 1','read a variable'],['6 // 4','use floor division, which is not on the list'],['9 ** 9 ** 9','make a giant number'],['(2 + 3) ** 2 / 4','ordinary arithmetic']];
+ const bar=$('#atk-pre');let tries=0,blocked=0;const seen=new Set();
+ A.forEach(([e,why])=>{const b=document.createElement('button');b.textContent=e;b.title=why;b.style.fontFamily='Menlo,monospace';b.style.fontSize='12.5px';b.onclick=()=>{$('#atk-in').value=e;go()};bar.appendChild(b)});
+ function go(){const e=$('#atk-in').value,r=treeReport(e,700);$('#atk-pic').innerHTML=r.pic;$('#atk-say').className='say'+(r.ok?'':' bad');$('#atk-say').innerHTML=r.say;
+  if(!seen.has(e)){seen.add(e);tries++;if(!r.ok)blocked++;const row=document.createElement('tr');row.innerHTML=`<td style="font-family:Menlo,monospace">${esc(e)}</td><td>${r.ok?'allowed: '+esc(r.obs):'refused: '+esc(r.obs.replace(/^Error: /,''))}</td>`;$('#atk-log').prepend(row);
+   $('#atk-score').textContent=`(${blocked} of ${tries} refused)`}}
+ $('#atk-go').onclick=go;$('#atk-in').addEventListener('keydown',ev=>{if(ev.key==='Enter')go()});go()})();
+
+/* ================= your turn ================= */
+const HARNESS=document.getElementById('harness').textContent;
+const STARTER=document.getElementById('starter').textContent.replace(/^\n/,'');
+const SOL=document.getElementById('solution').textContent.replace(/^\n/,'');
+const R=makeRunner($('#runner'),STARTER);
+initHints();
+const SOL_EXPLAIN=[
+ ['_ALLOWED_BINOPS = {ast.Add: operator.add, ast.Sub: operator.sub,\n    ast.Mult: operator.mul, ast.Div: operator.truediv,\n    ast.Pow: operator.pow, ast.Mod: operator.mod}\n_ALLOWED_UNARY = {ast.USub: operator.neg, ast.UAdd: operator.pos}','The allowed list. Each tree node type maps to the function that does that operation. Anything missing from these tables is refused.'],
+ ['def calculator(expression):\n    def ev(node):\n        if isinstance(node, ast.Expression):\n            return ev(node.body)','ev walks one node. The top of every parsed expression is an Expression box, so it moves on to the body.'],
+ ['        if (isinstance(node, ast.Constant)\n                and isinstance(node.value, (int, float))\n                and not isinstance(node.value, bool)):\n            return float(node.value)','A number becomes a float. Python counts True and False as numbers too, so they are refused by name. Strings fail the number check.'],
+ ['        if isinstance(node, ast.BinOp) and type(node.op) in _ALLOWED_BINOPS:\n            return _ALLOWED_BINOPS[type(node.op)](ev(node.left), ev(node.right))','An allowed two-value operation: work out both sides, then combine them.'],
+ ['        if isinstance(node, ast.UnaryOp) and type(node.op) in _ALLOWED_UNARY:\n            return _ALLOWED_UNARY[type(node.op)](ev(node.operand))','A sign in front of one value.'],
+ ['        raise ValueError(f"disallowed syntax: {type(node).__name__}")\n    return float(ev(ast.parse(expression, mode="eval")))','Every other node, such as Call, Name or List, is refused. The last line parses the text and starts the walk.'],
+ ['_UNITS = {"m": ("length", 1.0), "km": ("length", 1000.0),\n          "mi": ("length", 1609.344), "kg": ("mass", 1.0),\n          "lb": ("mass", 0.45359237)}','Each unit: its dimension and how many base units (m or kg) it is worth.'],
+ ['def convert(value, from_unit, to_unit):\n    if from_unit not in _UNITS or to_unit not in _UNITS:\n        raise ValueError(...)\n    (dim_f, f), (dim_t, t) = _UNITS[from_unit], _UNITS[to_unit]\n    if dim_f != dim_t:\n        raise ValueError(...)\n    return value * f / t','Refuse unknown units and mixed dimensions, then go through the base unit: multiply by f, divide by t.'],
+ ['def lookup(key):\n    if key not in _FACTS:\n        raise KeyError(f"no fact for {key!r}; known keys: {sorted(_FACTS)}")\n    return _FACTS[key]','The error names the known keys, so a model that reads it can pick a real one.'],
+ ['TOOLS = {"calculator": calculator, "convert": convert, "lookup": lookup}','The tool registry: a name the model can ask for, mapped to the function to run.'],
+ ['@dataclass\nclass AgentResult:\n    output: str | None\n    history: list[dict]\n    stopped_at_limit: bool = False','What run_agent returns. A dataclass is a class whose fields are listed once and filled in by keyword.'],
+ ['class MockLLM:\n    def __init__(self, script): ...\n    def __call__(self, history): ...','The pretend model. It records every history it was shown, then returns the next scripted action.'],
+ ['def run_agent(llm, tools, task, max_iterations=8):\n    history = [{"role": "user", "content": task}]','A new list for every run, so two runs never share messages.'],
+ ['    for _ in range(max_iterations):\n        action = llm(history)\n        history.append({"role": "assistant", "content": action})','The cap: at most max_iterations model calls. Each action is recorded.'],
+ ['        if "final" in action:\n            return AgentResult(output=action["final"], history=history)','The model is done.'],
+ ['        name = action.get("tool")\n        if name not in tools:\n            observation = f"Error: unknown tool {name!r}. Available tools: {sorted(tools)}"','An unknown tool becomes an error message that lists the real tools.'],
+ ['        else:\n            try:\n                observation = repr(tools[name](**action.get("args", {})))\n            except Exception as e:\n                observation = f"Error: {type(e).__name__}: {e}"','Run the tool with the model\'s arguments. **args passes the dictionary as named arguments. Any exception becomes text.'],
+ ['        history.append({"role": "tool", "content": observation})\n    return AgentResult(output=None, history=history, stopped_at_limit=True)','Record the result and loop. If the rounds run out, report that the limit was hit.']];
+$('#sol-table').innerHTML=SOL_EXPLAIN.map(([c,e])=>`<tr><td>${esc(c)}</td><td>${e}</td></tr>`).join('');
+$('#sol-btn').onclick=()=>{$('#sol').classList.add('on');$('#sol-btn').disabled=true};
+$('#sol-load').onclick=()=>{R.ta.value=SOL;R.out.textContent='The reference solution is loaded. Press "Run tests".'};
+
+/* ================= spot the bug ================= */
+bugGame($('#buggame'),[
+ {title:'eval on model output',intro:'This calculator is short. To keep your browser safe while the tests run, this version removes Python\'s built-in functions from eval. A plain eval would be worse, because it would run the commands.',code:`def calculator(expression: str) -> float:
+    """Safely evaluate an arithmetic expression."""
+    return float(eval(expression, {"__builtins__": {}}))`,line:3,
+  right:'<code>eval</code> runs the text as Python code. Here it fails test 5 with a NameError instead of a ValueError, accepts <code>True + 1</code>, and computes 9 ** 9 ** 9 with ints, which never finishes in time.',
+  wrongTip:'Line 1 is the header and line 2 only describes the function. Look at what actually runs the text.',full:VARIANTS.B1,catches:'Tests 5 and 7, and Tests 8 and 9, which run past the time limit and are stopped'},
+ {title:'no iteration cap',intro:'This loop runs until the model says "final".',code:`def run_agent(llm, tools, task, max_iterations=8):
+    history = [{"role": "user", "content": task}]
+    while True:
+        action = llm(history)
+        history.append({"role": "assistant", "content": action})
+        if "final" in action:
+            return AgentResult(output=action["final"], history=history)
+        ...`,line:3,
+  right:'<code>while True</code> ignores <code>max_iterations</code>. With a real model that never finishes, it would run, and cost money, forever. In test 4 the scripted model runs out of its 10 actions and raises an error instead.',
+  wrongTip:'The history and the final check are right. Look at how many rounds this loop allows.',full:VARIANTS.B2,catches:'Test 4'},
+ {title:'swallowed errors',intro:'This loop does not crash when a tool fails.',code:`        else:
+            try:
+                observation = repr(tools[name](**action.get("args", {})))
+            except Exception as e:
+                observation = "None"
+        history.append({"role": "tool", "content": observation})`,line:5,
+  right:'The error is caught, then thrown away. The model reads "None" and has no idea that the key was missing or the number overflowed, so it cannot fix its request.',
+  wrongTip:'Catching the exception is right. Look at what is written into the history afterwards.',full:VARIANTS.B3,catches:'Test 3 (and Test 9)'},
+ {title:'no check for unknown tools',intro:'This loop runs every tool request inside try.',code:`        name = action.get("tool")
+        try:
+            observation = repr(tools[name](**action.get("args", {})))
+        except Exception as e:
+            observation = f"Error: {type(e).__name__}: {e}"
+        history.append({"role": "tool", "content": observation})`,line:3,
+  right:'For "calculater", <code>tools[name]</code> raises a KeyError, so the observation is only "Error: KeyError: \'calculater\'". It does not say that the tool is unknown, and it does not list the real tools to choose from.',
+  wrongTip:'Lines 4 to 6 handle errors correctly. Think about what happens on this line when the name is misspelt.',full:VARIANTS.B4,catches:'Test 2'},
+ {title:'one history for every run',intro:'This version lets the caller pass in a history list.',code:`def run_agent(llm, tools, task,
+              max_iterations=8, history=[]):
+    history.append({"role": "user", "content": task})
+    for _ in range(max_iterations):
+        ...`,line:2,
+  right:'Python creates the default list <code>[]</code> once, when the function is defined, and reuses it for every call. Each run adds to the messages of all earlier runs. After tests 1 to 3, test 4 counts 12 model calls instead of 3.',
+  wrongTip:'Line 3 looks like the cause, but appending is fine on a fresh list. Ask where the list comes from.',full:VARIANTS.B5,catches:'Test 4 (and Test 9)'}
+]);
+
+/* ================= quiz ================= */
+quiz([
+ ['The model returns {"tool": "lookup", "args": {"key": "speed_of_sound"}}. What does run_agent do?',['It crashes with a KeyError','It appends the KeyError text as a tool message and asks the model again','It ends the run with output None','It skips the request without telling the model'],1,'Tool errors are observations. The loop appends "Error: KeyError: …" and goes on to the next round, which is what test 3 checks.'],
+ ['Why does the safe calculator refuse True + 1?',['True is not a number in Python','The check refuses bool constants on purpose','It is a syntax error','The + operator is not allowed'],1,'In Python, True counts as the number 1, so the code adds "and not isinstance(node.value, bool)" to refuse it.'],
+ ['What is -(2 ** 3) % 5 in Python?',['-3.0','3.0','2.0','-2.0'],2,'2 ** 3 = 8.0, the minus gives −8.0, and % takes the sign of the right side: −8 = 5 × (−2) + 2, so 2.0.'],
+ ['Why does the calculator work in floats?',['Floats are more precise','So 9 ** 9 ** 9 raises OverflowError at once instead of building a giant int','Python cannot add ints','The tests compare text'],1,'Floats max out near 1.8 × 10^308, so the overflow is immediate. The int would have 369,693,100 digits.'],
+ ['Test 4 runs with max_iterations = 3. How many messages are in the history at the end?',['3','4','6','7'],3,'1 user message, then 3 rounds of 2 messages (assistant and tool): 1 + 2 × 3 = 7.'],
+ ['Why is the model passed in as the argument llm?',['It makes the loop faster','The tests can pass a scripted MockLLM, so they run the same way every time with no network calls','Python requires it','So the model can change the tools'],1,'The notes say injecting llm and the tool registry makes the loop unit-testable without network calls.']
+]);
+initFlips();initProgress();
+
+</script>
+</body>
+</html>

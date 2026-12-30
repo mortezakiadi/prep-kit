@@ -1,0 +1,1120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Designing Semantic Search at Scale</title>
+<style>
+
+
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:28px 24px 80px}
+  .text{max-width:830px}
+  .crumb{font-size:13px;color:#777;margin-bottom:6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:40px 0 10px}
+  h3.sub{font-size:17px;margin:24px 0 8px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  blockquote{margin:12px 0;padding:10px 16px;background:#f7f7fb;border-left:4px solid #9fa0e8;font-size:16px;line-height:1.6;font-style:italic}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .callout b{color:#8a5a00}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin-bottom:10px;line-height:1.9}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:14px;white-space:nowrap}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:18px;padding:14px 20px 4px;min-height:400px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work td.num{text-align:right}
+  .work pre{font-family:Menlo,Consolas,monospace;font-size:11.5px;background:#1e1e2e;color:#e4e4ef;padding:8px 10px;border-radius:6px;white-space:pre-wrap;margin:0 0 8px;line-height:1.45}
+  .work pre .tag{color:#ffb86c}.work pre .hl{background:#ff4f93;color:#fff}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45}
+  .hot,tr.hot td{background:#ffc9de !important;transition:background .4s}
+  .f.hot{border-color:#f48fb1}
+  .badge{display:inline-block;font-size:11px;font-weight:700;padding:0 6px;border-radius:3px;color:#fff}
+  .b-allow{background:#2e7d32}.b-deny{background:#c62828}.b-info{background:#5c6bc0}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:66px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  details.q{border:1px solid #e3e3ea;border-radius:6px;padding:10px 14px;margin:10px 0}
+  details.q summary{cursor:pointer;font-weight:600;font-size:15.5px;line-height:1.5}
+  details.q p{margin:8px 0 0}
+
+  /* interactive pieces */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.four{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:120px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:26px}
+  .flip .t{font-weight:700;font-size:16px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px}
+  .row label{flex:0 0 290px}
+  .row input[type=range]{flex:1}
+  .row .val{flex:0 0 100px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .qa{margin:6px 0}
+  .qa .qbtn{display:block;width:100%;text-align:left;font-size:15px;border-radius:8px;background:#faf9ff;border-color:#d7d3ee}
+  .qa .qbtn:before{content:"💬 "}
+  .qa .qans{display:none;margin:4px 0 10px 26px;padding:8px 12px;background:#eef0ff;border-radius:8px;font-size:15px;line-height:1.55}
+  .qa.on .qans{display:block;animation:fi .3s ease}
+  .qa.on .qbtn{border-color:#4f46e5}
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:9px 12px;margin:7px 0;font-size:15px}
+  .item .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .item .btns{flex:0 0 auto}
+  .item .btns button{margin-left:6px;font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{font-size:14px;color:#333;margin-top:6px;display:none}
+  .item.right .why,.item.wrong .why{display:block}
+  .score{font-weight:700;color:#3730a3}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane ul{margin:6px 0;padding-left:20px}
+  .kv{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0}
+  .pg-wrap{position:relative;margin:8px 0}
+  .pg-wrap input,.pg-over{font-family:Menlo,Consolas,monospace;font-size:15px;padding:10px 12px;border:1px solid #bbb;border-radius:6px;width:100%;box-sizing:border-box;white-space:pre;line-height:20px}
+  .pg-over{position:absolute;inset:0;pointer-events:none;border-color:transparent;overflow:hidden}
+  .pg-typed{color:transparent}.pg-g{color:#9aa0b8;font-style:italic}
+  .pg-log{white-space:pre;font-size:13px;font-family:Menlo,Consolas,monospace;background:#f7f7fb;border-radius:6px;padding:6px 10px;min-height:96px;margin-top:8px;line-height:1.6}
+  .chk{display:flex;align-items:center;gap:8px;font-size:14.5px;margin:5px 0}
+  .chk .tok{margin-left:auto;color:#666;font-variant-numeric:tabular-nums}
+  .meter{height:18px;background:#eee;border-radius:9px;overflow:hidden;margin:10px 0 4px;position:relative}
+  .meter i{display:block;height:100%;background:#7e57c2;transition:width .3s}
+  .meter.over i{background:#e53935}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  textarea.red{width:100%;box-sizing:border-box;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:10px;border:1px solid #bbb;border-radius:6px;min-height:150px}
+  pre.redout{font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:10px;background:#1e1e2e;color:#e4e4ef;border-radius:6px;min-height:150px;margin:0;white-space:pre-wrap}
+  pre.redout mark{background:#ff4f93;color:#fff;border-radius:3px;padding:0 2px}
+  .policy{font-size:13.5px;background:#f7f7fb;border-radius:8px;padding:8px 12px;margin-bottom:8px;line-height:1.6}
+  .call{font-family:Menlo,Consolas,monospace;font-size:13.5px}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 190px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .3s}
+  .bars .br .track i.grey{background:#bdbdbd}
+  .bars .br span:last-child{flex:0 0 100px;font-variant-numeric:tabular-nums;font-weight:600}
+  .steps{display:flex;gap:0;margin:10px 0}
+  .steps button{flex:1;border-radius:0;border-right:none;font-size:13.5px;padding:8px 4px}
+  .steps button:first-child{border-radius:6px 0 0 6px}.steps button:last-child{border-radius:0 6px 6px 0;border-right:1px solid #ccc}
+  .steps button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none}
+  .mcq.done .fb{display:block}
+  details.show-code{margin:10px 0}
+  details.show-code summary{cursor:pointer;color:#4f46e5;font-weight:600;font-size:15px}
+  .progress{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eee;padding:6px 0;margin:0 -24px 8px;padding-left:24px;font-size:13px;color:#555;display:flex;gap:14px;align-items:center}
+  .progress .pbar{flex:0 0 220px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .progress .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+
+  /* added for this lesson */
+  .three{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+  .col{background:#faf9ff;border:1px solid #e3e0f5;border-radius:8px;padding:8px 10px;min-height:150px}
+  .col h5{margin:0 0 6px;font-size:13.5px}
+  .col ol{margin:0;padding-left:20px}
+  .col li{font-size:13.5px;line-height:1.45;margin-bottom:4px;padding:1px 3px}
+  .col li.both{background:#ffc9de;border-radius:4px}
+  .col .sc{color:#666;font-variant-numeric:tabular-nums;font-size:12px;white-space:nowrap}
+  .presets button{font-size:13px;padding:4px 10px;margin:0 6px 6px 0}
+  input.txt{font-size:15px;padding:8px 10px;border:1px solid #bbb;border-radius:6px;width:100%;box-sizing:border-box;font-family:Menlo,Consolas,monospace}
+  .grades button{font-size:12px;padding:2px 9px;margin-left:3px}
+  .grades button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .row input[type=range]:disabled{opacity:.35}
+  #hy-cat li{font-size:13.5px;line-height:1.5}
+  #nd-calc table.plain td,#nd-calc table.plain th{padding:2px 8px;font-size:13px}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="progress"><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI system design · Case study 4</div>
+  <h1 class="title">Designing Semantic Search at Scale</h1>
+  <p class="lede">Design product search for an online shop with 100 million listings that understands what shoppers mean. You will run a small hybrid search yourself, fuse two result lists by hand, watch a filter wipe out results, and work out how much memory and money the system needs.</p>
+  <p class="source">Adapted from <a href="https://github.com/ombharatiya/AI-Engineer-Interview-Questions/blob/main/11-ai-system-design/case-studies/04-semantic-search.md">Case Study 04: Semantic Search at Scale</a>. All prices and volumes are that case study's approximate assumptions.</p>
+
+  <h2 id="problem">1. The problem</h2>
+  <blockquote>"Our e-commerce search is keyword-based and users complain that 'warm jacket for rainy commute' returns nothing useful. Design semantic search for a 100M-item catalog at 5,000 QPS with a sub-100ms latency budget."</blockquote>
+  <p>Today the shop's search only matches words. A shopper who types "warm jacket for rainy commute" gets poor results, because the best jacket is listed as "insulated waterproof commuter jacket" and shares almost no words with the query. <b>Semantic search</b> means search that matches what a query means, even when the words differ. Click each card to see what makes this hard.</p>
+  <div class="cards" data-activity>
+    <div class="flip"><div class="front"><div class="icon">🧥</div><div class="t">Queries about meaning</div>"Gift for someone who likes hiking" names no product at all.</div>
+      <div class="back">Search must find products that fit the <b>intent</b> of the query, even when they share no words with it. Word matching cannot do this.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔢</div><div class="t">Exact queries</div>"iPhone 15 Pro Max 256GB blue", or a product code such as "SM-G998B".</div>
+      <div class="back">These need an <b>exact</b> match, and word matching is very good at that. Search by meaning alone gets these wrong, so the design must keep word matching too.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">⏱️</div><div class="t">Fast and fresh</div>100 million listings, 5,000 searches a second, and listings that change all day.</div>
+      <div class="back">Each search must finish in <b>under 100 ms</b>. A new listing must be searchable within <b>15 minutes</b>, and a sold-out listing must vanish within <b>2 minutes</b>.</div><span class="hint">click to flip</span></div>
+  </div>
+  <p>There is no AI writing text here. The search results are the product. So the hard parts are keeping the indexes running, staying inside the time limit, and measuring whether results got better.</p>
+
+  <h2 id="questions">2. Ask the interviewer first</h2>
+  <p>Before designing anything, get numbers. Click each question to hear the interviewer's answer.</p>
+  <div id="qa" data-activity></div>
+  <div class="key">Say the boundary out loud: "I return the best 500 candidates. The ranking team's models decide the final order." A <b>candidate</b> is a product that might be shown. This keeps the design to a size you can finish in an interview.</div>
+  <div class="box" data-activity>
+    <h4>Load calculator</h4>
+    <p class="sub">Move the sliders. The starting values are the interviewer's answers. <b>QPS</b> means queries per second.</p>
+    <div class="row"><label>Searches per second at the busiest time</label><input type="range" id="lc-pk" min="1000" max="20000" step="500" value="5000"><span class="val" id="lc-pk-v"></span></div>
+    <div class="row"><label>Searches per second on a normal day</label><input type="range" id="lc-st" min="500" max="10000" step="500" value="2000"><span class="val" id="lc-st-v"></span></div>
+    <div class="row"><label>Safety margin on top of the busiest time</label><input type="range" id="lc-hr" min="1" max="4" step="0.5" value="2"><span class="val" id="lc-hr-v"></span></div>
+    <div class="row"><label>Queries already in the embedding cache</label><input type="range" id="lc-ch" min="0" max="90" step="5" value="50"><span class="val" id="lc-ch-v"></span></div>
+    <div class="row"><label>Candidates the reranker scores per search</label><input type="range" id="lc-rr" min="50" max="500" step="10" value="200"><span class="val" id="lc-rr-v"></span></div>
+    <div class="row"><label>Listings added or changed per day</label><input type="range" id="lc-up" min="500000" max="10000000" step="500000" value="2000000"><span class="val" id="lc-up-v"></span></div>
+    <div class="stats"><div class="stat"><div class="v" id="lc-design"></div><div class="l">searches per second to design for</div></div><div class="stat"><div class="v" id="lc-enc"></div><div class="l">query embeddings per second</div></div><div class="stat"><div class="v" id="lc-pairs"></div><div class="l">reranker pairs per second</div></div><div class="stat"><div class="v" id="lc-emb"></div><div class="l">listings to embed per second</div></div></div>
+    <div class="say" id="lc-say"></div>
+    <p style="font-size:13px;color:#666;margin:8px 0 0">The embedding cache and the reranker are explained in sections 8 and 12. For now, notice which numbers grow fastest.</p>
+  </div>
+
+  <h2 id="hybrid">3. Run two kinds of search and merge them</h2>
+  <p><b>Lexical search</b> matches the words in the query against the words in each listing. The usual scoring method is called <b>BM25</b>. BM25 gives a listing more points when it contains the query's words, more points for rare words, and slightly fewer points for very long listings.</p>
+  <p><b>Dense search</b> works with embeddings. An <b>embedding</b> is a list of a few hundred numbers that a model produces to describe what a piece of text means. Texts with similar meanings get similar lists of numbers, so a jacket listing can sit close to "warm jacket for rainy commute" even with different words.</p>
+  <div class="key">About 40% of the shop's queries are exact (brands, models, product codes), and BM25 wins on those. Dense search wins when the words differ but the meaning matches. So the design runs both and merges the two lists. This is called <b>hybrid retrieval</b>.</div>
+  <p>Test yourself. For each query, pick the kind of search that does the most useful work.</p>
+  <div class="box" data-activity>
+    <h4>Which search wins this query? <span class="score" id="ws-score"></span></h4>
+    <div id="sorter"></div>
+  </div>
+  <div class="box">
+    <h4>The four retrieval parts</h4>
+    <div class="tabs" id="ret-tabs">
+      <div class="tabbar"><button class="on" data-t="0">Lexical (BM25)</button><button data-t="1">Dense (embeddings)</button><button data-t="2">Fusion</button><button data-t="3">Filters</button></div>
+      <div class="tabpane on">BM25 wins on exact matches: product codes, model numbers, brand names and rare words. Embedding models handle a code like "SM-G998B" badly, because the model splits it into meaningless pieces. For the 40% of queries that are like this, dense search alone would make results worse than today.</div>
+      <div class="tabpane">Dense search wins when the shopper's words differ from the listing's words, or when the query describes a need. "Warm jacket for rainy commute" finds waterproof insulated commuter jackets that share no keywords with it.</div>
+      <div class="tabpane">BM25 scores and embedding similarity scores are on scales that cannot be compared. <b>Reciprocal Rank Fusion (RRF)</b> merges the two lists using only each product's position in each list. It has one setting to tune. Section 7 steps through the arithmetic.</div>
+      <div class="tabpane">Shoppers also set <b>filters</b> such as price, size, in stock and region. Filters must work with both kinds of search. For dense search they must be applied during the search. Section 9 shows what goes wrong when they are applied after it.</div>
+    </div>
+  </div>
+
+  <h2 id="arch">4. The architecture, one box at a time</h2>
+  <p>The system has an <b>indexing side</b>, which prepares the listings ahead of time, and a <b>query side</b>, which answers each search. A <b>quality loop</b> checks every change. Click Next to build it. The last three slides follow one search, one new listing and one sold-out listing through it.</p>
+</div>
+<div id="w-arch"></div>
+
+<div class="text">
+  <h2 id="budget">5. Try it: the 100 ms time budget</h2>
+  <p>The time limit is stated as <b>p95 under 100 ms</b>. "p95" means 95 out of every 100 searches must finish within that time. Each stage gets its own share of the time. Lexical and dense search run at the same time, so only the slower of the two counts. Move the sliders and watch the total.</p>
+  <div class="box" data-activity id="lb">
+    <div class="row"><label>Query understanding and query embedding</label><input type="range" id="lb-qu" min="0" max="50" step="1" value="15"><span class="val" id="lb-qu-v"></span></div>
+    <div class="row"><label>Lexical search (BM25)</label><input type="range" id="lb-lex" min="0" max="80" step="1" value="25"><span class="val" id="lb-lex-v"></span></div>
+    <div class="row"><label>Dense search (embeddings)</label><input type="range" id="lb-den" min="0" max="80" step="1" value="30"><span class="val" id="lb-den-v"></span></div>
+    <div class="row"><label>Fusion and filters</label><input type="range" id="lb-fu" min="0" max="20" step="1" value="5"><span class="val" id="lb-fu-v"></span></div>
+    <div class="row"><label>Reranker</label><input type="range" id="lb-rr" min="0" max="80" step="1" value="30"><span class="val" id="lb-rr-v"></span></div>
+    <div class="row"><label>Fetching the listing details</label><input type="range" id="lb-as" min="0" max="30" step="1" value="10"><span class="val" id="lb-as-v"></span></div>
+    <label class="chk"><input type="checkbox" id="lb-par" checked> Run lexical and dense search at the same time</label>
+    <div id="lb-svg"></div>
+    <div class="say" id="lb-say"></div>
+  </div>
+
+  <h2 id="toy">6. Try it: hybrid search on a small catalog</h2>
+  <p>This box runs real BM25 and a real fusion over 13 listings. The embedding model is a toy we wrote ourselves: each word is given a few meaning scores, such as "warm" or "outdoor". These scores are example values. A real model learns hundreds of them from data. Pick a query or type your own.</p>
+  <div class="box" data-activity id="hy">
+    <div class="presets" id="hy-pre"></div>
+    <input class="txt" id="hy-q" autocomplete="off" spellcheck="false">
+    <div class="three"><div class="col"><h5>Lexical (BM25)</h5><ol id="hy-lex"></ol></div><div class="col"><h5>Dense (toy embedding)</h5><ol id="hy-den"></ol></div><div class="col"><h5>Fused with RRF</h5><ol id="hy-fu"></ol></div></div>
+    <div class="say" id="hy-say"></div>
+    <details style="margin-top:8px;font-size:13.5px"><summary style="cursor:pointer;color:#4f46e5">See the 13 listings</summary><ol id="hy-cat" style="columns:2;font-size:13.5px"></ol></details>
+  </div>
+
+  <h2 id="rrf">7. Merging two lists with Reciprocal Rank Fusion</h2>
+  <p>RRF gives each product a score of 1 ÷ (k + its position) in each list, and adds the scores up. The <b>position</b> (rank) is 1 for the top result, 2 for the next, and so on. The case study uses k = 60. Step through one example with every sum shown.</p>
+</div>
+<div id="w-rrf"></div>
+<div class="text">
+  <details class="show-code"><summary>Show the Python version of this fusion</summary><div class="code" data-src="py-a" data-rows="30"></div></details>
+
+  <h2 id="understand">8. Understanding the query before searching</h2>
+  <p>Before any search runs, the query is cleaned up within its 15 ms share. The text is lowercased, spelling is corrected, and exact requests such as "under $50" or "size XS" are pulled out and turned into filters. Only the remaining words get an embedding. Try it below.</p>
+  <div class="box" data-activity id="qu">
+    <input class="txt" id="qu-in" autocomplete="off" spellcheck="false" value="Red  size XS raincaot under $50">
+    <div class="presets" id="qu-pre" style="margin-top:8px"></div>
+    <div class="two" style="margin-top:6px"><div><div class="sub">Step by step</div><div id="qu-steps"></div></div><div><div class="sub">What the search receives</div><pre class="redout" id="qu-out" style="min-height:120px"></pre></div></div>
+    <div class="say" id="qu-say"></div>
+    <p style="font-size:12.5px;color:#777;margin:6px 0 0">The spelling list, colours and the starting cache contents are example values.</p>
+  </div>
+  <p>The <b>embedding cache</b> stores the embedding of queries seen before. Search traffic is very uneven: a small number of popular queries make up a large share of all searches. So a cache keyed on the cleaned-up query answers 30–60% of queries without running the model. That saves time and needs fewer model servers.</p>
+  <div class="box">
+    <h4>How the embedding model is chosen and fed</h4>
+    <div class="tabs" id="emb-tabs">
+      <div class="tabbar"><button class="on" data-t="0">Two towers</button><button data-t="1">Fine-tuning</button><button data-t="2">Item text</button><button data-t="3">Size of each vector</button><button data-t="4">Serving speed</button></div>
+      <div class="tabpane on">A <b>dual-encoder</b>, also called "two towers", turns the query and each listing into embeddings in the same space, so they can be compared. Listings are embedded ahead of time. Only the query is embedded while the shopper waits.</div>
+      <div class="tabpane">Start from a strong open-weight embedding model. Then <b>fine-tune</b> it, which means training it a little more, on the shop's own pairs of query and clicked or bought product. The case study says this usually helps more than switching to a bigger model.</div>
+      <div class="tabpane">How the listing text is written matters more than which model you pick, at the margin. Listing attributes written out as sentences, such as "Category: rain jackets. Waterproof: yes. Insulation: fleece.", measurably beat dumping in the raw description.</div>
+      <div class="tabpane">The number of values in each embedding (its <b>dimensions</b>) sets the memory bill. 768 values per listing, stored as 4-byte numbers, is about 300 GB for 100 million listings. <b>Matryoshka</b> embeddings can be cut short: search first with the short version, then check the best results with the full one. Section 10 does the memory math.</div>
+      <div class="tabpane">The query model is small and compressed, and runs in about 5–10 ms on a CPU or small GPU. With the cache answering many queries, the whole step fits inside its 15 ms budget.</div>
+    </div>
+  </div>
+
+  <h2 id="filters">9. Filters: apply them during the search</h2>
+  <p>Dense search does not compare the query with all 100 million vectors, which would be far too slow. It uses an <b>approximate nearest neighbour (ANN)</b> index, a structure that finds vectors close to the query's vector very quickly, at the cost of sometimes missing a few. Filters interact with that index in a way that is easy to get wrong.</p>
+</div>
+<div id="w-filt"></div>
+<div class="text">
+  <div class="box" data-activity id="fs">
+    <h4>Filter simulator</h4>
+    <p class="sub">A simulated catalog of 100,000 listings. Each listing gets a random closeness to the query, and passes the filter with the chance you set. The search wants the 100 closest listings that pass the filter.</p>
+    <div class="row"><label>Share of listings that pass the filter</label><input type="range" id="fs-p" min="0.5" max="100" step="0.5" value="5"><span class="val" id="fs-p-v"></span></div>
+    <div class="row"><label>Results asked for</label><input type="range" id="fs-k" min="10" max="500" step="10" value="100"><span class="val" id="fs-k-v"></span></div>
+    <div id="fs-svg"></div>
+    <div class="stats"><div class="stat"><div class="v" id="fs-pass"></div><div class="l">listings pass the filter</div></div><div class="stat"><div class="v" id="fs-post"></div><div class="l">results: filter after search</div></div><div class="stat"><div class="v" id="fs-pre"></div><div class="l">results: filter during search</div></div><div class="stat"><div class="v" id="fs-rec"></div><div class="l">recall when filtering after</div></div></div>
+    <div class="say" id="fs-say"></div>
+    <p style="margin:8px 0 0"><button id="fs-roll">Make a new random catalog</button></p>
+  </div>
+
+  <h2 id="ann">10. The ANN index: memory math</h2>
+  <p>The interviewer wants to see you work out how much memory the vectors need. Three index types are common. Click each card.</p>
+  <div class="cards" data-activity>
+    <div class="flip"><div class="front"><div class="t">🕸️ HNSW</div>A graph: each vector stores links to its nearest neighbours.</div><div class="back">Good accuracy and speed, but uses a lot of memory. Deleting and rebuilding is costly. The common choice here is <b>sharded HNSW with compressed vectors</b>.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🗂️ IVF-PQ</div>Groups vectors into clusters and stores each one heavily compressed.</div><div class="back">Small and quick to build in bulk, with slightly lower accuracy at the same speed. Pick it <b>if memory is the main cost</b>.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">💽 DiskANN-style</div>Keeps the index on SSD drives instead of in memory.</div><div class="back">Cheap at very large sizes, but slow searches happen more often. Useful later for the rarely searched part of a 1-billion-item catalog.</div><span class="hint">click</span></div>
+  </div>
+</div>
+<div id="w-mem"></div>
+<div class="text">
+  <div class="box" data-activity id="mc">
+    <h4>Memory calculator</h4>
+    <p class="sub">Starting values follow the case study's common choice. Metadata size is an example value.</p>
+    <div class="row"><label>Listings</label><input type="range" id="mc-n" min="10" max="1000" step="10" value="100"><span class="val" id="mc-n-v"></span></div>
+    <div class="row"><label>Dimensions per vector</label><input type="range" id="mc-d" min="0" max="5" step="1" value="2"><span class="val" id="mc-d-v"></span></div>
+    <div class="row"><label>Storage per number</label><input type="range" id="mc-b" min="0" max="3" step="1" value="2"><span class="val" id="mc-b-v"></span></div>
+    <div class="row"><label>HNSW links per vector, M (0 = no graph)</label><input type="range" id="mc-m" min="0" max="64" step="8" value="32"><span class="val" id="mc-m-v"></span></div>
+    <div class="row"><label>Filter fields per listing (metadata)</label><input type="range" id="mc-md" min="0" max="500" step="20" value="100"><span class="val" id="mc-md-v"></span></div>
+    <div class="row"><label>Memory per shard</label><input type="range" id="mc-sh" min="4" max="64" step="1" value="10"><span class="val" id="mc-sh-v"></span></div>
+    <div class="stats"><div class="stat"><div class="v" id="mc-vec"></div><div class="l">vectors</div></div><div class="stat"><div class="v" id="mc-gr"></div><div class="l">HNSW graph</div></div><div class="stat"><div class="v" id="mc-tot"></div><div class="l">plan for (with 30% spare)</div></div><div class="stat"><div class="v" id="mc-nodes"></div><div class="l">servers (3 copies of each shard)</div></div></div>
+    <div class="say" id="mc-say"></div>
+  </div>
+  <details class="show-code"><summary>Show the Python version of the memory math</summary><div class="code" data-src="py-b" data-rows="30"></div></details>
+  <p>Two settings control accuracy and speed: <code>ef_search</code> for HNSW and <code>nprobe</code> for IVF. Higher values look at more of the index, which is more accurate and slower. The standing target is that the ANN index finds 95–98% of the true 100 nearest vectors, measured again after every index build.</p>
+
+  <h2 id="hedge">11. Try it: the slowest shard sets the speed</h2>
+  <p>A <b>shard</b> is one slice of the index on its own server. Each search goes to every shard, each shard returns its best results, and a coordinator merges them. This is called <b>scatter-gather</b>. The search is only as fast as the slowest shard, so rare slow responses become common slow searches.</p>
+  <p>Two fixes help. A <b>hedged request</b> sends a second copy to another replica if the first has not answered after 20 ms, and uses whichever answers first. A <b>per-shard timeout</b> stops waiting at 40 ms and merges whatever has arrived. Slightly fewer results is better than a search that times out.</p>
+  <div class="box" data-activity id="hg">
+    <p class="sub">This runs 4,000 simulated searches. A shard normally answers in about 10 ms, and a slow response takes 40–160 ms more. These timings are example values.</p>
+    <div class="row"><label>Shards each search visits</label><input type="range" id="hg-n" min="1" max="40" step="1" value="10"><span class="val" id="hg-n-v"></span></div>
+    <div class="row"><label>Chance one shard response is slow</label><input type="range" id="hg-s" min="0" max="10" step="0.5" value="2"><span class="val" id="hg-s-v"></span></div>
+    <label class="chk"><input type="checkbox" id="hg-h"> Hedge: ask a second replica after 20 ms</label>
+    <label class="chk"><input type="checkbox" id="hg-t"> Timeout: stop waiting for a shard at 40 ms</label>
+    <div class="stats"><div class="stat"><div class="v" id="hg-p50"></div><div class="l">median search (p50)</div></div><div class="stat"><div class="v" id="hg-p95"></div><div class="l">p95</div></div><div class="stat"><div class="v" id="hg-p99"></div><div class="l">p99</div></div><div class="stat"><div class="v" id="hg-part"></div><div class="l">searches missing a shard</div></div></div>
+    <div class="say" id="hg-say"></div>
+  </div>
+
+  <h2 id="rerank">12. The reranker</h2>
+  <p>The embedding model looks at the query and each listing separately. A <b>cross-encoder</b> reads the query and one listing together, so it judges how well they match far more accurately. It needs one model run per listing, so it can only afford to score the top 100–200 fused candidates.</p>
+  <div class="cards">
+    <div class="flip"><div class="front"><div class="t">⚡ How it fits in 30 ms</div>200 model runs per search, 5,000 searches a second.</div><div class="back">A small model of about 30–150 million <b>parameters</b> (the learned numbers inside a model) reads short inputs of 64–128 tokens: query, title and key attributes. Batched on a GPU, it scores 200 pairs in about 20–30 ms.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🖥️ Model size sets the GPU count</div>5,000 × 200 = 1 million pairs a second.</div><div class="back">A 400-million-parameter reranker needs several times the GPUs of a 100-million one. Train the small one by copying the judgements of a large model (<b>distillation</b>) on the shop's own clicks.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">📋 What happens to the other 300</div>The ranking layer still wants 500 candidates.</div><div class="back">The reranked top ~200 come first. Fused candidates ranked about 201–500 follow in RRF order. Popular queries' reranked results are cached briefly and cleared when stock changes.</div><span class="hint">click</span></div>
+  </div>
+  <p>The reranker usually gives the biggest single quality jump in the whole system. If you must cut scope in the interview, cut learned fusion and keep the reranker.</p>
+
+  <h2 id="fresh">13. Keeping the index fresh</h2>
+  <p>"Refresh" means two very different jobs. Say which one you mean.</p>
+  <div class="two">
+    <div class="box" style="margin:0"><h4>1. Listings changing (all day)</h4><p style="font-size:15px;margin:0">2 million changes a day ÷ 86,400 seconds is about <b>23 listings a second</b>. A few GPUs handle that easily. A text change is embedded again and written to its shard. A price or stock change skips the embedding and only updates the filter fields, within 2 minutes.</p></div>
+    <div class="box" style="margin:0"><h4>2. A new embedding model (now and then)</h4><p style="font-size:15px;margin:0">Embeddings from two model versions cannot be compared. So you cannot mix version 1 and version 2 vectors in one index, and the query model must be the same version as the listing model. Stamp every vector with its version and check it on every query. A mismatch fails silently: search just "feels worse".</p></div>
+  </div>
+  <p>Upgrading the model follows a fixed plan. <b>Blue/green</b> means building the new index next to the old one, so traffic can be switched over and back. Click each step to see its check.</p>
+  <div class="box" data-activity id="mg">
+    <div class="steps" id="mg-steps"></div>
+    <div id="mg-pane" style="font-size:15px;line-height:1.6"></div>
+  </div>
+  <p>Other index upkeep: HNSW can add vectors in place, but heavy churn wears it down. Deleted listings are marked as deleted (a <b>tombstone</b>), and each night the index is rebuilt in segments to clear them out.</p>
+
+  <h2 id="data">14. Training data and listing clean-up</h2>
+  <div class="box">
+    <div class="tabs" id="data-tabs">
+      <div class="tabbar"><button class="on" data-t="0">Clicks as training data</button><button data-t="1">Position bias</button><button data-t="2">LLM clean-up of listings</button><button data-t="3">New listings</button><button data-t="4">Other languages</button></div>
+      <div class="tabpane on">Logs give pairs of query and the product that was clicked or bought. Both the embedding model and the reranker train on them. <b>Hard negatives</b> are products that were shown on the same results page but skipped. Training only with random wrong products is too easy and quality stops improving.</div>
+      <div class="tabpane">People click the first results more, whatever they are. If you train on raw clicks, the model learns that "whatever was ranked first is relevant". Fix it by showing a small slice of traffic shuffled results, and weighting clicks by how likely each position was to be clicked (<b>inverse-propensity weighting</b>).</div>
+      <div class="tabpane">An offline batch job runs every listing through an LLM. It cleans up titles, pulls attributes out of free-text descriptions, and writes query-like synonyms for each item. This helps both lexical and dense search, and is often the most useful AI in the whole system. Batch prices make it affordable (section 16).</div>
+      <div class="tabpane">A new listing has no clicks yet. It relies on its text embedding and on what is typical for its category. The ranking layer gives new items slightly more exposure so they collect clicks.</div>
+      <div class="tabpane">To add languages, swap to a multilingual embedding model, where queries and listings in any language share one space. That is a model-version change, done with the blue/green plan above. This is why the plan must exist from day one.</div>
+    </div>
+  </div>
+
+  <h2 id="eval">15. Try it: is the search any good?</h2>
+  <p>Offline tests use a <b>judgement set</b>: about 5,000–10,000 queries, each with its candidate products graded 0 (unrelated) to 3 (perfect). People grade a core set. An LLM grades the rest, and must agree with the people at least 85% of the time.</p>
+  <p>The main ordering score is <b>nDCG@10</b>, which checks the order of the top 10 results. Each result earns a gain of 2<sup>grade</sup> − 1, divided by log<sub>2</sub>(rank + 1), so lower positions count less. This page uses that common form of the formula. The total is divided by the score of the perfect order, so 1.00 means perfect. Grade the results below and watch every number change.</p>
+  <div class="box" data-activity id="nd">
+    <p class="sub">Results for "warm jacket for rainy commute". The product names and starting grades are example values.</p>
+    <div id="nd-rows"></div>
+    <p style="margin:8px 0"><button id="nd-ideal">Put them in the perfect order</button> <button id="nd-worst">Move the best result to rank 10</button></p>
+    <div id="nd-calc" style="font-size:13.5px"></div>
+    <div class="say" id="nd-say"></div>
+  </div>
+  <div class="tabs" id="eval-tabs">
+    <div class="tabbar"><button class="on" data-t="0">Offline metrics</button><button data-t="1">Index quality</button><button data-t="2">Online metrics</button><button data-t="3">Interleaving</button><button data-t="4">Every change</button></div>
+    <div class="tabpane on"><b>recall@100</b> asks: of all the relevant products, how many are in the top 100 candidates? It measures candidate finding, before the reranker. nDCG@10 measures order. The <b>zero-results rate</b> on rare queries checks the long tail.</div>
+    <div class="tabpane">ANN recall compares the ANN index with an exact search over all vectors. It must stay at 95–98%. It measures the index. Relevance is measured separately, and the two must not be mixed up.</div>
+    <div class="tabpane">The main live goal is <b>add-to-cart and purchases per search</b>. Others: click-through rate, zero results, quick re-searches (a sign the shopper was unhappy) and abandoned searches. Guardrails, which must never get worse silently: p95 and p99 time, and revenue per session.</div>
+    <div class="tabpane"><b>Interleaving</b> mixes results from two systems into one list and sees which system's results get clicked. Published results put it at roughly 10–100 times more sample-efficient than an A/B test for ranking comparisons. Use a normal A/B test for anything that changes speed or the page layout. Keep about 1% of traffic on the old system for a long time, to measure slow drift.</div>
+    <div class="tabpane">Every change to the embedding model, ef_search, fusion or the reranker runs the offline tests automatically, broken down by query type. A +1% overall nDCG that hides −10% on product-code queries blocks the launch.</div>
+  </div>
+
+  <h2 id="cost">16. Cost</h2>
+  <p>Step through the arithmetic first, then change the inputs yourself.</p>
+</div>
+<div id="w-cost"></div>
+<div class="text">
+  <div class="box" data-activity id="cc">
+    <h4>Cost calculator</h4>
+    <p class="sub">Starting values are the middle of the case study's ranges. The calculator assumes each part's cost grows in step with what it serves. That scaling rule is an example assumption.</p>
+    <div class="row"><label>Searches per second on a normal day</label><input type="range" id="cc-st" min="500" max="10000" step="500" value="2000"><span class="val" id="cc-st-v"></span></div>
+    <div class="row"><label>Index servers' cost per month</label><input type="range" id="cc-ix" min="20000" max="150000" step="5000" value="55000"><span class="val" id="cc-ix-v"></span></div>
+    <div class="row"><label>Queries already in the embedding cache</label><input type="range" id="cc-ch" min="0" max="90" step="5" value="50"><span class="val" id="cc-ch-v"></span></div>
+    <div class="row"><label>Candidates the reranker scores</label><input type="range" id="cc-rr" min="0" max="500" step="10" value="200"><span class="val" id="cc-rr-v"></span></div>
+    <div class="row"><label>Searches answered from the result cache</label><input type="range" id="cc-rc" min="0" max="80" step="5" value="0"><span class="val" id="cc-rc-v"></span></div>
+    <div class="bars" id="cc-bars"></div>
+    <div class="say" id="cc-say"></div>
+  </div>
+  <details class="show-code"><summary>Show the Python version of the cost calculation</summary><div class="code" data-src="py-c" data-rows="40"></div></details>
+
+  <h2 id="failures">17. What can go wrong?</h2>
+  <p>For each failure, think of a fix first. Then click the card.</p>
+  <div class="cards" data-activity>
+    <div class="flip"><div class="front"><div class="t">🕳️ A narrow filter returns nothing</div></div><div class="back">Shoppers see "no results" though matching items exist. <b>Fix:</b> test filtered ANN recall in the automatic tests, use lexical search alone for very narrow filter combinations, and send queries to shards by category.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🔀 Query and index model versions differ</div></div><div class="back">All results get quietly worse. <b>Fix:</b> stamp vectors with their version, check it hard on every query, and change models only by a blue/green switch.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🐢 One slow shard</div></div><div class="back">p99 goes over the budget. <b>Fix:</b> hedged requests, per-shard timeouts that merge partial results, more replicas when busy, and moving data off overloaded shards.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🚫 Sold-out items appear</div></div><div class="back">Dead clicks and lost trust. <b>Fix:</b> the 2-minute fast path for stock, a second stock check when listing details are fetched, and alerts when data goes stale.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🗣️ Shoppers' words change</div></div><div class="back">New product lines and slang slowly make results worse. <b>Fix:</b> retrain on recent logs on a schedule, watch zero-results on rare queries, and refresh the test queries every quarter.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🔁 Models learn from their own rankings</div></div><div class="back">Popular items stay on top and rare queries stop improving. <b>Fix:</b> correct training for position bias, keep a small exploration slice of traffic, and check quality per query type.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🏗️ The index build fails</div></div><div class="back">Listings quietly go stale. <b>Fix:</b> check each build's document counts and vector sizes, run test queries on every new segment, and alert on lag.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🔌 The reranker is down</div></div><div class="back">Quality dips. <b>Fix:</b> show the fused RRF order instead. It is measurably worse but fine. A switch turns the reranker off instantly.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🎭 Sellers game the search</div></div><div class="back">Spam in results from keyword stuffing. <b>Fix:</b> clean listings during the LLM clean-up, use spam classifiers that feed a list of listings to keep out of the index, and train the reranker on spam examples.</div><span class="hint">click</span></div>
+  </div>
+
+  <h2 id="ops">18. Scaling and operations</h2>
+  <div class="box">
+    <div class="tabs" id="ops-tabs">
+      <div class="tabbar"><button class="on" data-t="0">Sharding</button><button data-t="1">10× growth</button><button data-t="2">Deploys</button><button data-t="3">Autoscaling</button><button data-t="4">Monitoring</button></div>
+      <div class="tabpane on">Spread listings over shards at random, so load is even and every search visits every shard. Routing by category visits fewer shards, but popular categories overload their shards. Start random. Add routing only if visiting every shard becomes the main cost. More replicas give more searches per second in direct proportion.</div>
+      <div class="tabpane">At 1 billion listings, compress harder (PQ), keep the rarely searched listings on SSD (DiskANN-style) and the popular ones in memory, and add shards. The design stays the same. Only the memory math changes.</div>
+      <div class="tabpane">Index segments never change once built. Each build carries a record of where it came from. A new build goes live by switching a name (an <b>alias</b>) to point at it, and the previous build is kept for rollback. Every build must pass test queries and the recall check before it goes live.</div>
+      <div class="tabpane">The query-side services keep no data, so they scale with searches per second. ANN servers scale by adding replicas. The batch embedding fleet scales with the length of its queue, which jumps when a big seller uploads many listings.</div>
+      <div class="tabpane">Watch the time of each stage, recall spot checks per shard, cache hit rates, and how long a change takes to become searchable. Watch the zero-results rate live: a sudden jump is the best early warning that an index has broken.</div>
+    </div>
+  </div>
+
+  <h2 id="rollout">19. Rollout</h2>
+  <p>Launch semantic search as extra candidates next to the existing word search, and let the ranking layer decide. Interviewers like this answer, because the old system keeps working while the new one proves itself. Click each phase.</p>
+  <div class="box" data-activity id="ro">
+    <div class="steps" id="ro-steps"></div>
+    <div id="ro-pane" style="font-size:15px;line-height:1.6"></div>
+  </div>
+
+  <h2 id="followups">20. Interviewer follow-up questions</h2>
+  <p>Try to answer each one out loud, then click to compare.</p>
+  <div id="fu" data-activity></div>
+
+  <h2 id="check">21. Check yourself <span class="score" id="mcq-score"></span></h2>
+  <div id="mcq" data-activity></div>
+
+  <h2>Summary</h2>
+  <ul>
+    <li>Run lexical search (BM25) and dense search (embeddings) side by side, and merge them with Reciprocal Rank Fusion.</li>
+    <li>Apply filters during the ANN search, or narrow filters wipe out the results.</li>
+    <li>Compressing 384-dimension vectors to 1 byte per number brings the index to about 100 GB, or about 30 servers with 3 copies.</li>
+    <li>Hedged requests and per-shard timeouts keep the slowest shard from setting the speed.</li>
+    <li>Cost is mostly servers, about $65,000–110,000 a month, which is about $0.00001–0.00002 per search.</li>
+  </ul>
+</div>
+</div>
+
+<script id="py-a" type="text/plain">
+# Reciprocal Rank Fusion (RRF): merge two ranked lists using only the ranks.
+from collections import defaultdict
+
+names = {
+    "A": "Waterproof commuter jacket",
+    "B": "Wool winter coat",
+    "C": "Packable rain poncho",
+    "D": "Jacket hanger, set of 3",
+    "E": "Fleece-lined rain jacket",
+    "F": "Bike light for commute",
+}
+bm25_top = ["B", "D", "A", "F", "E"]   # lexical results, best first
+dense_top = ["A", "E", "C", "B"]       # embedding results, best first
+
+def rrf_fuse(result_lists, k=60):
+    scores = defaultdict(float)
+    for results in result_lists:
+        for rank, doc_id in enumerate(results, start=1):
+            scores[doc_id] += 1.0 / (k + rank)   # only the rank is used
+    return sorted(scores, key=scores.get, reverse=True), scores
+
+order, scores = rrf_fuse([bm25_top, dense_top])
+for doc in order:
+    parts = []
+    for name, lst in (("BM25", bm25_top), ("dense", dense_top)):
+        if doc in lst:
+            r = lst.index(doc) + 1
+            parts.append(f"1/(60+{r})")
+    print(f"{doc} {names[doc]:28s} {' + '.join(parts):22s} = {scores[doc]:.6f}")
+print()
+print("fused order:", " > ".join(order))
+</script>
+<script id="py-b" type="text/plain">
+# Memory math for the ANN index: 100 million product vectors.
+ITEMS = 100_000_000
+GB = 1e9
+
+def vectors_gb(dims, bytes_per_number):
+    return ITEMS * dims * bytes_per_number / GB
+
+configs = [
+    ("768 dims, fp32 (4 bytes)", vectors_gb(768, 4)),
+    ("384 dims, fp16 (2 bytes)", vectors_gb(384, 2)),
+    ("384 dims, int8 (1 byte) ", vectors_gb(384, 1)),
+    ("384 dims, PQ 64 bytes   ", ITEMS * 64 / GB),
+]
+for name, gb in configs:
+    print(f"{name}: {gb:6.1f} GB of vectors")
+
+# The HNSW graph: layer 0 keeps about 2*M neighbour IDs per vector, 4 bytes each.
+for M in (16, 32):
+    graph = ITEMS * 2 * M * 4 / GB
+    print(f"HNSW graph with M={M}: 2 x {M} x 4 bytes = {2*M*4} bytes per vector -> {graph:.1f} GB")
+
+int8 = vectors_gb(384, 1)
+low, high = int8 + ITEMS * 2 * 16 * 4 / GB, int8 + ITEMS * 2 * 32 * 4 / GB
+print(f"int8 vectors + graph: {low:.1f} to {high:.1f} GB")
+
+metadata = ITEMS * 100 / GB          # example value: 100 bytes of filter fields per item
+planned = (high + metadata) * 1.30   # plus 30% headroom
+print(f"plus metadata ({metadata:.0f} GB, example value) and 30% headroom: {planned:.1f} GB, plan for ~100 GB")
+import math
+shards = math.ceil(100 / 10)          # shards of about 10 GB each
+print(f"100 GB / 10 GB per shard = {shards} shards; x 3 replicas = {shards*3} ANN serving nodes")
+</script>
+<script id="py-c" type="text/plain">
+# Monthly cost of semantic search, using the case study's approximate prices.
+serving = {                               # (low, high) dollars per month
+    "ANN + lexical index nodes": (40_000, 70_000),
+    "query embedding":           (3_000, 5_000),
+    "reranker GPUs":             (20_000, 35_000),
+    "continuous re-embedding":   (1_000, 1_000),
+}
+low = sum(v[0] for v in serving.values())
+high = sum(v[1] for v in serving.values())
+for name, (a, b) in serving.items():
+    print(f"{name:27s} ${a:>7,} to ${b:>7,} per month")
+print(f"{'total serving':27s} ${low:>7,} to ${high:>7,} per month")
+
+steady_qps = 2_000
+queries = steady_qps * 86_400 * 30
+print(f"queries per month: 2,000 x 86,400 s x 30 days = {queries:,}")
+print(f"cost per query: ${low/queries:.7f} to ${high/queries:.7f}")
+print(f"target was under $0.001, so this is {0.001/(high/queries):.0f}x to {0.001/(low/queries):.0f}x below it")
+
+# Reranker load at peak
+pairs = 5_000 * 200
+flops = pairs * 100e6 * 64 * 2          # about 2 operations per parameter per token
+print(f"reranker: 5,000 x 200 = {pairs:,} pairs/s; x 100M params x 64 tokens x 2 = {flops/1e15:.1f} PFLOP/s")
+
+# Episodic jobs
+tokens = 100_000_000 * 200
+print(f"full re-embed: 100M x 200 = {tokens/1e9:.0f}B tokens; via API ${tokens/1e6*0.02:,.0f} to ${tokens/1e6*0.10:,.0f}")
+enrich_in = 100_000_000 * 1_000 / 1e6 * 0.10
+enrich_out = 100_000_000 * 200 / 1e6 * 0.40
+print(f"LLM enrichment: input ${enrich_in:,.0f} + output ${enrich_out:,.0f} = ${enrich_in+enrich_out:,.0f}")
+print(f"daily updates: 2,000,000 / 86,400 s = {2_000_000/86_400:.0f} items per second to embed")
+</script>
+<script>
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function makeWidget(id,title,W,H,slides){
+  const root=document.getElementById(id); root.className='wrap';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next, or press the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work"></div></div><div class="caption"></div>
+   <footer><button class="restart">&#8635; Start again</button><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs.replace(/MARK/g,id)}${s.svg.replace(/AHH/g,'ahh-'+id).replace(/AH/g,'ah-'+id)}</svg>`;
+    q('.work').innerHTML=s.panel||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1)};
+  q('.next').onclick=()=>{ACTIVE.w=api;show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;show(cur-1)};q('.restart').onclick=()=>show(0);
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  const m=location.hash.match(/^#([\w-]+)-s(\d+)$/); show(m&&m[1]===id?(+m[2])-1:0);
+  if(m&&m[1]===id) setTimeout(()=>root.scrollIntoView(),0);
+  return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+// Build slides from a mutable state: snap(caption, hot, panel)
+function builder(){const S={};const out=[];return {S,out,snap(caption,hot,panel){out.push({S:JSON.parse(JSON.stringify(S)),caption,hot:new Set(hot||[]),panel})}}}
+function box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"/>`;
+  const lh=14,y0=y+h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${i===0?12:11}" font-weight="${i===0?600:400}" fill="#222">${esc(l)}</text>`});
+  return t+'</g>'}
+function arrow(x1,y1,x2,y2,hot,dash){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+function pathArrow(d,hot,dash){return `<path d="${d}" fill="none" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})"/>`}
+
+/* ================= 1. Architecture ================= */
+(function(){
+  const N={
+    cat:[15,30,150,46,['Catalog service','sends change events']],
+    iq:[15,100,150,40,['Indexing queue']],
+    enr:[15,165,150,52,['Clean up listings','title, attributes, category']],
+    bemb:[15,245,150,52,['Batch embedding fleet','GPUs, versioned model']],
+    lidx:[210,110,150,52,['Lexical index shards','BM25 + filter fields']],
+    vidx:[210,230,150,52,['ANN index shards','HNSW or IVF-PQ']],
+    q:[405,30,160,34,['Search query']],
+    qu:[405,84,160,58,['Query understanding','spelling, filters,','query embedding + cache']],
+    fan:[405,166,160,42,['Fan-out coordinator']],
+    fuse:[405,232,160,44,['RRF fusion + filters']],
+    rr:[405,300,160,52,['Cross-encoder reranker','GPU, top ~200']],
+    out:[405,376,160,46,['Top 500 candidates','to the ranking layer']],
+    log:[210,388,150,46,['Query + click logs']],
+    judg:[15,388,150,46,['Relevance judgements','people + LLM judge']],
+    off:[15,316,150,46,['Offline tests','nDCG, recall']]};
+  const E={
+    e1:[90,76,90,100],e2:[90,140,90,165],e3:[90,217,90,245],e4:[165,185,210,150],e5:[165,265,210,258],
+    q1:[485,64,485,84],q2:[485,142,485,166],q3:[405,178,360,145],q4:[405,198,360,250],q5:[485,208,485,232],q6:[485,276,485,300],q7:[485,352,485,376],
+    l1:[405,399,360,411],l2:[210,411,165,411],l3:[90,388,90,362]};
+  const b=builder();const S=b.S;S.n=[];S.e=[];S.group=false;S.fast=false;S.gates=false;S.labels=[];
+  function svg(st,hot){let g='';
+    const lab={idx:[90,18,'Indexing side'],qs:[485,18,'Query side'],ql:[90,458,'Quality loop']};
+    st.labels.forEach(k=>{const [x,y,t]=lab[k];g+=`<text x="${x}" y="${y}" text-anchor="middle" fill="#777" font-size="11.5" font-weight="600">${t}</text>`});
+    if(st.group)g+=`<rect x="198" y="88" width="174" height="212" rx="10" fill="none" stroke="${hot.has('group')?'#e91e63':'#bbb'}" stroke-dasharray="4 4"/><text x="285" y="102" text-anchor="middle" fill="#777" font-size="10.5">the two indexes</text>`;
+    if(st.fast)g+=pathArrow('M165,53 H285 V88',hot.has('fast'),true)+`<text x="232" y="47" text-anchor="middle" font-size="10.5" fill="${hot.has('fast')?'#e91e63':'#777'}">fast path: price, stock, delist</text>`;
+    st.e.forEach(k=>{const [a,c,d,f]=E[k];g+=arrow(a,c,d,f,hot.has(k))});
+    if(st.gates){g+=arrow(90,316,90,297,hot.has('gates'),true)+arrow(165,339,405,339,hot.has('gates'),true)+`<text x="285" y="332" text-anchor="middle" font-size="10.5" fill="${hot.has('gates')?'#e91e63':'#777'}">only tested models ship</text>`}
+    st.n.forEach(k=>{const [x,y,w,h,l]=N[k];g+=box(x,y,w,h,l,hot.has(k))});
+    return g}
+  const P=(h,body)=>`<h3>${h}</h3>${body}`;
+  S.labels.push('idx');S.n.push('cat');
+  b.snap(`Start on the indexing side. The <b>catalog service</b> holds all 100 million listings. Whenever a listing is created, changed or removed, it sends a <b>change event</b>, a short message saying what changed.`,['cat'],
+    P('How much changes',`<p>About 2 million listings are new, updated or removed each day.</p><p>Prices and stock change far more often than descriptions do. The design treats those two kinds of change differently.</p>`));
+  S.n.push('iq');S.e.push('e1');
+  b.snap(`Change events wait in an <b>indexing queue</b>. Workers take them off the queue in order, so a burst of uploads from a big seller waits its turn instead of overloading the system.`,['iq','e1'],
+    P('Why a queue',`<p>2,000,000 ÷ 86,400 seconds ≈ 23 changes a second on average. Bursts can be far bigger, and the queue absorbs them.</p>`));
+  S.n.push('enr');S.e.push('e2');
+  b.snap(`A worker <b>cleans up each listing</b>: it tidies the title, pulls out attributes such as size and colour, and assigns a category. It then writes the text that will be searched.`,['enr','e2'],
+    P('Example of the text it writes',`<pre>Category: rain jackets. Waterproof: yes.
+Insulation: fleece.</pre><p>Attributes written out like this beat the raw description, according to the case study.</p>`));
+  S.group=true;S.n.push('lidx');S.e.push('e4');
+  b.snap(`The cleaned text goes into the <b>lexical index</b>, which BM25 searches by word. It also stores the <b>filter fields</b>: category, price, size, stock and region. The index is split into <b>shards</b>, slices that each live on their own server.`,['lidx','e4','group'],
+    P('What the lexical index is good at',`<p>Product codes, model numbers and brand names. "SM-G998B" is found here.</p>`));
+  S.n.push('bemb');S.e.push('e3');
+  b.snap(`The same text also goes to the <b>batch embedding fleet</b>: GPUs that turn each listing into an embedding. Every embedding is stamped with the model version that made it.`,['bemb','e3'],
+    P('Why the version stamp',`<p>Embeddings from two different model versions cannot be compared. Section 13 explains how to upgrade the model safely.</p><p>23 listings a second is easy work. A small encoder on one GPU handles thousands a second.</p>`));
+  S.n.push('vidx');S.e.push('e5');
+  b.snap(`The embeddings are stored in the <b>ANN index</b>. ANN stands for approximate nearest neighbour: the index finds the vectors closest to a query's vector very fast, without checking all 100 million. <b>HNSW</b> and <b>IVF-PQ</b> are two ways of building it (section 10).`,['vidx','e5'],
+    P('Its size',`<p>100 million vectors. Section 10 works out that this needs about 100 GB of memory, in about 10 shards.</p>`));
+  S.fast=true;
+  b.snap(`A price or stock change takes the <b>fast path</b>. It skips the clean-up and the embedding, and only updates the filter fields in both indexes. A sold-out listing disappears from results within 2 minutes.`,['fast'],
+    P('Two time limits',`<table><tr><td>New or edited text</td><td class="num">searchable within 15 min</td></tr><tr><td>Sold out or removed</td><td class="num">gone within 2 min</td></tr></table><p>Selling items that are no longer available damages shoppers' trust.</p>`));
+  S.labels.push('qs');S.n.push('q');
+  b.snap(`Now the query side. A <b>search query</b> arrives. At the busiest time there are 5,000 a second, and the design allows for twice that, 10,000 a second.`,['q'],
+    P('The rule for every query',`<p>95 out of every 100 searches must return within 100 ms. The search page has its own time budget on top of that.</p>`));
+  S.n.push('qu');S.e.push('q1');
+  b.snap(`<b>Query understanding</b> fixes spelling, turns phrases such as "under $50" into filters, and embeds the remaining words. If the same query was seen recently, its embedding comes from a cache instead.`,['qu','q1'],
+    P('Its time budget: 15 ms',`<table><tr><td>Spelling fix</td><td class="num">~2 ms</td></tr><tr><td>Pull out attributes</td><td class="num">~2 ms</td></tr><tr><td>Embed the query (cache miss)</td><td class="num">~5–10 ms</td></tr><tr><td>Cache hit rate</td><td class="num">30–60%</td></tr></table>`));
+  S.n.push('fan');S.e.push('q2','q3','q4');
+  b.snap(`The <b>fan-out coordinator</b> sends the query to both indexes at the same time, and to every shard of each. Each shard sends back its best matches.`,['fan','q2','q3','q4'],
+    P('Time budget',`<table><tr><td>Lexical search</td><td class="num">25 ms</td></tr><tr><td>Dense search</td><td class="num">30 ms</td></tr><tr><td>Both together</td><td class="num">30 ms (they overlap)</td></tr></table>`));
+  S.n.push('fuse');S.e.push('q5');
+  b.snap(`<b>RRF fusion</b> merges the two result lists into one, using only each product's position in each list. The shopper's filters are applied here as well.`,['fuse','q5'],
+    P('Time budget: 5 ms',`<p>Section 7 steps through the RRF arithmetic.</p>`));
+  S.n.push('rr');S.e.push('q6');
+  b.snap(`The <b>cross-encoder reranker</b> is a model that reads the query and one listing together and scores how well they match. It rescores the top ~200 fused candidates on GPUs.`,['rr','q6'],
+    P('Time budget: 30 ms',`<p>It is far more accurate than comparing embeddings, but it runs once per candidate. So it only sees the top ~200.</p>`));
+  S.n.push('out');S.e.push('q7');
+  b.snap(`The service returns the <b>top 500 candidates</b> to the ranking layer, which belongs to another team. Fetching the listing details for them takes the last 10 ms.`,['out','q7'],
+    P('Where our job ends',`<p>The ranking layer uses click-rate models and business rules to set the final order. We own finding the candidates and a first relevance order.</p>`));
+  S.labels.push('ql');S.n.push('log');S.e.push('l1');
+  b.snap(`The quality loop starts with <b>logs</b>: every query, what was shown, and what the shopper clicked or bought.`,['log','l1'],
+    P('What the logs are used for',`<p>Training pairs for the embedding model and the reranker, and test queries for the offline tests.</p>`));
+  S.n.push('judg');S.e.push('l2');
+  b.snap(`<b>Relevance judgements</b> grade query–product pairs from 0 (unrelated) to 3 (perfect). People grade a core set, and an LLM grades the rest after being checked against the people.`,['judg','l2'],
+    P('Size of the set',`<p>About 5,000–10,000 queries, chosen to cover popular and rare queries, exact and descriptive ones, and each main category.</p>`));
+  S.n.push('off');S.e.push('l3');S.gates=true;
+  b.snap(`<b>Offline tests</b> score every change with nDCG and recall (section 15). A new embedding model or reranker is used only after it passes, shown by the dashed lines.`,['off','l3','gates'],
+    P('The quality loop',`<p>Real searches → logs → judgements → offline tests → only tested models ship → better searches.</p>`));
+  b.snap(`<b>Follow one search.</b> "Warm jacket for rainy commute" is cleaned up and embedded, sent to both indexes at once, fused, reranked, and returned as 500 candidates.`,['q','q1','qu','q2','q3','q4','lidx','vidx','q5','fuse','q6','rr','q7','out'],
+    P('Time budget for one search (p95)',`<table><tr><td>Query understanding + embedding</td><td class="num">15 ms</td></tr><tr><td>Lexical and dense search, together</td><td class="num">30 ms</td></tr><tr><td>Fusion + filters</td><td class="num">5 ms</td></tr><tr><td>Reranker</td><td class="num">30 ms</td></tr><tr><td>Fetch listing details</td><td class="num">10 ms</td></tr><tr><th>Total</th><th class="num">~90 ms</th></tr></table><p>15 + 30 + 5 + 30 + 10 = 90 ms, which leaves 10 ms to spare.</p>`));
+  b.snap(`<b>Follow one new listing.</b> A seller adds a rain jacket. The change event is queued, the listing is cleaned up, and its text goes into the lexical index. Its embedding goes into the ANN index.`,['cat','e1','iq','e2','enr','e4','lidx','e3','bemb','e5','vidx'],
+    P('Time limit',`<p>Searchable within 15 minutes.</p>`));
+  b.snap(`<b>Follow one sold-out listing.</b> Only the stock flag changes, so the fast path updates the filter fields directly. No embedding is redone, and the listing drops out of results within 2 minutes.`,['cat','fast','group'],
+    P('Why stock is not in the vector',`<p>Stock is stored as a filter field next to the vector. If it were part of the embedding, every stock change would need the listing to be embedded again.</p>`));
+  makeWidget('w-arch','Semantic search architecture, step by step',580,470,b.out.map(s=>({svg:svg(s.S,s.hot),caption:s.caption,panel:s.panel})));
+})();
+
+/* ================= 2. RRF ================= */
+(function(){
+  const NM={A:'Waterproof commuter jacket',B:'Wool winter coat',C:'Packable rain poncho',D:'Jacket hanger, set of 3',E:'Fleece-lined rain jacket',F:'Bike light for commute'};
+  const BM=['B','D','A','F','E'],DN=['A','E','C','B'];
+  const BMS=['8.1','6.4','5.9','3.2','2.7'],DNS=['0.91','0.88','0.80','0.74'];
+  const SC={A:[3,1],B:[1,4],E:[5,2],D:[2,null],C:[null,3],F:[4,null]};
+  const v=r=>r?1/(60+r):0, f6=x=>x.toFixed(6);
+  const b=builder();const S=b.S;S.raw=false;S.contrib={};S.fused=[];S.hl=null;
+  const COLX=[12,210,408],W=192,RY=72,RH=50;
+  function cell(x,y,id,sub,hot,fill){return box(x,y,W,40,[id+'  '+NM[id],sub],hot,fill?{fill}:{})}
+  function svg(st,hot){let g='';
+    ['BM25 (lexical) list','Dense (embedding) list','Fused list (RRF)'].forEach((t,i)=>{g+=`<text x="${COLX[i]+W/2}" y="40" text-anchor="middle" font-weight="700" fill="#333" font-size="12.5">${t}</text>`});
+    for(let r=0;r<5;r++)g+=`<text x="${COLX[0]-4}" y="${RY+r*RH+24}" text-anchor="end" fill="#999" font-size="11">${r+1}</text>`;
+    BM.forEach((id,i)=>{const sub=st.raw?'BM25 score '+BMS[i]:(st.contrib[id]&&st.contrib[id][0]?'1 ÷ (60 + '+(i+1)+') = '+f6(v(i+1)):'rank '+(i+1));g+=cell(COLX[0],RY+i*RH,id,sub,hot.has('b'+id)||st.hl===id)});
+    DN.forEach((id,i)=>{const sub=st.raw?'similarity '+DNS[i]:(st.contrib[id]&&st.contrib[id][1]?'1 ÷ (60 + '+(i+1)+') = '+f6(v(i+1)):'rank '+(i+1));g+=cell(COLX[1],RY+i*RH,id,sub,hot.has('d'+id)||st.hl===id)});
+    st.fused.forEach((id,i)=>{const s=v(SC[id][0])+v(SC[id][1]);g+=cell(COLX[2],RY+i*RH,id,'score '+f6(s),hot.has('f'+id),'#e8f5e9')});
+    g+=`<text x="305" y="16" text-anchor="middle" fill="#555" font-size="12">Query: "warm jacket for rainy commute" · k = 60</text>`;
+    return g}
+  const T=rows=>`<table>${rows.map(r=>`<tr>${r.map((c,i)=>`<td class="${i?'num':''}">${c}</td>`).join('')}</tr>`).join('')}</table>`;
+  b.snap(`One query went to both searches. BM25 returned 5 products and dense search returned 4. The products are example values. Some products, such as A and B, appear in both lists at different positions.`,[],
+    `<h3>Product names</h3>${T(Object.keys(NM).map(k=>[k,NM[k]]))}`);
+  S.raw=true;
+  b.snap(`Each search also returns a score. BM25 scores here run from 2.7 to 8.1. Similarity scores run from 0.74 to 0.91. These are example values.`,[...BM.map(x=>'b'+x),...DN.map(x=>'d'+x)],
+    `<h3>Why not just add the scores?</h3><p>The two scales have nothing to do with each other. Adding them would let BM25's bigger numbers decide almost everything.</p><p>Rescaling them to match is fragile, because the spread of BM25 scores changes from query to query.</p>`);
+  S.raw=false;
+  b.snap(`RRF ignores the scores and uses only the <b>rank</b>, the position in each list. Each list gives a product 1 ÷ (60 + rank). A product's fused score is the sum over the lists it appears in.`,[],
+    `<h3>The rule</h3><div class="f hot">score(product) = Σ over lists of 1 ÷ (k + rank)<br>k = 60</div><table><tr><th>Rank</th><th>1 ÷ (60 + rank)</th></tr>${[1,2,3,4,5].map(r=>`<tr><td>${r}</td><td class="num">${f6(v(r))}</td></tr>`).join('')}</table>`);
+  S.contrib.A=[1,1];S.fused.push('A');
+  b.snap(`<b>Product A</b> is 3rd in BM25 and 1st in dense search. Its score is 1 ÷ 63 + 1 ÷ 61 = 0.015873 + 0.016393 = <b>0.032266</b>.`,['bA','dA','fA'],
+    `<h3>Product A</h3><div class="f hot">BM25 rank 3: 1 ÷ (60 + 3) = 0.015873<br>dense rank 1: 1 ÷ (60 + 1) = 0.016393<br>sum = 0.032266</div>`);
+  S.contrib.B=[1,1];S.fused.push('B');
+  b.snap(`<b>Product B</b> is 1st in BM25 and 4th in dense search. Its score is 1 ÷ 61 + 1 ÷ 64 = 0.016393 + 0.015625 = <b>0.032018</b>. That is a little below A.`,['bB','dB','fB'],
+    `<h3>Product B</h3><div class="f">A: 0.032266</div><div class="f hot">BM25 rank 1: 1 ÷ (60 + 1) = 0.016393<br>dense rank 4: 1 ÷ (60 + 4) = 0.015625<br>sum = 0.032018</div>`);
+  S.contrib.E=[1,1];S.fused.push('E');
+  b.snap(`<b>Product E</b> is 5th in BM25 and 2nd in dense search: 1 ÷ 65 + 1 ÷ 62 = 0.015385 + 0.016129 = <b>0.031514</b>.`,['bE','dE','fE'],
+    `<h3>Product E</h3><div class="f">A: 0.032266<br>B: 0.032018</div><div class="f hot">BM25 rank 5: 1 ÷ (60 + 5) = 0.015385<br>dense rank 2: 1 ÷ (60 + 2) = 0.016129<br>sum = 0.031514</div>`);
+  S.contrib.D=[1,0];S.contrib.C=[0,1];S.contrib.F=[1,0];S.fused.push('D','C','F');
+  b.snap(`D, C and F each appear in only one list, so each gets a single term: D = 1 ÷ 62 = 0.016129, C = 1 ÷ 63 = 0.015873, F = 1 ÷ 64 = 0.015625. All three land below every product found by both searches.`,['bD','dC','bF','fD','fC','fF'],
+    `<h3>Products in one list only</h3><div class="f hot">D: BM25 rank 2 → 1 ÷ 62 = 0.016129<br>C: dense rank 3 → 1 ÷ 63 = 0.015873<br>F: BM25 rank 4 → 1 ÷ 64 = 0.015625</div><p>The lowest score with two terms is 0.031514. The highest with one term is 0.016129. A product found by both searches wins almost every time.</p>`);
+  b.snap(`The fused order is <b>A, B, E, D, C, F</b>. The waterproof commuter jacket is first, although BM25 alone ranked it only 3rd. The jacket hanger, which only matched the word "jacket", drops to 4th.`,['fA','fB','fE'],
+    `<h3>Fused list</h3>${T([['1','A','0.032266'],['2','B','0.032018'],['3','E','0.031514'],['4','D','0.016129'],['5','C','0.015873'],['6','F','0.015625']])}`);
+  b.snap(`<b>Why k = 60?</b> With k = 0, rank 1 would score 1 ÷ 1 = 1.0 and rank 2 only 0.5, so one list's top result would dominate. With k = 60, rank 1 scores 0.016393 and rank 2 scores 0.016129, so the gaps are small and agreement between the lists counts most.`,[],
+    `<h3>k is the one setting to tune</h3><table><tr><th>Rank</th><th>k = 0</th><th>k = 60</th></tr><tr><td>1</td><td class="num">1.000000</td><td class="num">0.016393</td></tr><tr><td>2</td><td class="num">0.500000</td><td class="num">0.016129</td></tr><tr><td>5</td><td class="num">0.200000</td><td class="num">0.015385</td></tr></table>`);
+  b.snap(`The wool coat B is still 2nd, though it is not waterproof. Fusion only knows positions. Fixing an order like this is the reranker's job, which reads the query and each listing together (section 12).`,['fB'],
+    `<h3>Where RRF stops</h3><p>RRF is the practical default. A learned way of combining scores could come later, but the reranker mostly makes it unnecessary.</p>`);
+  makeWidget('w-rrf','Reciprocal Rank Fusion, step by step',610,400,b.out.map(s=>({svg:svg(s.S,s.hot),caption:s.caption,panel:s.panel})));
+})();
+
+/* ================= 3. Filters ================= */
+(function(){
+  const PASS=new Set([8,23,41,66,87]);
+  const b=builder();const S=b.S;S.mode='grid';S.color=false;S.post=false;S.pre=false;S.graph=0;
+  function svg(st,hot){let g='';
+    if(st.mode==='grid'){
+      g+=`<text x="20" y="24" fill="#333" font-weight="700" font-size="12.5">${st.pre?'The 100 closest listings that pass the filter':'The 100 listings closest to the query'}</text>`;
+      for(let i=0;i<100;i++){const r=Math.floor(i/10),c=i%10,x=40+c*34,y=60+r*30;
+        let fill='#c5cae9',op=1;
+        if(st.pre)fill='#43a047';
+        else if(st.color)fill=PASS.has(i)?'#43a047':'#ef9a9a';
+        if(st.post&&!PASS.has(i))op=0.12;
+        const h=(hot.has('pass')&&PASS.has(i))||(hot.has('all'))||(hot.has('pre'));
+        g+=`<circle cx="${x}" cy="${y}" r="${h?11:10}" fill="${fill}" opacity="${op}" stroke="${h?'#e91e63':'none'}" stroke-width="2" class="${h?'pop':''}"/>`;
+        if(!st.post||PASS.has(i)||st.pre)g+=`<text x="${x}" y="${y+4}" text-anchor="middle" font-size="9" fill="#fff">${i+1}</text>`}
+      const lx=400;
+      g+=`<text x="${lx}" y="70" fill="#333" font-size="12">Query: "raincoat"</text><text x="${lx}" y="88" fill="#333" font-size="12">Filter: red, size XS, under $50</text>`;
+      if(st.color&&!st.pre)g+=`<circle cx="${lx+6}" cy="116" r="6" fill="#43a047"/><text x="${lx+18}" y="120" font-size="12" fill="#333">passes the filter</text><circle cx="${lx+6}" cy="138" r="6" fill="#ef9a9a"/><text x="${lx+18}" y="142" font-size="12" fill="#333">fails the filter</text>`;
+      if(st.post)g+=`<g class="pop"><rect x="${lx}" y="170" width="190" height="56" rx="8" fill="#ffebee" stroke="#c62828"/><text x="${lx+95}" y="194" text-anchor="middle" fill="#c62828" font-weight="700">5 of 100 left</text><text x="${lx+95}" y="212" text-anchor="middle" fill="#c62828" font-size="11.5">recall 5%</text></g>`;
+      if(st.pre)g+=`<g class="pop"><rect x="${lx}" y="170" width="190" height="56" rx="8" fill="#e8f5e9" stroke="#43a047"/><text x="${lx+95}" y="194" text-anchor="middle" fill="#2e7d32" font-weight="700">100 of 100 match</text><text x="${lx+95}" y="212" text-anchor="middle" fill="#2e7d32" font-size="11.5">recall 100%</text></g>`;
+    } else {
+      const NODES=[[60,80],[150,50],[250,90],[340,60],[110,170],[210,180],[310,160],[400,130],[80,270],[180,280],[290,260],[380,240],[470,200],[500,300]];
+      const ED=[[0,1],[1,2],[2,3],[0,4],[1,5],[2,6],[3,7],[4,5],[5,6],[6,7],[4,8],[5,9],[6,10],[7,11],[8,9],[9,10],[10,11],[11,12],[7,12],[12,13],[11,13]];
+      const OK=st.graph>=1?new Set([0,13,3]):new Set(NODES.map((_,i)=>i));
+      g+=`<text x="20" y="24" fill="#333" font-weight="700" font-size="12.5">Part of an HNSW graph: each listing links to its near neighbours</text>`;
+      ED.forEach(([a,c])=>{const on=OK.has(a)&&OK.has(c);g+=`<line x1="${NODES[a][0]}" y1="${NODES[a][1]+20}" x2="${NODES[c][0]}" y2="${NODES[c][1]+20}" stroke="${on?'#7e57c2':'#ddd'}" stroke-width="${on?2:1.2}" ${on?'':'stroke-dasharray="3 3"'}/>`});
+      NODES.forEach(([x,y],i)=>{const ok=OK.has(i);const start=i===0,goal=i===13;
+        g+=`<circle cx="${x}" cy="${y+20}" r="13" fill="${st.graph>=1?(ok?'#43a047':'#eee'):'#c5cae9'}" stroke="${(start||goal)&&st.graph>=1?'#e91e63':'#9c8fe0'}" stroke-width="${(start||goal)&&st.graph>=1?2.5:1}"/>`;
+        if(start&&st.graph>=1)g+=`<text x="${x}" y="${y+48}" text-anchor="middle" font-size="11" fill="#e91e63">search starts</text>`;
+        if(goal&&st.graph>=1)g+=`<text x="${x}" y="${y+48}" text-anchor="middle" font-size="11" fill="#e91e63">best match</text>`});
+      if(st.graph>=1)g+=`<g class="pop"><rect x="150" y="350" width="300" height="34" rx="7" fill="#ffebee" stroke="#c62828"/><text x="300" y="372" text-anchor="middle" fill="#c62828" font-weight="600">Grey listings fail the filter: no path left</text></g>`;
+    }
+    return g}
+  b.snap(`A shopper searches for "raincoat" with filters: red, size XS, under $50. Dense search asks the ANN index for the 100 listings whose vectors are closest to the query. Each dot is one of them, numbered by closeness.`,['all'],
+    `<h3>Two ways to apply a filter</h3><p><b>Post-filtering</b>: search first, then throw away results that fail the filter.</p><p><b>Pre-filtering</b> or <b>in-filtering</b>: only consider listings that pass the filter while searching.</p>`);
+  S.color=true;
+  b.snap(`This filter is very narrow. Only <b>5</b> of the 100 closest raincoats are red, size XS and under $50. The case study's example removes 95% of the results in the same way.`,['pass'],
+    `<h3>How narrow is it?</h3><div class="f">red: 25% of raincoats<br>size XS: 40% of those<br>under $50: 50% of those<br>25% × 40% × 50% = 5%</div><p>These shares are example values.</p>`);
+  S.post=true;
+  b.snap(`<b>Post-filtering</b> drops the 95 failures. The search asked for 100 candidates and gets 5. <b>Recall</b>, the share of the wanted results that were found, has collapsed to 5 ÷ 100 = 5%.`,['pass'],
+    `<h3>Why this is a hidden failure</h3><p>The search did nothing wrong by its own measure: it returned the 100 closest vectors. The shopper still sees almost nothing.</p><p>If no closest result passes, the page shows "no results" even though matching raincoats exist.</p>`);
+  b.snap(`Matching raincoats do exist. Say the catalog holds 2,000 red XS raincoats under $50 (an example value). They were just not among the 100 closest to the query overall.`,[],
+    `<h3>The arithmetic</h3><div class="f hot">5% of listings pass the filter<br>expected passing among the top 100 = 100 × 5% = 5</div><p>The fewer listings pass, the fewer survive. At 1% you expect 1 result out of 100.</p>`);
+  S.post=false;S.pre=true;
+  b.snap(`<b>Filtering during the search</b> only considers listings that pass the filter. The search now returns the 100 closest <b>red XS raincoats under $50</b>. All 100 results match.`,['pre'],
+    `<h3>How the case study does it</h3><ul style="padding-left:18px;margin:0"><li>HNSW that checks the filter while it walks the graph.</li><li>Or IVF that scans only filtered items in each cluster.</li></ul><p>Either way, measure recall with filters on. This failure does not show up in tests without filters.</p>`);
+  S.mode='graph';S.graph=0;
+  b.snap(`Filtering inside HNSW has its own catch. HNSW finds near vectors by walking a graph from listing to nearby listing. Here every listing passes, and the walk can reach the best match.`,[],
+    `<h3>How HNSW searches</h3><p>Start somewhere in the graph. Repeatedly step to the linked listing closest to the query. Stop when no link gets closer.</p>`);
+  S.graph=1;
+  b.snap(`With a narrow filter, most listings fail it and cannot be stepped through. The graph falls apart into pieces. The walk hits a dead end and never reaches the best match.`,[],
+    `<h3>Fixes from the case study</h3><ul style="padding-left:18px;margin:0"><li>Filter-aware search methods.</li><li>A higher <code>ef</code> setting, so the walk keeps more options open.</li><li>Separate indexes for each broad facet, such as each category.</li><li>Lexical search alone for very narrow filter combinations.</li></ul>`);
+  makeWidget('w-filt','Filtering after the search versus during it',600,400,b.out.map(s=>({svg:svg(s.S,s.hot),caption:s.caption,panel:s.panel})));
+})();
+
+/* ================= 4. Memory ================= */
+(function(){
+  const MAX=320,BX=190,BW=330,bx=v=>BX+v/MAX*BW;
+  const ROWS=[['fp32','768 dims × 4 bytes'],['fp16','384 dims × 2 bytes'],['int8','384 dims × 1 byte'],['pq','PQ, 64 bytes'],['graph','+ HNSW graph (M 16–32)'],['plan','Plan for (all in)']];
+  const b=builder();const S=b.S;S.bars={};S.f=[];
+  function svg(st,hot){let g='';
+    [0,80,160,240,320].forEach(v=>{g+=`<line x1="${bx(v)}" x2="${bx(v)}" y1="20" y2="300" stroke="#eee"/><text x="${bx(v)}" y="318" text-anchor="middle" fill="#888" font-size="11">${v} GB</text>`});
+    g+=`<text x="${BX+BW/2}" y="338" text-anchor="middle" fill="#666" font-size="11">memory for 100 million listings</text>`;
+    ROWS.forEach(([k,l],i)=>{const y=30+i*44;g+=`<text x="${BX-8}" y="${y+14}" text-anchor="end" fill="#333" font-size="12">${l}</text>`;
+      const r=st.bars[k];if(!r)return;const h=hot.has(k);
+      g+=`<rect x="${BX}" y="${y}" width="${Math.max(2,bx(r[0])-BX)}" height="20" rx="3" fill="${h?'#ff4f93':'#7e57c2'}" class="${h?'pop':''}"/>`;
+      if(r[1]>r[0])g+=`<rect x="${bx(r[0])}" y="${y}" width="${bx(r[1])-bx(r[0])}" height="20" rx="3" fill="${h?'#ffb3cf':'#cfc6f3'}"/>`;
+      g+=`<text x="${bx(r[1])+6}" y="${y+14}" fill="#333" font-size="11.5">${r[0]===r[1]?r[0]+' GB':r[0]+'–'+r[1]+' GB'}</text>`});
+    return g}
+  function panel(st,hot){return `<h3>The arithmetic</h3>`+st.f.map((t,i)=>`<div class="f${hot.has('f-'+i)?' hot fade-in':''}">${t}</div>`).join('')}
+  const F=t=>{S.f.push(t);return 'f-'+(S.f.length-1)};let id;
+  id=F('one vector = 768 numbers × 4 bytes = 3,072 bytes');
+  b.snap(`One embedding is a list of numbers. A common size is 768 numbers. Stored as <b>fp32</b>, a standard 4-byte number, one listing's vector takes 768 × 4 = <b>3,072 bytes</b>.`,[id]);
+  id=F('100,000,000 × 3,072 bytes = 307.2 GB');S.bars.fp32=[307.2,307.2];
+  b.snap(`Times 100 million listings: 307.2 GB, which the case study rounds to <b>~300 GB</b>, before the index adds anything. The case study calls this the naive baseline and says not to do it.`,[id,'fp32']);
+  id=F('384 numbers × 2 bytes = 768 bytes<br>100M × 768 bytes = 76.8 GB');S.bars.fp16=[76.8,76.8];
+  b.snap(`Halve the dimensions to 384, and store each number as <b>fp16</b>, a 2-byte number. Each vector takes 384 × 2 = 768 bytes, and the total drops to <b>76.8 GB</b>.`,[id,'fp16']);
+  id=F('384 numbers × 1 byte = 384 bytes<br>100M × 384 bytes = 38.4 GB');S.bars.int8=[38.4,38.4];
+  b.snap(`<b>int8 scalar quantization</b> stores each number as a single byte, rounded to one of 256 levels. 384 bytes per vector gives <b>38.4 GB</b>, at a cost of about 1–2% recall. The case study calls this the common sweet spot.`,[id,'int8']);
+  id=F('PQ: 64 bytes per vector<br>100M × 64 bytes = 6.4 GB');S.bars.pq=[6.4,6.4];
+  b.snap(`<b>Product quantization (PQ)</b> squeezes each whole vector into a short code, here 64 bytes. That is only <b>6.4 GB</b>, but loses more recall. The best results are usually checked again against full vectors kept on SSD.`,[id,'pq']);
+  id=F('HNSW layer 0: ~2 × M links per vector, 4 bytes each<br>M = 16: 32 × 4 = 128 bytes → 100M × 128 = 12.8 GB<br>M = 32: 64 × 4 = 256 bytes → 100M × 256 = 25.6 GB');
+  b.snap(`The HNSW graph is extra memory added on top. <b>M</b> is the number of links each vector keeps. The bottom layer stores about 2 × M links, each a 4-byte ID. With M = 16 to 32, that adds <b>12.8–25.6 GB</b>, whatever the vector size.`,[id]);
+  id=F('int8 + graph = 38.4 + 12.8 = 51.2 GB<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;to 38.4 + 25.6 = 64.0 GB');S.bars.graph=[51.2,64];
+  b.snap(`int8 vectors plus the graph come to <b>51.2–64 GB</b>. The case study says ~55–70 GB, because the small upper graph layers and the IDs add a little more.`,[id,'graph']);
+  id=F('+ filter fields (example: 100 bytes × 100M = 10 GB)<br>+ 30% spare room<br>(64 + 10) × 1.3 = 96.2 GB → plan for ~100 GB');S.bars.plan=[100,100];
+  b.snap(`Add the filter fields stored next to each vector, and keep 30% spare room. With an example 100 bytes of filter fields per listing, (64 + 10) × 1.3 = 96.2 GB. Plan for <b>~100 GB</b>.`,[id,'plan']);
+  id=F('100 GB ÷ ~8–12 GB per shard ≈ 8–12 shards');
+  b.snap(`Split the 100 GB into shards of about 8–12 GB each: <b>about 8–12 shards</b>. A shard this size fits easily in an ordinary memory-optimised server.`,[id]);
+  id=F('3 copies of each shard (replicas)<br>8 × 3 = 24 to 12 × 3 = 36 servers<br>case study: ~25–40 ANN servers');
+  b.snap(`Keep <b>3 copies</b> of each shard, called <b>replicas</b>. More copies handle more searches per second, and searches keep working if one server fails. That gives 24–36 servers, and the case study plans for <b>~25–40</b>.`,[id]);
+  makeWidget('w-mem','ANN index memory for 100 million listings',580,350,b.out.map(s=>({svg:svg(s.S,s.hot),caption:s.caption,panel:panel(s.S,s.hot)})));
+})();
+
+/* ================= 5. Cost ================= */
+(function(){
+  const MAX=120,BX=180,BW=340,bx=v=>BX+v/MAX*BW;
+  const ROWS=[['idx','ANN + lexical servers'],['qe','Query embedding'],['rr','Reranker GPUs'],['re','Re-embedding changes'],['total','Total per month']];
+  const b=builder();const S=b.S;S.bars={};S.f=[];
+  function svg(st,hot){let g='';
+    [0,30,60,90,120].forEach(v=>{g+=`<line x1="${bx(v)}" x2="${bx(v)}" y1="20" y2="250" stroke="#eee"/><text x="${bx(v)}" y="268" text-anchor="middle" fill="#888" font-size="11">$${v}k</text>`});
+    g+=`<text x="${BX+BW/2}" y="288" text-anchor="middle" fill="#666" font-size="11">dollars per month</text>`;
+    ROWS.forEach(([k,l],i)=>{const y=30+i*44;g+=`<text x="${BX-8}" y="${y+14}" text-anchor="end" fill="#333" font-size="12">${l}</text>`;
+      const r=st.bars[k];if(!r)return;const h=hot.has(k);
+      g+=`<rect x="${BX}" y="${y}" width="${Math.max(2,bx(r[0])-BX)}" height="20" rx="3" fill="${h?'#ff4f93':'#7e57c2'}" class="${h?'pop':''}"/>`;
+      if(r[1]>r[0])g+=`<rect x="${bx(r[0])}" y="${y}" width="${bx(r[1])-bx(r[0])}" height="20" rx="3" fill="${h?'#ffb3cf':'#cfc6f3'}"/>`;
+      g+=`<text x="${bx(r[1])+6}" y="${y+14}" fill="#333" font-size="11.5">${r[0]===r[1]?'$'+r[0]+'k':'$'+r[0]+'k–'+r[1]+'k'}</text>`});
+    return g}
+  function panel(st,hot){return `<h3>The arithmetic</h3>`+st.f.map((t,i)=>`<div class="f${hot.has('f-'+i)?' hot fade-in':''}">${t}</div>`).join('')}
+  const F=t=>{S.f.push(t);return 'f-'+(S.f.length-1)};let id;
+  id=F('~25–40 ANN servers + a lexical cluster of similar size<br>memory-optimised servers ≈ $40,000–70,000/month');S.bars.idx=[40,70];
+  b.snap(`The biggest cost is the <b>servers that hold the indexes</b>: about 25–40 ANN servers and a lexical cluster of similar size. The case study puts them at <b>$40,000–70,000 a month</b>.`,[id,'idx']);
+  id=F('5,000 searches/s at peak × 50% cache misses<br>= 2,500 query embeddings/s → small fleet ≈ $3,000–5,000/month');S.bars.qe=[3,5];
+  b.snap(`<b>Query embedding</b>: at 5,000 searches a second with about half answered by the cache, the model runs about 2,500 times a second. A small fleet of GPUs or CPUs costs <b>$3,000–5,000 a month</b>.`,[id,'qe']);
+  id=F('5,000 searches/s × 200 pairs = 1,000,000 pairs/s<br>× 100M parameters × 64 tokens × 2 = 12.8 PFLOP/s ≈ 13<br>→ 15–25 H100-class GPUs ≈ $20,000–35,000/month');S.bars.rr=[20,35];
+  b.snap(`<b>Reranker</b>: 5,000 searches × 200 pairs is 1 million pairs a second. Each pair is 64 tokens through a 100-million-parameter model. The case study's ~13 PFLOP/s figure matches the usual rule of about 2 operations per parameter per token. That needs 15–25 top GPUs: <b>$20,000–35,000 a month</b>.`,[id,'rr']);
+  id=F('2,000,000 changes/day × ~200 tokens = 400M tokens/day<br>own encoder ≈ $1,000/month');S.bars.re=[1,1];
+  b.snap(`<b>Re-embedding changed listings</b>: 2 million a day at about 200 tokens each is 400 million tokens a day. On our own encoder that is about <b>$1,000 a month</b>.`,[id,'re']);
+  id=F('low  = 40,000 + 3,000 + 20,000 + 1,000 = $64,000<br>high = 70,000 + 5,000 + 35,000 + 1,000 = $111,000');S.bars.total=[64,111];
+  b.snap(`Add the four rows: <b>$64,000–111,000 a month</b>. The case study rounds this to ~$65,000–110,000.`,[id,'total']);
+  id=F('2,000 searches/s × 86,400 s × 30 days<br>= 5,184,000,000 ≈ 5 billion searches/month');
+  b.snap(`On a normal day there are about 2,000 searches a second. Over a 30-day month that is 2,000 × 86,400 × 30 = <b>5.18 billion searches</b>, which the case study rounds to 5 billion.`,[id]);
+  id=F('$64,000 ÷ 5.184B = $0.0000123<br>$111,000 ÷ 5.184B = $0.0000214<br>≈ $0.00001–0.00002 per search');
+  b.snap(`Divide the monthly cost by the searches: about <b>$0.00001–0.00002 per search</b>. The target was under $0.001, so the cost is about 47–81 times below the target.`,[id]);
+  id=F('full re-embed: 100M × 200 tokens = 20B tokens<br>API at $0.02–0.10 per M: 20,000M × $0.02 = $400 to × $0.10 = $2,000<br>own GPUs: tens of GPU-hours ≈ $50–100');
+  b.snap(`Some costs happen only now and then. Re-embedding all 100 million listings with a new model is 20 billion tokens: <b>$400–2,000</b> through an API, or about $50–100 on our own GPUs.`,[id]);
+  id=F('LLM clean-up of listings, batch API:<br>input  100M × 1,000 tokens = 100B × $0.10/M = $10,000<br>output 100M × 200 tokens = 20B × $0.40/M = $8,000<br>total $18,000 → case study ~$15,000–25,000 once');
+  b.snap(`Cleaning up every listing with a small LLM through a batch API costs $10,000 for input plus $8,000 for output: <b>$18,000</b> once. The case study says ~$15,000–25,000, and later changes cost very little.`,[id]);
+  b.snap(`Unlike the case studies that generate text, this cost is mostly <b>servers</b>. Tokens are a small part, so planning looks like classic capacity planning. A one-off re-embed costs less than one day of serving, so cost should never block a model upgrade that the tests support.`,[]);
+  makeWidget('w-cost','Monthly cost, step by step',560,300,b.out.map(s=>({svg:svg(s.S,s.hot),caption:s.caption,panel:panel(s.S,s.hot)})));
+})();
+
+/* ================= code runners ================= */
+let PY=null;
+async function loadPy(out){if(PY)return PY;out.textContent='Loading Python in your browser…';
+  await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+  PY=await loadPyodide();return PY}
+document.querySelectorAll('.code').forEach(el=>{
+  const src=document.getElementById(el.dataset.src).textContent.replace(/^\n/,'');
+  el.innerHTML=`<div class="bar"><span>main.py · Python 3</span><span><button class="reset">Reset</button> <button class="run primary">Run</button></span></div><textarea spellcheck="false" rows="${el.dataset.rows}"></textarea><pre class="out">Press Run to see the output.</pre>`;
+  const ta=el.querySelector('textarea'),out=el.querySelector('.out'),run=el.querySelector('.run');ta.value=src;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  el.querySelector('.reset').onclick=()=>{ta.value=src;out.textContent='Press Run to see the output.'};
+  run.onclick=async()=>{run.disabled=true;try{const p=await loadPy(out);let buf='';p.setStdout({batched:t=>{buf+=t+'\n'}});p.setStderr({batched:t=>{buf+=t+'\n'}});out.textContent='Running…';
+    try{await p.runPythonAsync(ta.value)}catch(err){buf+=String(err.message||err)}out.textContent=buf||'(no output)'}catch(err){out.textContent=String(err.message||err)}run.disabled=false};
+});
+
+</script>
+<script>
+/* ================= interactive pieces ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const money=n=>'$'+fmt(n);
+const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+function markDone(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}}
+document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input'))markDone(e.target)});
+document.addEventListener('input',e=>markDone(e.target));
+$$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+function tabs(root){const bs=$$('.tabbar button',root),ps=$$('.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})}
+['#ret-tabs','#emb-tabs','#data-tabs','#eval-tabs','#ops-tabs'].forEach(s=>tabs($(s)));
+function qaList(root,items){items.forEach(([q,a])=>{const d=document.createElement('div');d.className='qa';d.innerHTML=`<button class="qbtn">${q}</button><div class="qans">${a}</div>`;d.querySelector('button').onclick=()=>d.classList.toggle('on');root.appendChild(d)})}
+// seeded random numbers, so a simulation gives the same answer each time
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+// interviewer Q&A (clarifying questions)
+qaList($('#qa'),[
+ ['How big is the catalog, and how much changes?','100 million active listings. About 2 million are new, updated or removed each day. Prices and stock change far more often than descriptions.'],
+ ['How many searches, and how fast?','5,000 a second at the busiest time, about 2,000 a second normally. 95 out of 100 searches must return in under 100 ms. The search page has its own time budget on top of that.'],
+ ['What kinds of queries do shoppers type?','About 40% are exact-ish (a brand, model or product code), about 45% are broad categories, and about 15% are descriptive or rare queries.'],
+ ['Do we own personalisation and business rules?','No. A ranking layer after us already does that with click-rate models and business rules. We find the top ~200–500 candidates and give them a first relevance order.'],
+ ['Other languages?','Yes, eventually. Start with English, but the design must not block other languages later.'],
+ ['How do we measure success?','Live: clicks, add-to-cart and purchases per search, searches with zero results, and abandoned searches. Offline: nDCG@10 and recall@100, explained in section 15.'],
+ ['Can we run our own servers?','Yes. At this size, owning the whole system is worth it.']]);
+
+// load calculator
+(function(){function up(){const pk=+$('#lc-pk').value,st=+$('#lc-st').value,hr=+$('#lc-hr').value,ch=+$('#lc-ch').value,rr=+$('#lc-rr').value,upd=+$('#lc-up').value;
+  $('#lc-pk-v').textContent=fmt(pk);$('#lc-st-v').textContent=fmt(st);$('#lc-hr-v').textContent=hr+'×';$('#lc-ch-v').textContent=ch+'%';$('#lc-rr-v').textContent=rr;$('#lc-up-v').textContent=(upd/1e6).toFixed(1)+'M';
+  const design=pk*hr,enc=pk*(1-ch/100),pairs=pk*rr,emb=upd/86400,month=st*86400*30;
+  $('#lc-design').textContent=fmt(design);$('#lc-enc').textContent=fmt(enc);$('#lc-pairs').textContent=pairs>=1e6?(pairs/1e6).toFixed(2)+'M':fmt(pairs);$('#lc-emb').textContent=fmt(emb);
+  $('#lc-say').innerHTML=`The busiest time is ${fmt(pk)} searches a second. With a ${hr}× safety margin, design for <b>${fmt(design)} a second</b>. The cache answers ${ch}% of queries, so the query model runs ${fmt(pk)} × ${100-ch}% = <b>${fmt(enc)} times a second</b>. The reranker scores ${fmt(pk)} × ${rr} = <b>${fmt(pairs)} pairs a second</b>, the biggest number here. ${(upd/1e6).toFixed(1)} million changes ÷ 86,400 seconds is only <b>${fmt(emb)} listings a second</b> to embed. A normal ${fmt(st)} searches a second over 30 days is ${(month/1e9).toFixed(2)} billion searches a month.`}
+ ['pk','st','hr','ch','rr','up'].forEach(i=>$('#lc-'+i).addEventListener('input',up));up()})();
+
+// which search wins
+(function(){const items=[
+ ['<code>SM-G998B</code>',0,'A product code. BM25 matches it exactly. An embedding model splits it into meaningless pieces.'],
+ ['"warm jacket for rainy commute"',1,'The best listings say "insulated waterproof commuter jacket". Few words match, but the meaning does.'],
+ ['"iPhone 15 Pro Max 256GB blue"',0,'An exact model with exact attributes. Word matching finds that listing directly.'],
+ ['"gift for someone who likes hiking"',1,'No product is named. Dense search finds items whose meaning is close to hiking gifts.'],
+ ['"Levi\'s 501"',0,'A brand and model number. These are exactly the rare words BM25 rewards.'],
+ ['"something to keep my coffee hot on the train"',1,'It describes a need. A thermal mug fits the meaning without sharing most of the words.']];
+ let right=0,done=0;const root=$('#sorter');
+ items.forEach(([t,ans,why])=>{const d=document.createElement('div');d.className='item';d.innerHTML=`<div class="top"><span>${t}</span><span class="btns"><button>Lexical (BM25)</button><button>Dense (embeddings)</button></span></div><div class="why"></div>`;
+  $$('button',d).forEach((b,i)=>b.onclick=()=>{if(d.dataset.a)return;d.dataset.a=1;done++;const ok=i===ans;if(ok)right++;d.classList.add(ok?'right':'wrong');b.style.fontWeight='700';
+   d.querySelector('.why').innerHTML=(ok?'✅ Right. ':`❌ ${ans?'Dense search':'Lexical search'} wins this one. `)+why;$('#ws-score').textContent=`${right} of ${done} right`});root.appendChild(d)})})();
+
+// latency budget
+(function(){const K=['qu','lex','den','fu','rr','as'],L={qu:'Query understanding',lex:'Lexical search',den:'Dense search',fu:'Fusion + filters',rr:'Reranker',as:'Fetch details'};
+ function up(){const v={};K.forEach(k=>{v[k]=+$('#lb-'+k).value;$('#lb-'+k+'-v').textContent=v[k]+' ms'});const par=$('#lb-par').checked;
+  const st={qu:0,lex:v.qu,den:par?v.qu:v.qu+v.lex};const searchEnd=par?v.qu+Math.max(v.lex,v.den):v.qu+v.lex+v.den;
+  st.fu=searchEnd;st.rr=st.fu+v.fu;st.as=st.rr+v.rr;const total=st.as+v.as;
+  const MAXT=Math.max(160,total+10),X0=150,X1=800,sx=t=>X0+t/MAXT*(X1-X0);
+  let g=`<svg width="100%" viewBox="0 0 820 ${K.length*26+46}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial" font-size="12">`;
+  K.forEach((k,i)=>{const y=10+i*26;g+=`<text x="${X0-8}" y="${y+13}" text-anchor="end" fill="#333">${L[k]}</text><rect x="${sx(st[k])}" y="${y}" width="${Math.max(1,sx(st[k]+v[k])-sx(st[k]))}" height="18" rx="3" fill="${k==='lex'||k==='den'?'#26a69a':'#7e57c2'}"/>`});
+  const ly=K.length*26+14;g+=`<line x1="${sx(100)}" x2="${sx(100)}" y1="4" y2="${ly}" stroke="#e53935" stroke-dasharray="4 3"/><text x="${sx(100)+4}" y="${ly+12}" fill="#e53935" font-size="11">100 ms limit</text>`;
+  g+=`<line x1="${sx(total)}" x2="${sx(total)}" y1="4" y2="${ly}" stroke="#333"/><text x="${sx(total)-4}" y="${ly+12}" text-anchor="end" fill="#333" font-size="11">done at ${total} ms</text>`;
+  $('#lb-svg').innerHTML=g+'</svg>';
+  const sumTxt=par?`${v.qu} + max(${v.lex}, ${v.den}) + ${v.fu} + ${v.rr} + ${v.as}`:`${v.qu} + ${v.lex} + ${v.den} + ${v.fu} + ${v.rr} + ${v.as}`;
+  const s=$('#lb-say');s.classList.toggle('bad',total>100);
+  s.innerHTML=`Total = ${sumTxt} = <b>${total} ms</b>. `+(total>100?`That is ${total-100} ms over the limit. `+(par?'Find a stage to shrink: a smaller reranker, fewer candidates, or more cache hits.':'Running the two searches one after the other wastes time. Tick the box to run them together.'):`That leaves ${100-total} ms to spare under the 100 ms limit.`+(par?'':' Even so, running the two searches together would save time.'))}
+ K.forEach(k=>$('#lb-'+k).addEventListener('input',up));$('#lb-par').addEventListener('change',up);up()})();
+
+// hybrid search on a toy catalog
+(function(){const CAT=['Insulated waterproof commuter jacket','Wool winter coat, warm and classic','Packable rain poncho','Fleece-lined rain jacket for city cycling','Wooden jacket hanger, set of 3','iPhone 15 Pro Max 256GB blue','Samsung Galaxy S21 Ultra SM-G998B 256GB','Phone case for Galaxy S21 Ultra','Waterproof hiking boots','Trail daypack for hiking, 20L','Bike light for night commute','Thermal mug, keeps coffee warm','Hiking gift set: compass, headlamp, trail map'];
+ const STOP=new Set(['for','someone','who','likes','to','my','on','the','a','and','of','with','something','keep','i','need','me','in','set']);
+ const DIM=['warm','rain','coat','city','outdoor','phone','gift','drink','home'];
+ const V={warm:[0],winter:[0],insulated:[0],fleece:[0],thermal:[0],cozy:[0],hot:[0],wool:[0,2],rain:[1],rainy:[1],waterproof:[1],wet:[1],storm:[1],poncho:[1,2],raincoat:[1,2],jacket:[2],coat:[2],parka:[2,0],commute:[3],commuter:[3],city:[3],cycling:[3],bike:[3],train:[3],office:[3],hiking:[4],hike:[4],trail:[4],boots:[4],daypack:[4],compass:[4],headlamp:[4],camping:[4],outdoors:[4],phone:[5],iphone:[5],galaxy:[5],samsung:[5],case:[5],gift:[6],present:[6],coffee:[7],mug:[7],tea:[7],hanger:[8],wooden:[8]};
+ const tok=t=>{const out=[];(t.toLowerCase().match(/[a-z0-9]+(?:-[a-z0-9]+)*/g)||[]).forEach(w=>{out.push(w);if(w.includes('-'))w.split('-').forEach(p=>out.push(p))});return out.filter(w=>!STOP.has(w))};
+ const docs=CAT.map(tok),N=docs.length,avg=docs.reduce((a,d)=>a+d.length,0)/N,df={};docs.forEach(d=>new Set(d).forEach(w=>df[w]=(df[w]||0)+1));
+ function bm25(q){const qt=[...new Set(tok(q))],k1=1.2,bb=0.75;return docs.map((d,i)=>{let s=0;qt.forEach(w=>{const tf=d.filter(x=>x===w).length;if(!tf)return;const idf=Math.log(1+(N-df[w]+0.5)/(df[w]+0.5));s+=idf*tf*(k1+1)/(tf+k1*(1-bb+bb*d.length/avg))});return [i,s]}).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]||a[0]-b[0]).slice(0,5)}
+ function vec(words){const v=new Array(DIM.length).fill(0);words.forEach(w=>{let e=V[w]||(w.endsWith('s')?V[w.slice(0,-1)]:null);if(e)e.forEach(k=>v[k]+=1)});return v}
+ const norm=v=>Math.sqrt(v.reduce((a,x)=>a+x*x,0)),dvec=docs.map(vec);
+ function dense(q){const qv=vec(tok(q)),qn=norm(qv);if(!qn)return [];return dvec.map((v,i)=>[i,v.reduce((a,x,k)=>a+x*qv[k],0)/(norm(v)*qn||1)]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]||a[0]-b[0]).slice(0,5)}
+ function rrf(a,b){const s={};[a,b].forEach(l=>l.forEach(([i],r)=>{s[i]=(s[i]||0)+1/(60+r+1)}));return Object.keys(s).map(k=>[+k,s[k]]).sort((x,y)=>y[1]-x[1]||x[0]-y[0]).slice(0,5)}
+ const PRE=['warm jacket for rainy commute','SM-G998B','iPhone 15 Pro Max 256GB blue','gift for someone who likes hiking','something to keep my coffee hot on the train'];
+ const inp=$('#hy-q');inp.value=PRE[0];
+ PRE.forEach(p=>{const b=document.createElement('button');b.textContent=p;b.onclick=()=>{inp.value=p;up()};$('#hy-pre').appendChild(b)});
+ CAT.forEach(c=>{const li=document.createElement('li');li.textContent=c;$('#hy-cat').appendChild(li)});
+ function up(){const q=inp.value,L=bm25(q),D=dense(q),F=rrf(L,D);const inL=new Set(L.map(x=>x[0])),inD=new Set(D.map(x=>x[0]));
+  const li=(arr,lab)=>arr.length?arr.map(([i,s])=>`<li class="${inL.has(i)&&inD.has(i)?'both':''}">${esc(CAT[i])} <span class="sc">${lab(s)}</span></li>`).join(''):'<li style="list-style:none;margin-left:-20px;color:#999">no results</li>';
+  $('#hy-lex').innerHTML=li(L,s=>'BM25 '+s.toFixed(2));$('#hy-den').innerHTML=li(D,s=>'similarity '+s.toFixed(2));$('#hy-fu').innerHTML=li(F,s=>'RRF '+s.toFixed(4));
+  const both=[...inL].filter(i=>inD.has(i)).length;let m='';
+  if(!q.trim())m='Type a query.';
+  else if(!L.length&&!D.length)m='Neither search found anything in these 13 listings.';
+  else if(!D.length)m='None of these words mean anything to the toy embedding, so dense search finds nothing. Real embedding models also handle codes like this badly. BM25 matches the exact word, so the fused list is just the BM25 list.';
+  else if(!L.length)m='No listing shares a word with this query, so word search alone would show <b>zero results</b>. Dense search still finds listings with a related meaning.';
+  else{m=`BM25 found ${L.length} listing${L.length>1?'s':''} sharing a word with the query. Dense search found ${D.length} with a related meaning. ${both} listing${both===1?' was':'s were'} found by both (pink), so RRF puts ${both===1?'it':'them'} near the top.`;
+   const ties=D.filter(x=>Math.abs(x[1]-D[0][1])<1e-9).length;if(ties>1)m+=` Dense search gives ${ties} listings the same top similarity of ${D[0][1].toFixed(2)}, so it cannot tell them apart. BM25's exact words break the tie.`}
+  $('#hy-say').innerHTML=m}
+ inp.addEventListener('input',up);up()})();
+
+// query understanding
+(function(){const SPELL={raincaot:'raincoat',jaket:'jacket',wterproof:'waterproof',iphnoe:'iphone',hikking:'hiking'};
+ const COL=['red','blue','black','green','white','yellow','grey','pink'];
+ const cache=new Set(['raincoat','jacket','iphone 15','hiking boots']);let hits=0,miss=0;
+ const PRE=['Red  size XS raincaot under $50','waterproof hiking boots under $120 size 42','black wool coat','RAINCOAT'];
+ PRE.forEach(p=>{const b=document.createElement('button');b.textContent=p.replace(/\s+/g,' ');b.onclick=()=>{$('#qu-in').value=p;run(true)};$('#qu-pre').appendChild(b)});
+ function run(count){const raw=$('#qu-in').value;const steps=[];
+  let q=raw.toLowerCase().replace(/\s+/g,' ').trim();steps.push(['Normalise: lowercase, tidy spaces',q]);
+  const fixed=q.split(' ').map(w=>SPELL[w]||w).join(' ');steps.push(['Fix spelling',fixed===q?fixed+' (no change)':fixed]);q=fixed;
+  const filters=[];let rest=q;
+  rest=rest.replace(/\b(under|below|less than)\s*\$?\s*(\d+)/,(m,a,n)=>{filters.push(`price < ${n}`);return ' '});
+  rest=rest.replace(/\bsize\s+(xxs|xs|s|m|l|xl|xxl|\d+)\b/,(m,s)=>{filters.push(`size = ${s.toUpperCase()}`);return ' '});
+  rest=rest.split(' ').filter(w=>{if(COL.includes(w)){filters.push(`colour = ${w}`);return false}return true}).join(' ').replace(/\s+/g,' ').trim();
+  steps.push(['Turn exact requests into filters',filters.length?filters.join(', '):'none found']);steps.push(['Words left to embed',rest||'(nothing)']);
+  let hit=null;if(rest){hit=cache.has(rest);if(count){hit?hits++:miss++;cache.add(rest)}}
+  steps.push(['Embedding cache',rest?(hit?'hit: embedding reused, no model run':'miss: run the query model (~5–10 ms), then store it'):'skipped']);
+  $('#qu-steps').innerHTML=steps.map(([a,b2],i)=>`<div class="f"><b>${i+1}. ${a}</b><br>${esc(b2)}</div>`).join('');
+  $('#qu-out').textContent=`Query(\n  text    = "${q}",\n  embed   = "${rest}",\n  filters = [${filters.map(f=>'"'+f+'"').join(', ')}]\n)`;
+  const tot=hits+miss;$('#qu-say').innerHTML=(filters.length?`The ${filters.length===1?'filter':filters.length+' filters'} will be applied exactly. `:'')+(rest?`Only "<b>${esc(rest)}</b>" is turned into an embedding. `:'')+(tot?`Cache so far: ${hits} hit${hits===1?'':'s'} out of ${tot} queries.`+(rest&&!hit?' Run the same query again to see a hit.':''):'')}
+ let t=null;$('#qu-in').addEventListener('input',()=>{clearTimeout(t);t=setTimeout(()=>run(true),600)});run(false)})();
+
+// filter simulator
+(function(){let seed=7;function up(){const p=+$('#fs-p').value/100,k=+$('#fs-k').value;$('#fs-p-v').textContent=(+$('#fs-p').value)+'%';$('#fs-k-v').textContent=k;
+  const R=rng(seed),NN=100000,items=new Array(NN);let passN=0;
+  for(let i=0;i<NN;i++){const pass=R()<p;if(pass)passN++;items[i]=[R(),pass]}
+  items.sort((a,b)=>b[0]-a[0]);const top=items.slice(0,k);const post=top.filter(x=>x[1]).length,pre=Math.min(k,passN);
+  $('#fs-pass').textContent=fmt(passN);$('#fs-post').textContent=post;$('#fs-pre').textContent=pre;$('#fs-rec').textContent=(pre?Math.round(100*post/pre):0)+'%';
+  const show=top.slice(0,100);let g=`<svg width="100%" viewBox="0 0 820 56" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial" font-size="11"><text x="0" y="10" fill="#555">The ${Math.min(100,k)} closest listings overall (green = passes the filter):</text>`;
+  show.forEach((x,i)=>{g+=`<rect x="${(i%50)*16}" y="${16+Math.floor(i/50)*18}" width="13" height="13" rx="3" fill="${x[1]?'#43a047':'#ef9a9a'}"/>`});$('#fs-svg').innerHTML=g+'</svg>';
+  const s=$('#fs-say');const rec=pre?post/pre:0;s.classList.toggle('bad',rec<0.5);
+  s.innerHTML=`${fmt(passN)} of 100,000 listings pass the filter. Filtering <b>after</b> the search keeps only the passing ones among the ${k} closest: <b>${post}</b>, close to the expected ${k} × ${(+$('#fs-p').value)}% = ${(k*p).toFixed(1)}. Filtering <b>during</b> the search returns <b>${pre}</b>. `+(rec<0.5?`So filtering after the search finds only ${Math.round(100*rec)}% of the results it should.`:`With a wide filter like this, filtering after the search loses less.`)}
+ ['p','k'].forEach(i=>$('#fs-'+i).addEventListener('input',up));$('#fs-roll').onclick=()=>{seed++;up()};up()})();
+
+// memory calculator
+(function(){const DIMS=[128,256,384,512,768,1024],FMT=[['fp32',4],['fp16',2],['int8',1],['PQ 64 B',0]];
+ function up(){const n=+$('#mc-n').value*1e6,d=DIMS[+$('#mc-d').value],f=FMT[+$('#mc-b').value],M=+$('#mc-m').value,md=+$('#mc-md').value,sh=+$('#mc-sh').value;
+  $('#mc-n-v').textContent=n>=1e9?(n/1e9)+'B':(n/1e6)+'M';$('#mc-d-v').textContent=d;$('#mc-b-v').textContent=f[0]+(f[1]?` (${f[1]} B)`:'');$('#mc-m-v').textContent=M||'none';$('#mc-md-v').textContent=md+' B';$('#mc-sh-v').textContent=sh+' GB';
+  $('#mc-d').disabled=f[1]===0;
+  const per=f[1]?d*f[1]:64,vec=n*per/1e9,gr=n*2*M*4/1e9,meta=n*md/1e9,plan=(vec+gr+meta)*1.3,shards=Math.max(1,Math.ceil(plan/sh)),nodes=shards*3;
+  const G=x=>x>=100?fmt(x)+' GB':x.toFixed(1)+' GB';
+  $('#mc-vec').textContent=G(vec);$('#mc-gr').textContent=G(gr);$('#mc-tot').textContent=G(plan);$('#mc-nodes').textContent=nodes;
+  const nTxt=n>=1e9?(n/1e9)+' billion':fmt(n/1e6)+' million';
+  $('#mc-say').innerHTML=`Each vector is ${f[1]?`${d} × ${f[1]} = ${fmt(per)} bytes`:'64 bytes (PQ code)'}, so ${nTxt} listings need ${G(vec)}. `+(M?`The graph adds 2 × ${M} × 4 = ${2*M*4} bytes each, ${G(gr)}. `:'No HNSW graph (an IVF-PQ index). ')+`With ${G(meta)} of filter fields and 30% spare: (${vec.toFixed(1)} + ${gr.toFixed(1)} + ${meta.toFixed(1)}) × 1.3 = <b>${G(plan)}</b>. At ${sh} GB per shard that is ${shards} shard${shards>1?'s':''}, and with 3 copies, <b>${nodes} servers</b>.`}
+ ['n','d','b','m','md','sh'].forEach(i=>$('#mc-'+i).addEventListener('input',up));up()})();
+
+// hedged request simulator
+(function(){function sim(nS,slow,hedge,tmo){const R=rng(42),Q=4000,lat=[];let partial=0;
+  const one=()=>{let t=6-4*Math.log(1-R());if(R()<slow)t+=40+120*R();return t};
+  for(let q=0;q<Q;q++){let worst=0,miss=false;for(let s=0;s<nS;s++){let t=one();const second=one();if(hedge&&t>20)t=Math.min(t,20+second);if(tmo&&t>40){t=40;miss=true}if(t>worst)worst=t}lat.push(worst);if(miss)partial++}
+  lat.sort((a,b)=>a-b);const pc=p=>lat[Math.min(Q-1,Math.floor(p*Q))];return {p50:pc(0.5),p95:pc(0.95),p99:pc(0.99),part:partial/Q}}
+ function up(){const n=+$('#hg-n').value,s=+$('#hg-s').value/100,h=$('#hg-h').checked,t=$('#hg-t').checked;$('#hg-n-v').textContent=n;$('#hg-s-v').textContent=(s*100).toFixed(1)+'%';
+  const r=sim(n,s,h,t);$('#hg-p50').textContent=r.p50.toFixed(0)+' ms';$('#hg-p95').textContent=r.p95.toFixed(0)+' ms';$('#hg-p99').textContent=r.p99.toFixed(0)+' ms';$('#hg-part').textContent=(100*r.part).toFixed(1)+'%';
+  $('#hg-p95').parentElement.classList.toggle('warn',r.p95>30);$('#hg-p99').parentElement.classList.toggle('warn',r.p99>30);
+  const anySlow=1-Math.pow(1-s,n);
+  let m=`With ${n} shards and a ${(s*100).toFixed(1)}% chance of a slow shard response, the chance that a search hits at least one slow shard is 1 − (1 − ${s.toFixed(3)})<sup>${n}</sup> = <b>${(100*anySlow).toFixed(1)}%</b>. `;
+  if(!h&&!t)m+=anySlow>0.01?`So more than 1 search in 100 waits for a slow shard, and p99 is ${r.p99.toFixed(0)} ms. That is far over the 30 ms share for dense search. Turn on hedging.`:`Slow searches are rare at this setting.`;
+  else if(h&&!t)m+=`Hedging cuts p99 to ${r.p99.toFixed(0)} ms, because a second replica usually answers fast. The rare case where both replicas are slow still remains.`;
+  else if(!h&&t)m+=`The timeout caps every search at 40 ms, but ${(100*r.part).toFixed(1)}% of searches lose a shard's results. Add hedging so fewer shards miss the deadline.`;
+  else m+=`Together, p99 is ${r.p99.toFixed(0)} ms and only ${(100*r.part).toFixed(1)}% of searches lose one shard's results. A few missing results beat a timed-out search.`;
+  $('#hg-say').innerHTML=m}
+ ['n','s'].forEach(i=>$('#hg-'+i).addEventListener('input',up));['h','t'].forEach(i=>$('#hg-'+i).addEventListener('change',up));up()})();
+
+// model upgrade runbook
+(function(){const P=[['1. Re-embed','Embed all 100 million listings with the new model. That is about 10–30 GPU-hours for a model under 1 billion parameters, or a few hundred for a 7-billion-parameter LLM embedder, spread over many GPUs so it takes hours.','The sizes of the new vectors look normal compared with the old ones.'],
+ ['2. Build beside','Build the new index next to the old one (blue/green). The old one keeps serving.','The new ANN index finds at least 95–98% of the exact nearest neighbours.'],
+ ['3. Shadow','Copy every real query to the new index as well, and log both result lists. Shoppers only see the old results.','Offline nDCG on the judgement set is at least as good as the old one, for every query type.'],
+ ['4. Interleave','Mix old and new results for a slice of live traffic and see which get clicked.','Engagement is the same or better.'],
+ ['5. Switch','Point the serving alias at the new index. Keep the old index running.','Rollback is instant for about a week.'],
+ ['6. Retire','Remove the old index. Change the query model version at the same moment as the alias.','None. This is the last step.']];
+ const st=$('#mg-steps');P.forEach((p,i)=>{const b=document.createElement('button');b.textContent=p[0];b.onclick=()=>show(i);st.appendChild(b)});
+ function show(i){$$('button',st).forEach((b,j)=>b.classList.toggle('on',j===i));$('#mg-pane').innerHTML=`<p style="margin:6px 0"><b>What happens:</b> ${P[i][1]}</p><p style="margin:6px 0"><b>Move on when:</b> ${P[i][2]}</p>`}
+ show(0)})();
+
+// nDCG playground
+(function(){const NAMES=['Insulated waterproof commuter jacket','Fleece-lined rain jacket','Wool winter coat','Jacket hanger, set of 3','Packable rain poncho','Waterproof cycling trousers','Bike light','Waterproof parka with hood','Rain cover for a backpack','Thermal mug'];
+ let G=[3,2,1,0,2,1,0,3,1,0];
+ const root=$('#nd-rows');
+ function rows(){root.innerHTML=G.map((g,i)=>`<div class="item" style="padding:5px 10px;margin:4px 0"><div class="top"><span><b>${i+1}.</b> ${NAMES[i]}</span><span class="grades">${[0,1,2,3].map(v=>`<button data-i="${i}" data-v="${v}" class="${v===g?'on':''}">${v}</button>`).join('')}</span></div></div>`).join('');
+  $$('button',root).forEach(b=>b.onclick=()=>{G[+b.dataset.i]=+b.dataset.v;up()})}
+ const dcg=a=>a.reduce((s,g,i)=>s+(Math.pow(2,g)-1)/Math.log2(i+2),0);
+ function up(){rows();const d=dcg(G),ideal=[...G].sort((a,b)=>b-a),id=dcg(ideal),n=id?d/id:0;
+  let t=`<table class="plain" style="font-size:13px"><tr><th>Rank</th><th>Grade</th><th>Gain 2<sup>g</sup> − 1</th><th>log<sub>2</sub>(rank + 1)</th><th>Gain ÷ log</th></tr>`;
+  G.forEach((g,i)=>{t+=`<tr><td>${i+1}</td><td>${g}</td><td>${Math.pow(2,g)-1}</td><td>${Math.log2(i+2).toFixed(3)}</td><td>${((Math.pow(2,g)-1)/Math.log2(i+2)).toFixed(3)}</td></tr>`});
+  t+=`</table><div class="f">DCG = sum of the last column = <b>${d.toFixed(3)}</b><br>perfect order of the same grades: ${ideal.join(', ')} → ideal DCG = <b>${id.toFixed(3)}</b><br>nDCG@10 = ${d.toFixed(3)} ÷ ${id.toFixed(3)} = <b>${n.toFixed(3)}</b></div>`;
+  $('#nd-calc').innerHTML=t;const s=$('#nd-say');s.classList.toggle('bad',n<0.8);
+  s.innerHTML=id?`nDCG@10 is <b>${n.toFixed(3)}</b>. `+(n>0.999?'This is the perfect order for these grades.':n<0.8?'Good products are sitting low in the list, where they count for little.':'Close, but some good products could move up.'):'Every result is graded 0, so there is nothing to score.'}
+ $('#nd-ideal').onclick=()=>{const z=NAMES.map((nm,i)=>[nm,G[i]]).sort((a,b)=>b[1]-a[1]);z.forEach(([nm,g],i)=>{NAMES[i]=nm;G[i]=g});up()};
+ $('#nd-worst').onclick=()=>{let bi=0;G.forEach((g,i)=>{if(g>G[bi])bi=i});const [nm]=NAMES.splice(bi,1),[g]=G.splice(bi,1);NAMES.push(nm);G.push(g);up()};
+ up()})();
+
+// cost calculator
+(function(){function up(){const st=+$('#cc-st').value,ix=+$('#cc-ix').value,ch=+$('#cc-ch').value/100,rr=+$('#cc-rr').value,rc=+$('#cc-rc').value/100;
+  $('#cc-st-v').textContent=fmt(st);$('#cc-ix-v').textContent=money(ix);$('#cc-ch-v').textContent=Math.round(ch*100)+'%';$('#cc-rr-v').textContent=rr;$('#cc-rc-v').textContent=Math.round(rc*100)+'%';
+  const load=st/2000,qe=4000*load*(1-ch)/0.5,rer=27500*load*(rr/200)*(1-rc),re=1000,total=ix+qe+rer+re,month=st*86400*30,per=total/month;
+  const rows=[['ANN + lexical servers',ix],['Query embedding',qe],['Reranker GPUs',rer],['Re-embedding changes',re],['Total per month',total]];const mx=Math.max(...rows.map(r=>r[1]),1);
+  $('#cc-bars').innerHTML=rows.map(([l,v])=>`<div class="br"><span>${l}</span><span class="track"><i style="width:${100*v/mx}%"></i></span><span>${money(v)}</span></div>`).join('');
+  const el=$('#cc-say');el.classList.toggle('bad',per>0.001);
+  el.innerHTML=`Total about <b>${money(total)} a month</b>. ${fmt(st)} searches a second × 86,400 × 30 = ${(month/1e9).toFixed(2)} billion searches, so each costs <b>$${per.toFixed(7)}</b>. `+(per>0.001?'That is over the $0.001 target.':`That is ${Math.round(0.001/per)} times below the $0.001 target.`)+` The index servers are ${Math.round(100*ix/total)}% of the bill.`+(rr===0?' With no reranker the cost drops, but the case study says the reranker gives the biggest quality jump.':'')}
+ ['st','ix','ch','rr','rc'].forEach(i=>$('#cc-'+i).addEventListener('input',up));up()})();
+
+// rollout stepper
+(function(){const P=[['Phase 1: extra candidates','Semantic search runs beside the existing word search. Their candidate lists are combined, and the ranking layer decides the order.','An A/B test shows more add-to-cart per search than word search alone. The downside risk is near zero, because the old results are still there.'],
+ ['Phase 2: keep measuring','Keep about 1% of traffic on the old system for a long time. Compare rankings with interleaving.','The long-term holdout shows the gains last, and the offline tests still agree with live results.'],
+ ['Later: lexical as a helper','Only then consider whether word search stops being the main source of candidates.','The data shows semantic search can lead. BM25 stays in the hybrid for exact queries either way.']];
+ const st=$('#ro-steps');P.forEach((p,i)=>{const b=document.createElement('button');b.textContent=p[0];b.onclick=()=>show(i);st.appendChild(b)});
+ function show(i){$$('button',st).forEach((b,j)=>b.classList.toggle('on',j===i));$('#ro-pane').innerHTML=`<p style="margin:6px 0"><b>What ships:</b> ${P[i][1]}</p><p style="margin:6px 0"><b>Move on when:</b> ${P[i][2]}</p>`}
+ show(0)})();
+
+// interviewer follow-ups
+qaList($('#fu'),[
+ ['"Your p99 is 250 ms but p95 is fine. Where do you look?"','At the slowest shards in scatter-gather: pauses on index servers during clean-up or compaction, hedging set up wrongly, and reranker batches queuing at peak. Fix in this order: hedged requests, merging partial results, then run compaction only on replicas taken out of service.'],
+ ['"Why not just use a vector database service?"','Size is no longer the reason: managed vector stores now serve 100M+ vector indexes. The reason here is 5,000 searches a second under 100 ms, with narrow filters, custom fusion and our own reranker. Per-query pricing and little control over slow searches tend to favour running it ourselves. Prototype on a managed service, measure filtered recall and p99 at real load, then decide on measured cost.'],
+ ['"How do you test rare queries that have no clicks?"','LLM-graded judgements checked against human labels, watching zero-results and quick re-search rates, targeted human review of samples of rare queries, and a small slice of exploration traffic to collect clicks.'],
+ ['"A new embedding model is +3% nDCG offline, but interleaving is flat. Ship it?"','First check the mix of query types: the offline set may over-weight rare queries. Check whether extra time per search ate the gain. If it is truly flat live at the same cost, ship only if it unlocks something else, such as other languages. Offline metrics only matter when they predict live results.'],
+ ['"How exactly do filters interact with HNSW?"','Filtering after the search shrinks the top results until recall collapses. Filtering during the walk breaks the graph into pieces, so the walk dead-ends. It needs filter-aware methods, a higher ef setting, or separate indexes per broad facet.'],
+ ['"Personalised embeddings for each user?"','Not in the first version. Personalisation lives in the ranking layer, where it is cheaper and safer. User-specific query embeddings are a research-level jump in complexity. A middle step is a user-segment feature in the reranker.'],
+ ['"What breaks when marketing runs a Super Bowl ad?"','Searches jump 10×, mostly popular queries, so the caches absorb most of it and hit rates rise. The query-embedding fleet is the pinch point. Scale up ahead of time, fall back to lexical search alone under extreme load, and keep the indexing pipeline from being starved.'],
+ ['"AI shopping agents now make many of your searches. What changes?"','Their queries are long and fully specified, so pulling out filters matters more and the cache hits less. Agents do not click, so find their traffic, keep it out of training logs, and measure it by task success such as add-to-cart. Give agents their own quota and a structured API with attributes, price and stock. They rarely look past the first page, so precision in the top few results matters more than recall@100.']]);
+
+// multiple-choice quiz
+(function(){const Q=[
+ ['p95 is fine but p99 is 250 ms. What is the most likely cause?',['The embedding model is too small','The slowest shard in scatter-gather, for example during compaction pauses','The BM25 index has too many words','The judgement set is too small'],1,'Each search waits for its slowest shard. Fix it with hedged requests, merging partial results, and compaction on replicas taken out of service.'],
+ ['A shopper filters by "red, size XS, under $50" and gets almost nothing, though matching items exist. Why?',['The filter was applied after the ANN search, so most of the top results were thrown away','BM25 cannot read prices','The cache returned an old result','The reranker removed them'],0,'Filtering after the search keeps only the passing items among the top k. A narrow filter leaves very few.'],
+ ['A new embedding model gains +3% nDCG offline, but interleaving is flat. What do you do first?',['Ship it, because offline tests are reliable','Check the mix of query types and whether extra time per search ate the gain','Delete the offline tests','Lower k in RRF'],1,'The offline set may over-weight some query types. Ship a truly flat change only if it unlocks something else, such as other languages.'],
+ ['A Super Bowl ad sends 10× the searches. Which part is the pinch point?',['The caches','The query-embedding fleet','The judgement set','The indexing queue'],1,'The spike is mostly popular queries, so caches absorb most of it. The query-embedding fleet must be scaled ahead of time, with lexical-only search as a fallback.'],
+ ['Should retrieval use a personalised embedding for each user in version 1?',['Yes, always','No. Personalisation belongs in the ranking layer, where it is cheaper and safer','Only for new users','Only on weekends'],1,'User-specific query embeddings are a research-level jump in complexity. A user-segment feature in the reranker is a middle step.'],
+ ['AI shopping agents now make many searches. Which change fits?',['Train on their clicks like everyone else\'s','Keep their traffic out of training logs and measure it by task success, such as add-to-cart','Block them entirely','Show them more pages of results'],1,'Agents do not click, so click-trained models and click metrics mislead for that traffic.']];
+ let right=0,done=0;const root=$('#mcq');
+ Q.forEach(([q,opts,ans,why],qi)=>{const d=document.createElement('div');d.className='mcq';d.innerHTML=`<div class="q">${qi+1}. ${q}</div>`+opts.map(o=>`<button class="opt">${o}</button>`).join('')+`<div class="fb"></div>`;
+  $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');done++;if(i===ans)right++;b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');
+   d.querySelector('.fb').innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;$('#mcq-score').textContent=`(${right} of ${done} right)`});root.appendChild(d)})})();
+</script>
+</body>
+</html>

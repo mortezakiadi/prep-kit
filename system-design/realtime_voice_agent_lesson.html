@@ -1,0 +1,1085 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Designing a Real-Time Voice Agent</title>
+<style>
+
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:28px 24px 80px}
+  .text{max-width:830px}
+  .crumb{font-size:13px;color:#777;margin-bottom:6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:40px 0 10px}
+  h3.sub{font-size:17px;margin:24px 0 8px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  blockquote{margin:12px 0;padding:10px 16px;background:#f7f7fb;border-left:4px solid #9fa0e8;font-size:16px;line-height:1.6;font-style:italic}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .callout b{color:#8a5a00}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin-bottom:10px;line-height:1.9}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:14px;white-space:nowrap}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:18px;padding:14px 20px 4px;min-height:400px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work td.num{text-align:right}
+  .work pre{font-family:Menlo,Consolas,monospace;font-size:11.5px;background:#1e1e2e;color:#e4e4ef;padding:8px 10px;border-radius:6px;white-space:pre-wrap;margin:0 0 8px;line-height:1.45}
+  .work pre .tag{color:#ffb86c}.work pre .hl{background:#ff4f93;color:#fff}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45}
+  .hot,tr.hot td{background:#ffc9de !important;transition:background .4s}
+  .f.hot{border-color:#f48fb1}
+  .badge{display:inline-block;font-size:11px;font-weight:700;padding:0 6px;border-radius:3px;color:#fff}
+  .b-allow{background:#2e7d32}.b-deny{background:#c62828}.b-info{background:#5c6bc0}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:66px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  details.q{border:1px solid #e3e3ea;border-radius:6px;padding:10px 14px;margin:10px 0}
+  details.q summary{cursor:pointer;font-weight:600;font-size:15.5px;line-height:1.5}
+  details.q p{margin:8px 0 0}
+
+  /* interactive pieces */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.four{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:120px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:26px}
+  .flip .t{font-weight:700;font-size:16px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px}
+  .row label{flex:0 0 290px}
+  .row input[type=range]{flex:1}
+  .row .val{flex:0 0 100px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .qa{margin:6px 0}
+  .qa .qbtn{display:block;width:100%;text-align:left;font-size:15px;border-radius:8px;background:#faf9ff;border-color:#d7d3ee}
+  .qa .qbtn:before{content:"💬 "}
+  .qa .qans{display:none;margin:4px 0 10px 26px;padding:8px 12px;background:#eef0ff;border-radius:8px;font-size:15px;line-height:1.55}
+  .qa.on .qans{display:block;animation:fi .3s ease}
+  .qa.on .qbtn{border-color:#4f46e5}
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:9px 12px;margin:7px 0;font-size:15px}
+  .item .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .item .btns{flex:0 0 auto}
+  .item .btns button{margin-left:6px;font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{font-size:14px;color:#333;margin-top:6px;display:none}
+  .item.right .why,.item.wrong .why{display:block}
+  .score{font-weight:700;color:#3730a3}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane ul{margin:6px 0;padding-left:20px}
+  .kv{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0}
+  .pg-wrap{position:relative;margin:8px 0}
+  .pg-wrap input,.pg-over{font-family:Menlo,Consolas,monospace;font-size:15px;padding:10px 12px;border:1px solid #bbb;border-radius:6px;width:100%;box-sizing:border-box;white-space:pre;line-height:20px}
+  .pg-over{position:absolute;inset:0;pointer-events:none;border-color:transparent;overflow:hidden}
+  .pg-typed{color:transparent}.pg-g{color:#9aa0b8;font-style:italic}
+  .pg-log{white-space:pre;font-size:13px;font-family:Menlo,Consolas,monospace;background:#f7f7fb;border-radius:6px;padding:6px 10px;min-height:96px;margin-top:8px;line-height:1.6}
+  .chk{display:flex;align-items:center;gap:8px;font-size:14.5px;margin:5px 0}
+  .chk .tok{margin-left:auto;color:#666;font-variant-numeric:tabular-nums}
+  .meter{height:18px;background:#eee;border-radius:9px;overflow:hidden;margin:10px 0 4px;position:relative}
+  .meter i{display:block;height:100%;background:#7e57c2;transition:width .3s}
+  .meter.over i{background:#e53935}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  textarea.red{width:100%;box-sizing:border-box;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:10px;border:1px solid #bbb;border-radius:6px;min-height:150px}
+  pre.redout{font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:10px;background:#1e1e2e;color:#e4e4ef;border-radius:6px;min-height:150px;margin:0;white-space:pre-wrap}
+  pre.redout mark{background:#ff4f93;color:#fff;border-radius:3px;padding:0 2px}
+  .policy{font-size:13.5px;background:#f7f7fb;border-radius:8px;padding:8px 12px;margin-bottom:8px;line-height:1.6}
+  .call{font-family:Menlo,Consolas,monospace;font-size:13.5px}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 190px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .3s}
+  .bars .br .track i.grey{background:#bdbdbd}
+  .bars .br span:last-child{flex:0 0 100px;font-variant-numeric:tabular-nums;font-weight:600}
+  .steps{display:flex;gap:0;margin:10px 0}
+  .steps button{flex:1;border-radius:0;border-right:none;font-size:13.5px;padding:8px 4px}
+  .steps button:first-child{border-radius:6px 0 0 6px}.steps button:last-child{border-radius:0 6px 6px 0;border-right:1px solid #ccc}
+  .steps button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none}
+  .mcq.done .fb{display:block}
+  details.show-code{margin:10px 0}
+  details.show-code summary{cursor:pointer;color:#4f46e5;font-weight:600;font-size:15px}
+  .progress{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eee;padding:6px 0;margin:0 -24px 8px;padding-left:24px;font-size:13px;color:#555;display:flex;gap:14px;align-items:center}
+  .progress .pbar{flex:0 0 220px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .progress .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  .tabs{margin:8px 0}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="progress"><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI system design · Case study 9</div>
+  <h1 class="title">Designing a Real-Time Voice Agent</h1>
+  <p class="lede">Design a phone agent that books restaurant tables for 400 locations. You will try each part yourself: build a latency budget, tune when the agent decides the caller has finished, interrupt the agent mid-sentence, and move sliders to see what one call costs.</p>
+  <p class="source">Adapted from <a href="https://github.com/ombharatiya/AI-Engineer-Interview-Questions/blob/main/11-ai-system-design/case-studies/09-realtime-voice-agent.md">Case Study 09: Real-Time Voice Agent</a>. All prices, volumes and timings are that case study's approximate assumptions.</p>
+  <div class="toc"><a href="#problem">1. Problem</a><a href="#questions">2. Questions</a><a href="#budget">3. Latency budget</a><a href="#arch">4. Architecture</a><a href="#cascade">5. Cascade or speech-to-speech</a><a href="#endpoint">6. Endpointing</a><a href="#barge">7. Barge-in</a><a href="#masking">8. Hiding the wait</a><a href="#speech">9. Speech-shaped output</a><a href="#safety">10. Booking safety</a><a href="#data">11. Data</a><a href="#eval">12. Evaluation</a><a href="#cost">13. Cost</a><a href="#failures">14. Failures</a><a href="#ops">15. Scaling</a><a href="#rollout">16. Rollout</a><a href="#followups">17. Follow-ups</a><a href="#check">18. Quiz</a></div>
+
+  <h2 id="problem">1. The problem</h2>
+  <blockquote>"Design a voice agent for restaurant reservations end-to-end. It answers the phone, books, changes and cancels tables, answers the usual questions, and hands off to a human when it should."</blockquote>
+  <p>A restaurant group has 400 locations and one central phone line. About 60,000 calls arrive each day. Today a phone tree answers them ("press 1 for bookings"), and most callers hate it. At the busiest dinner hours about a third of callers hang up because nobody picks up.</p>
+  <p>The new agent answers on the first ring. Calls come over the ordinary phone network, called <b>PSTN</b>, and over the restaurant's mobile app, using a browser call technology called <b>WebRTC</b>. Click each card to see what makes the job hard.</p>
+  <div class="cards four" data-activity>
+    <div class="flip"><div class="front"><div class="icon">⏱️</div><div class="t">It must answer fast</div>The caller stops talking. How long before the agent starts?</div>
+      <div class="back"><b>Under 0.8 seconds in a typical turn.</b> A chat agent may take five seconds. A voice agent that takes five seconds has already lost the caller, because silence on a phone sounds like a dropped call.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">📞</div><div class="t">The phone line is poor</div>What does the agent actually hear?</div>
+      <div class="back">Phone audio keeps only low frequencies, at <b>8 kHz</b> (8,000 samples a second). Add restaurant noise, accents, callers who interrupt, and no screen to show anything on.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">📅</div><div class="t">It changes real bookings</div>What can it do on its own?</div>
+      <div class="back">It may read, confirm, create, change and cancel bookings within policy. It <b>never</b> takes payment, never squeezes a party into a full service, and never promises freebies.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🙋</div><div class="t">It hands over to a person</div>When should it stop and transfer?</div>
+      <div class="back">Whenever the caller asks, on the first ask. Also for large parties, disputes, allergy incidents, and when speech recognition fails twice on the same detail. The person receives a summary of the call so far.</div><span class="hint">click to flip</span></div>
+  </div>
+  <p>The booking logic itself is simple. The agent has six tools, which are functions it can call: search availability, create, modify, cancel and look up a booking, and get facts about a location. The hard parts are speed and the poor audio.</p>
+
+  <h2 id="questions">2. Ask the interviewer first</h2>
+  <p>Before designing anything, get numbers. Click each question to hear the interviewer's answer.</p>
+  <div id="qa" data-activity></div>
+  <p>Phone systems are sized by <b>concurrent calls</b>, which means how many calls are open at the same moment. A web server can make a request wait in a queue for a second. A ringing phone cannot wait, so you need enough capacity for the busiest moment.</p>
+  <div class="box" data-activity>
+    <h4>Concurrent calls calculator</h4>
+    <p class="sub">Move the sliders. The starting values are the interviewer's answers.</p>
+    <div class="row"><label>Calls per day</label><input type="range" id="cc-calls" min="10000" max="200000" step="5000" value="60000"><span class="val" id="cc-calls-v"></span></div>
+    <div class="row"><label>Average call length (minutes)</label><input type="range" id="cc-aht" min="1" max="8" step="0.1" value="3.2"><span class="val" id="cc-aht-v"></span></div>
+    <div class="row"><label>Busiest moment ÷ 24-hour average</label><input type="range" id="cc-pk" min="2" max="12" step="0.25" value="6.75"><span class="val" id="cc-pk-v"></span></div>
+    <div class="row"><label>Target server use at the peak</label><input type="range" id="cc-ut" min="40" max="90" step="5" value="60"><span class="val" id="cc-ut-v"></span></div>
+    <div class="stats"><div class="stat"><div class="v" id="cc-mean"></div><div class="l">calls open on average</div></div><div class="stat"><div class="v" id="cc-peak"></div><div class="l">calls open at the peak</div></div><div class="stat"><div class="v" id="cc-new"></div><div class="l">new calls per minute at the peak</div></div><div class="stat"><div class="v" id="cc-slots"></div><div class="l">call sessions to provision</div></div></div>
+    <div class="say" id="cc-say"></div>
+  </div>
+  <p>Define success carefully. The main metric is <b>containment rate</b>: the share of calls the agent resolves without a person. An agent can fake a high containment rate by being hard to escape. So a call only counts as contained if there was no transfer, no callback within 24 hours, and the booking matches what the caller asked for. Section 12 lets you compute this.</p>
+
+  <h2 id="budget">3. The key idea: a latency budget in milliseconds</h2>
+  <div class="key"><b>Voice-to-voice latency</b> is the time from the moment the caller stops speaking to the moment they hear the agent's first sound. The target is under 800 ms for a typical turn and under 1.5 seconds for a slow one. People leave gaps of about 200 ms between turns when they talk to each other.</div>
+  <p>Two words appear everywhere below. <b>p50</b> is the typical turn: half of all turns are faster than it. <b>p95</b> is a slow turn: 95 out of 100 turns are faster than it. Each turn passes through three services. <b>ASR</b> (automatic speech recognition) turns the caller's speech into text. The <b>LLM</b> (the large language model) writes the reply. <b>TTS</b> (text-to-speech) turns the reply into audio. Write the budget down stage by stage before choosing any vendor. Step through it below.</p>
+</div>
+<div id="w-budget"></div>
+<div class="text">
+  <details class="show-code"><summary>Show the Python version of the latency budget</summary><div class="code" data-src="py-a" data-rows="24"></div></details>
+  <div class="box" data-activity id="lb">
+    <h4>Try it: build your own latency budget</h4>
+    <p class="sub">The sliders start at the case study's typical (p50) values. Change them, or tick a mistake, and watch the total against the 800 ms target.</p>
+    <div class="row"><label>Endpointing wait (silence before the turn ends)</label><input type="range" id="lb-ep" min="100" max="900" step="10" value="200"><span class="val" id="lb-ep-v"></span></div>
+    <div class="row"><label>LLM time to first token</label><input type="range" id="lb-llm" min="100" max="1000" step="10" value="200"><span class="val" id="lb-llm-v"></span></div>
+    <div class="row"><label>TTS time to first audio</label><input type="range" id="lb-tts" min="50" max="500" step="10" value="120"><span class="val" id="lb-tts-v"></span></div>
+    <label class="chk"><input type="checkbox" id="lb-hop"> The AI services run in a different region from the phone connection (2 extra hops, +100 ms)</label>
+    <label class="chk"><input type="checkbox" id="lb-full"> Wait for the whole LLM reply before starting speech (+600 ms, an example value)</label>
+    <label class="chk"><input type="checkbox" id="lb-final"> Wait for the ASR's final transcript instead of the last stable partial (+150 ms, an example value)</label>
+    <div class="bars" id="lb-bars"></div>
+    <div class="say" id="lb-say"></div>
+  </div>
+
+  <h2 id="arch">4. The architecture, one box at a time</h2>
+  <p>Click Next to build the system. The last three slides follow one normal turn, one interruption and one transfer to a person through it.</p>
+</div>
+<div id="w-arch"></div>
+
+<div class="text">
+  <h2 id="cascade">5. Cascade or native speech-to-speech?</h2>
+  <p>A <b>cascade</b> is three separate models in a row: speech-to-text, then a text LLM, then text-to-speech. A <b>native speech-to-speech</b> model takes the caller's audio in and produces audio out in one model. Pick a topic to compare them.</p>
+  <div class="box" data-activity>
+    <div class="tabs" id="s2s-tabs">
+      <div class="tabbar"><button class="on">Speed</button><button>Control</button><button>Audit log</button><button>Tool calls</button><button>Tone of voice</button><button>Vendors</button><button>Cost</button><button>Testing</button></div>
+      <div class="tabpane on"><p><b>Cascade:</b> about 800 ms voice-to-voice, and only with hard work on every stage.</p><p><b>Speech-to-speech:</b> typically a few hundred ms faster end to end once the phone network is included. Speed is its main selling point.</p></div>
+      <div class="tabpane"><p><b>Cascade:</b> there is text in the middle, so ordinary code can check policy, remove personal data and handle refusals before anything is spoken.</p><p><b>Speech-to-speech:</b> harder. Guardrails must act on audio, or on events the model emits.</p></div>
+      <div class="tabpane"><p><b>Cascade:</b> the transcript is the log, and the transcript is what compliance teams want.</p><p><b>Speech-to-speech:</b> you must transcribe the model's own audio to log it, so the transcript is a reconstruction.</p></div>
+      <div class="tabpane"><p><b>Cascade:</b> mature. The same tool schemas and retry rules work as for any text agent.</p><p><b>Speech-to-speech:</b> the major realtime APIs support tool calls and are improving quickly. There are fewer proven patterns for slow or failing tools, and fewer places to put a policy check between steps.</p></div>
+      <div class="tabpane"><p><b>Cascade:</b> the tone of voice is lost when speech becomes text. The agent cannot hear frustration or hesitation.</p><p><b>Speech-to-speech:</b> tone is kept. The model hears it, can match the caller's energy, and sounds much more human.</p></div>
+      <div class="tabpane"><p><b>Cascade:</b> mix and match. You can swap any one stage to another vendor.</p><p><b>Speech-to-speech:</b> one vendor owns the whole turn.</p></div>
+      <div class="tabpane"><p><b>Cascade:</b> speech-to-text is billed per audio-minute, speech output per character, and the LLM per text token.</p><p><b>Speech-to-speech:</b> billed per audio token in and out, which tracks seconds of audio. The growing conversation is often processed again on every turn unless cached. Convert both to cost per call-minute before comparing.</p></div>
+      <div class="tabpane"><p><b>Cascade:</b> the text tests for the dialogue rules can be reused, with audio tests added around them.</p><p><b>Speech-to-speech:</b> every test must start and end with audio.</p></div>
+    </div>
+  </div>
+  <div class="key"><b>Decision for version 1: cascade.</b> A booking is a promise to a customer and a held table for the restaurant. Checkable text and a clear audit log are worth more here than a few hundred milliseconds and a warmer voice.</div>
+  <div class="cards">
+    <div class="flip"><div class="front"><div class="t">🔁 When would we switch?</div>What evidence would change the decision?</div><div class="back">If tests show callers hang up or interrupt because of <b>how the agent sounds</b> rather than <b>what it does</b>. Then a hybrid is worth it: speech-to-speech for open chat, the cascade for bookings.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🧩 Why is the hybrid version 2?</div>Why not build both at once?</div><div class="back">Two dialogue engines would have to agree on what has been said and booked, and share one voice in the middle of a call. That is a lot of extra work for version 1.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🆕 A third option</div>A hosted voice model with your own backend.</div><div class="back">The case study names OpenAI's <code>gpt-live-1</code>: it listens and speaks, and hands reasoning and tool calls to a backend you control. The case study gives its price as about $0.05 per minute, plus the backend model's own charges. The transcript is still a reconstruction, so test it on the same caller metrics first.</div><span class="hint">click</span></div>
+  </div>
+
+  <h2 id="endpoint">6. Try it: when has the caller finished?</h2>
+  <p><b>VAD</b> (voice activity detection) is a small program that tells speech apart from silence. <b>Endpointing</b> is the decision that the caller's turn is over. It fires when the silence after the last word passes a <b>threshold</b>, for example 400 ms.</p>
+  <p>A short threshold makes the agent snappy, but it cuts in on people who pause to think or who read a phone number in chunks. A long threshold makes every short answer feel slow. The case study makes the threshold depend on the question just asked: 180 ms after "how many people?", 800 ms while the caller reads digits, and 900 ms when the words so far are clearly unfinished.</p>
+  <div class="box" data-activity id="ep">
+    <h4>Endpointing simulator</h4>
+    <p class="sub">Six callers answer the agent. The grey gaps are their pauses. The utterances and pause lengths are example values. Pick a rule and see who gets cut off and how long everyone waits.</p>
+    <div class="tabbar" id="ep-mode"><button class="on" data-m="fixed">One fixed threshold</button><button data-m="rule">Depends on the question (case study rule)</button></div>
+    <div class="row" id="ep-fixed-row"><label>Fixed threshold</label><input type="range" id="ep-fixed" min="100" max="1000" step="10" value="200"><span class="val" id="ep-fixed-v"></span></div>
+    <div id="ep-list"></div>
+    <div class="stats"><div class="stat" id="ep-st-cut"><div class="v" id="ep-cut"></div><div class="l">callers cut off mid-answer</div></div><div class="stat"><div class="v" id="ep-wait"></div><div class="l">average wait after the caller finished</div></div><div class="stat"><div class="v" id="ep-max"></div><div class="l">longest wait</div></div><div class="stat"><div class="v" id="ep-ok"></div><div class="l">callers handled cleanly</div></div></div>
+    <div class="say" id="ep-say"></div>
+  </div>
+  <details class="show-code"><summary>Show the Python version of the endpointing simulator</summary><div class="code" data-src="py-b" data-rows="50"></div></details>
+  <p>The two numbers trade against each other directly: fewer cut-offs means more waiting. So the case study states the tuning target as a ratio between the cut-off rate and the added waiting time, measured on labelled real calls.</p>
+
+  <h2 id="barge">7. Barge-in: when the caller interrupts</h2>
+  <p><b>Barge-in</b> means the caller starts talking while the agent is still speaking. The agent must stop at once, within 120 ms. It must also remember only the words the caller actually heard. Step through one interruption.</p>
+</div>
+<div id="w-barge"></div>
+<div class="text">
+  <div class="box" data-activity id="bi">
+    <h4>Try it: interrupt the agent</h4>
+    <p class="sub">The agent is saying the sentence below. Choose when the caller makes a sound and what the sound is. The speaking speed (65 ms per character), sound lengths and the 80 ms stop time are example values.</p>
+    <div class="policy" id="bi-sentence"></div>
+    <div class="row"><label>Caller's sound starts at (ms into the agent's speech)</label><input type="range" id="bi-at" min="0" max="5200" step="50" value="2000"><span class="val" id="bi-at-v"></span></div>
+    <div class="row"><label>Minimum speech length before barge-in fires</label><input type="range" id="bi-gate" min="120" max="200" step="10" value="150"><span class="val" id="bi-gate-v"></span></div>
+    <div class="tabbar" id="bi-sound"><button data-s="cough">A cough (80 ms)</button><button data-s="mm">"Mm-hmm" (110 ms)</button><button class="on" data-s="talk">"No, wait, Friday" (700 ms)</button></div>
+    <div class="two"><div><div class="sub">What the conversation state records</div><pre class="redout" id="bi-state" style="min-height:90px"></pre></div><div><div class="sub">What happens, in order</div><div class="pg-log" id="bi-log" style="white-space:pre-wrap"></div></div></div>
+    <div class="say" id="bi-say"></div>
+  </div>
+  <p>Echo makes all of this harder. On a phone line the agent's own voice leaks back through the carrier and through speakerphones. Without <b>acoustic echo cancellation</b>, which subtracts the agent's own audio from what comes back, the agent would hear itself and interrupt itself.</p>
+
+  <h2 id="masking">8. Hiding the wait</h2>
+  <p>The budget in section 3 assumes no tool call. A real availability lookup adds 200–600 ms, and a slow one adds seconds. Before stepping through the fixes, watch the states one turn moves through.</p>
+</div>
+<div id="w-state"></div>
+<div class="text">
+  <p>Two techniques win time back. <b>Speculative prefetch</b> starts a read-only tool call from the partial transcript, while the caller is still finishing the sentence. A <b>filler</b> is a short pre-recorded phrase such as "let me check that", played if a tool has not answered after about 400 ms.</p>
+  <div class="box" data-activity id="dz">
+    <h4>Try it: keep the line from going silent</h4>
+    <p class="sub">The clock starts when the turn is committed. The reply then needs 360 ms after the tool answers (200 ms LLM first token + 40 ms first clause + 120 ms TTS). The 300 ms head start from prefetching and the 900 ms filler length are example values. The alarm limit is the case study's 1.5 seconds.</p>
+    <div class="row"><label>Tool call time (availability lookup)</label><input type="range" id="dz-tool" min="100" max="4000" step="50" value="1500"><span class="val" id="dz-tool-v"></span></div>
+    <label class="chk"><input type="checkbox" id="dz-spec"> Prefetch speculatively from the partial transcript (300 ms head start)</label>
+    <label class="chk"><input type="checkbox" id="dz-fill"> Play a pre-recorded filler if the tool is still running at 400 ms</label>
+    <label class="chk"><input type="checkbox" id="dz-fail"> The tool call fails instead of answering</label>
+    <div id="dz-svg"></div>
+    <div class="say" id="dz-say"></div>
+  </div>
+  <div class="cards">
+    <div class="flip"><div class="front"><div class="t">🛡️ Rules for speculation</div>How do we keep prefetching safe and cheap?</div><div class="back">Only read-only tools. Only when the partial transcript has stayed the same for a couple of updates. At most one speculative call per turn. Throw it away if the words change.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🎙️ Rules for fillers</div>Why pre-record them?</div><div class="back">Cached audio costs no speech-generation time and sounds the same every time. Rotate a small set so a long call does not repeat one phrase five times, and play at most one per turn.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">⚠️ A filler is a promise</div>What if the tool then fails?</div><div class="back">The agent must say the lookup failed. It must never carry on as if nothing happened. If nothing has played for about 1.5 seconds and nothing is being generated, fire a filler, then a re-prompt, then transfer.</div><span class="hint">click</span></div>
+  </div>
+
+  <h2 id="speech">9. Try it: speech-shaped output</h2>
+  <p>Text that reads well on a screen can be impossible to listen to. The system prompt asks the model for short spoken sentences. Then a <b>post-processor</b>, which is ordinary code that runs on every reply before speech is generated, enforces the rules. A prompt rule alone fails a few times per thousand turns, and each failure is a caller listening to a web address being spelled out.</p>
+  <div class="box" data-activity id="ss">
+    <div class="two"><div><div class="sub">The LLM's reply (edit me)</div><textarea class="red" id="ss-in" spellcheck="false"></textarea></div><div><div class="sub">What the caller will hear</div><pre class="redout" id="ss-out"></pre></div></div>
+    <div class="say" id="ss-say"></div>
+    <p style="margin:8px 0 0"><button id="ss-long">Try a reply that is too long</button> <button id="ss-reset">Reset the example</button></p>
+  </div>
+  <div class="tabs" id="speech-tabs">
+    <div class="tabbar"><button class="on">Offer two options</button><button>Names and numbers</button><button>Keypad fallback</button><button>Why not cut long replies?</button></div>
+    <div class="tabpane on">Reading six available times aloud does not work, because callers remember only the first and the last. Narrow the choice first, then offer at most two: "Friday at 7 is full. I have 6:30 or 8:15, which works better?" This is the change most chat-to-voice ports get wrong.</div>
+    <div class="tabpane">Names, booking codes and phone numbers are where speech recognition fails most. Read spellings back with a word per letter ("S as in Sierra"). Group digits in threes and fours. Confirm the whole booking once at the end, instead of after each detail.</div>
+    <div class="tabpane"><b>DTMF</b> is the tones the phone keypad sends. When confidence is low or the line is noisy, switch to the keypad: "tap your six-digit code on the keypad." It works in a car, in a bar, or in a language the speech model handles poorly.</div>
+    <div class="tabpane">Cutting a reply in the middle produces a sentence that stops halfway, which sounds like a dropped call. Instead, ask the model again for a shorter reply, and let a filler cover the extra time.</div>
+  </div>
+
+  <h2 id="safety">10. Booking safety and phone-line realities</h2>
+  <p>The calling number, called <b>ANI</b>, arrives with every call. It is a hint about who is calling, and it proves nothing: it can be faked and phones are shared. Reading a booking back is low risk. Changing or cancelling one needs a <b>second factor</b>, which is a detail the caller states, such as the name on the booking, or the date and party size. Test yourself.</p>
+  <div class="box" data-activity>
+    <h4>What should the agent do? <span class="score" id="sf-score"></span></h4>
+    <div id="sorter"></div>
+  </div>
+  <details class="show-code"><summary>Show the Python version of the mutation check</summary><div class="code" data-src="py-d" data-rows="23"></div></details>
+  <div class="tabs" id="tel-tabs">
+    <div class="tabbar"><button class="on">One booking, even on redial</button><button>Few tool calls per turn</button><button>8 kHz audio</button><button>Warm transfer</button><button>One-way audio</button></div>
+    <div class="tabpane on">Calls drop mid-turn and callers redial. Every write carries an <b>idempotency key</b>, a value built from the call ID and the booking request, so repeating the request cannot hold two tables for the same party. A clean-up job removes held tables that were never confirmed.</div>
+    <div class="tabpane">Cap tool calls at two or three per caller turn. A chat agent can afford eight reasoning steps. On the phone every extra step is silence the caller hears. If the agent needs more, it says something first and then continues.</div>
+    <div class="tabpane">Phone audio (the G.711 mu-law codec) drops everything above 4 kHz. That is where the sounds that tell "s" from "f" live. Use speech models tuned for phone audio, keep a separate setup for the app's higher-quality audio, and test on real 8 kHz recordings.</div>
+    <div class="tabpane">The call is passed on with a standard phone command (SIP REFER). Before it lands, the person's screen receives who is calling, what they want, what was already collected, what failed, and the transcript. Short handling time after the transfer proves the handover worked.</div>
+    <div class="tabpane">A network fault can connect a call where neither side hears anything, while every health check stays green. A per-call watchdog counts incoming audio packets. Zero packets or pure silence for several seconds means hang up and reroute. Silent callers and pocket dials get two re-prompts and a polite goodbye.</div>
+  </div>
+
+  <h2 id="data">11. Data and context</h2>
+  <p>Most of the data work goes into making speech recognition hear the right names and numbers. Click through the topics.</p>
+  <div class="tabs" id="data-tabs">
+    <div class="tabbar"><button class="on">Biasing lists</button><button>Entity error rate</button><button>Live data from tools</button><button>Prompt size per turn</button><button>Learning loop</button><button>Privacy</button></div>
+    <div class="tabpane on">When a call starts, the speech recogniser receives a list of words to expect: restaurant names, neighbourhoods, signature dishes, and the caller's name and next booking date if the calling number is known. The case study says this improves names and numbers far more than switching speech vendors.</div>
+    <div class="tabpane"><b>WER</b> (word error rate) is the share of words transcribed wrongly. Getting "the" wrong costs nothing. Getting "Thursday" instead of "Tuesday" costs a table. So track WER separately for names, dates, times, party sizes and digits, and block releases on those.</div>
+    <div class="tabpane">Availability changes minute to minute, so it always comes from a tool call. Location facts such as hours, parking and allergen policy change slowly. They are loaded once per location into the cached start of the prompt.</div>
+    <div class="tabpane">Each turn's prompt holds about 1,200 tokens of system prompt, persona and location facts, plus 150 tokens about the caller, plus 400–900 tokens of transcript. That is 1,200 + 150 + 400 = 1,750 up to 1,200 + 150 + 900 = 2,250, or about 1.8–2.3 thousand tokens. The first 1,200 are identical for every call to that location, so they are read from cache.</div>
+    <div class="tabpane">Recordings from callers who agreed feed a weekly queue where people correct transcripts. The corrected transcripts train the speech model and become new test cases. Calls that ended in a transfer are the most useful ones to review.</div>
+    <div class="tabpane">The agent says at the start that the call is recorded. Retention periods follow each jurisdiction's rules. Phone numbers and any card digits are removed from stored transcripts, and audio is deleted sooner than text.</div>
+  </div>
+
+  <h2 id="eval">12. Evaluation</h2>
+  <p>Tests must run on the whole system with real audio. A perfect dialogue policy over perfect transcripts tells you little about what happens when speech recognition hears "for" instead of "four".</p>
+  <div class="tabs" id="eval-tabs">
+    <div class="tabbar"><button class="on">Each component</button><button>Simulated callers</button><button>Injected errors</button><button>Interruptions</button><button>Dead air</button></div>
+    <div class="tabpane on"><b>Speech recognition:</b> WER and entity WER on held-out phone audio, split by accent, noise level, codec and speaking speed. <b>Speech output:</b> a small human panel rates naturalness (MOS, a 1–5 score), and on every release a second recogniser transcribes the generated speech to catch unclear words. <b>Endpointing:</b> cut-off rate and added waiting time on labelled real calls.</div>
+    <div class="tabpane">An LLM plays a caller persona and speaks through a generated voice, over a real phone media path. Voices cover accents, ages and speaking speeds, mixed with background noise and pushed through a codec and packet-loss simulator. Personas include the caller who changes their mind twice, the one who talks over the agent, the mumbler and the one in a moving car.</div>
+    <div class="tabpane">Real dialogues are replayed with the speech errors that real calls actually show, taken from the observed confusion matrix, which records which words get mistaken for which. The test asks: does the agent re-ask, confirm, or silently book the wrong day?</div>
+    <div class="tabpane">Scripted interruptions at three points: during the first clause, mid-sentence and at the very end. Plus false ones: background TV, a cough, "uh huh". Measure stop time, the false barge-in rate, and check that the agent never later mentions words that were cut off.</div>
+    <div class="tabpane">Inject slow tools, provider errors and a silent caller. Check that the longest unexplained silence stays under 1.5 seconds, and that every filler is followed by a real outcome.</div>
+  </div>
+  <div class="box" data-activity id="ct">
+    <h4>Try it: honest containment</h4>
+    <p class="sub">Out of 1,000 calls (example values), set how many end each way. For simplicity, each call falls into only one group.</p>
+    <div class="row"><label>Transferred to a person</label><input type="range" id="ct-tr" min="0" max="500" step="10" value="250"><span class="val" id="ct-tr-v"></span></div>
+    <div class="row"><label>Caller hung up within 15 seconds</label><input type="range" id="ct-hu" min="0" max="300" step="10" value="80"><span class="val" id="ct-hu-v"></span></div>
+    <div class="row"><label>No transfer, but called back within 24 hours</label><input type="range" id="ct-cb" min="0" max="300" step="10" value="60"><span class="val" id="ct-cb-v"></span></div>
+    <div class="row"><label>No transfer, but the audited booking is wrong</label><input type="range" id="ct-bad" min="0" max="100" step="5" value="20"><span class="val" id="ct-bad-v"></span></div>
+    <div class="bars" id="ct-bars"></div>
+    <div class="say" id="ct-say"></div>
+  </div>
+  <p>Live, the team also watches voice-to-voice p50 and p95 per stage, region and phone carrier. Booking accuracy is audited by comparing the booking record with the recording: every call at first, then a sample as the error rate holds. Hang-ups within 10 seconds are the "I want a human" signal.</p>
+
+  <h2 id="cost">13. Cost per call-minute</h2>
+  <p>Voice is priced per minute of call. Step through the arithmetic, then change the inputs yourself.</p>
+</div>
+<div id="w-cost"></div>
+<div class="text">
+  <div class="box" data-activity id="co">
+    <h4>Cost calculator</h4>
+    <p class="sub">Starting values are the case study's. The target is under $0.06 per call-minute.</p>
+    <div class="row"><label>Streaming ASR price ($ per minute)</label><input type="range" id="co-asr" min="0.002" max="0.03" step="0.001" value="0.011"><span class="val" id="co-asr-v"></span></div>
+    <div class="row"><label>Characters the agent speaks per minute</label><input type="range" id="co-ch" min="100" max="800" step="10" value="350"><span class="val" id="co-ch-v"></span></div>
+    <div class="row"><label>LLM turns per minute</label><input type="range" id="co-turns" min="1" max="10" step="1" value="4"><span class="val" id="co-turns-v"></span></div>
+    <div class="row"><label>Share of prompt read from cache</label><input type="range" id="co-cache" min="0" max="95" step="5" value="70"><span class="val" id="co-cache-v"></span></div>
+    <div class="row"><label>Average call length (minutes)</label><input type="range" id="co-len" min="1" max="8" step="0.1" value="3.2"><span class="val" id="co-len-v"></span></div>
+    <div class="bars" id="co-bars"></div>
+    <div class="say" id="co-say"></div>
+  </div>
+  <details class="show-code"><summary>Show the Python version of the cost calculation</summary><div class="code" data-src="py-c" data-rows="28"></div></details>
+
+  <h2 id="failures">14. What can go wrong?</h2>
+  <p>For each failure, think of a fix first. Then click the card.</p>
+  <div class="cards four" data-activity>
+    <div class="flip"><div class="front"><div class="t">✂️ Endpointing fires too early</div></div><div class="back">The agent talks over a caller mid-sentence, the caller repeats, and the call takes twice as long. <b>Fix:</b> thresholds that depend on the question, a hold when the words are unfinished, and the cut-off rate as a release gate.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🐌 Endpointing fires too late</div></div><div class="back">The agent feels slow, and callers repeat or hang up. <b>Fix:</b> the same setting from the other side, tuned as a ratio against the cut-off rate.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🔊 The agent hears itself</div></div><div class="back">It interrupts itself in loops and the transcripts fill with garbage. <b>Fix:</b> echo cancellation at the media gateway, and a minimum speech length before barge-in fires.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🚑 A passing siren stops the agent</div></div><div class="back">A false barge-in from background noise. <b>Fix:</b> VAD that adapts to the noise level, a minimum speech length, and the false barge-in rate in the interruption tests.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">📛 A name, date or number is misheard</div></div><div class="back">A wrong booking and an angry guest at the door. <b>Fix:</b> biasing lists, spelled-out readback, one full confirmation at the end, the keypad fallback, and entity WER release gates.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🔇 Silence after a slow tool</div></div><div class="back">The caller thinks the line dropped and hangs up. <b>Fix:</b> a 400 ms filler timer with pre-recorded audio, a 1.5 s dead-air alarm, a clear failure message and a transfer path.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🙉 Nobody hears anything</div></div><div class="back">One-way audio from a network fault: the call connects and health checks stay green. <b>Fix:</b> a per-call watchdog on incoming audio packets, hang up and reroute on silence, and an alert on the rate.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🗣️ The agent mentions words nobody heard</div></div><div class="back">Barge-in without truncation. <b>Fix:</b> the gateway reports how much audio actually played, and the agent's turn is rewritten to the spoken part.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">📴 The call drops mid-booking</div></div><div class="back">A half-made booking, or two bookings after a redial. <b>Fix:</b> an idempotency key per booking request, one call to the booking system per booking, and a clean-up job for orphaned holds.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">☁️ A speech or LLM provider goes down</div></div><div class="back">The whole call path stops. <b>Fix:</b> a tested backup vendor for each stage, kept warm, and a final fallback to the old phone tree. A working phone tree is better than a broken agent.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">📈 A model update makes turns slow</div></div><div class="back">p95 goes over the limit and calls feel broken. <b>Fix:</b> latency limits per stage with automatic rollback, and new versions tried first on one small carrier route.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">😤 The caller cannot reach a person</div></div><div class="back">Damage to the brand, which is worse than not launching. <b>Fix:</b> transfer on the first ask, plus pressing 0 at any time, both tested on every release.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">👖 Pocket dials and silent calls</div></div><div class="back">They take up capacity at the peak. <b>Fix:</b> two re-prompts, then a polite goodbye, and watch the rate of silent calls.</div><span class="hint">click</span></div>
+  </div>
+
+  <h2 id="ops">15. Scaling and operations</h2>
+  <div class="tabs" id="ops-tabs">
+    <div class="tabbar"><button class="on">Capacity</button><button>Deploys</button><button>Region</button><button>Per-call trace</button><button>Runbook</button></div>
+    <div class="tabpane on">Each call holds an open media session with VAD, echo cancellation and a speech stream running all the time. So a server's limit is set by processor and connection count. Scale on concurrent calls, aim for about 60% use at the peak, and add capacity before the known dinner rush instead of reacting to it.</div>
+    <div class="tabpane">New calls go to the new version, and calls already in progress finish on the old one. A restart that drops calls in progress is an outage callers notice, even when every dashboard stays green.</div>
+    <div class="tabpane">Place the media servers near the carrier's connection point, and the speech, LLM and speech-output services in the same region. Two extra cross-region hops per turn cost 100 ms, more than the whole 40 ms first-clause stage.</div>
+    <div class="tabpane">Every call keeps a latency breakdown per stage, plus VAD and barge-in events, tool timings and the transcript. A complaint that "the agent felt slow" then points to one specific stage.</div>
+    <div class="tabpane">One switch sends all calls back to the old phone tree. Practise failing over each vendor. Roll back prompts and dialogue rules in minutes as versioned settings. Review transferred and abandoned calls every week. Place scheduled test calls from each major carrier.</div>
+  </div>
+
+  <h2 id="rollout">16. Rollout</h2>
+  <p>The agent earns more freedom one type of request at a time. Each step goes ahead only when audited accuracy holds, never because of a demo. Click each phase.</p>
+  <div class="box" data-activity id="ro">
+    <div class="steps" id="ro-steps"></div>
+    <div id="ro-pane" style="font-size:15px;line-height:1.6"></div>
+  </div>
+
+  <h2 id="followups">17. Interviewer follow-ups</h2>
+  <p>Try to answer each one aloud first. Then click to see the case study's answer.</p>
+  <div id="fu" data-activity></div>
+
+  <h2 id="check">18. Check yourself <span class="score" id="mcq-score"></span></h2>
+  <div id="mcq" data-activity></div>
+
+  <h2>Summary</h2>
+  <ul>
+    <li>The agent must start speaking within 800 ms in a typical turn, so the design starts with a budget in milliseconds.</li>
+    <li>A cascade of speech-to-text, LLM and text-to-speech is chosen for version 1, because its text can be checked and logged.</li>
+    <li>The turn manager decides when the caller has finished, stops at once on barge-in, and keeps only the words that were heard.</li>
+    <li>Bookings need a second factor to change, carry an idempotency key, and the caller can always reach a person.</li>
+    <li>A call costs about $0.04 a minute, or $0.13 a call, and speech-to-text and speech output are more than half of that.</li>
+  </ul>
+</div>
+</div>
+<script id="py-a" type="text/plain">
+# Voice-to-voice latency budget, using the case study's per-stage numbers (ms).
+stages = [
+    ("Inbound transit",          60, 100),
+    ("VAD + endpointing",       200, 350),
+    ("ASR finalisation",         80, 130),
+    ("LLM time to first token", 200, 420),
+    ("First clause assembled",   40,  70),
+    ("TTS time to first audio", 120, 210),
+    ("Return transit",           60, 100),
+]
+clock = 0
+for name, p50, p95 in stages:
+    clock += p50
+    print(f"{name:25s} +{p50:3d} ms -> caller hears nothing yet, clock at {clock:4d} ms")
+p50_total = sum(s[1] for s in stages)
+p95_total = sum(s[2] for s in stages)
+print()
+print(f"voice to voice, typical turn (p50): {p50_total} ms  (target under 800 ms)")
+print(f"voice to voice, slow turn (p95):    {p95_total} ms  (target under 1,500 ms)")
+for name, p50, p95 in stages:
+    if p50 == max(s[1] for s in stages):
+        print(f"biggest typical stage: {name}, {p50} ms = {p50 / p50_total:.0%} of the turn")
+print(f"two extra cross-region hops (+100 ms) would make the p50 {p50_total + 100} ms")
+</script>
+<script id="py-b" type="text/plain">
+# Endpointing: when has the caller finished speaking?
+# Each utterance is a list of word groups and the pauses (ms) between them.
+# These utterances and pause lengths are example values.
+DIGIT_WORDS = {"zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"}
+OPEN_ENDINGS = {"is", "and", "for", "at", "the", "my", "to", "on", "a"}
+
+def ends_mid_utterance(partial):
+    last = partial.lower().replace(",", "").split()[-1]
+    return last in DIGIT_WORDS or last in OPEN_ENDINGS
+
+def endpoint_threshold_ms(expected, partial):
+    if expected == "digits":
+        return 800
+    if expected in ("party_size", "yes_no"):
+        return 180
+    if ends_mid_utterance(partial):
+        return 900
+    return 400
+
+calls = [
+    ("party_size", ["four"], []),
+    ("yes_no", ["yes"], []),
+    ("digits", ["four one five", "five five five", "zero one nine two"], [550, 600]),
+    ("open", ["I'd like to book for Friday", "around seven, please"], [350]),
+    ("open", ["my number is four one five", "two two two, three three three three"], [650]),
+    ("open", ["Can I change my booking?"], []),
+]
+
+def run(rule):
+    cut_offs, waits = 0, []
+    for expected, groups, pauses in calls:
+        cut = False
+        for i, pause in enumerate(pauses):
+            partial = " ".join(groups[: i + 1])
+            if pause >= rule(expected, partial):
+                cut = True              # silence passed the threshold: agent jumps in
+                break
+        if cut:
+            cut_offs += 1
+        else:
+            waits.append(rule(expected, " ".join(groups)))
+    avg = sum(waits) / len(waits) if waits else 0
+    return cut_offs, avg
+
+for fixed in (200, 700):
+    c, w = run(lambda e, p, f=fixed: f)
+    print(f"fixed {fixed} ms:      cut off {c} of {len(calls)} callers, average wait after they finish {w:.0f} ms")
+c, w = run(endpoint_threshold_ms)
+print(f"case study rule:   cut off {c} of {len(calls)} callers, average wait after they finish {w:.0f} ms")
+</script>
+<script id="py-c" type="text/plain">
+# Cost per call-minute, using the case study's approximate prices.
+telephony = 0.008                     # $/min, inbound number plus SIP trunk
+asr = 0.011                           # $/min, streaming ASR runs for the whole call
+
+turns_per_min = 4
+input_tokens, cached_share, cached_price = 2_000, 0.70, 0.10
+output_tokens = 70
+in_price, out_price = 1.00, 5.00      # $ per million tokens
+billed_input = input_tokens * ((1 - cached_share) + cached_share * cached_price)
+llm_turn = billed_input / 1e6 * in_price + output_tokens / 1e6 * out_price
+llm = turns_per_min * llm_turn
+
+tts = 350 / 1e6 * 30                  # 350 characters per minute at $30 per million
+compute, storage = 0.004, 0.001
+
+print(f"LLM input billed per turn: {input_tokens} x (0.30 + 0.70 x 0.10) = {billed_input:.0f} tokens")
+print(f"LLM per turn: ${llm_turn:.5f}, per minute: ${llm:.4f}")
+print(f"TTS per minute: ${tts:.4f}")
+total = telephony + asr + llm + tts + compute + storage
+case_total = telephony + asr + 0.005 + 0.011 + compute + storage   # case study rounds LLM to $0.005
+print(f"total per call-minute: ${total:.4f} (case study, with LLM rounded to $0.005: ${case_total:.3f})")
+per_call = case_total * 3.2
+print(f"per call (3.2 min): ${per_call:.3f}")
+human = 28 / 60 * (3.2 + 1.0)
+print(f"human agent per call (3.2 min + 1 min wrap-up at $28/h): ${human:.2f}, about {human / per_call:.0f}x more")
+print(f"ASR + TTS share of the bill: {(asr + 0.011) / case_total:.0%}")
+print(f"per day at 60,000 calls: agent ${60_000 * per_call:,.0f}, humans ${60_000 * human:,.0f}")
+</script>
+<script id="py-d" type="text/plain">
+# May the agent change or cancel this booking? (the case study's rule)
+LARGE_PARTY = 8          # example value: the case study does not give the number
+
+def may_mutate(booking, caller):
+    if booking["phone"] != caller["ani"]:
+        return "ASK FOR A SECOND FACTOR: name on the booking"
+    if caller["confirmed_fields"] < 2:           # the calling number alone is not enough
+        return "ASK FOR A SECOND FACTOR: date and party size"
+    if booking["party_size"] > LARGE_PARTY or booking["private_event"]:
+        return "TRANSFER: large party, a person handles changes"
+    return "ALLOW"
+
+booking = {"phone": "+14155550192", "party_size": 4, "private_event": False}
+cases = [
+    ("same number, nothing confirmed yet", {"ani": "+14155550192", "confirmed_fields": 0}, booking),
+    ("same number, date and party size confirmed", {"ani": "+14155550192", "confirmed_fields": 2}, booking),
+    ("different number", {"ani": "+14155550111", "confirmed_fields": 2}, booking),
+    ("same number, confirmed, party of 14",
+     {"ani": "+14155550192", "confirmed_fields": 2}, dict(booking, party_size=14)),
+]
+for name, caller, b in cases:
+    print(f"{name:45s} -> {may_mutate(b, caller)}")
+</script>
+<script>
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function makeWidget(id,title,W,H,slides){
+  const root=document.getElementById(id); root.className='wrap';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next, or press the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work"></div></div><div class="caption"></div>
+   <footer><button class="restart">&#8635; Start again</button><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs.replace(/MARK/g,id)}${s.svg.replace(/AHH/g,'ahh-'+id).replace(/AH/g,'ah-'+id)}</svg>`;
+    q('.work').innerHTML=s.panel||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1)};
+  q('.next').onclick=()=>{ACTIVE.w=api;show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;show(cur-1)};q('.restart').onclick=()=>show(0);
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  const m=location.hash.match(/^#([\w-]+)-s(\d+)$/); show(m&&m[1]===id?(+m[2])-1:0);
+  if(m&&m[1]===id) setTimeout(()=>root.scrollIntoView(),0);
+  return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+// Build slides from a mutable state: snap(caption, hot, panel)
+function builder(){const S={};const out=[];return {S,out,snap(caption,hot,panel){out.push({S:JSON.parse(JSON.stringify(S)),caption,hot:new Set(hot||[]),panel})}}}
+function box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"/>`;
+  const lh=14,y0=y+h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${i===0?12:11}" font-weight="${i===0?600:400}" fill="#222">${esc(l)}</text>`});
+  return t+'</g>'}
+function arrow(x1,y1,x2,y2,hot,dash){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+function pathArrow(d,hot,dash){return `<path d="${d}" fill="none" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})"/>`}
+
+
+/* ================= 1. Latency budget ================= */
+const STAGES=[
+  ['in','Inbound transit',60,100,'The caller\'s audio travels to us in 20 ms packets. A <b>jitter buffer</b> holds packets briefly so that ones arriving unevenly can be played in order. Then one hop from the phone carrier.','Keep the media servers in the region next to the carrier\'s connection point, and let the jitter buffer adapt to the line.'],
+  ['ep','VAD + endpointing',200,350,'<b>VAD</b> (voice activity detection) tells speech from silence. <b>Endpointing</b> waits for a stretch of silence before deciding the caller has finished. That waiting is pure delay.','A threshold that depends on the question, plus a check on whether the words so far are unfinished. Section 6 lets you try it.'],
+  ['asr','ASR finalisation',80,130,'The speech recogniser turns its last <b>partial transcript</b> (its running guess at the words) into a final one.','Accept the last partial that has stopped changing, instead of waiting for the recogniser\'s polite final answer.'],
+  ['llm','LLM first token',200,420,'The LLM starts writing the reply. A <b>token</b> is a small piece of a word, and this is the time until the first one arrives.','A small fast model, a cached prompt start, starting to read the partial transcript early, and running it in the same region.'],
+  ['cl','First clause ready',40,70,'Speech generation needs a natural chunk of text to start with, such as "Friday at 7 is full."','Split replies at clause boundaries, and open every reply with a short sentence.'],
+  ['tts','TTS first audio',120,210,'The text-to-speech service turns the first clause into sound and sends the first audio frame.','Streaming speech generation, a session kept warm in advance, and a small first chunk.'],
+  ['out','Return transit',60,100,'The agent\'s audio travels back to the caller through the carrier.','The same region pinning as the inbound trip.']];
+(function(){
+  const X0=150,X1=570,T=1500,sx=t=>X0+t/T*(X1-X0);
+  const b=builder();const S=b.S;S.k=0;S.p95=false;S.hop=false;
+  function svg(st,hot){let g='';
+    for(let t=0;t<=T;t+=250){g+=`<line x1="${sx(t)}" x2="${sx(t)}" y1="30" y2="318" stroke="#f1f1f5"/><text x="${sx(t)}" y="336" text-anchor="middle" fill="#888" font-size="11">${t}</text>`}
+    g+=`<text x="${(X0+X1)/2}" y="356" text-anchor="middle" fill="#666" font-size="11">milliseconds after the caller stops speaking</text>`;
+    g+=`<line x1="${sx(200)}" x2="${sx(200)}" y1="22" y2="318" stroke="#43a047" stroke-dasharray="3 3"/><text x="${sx(200)}" y="18" text-anchor="middle" fill="#2e7d32" font-size="10.5">human gap 200</text>`;
+    g+=`<line x1="${sx(800)}" x2="${sx(800)}" y1="22" y2="318" stroke="#e53935" stroke-dasharray="5 3"/><text x="${sx(800)}" y="18" text-anchor="middle" fill="#c62828" font-size="10.5">p50 target 800</text>`;
+    g+=`<line x1="${sx(1500)}" x2="${sx(1500)}" y1="22" y2="318" stroke="#e53935" stroke-dasharray="5 3"/><text x="${sx(1500)}" y="18" text-anchor="middle" fill="#c62828" font-size="10.5">p95 target 1,500</text>`;
+    let a50=0,a95=0;
+    STAGES.forEach(([k,l,p50,p95],i)=>{const y=40+i*36;g+=`<text x="${X0-8}" y="${y+14}" text-anchor="end" fill="${i<st.k?'#333':'#bbb'}" font-size="11.5">${l}</text>`;
+      if(i<st.k){const h=hot.has(k);
+        if(st.p95)g+=`<rect x="${sx(a95)}" y="${y+12}" width="${sx(p95)-X0}" height="9" rx="2" fill="${hot.has('p95')?'#ffb3cf':'#cfc6f3'}"/>`;
+        g+=`<rect x="${sx(a50)}" y="${y}" width="${sx(p50)-X0}" height="${st.p95?11:20}" rx="3" fill="${h?'#ff4f93':'#7e57c2'}" class="${h?'pop':''}"/>`;
+        g+=`<text x="${sx(st.p95?Math.max(a50+p50,a95+p95):a50+p50)+5}" y="${y+14}" fill="#333" font-size="11">+${p50}${st.p95?' / +'+p95:''}</text>`}
+      a50+=p50;a95+=p95});
+    if(st.k===7){const y=40+7*36;g+=`<text x="${X0-8}" y="${y+14}" text-anchor="end" fill="#222" font-size="12" font-weight="700">Voice to voice</text>`;
+      g+=`<rect x="${X0}" y="${y}" width="${sx(760)-X0}" height="${st.p95?11:20}" rx="3" fill="${hot.has('tot')?'#ff4f93':'#3730a3'}"/>${st.hop?'':`<text x="${sx(st.p95?1380:760)+5}" y="${y+14}" font-size="11.5" font-weight="700">${st.p95?'760 / 1,380':'760'}</text>`}`;
+      if(st.p95)g+=`<rect x="${X0}" y="${y+12}" width="${sx(1380)-X0}" height="9" rx="2" fill="#ffb3cf"/>`;
+      if(st.hop)g+=`<rect x="${sx(760)}" y="${y}" width="${sx(100)-X0}" height="20" rx="3" fill="#ff4f93" class="pop"/><text x="${sx(860)+5}" y="${y+14}" fill="#c62828" font-size="11.5" font-weight="700">860, over 800</text>`}
+    return g}
+  function panel(st,hotk){let h=`<h3>The budget so far (ms)</h3><table><tr><th>Stage</th><th>p50</th><th>p95</th></tr>`;let a=0,c=0;
+    STAGES.slice(0,st.k).forEach(([k,l,p50,p95])=>{a+=p50;c+=p95;h+=`<tr class="${hotk===k?'hot':''}"><td>${l}</td><td class="num">${p50}</td><td class="num">${p95}</td></tr>`});
+    h+=`<tr class="${hotk==='tot'?'hot':''}"><th>Running total</th><th class="num">${a}</th><th class="num">${c}</th></tr></table>`;
+    if(st.k>0&&st.k<=7&&hotk&&hotk!=='tot'){const s=STAGES[st.k-1];h+=`<p><b>Main way to cut it:</b> ${s[5]}</p>`}
+    return h+(st.extra||'')}
+  b.snap(`The clock starts when the caller stops speaking. The green line is the 200 ms gap people leave for each other. The red lines are the targets: <b>800 ms</b> for a typical turn and <b>1,500 ms</b> for a slow one.`,[],'');
+  let run=0;
+  STAGES.forEach(([k,l,p50,p95,why],i)=>{S.k=i+1;run+=p50;S.hotk=k;b.snap(`<b>${l}: +${p50} ms</b> typical, +${p95} ms slow. ${why} Running total: ${run} ms.`,[k],k)});
+  S.hotk='tot';b.snap(`Add the typical column: 60 + 200 + 80 + 200 + 40 + 120 + 60 = <b>760 ms</b>. That is 40 ms inside the 800 ms target, which leaves almost no slack.`,['tot'],'tot');
+  S.p95=true;b.snap(`The light bars are the slow (p95) values: 100 + 350 + 130 + 420 + 70 + 210 + 100 = <b>1,380 ms</b>, inside 1,500. Callers remember the slow turns. One stall per call is enough to break the conversation, so alert on p95 per stage.`,['p95','tot'],'tot');
+  S.extra=`<p><b>Two biggest typical stages:</b> endpointing and the LLM's first token, 200 ms each, or 200 ÷ 760 ≈ 26% of the turn each.</p><p>The case study calls endpointing the largest item and the cheapest to change, because it is a setting.</p>`;
+  b.snap(`Endpointing is a <b>product decision</b>: how long to wait for the caller is a choice about how the agent feels to talk to. The case study spends any spare latency budget there first.`,['ep'],null);
+  S.extra=`<p>Waiting for the full LLM reply would add the whole time it takes to write the reply. So every stage must <b>stream</b>: each starts as soon as the one before produces its first piece.</p>`;S.hop=true;S.p95=false;
+  b.snap(`One careless choice breaks the budget. If the AI services run in another region, two extra cross-region hops add <b>100 ms</b>: 760 + 100 = 860 ms, over the target. That is more than the whole 40 ms first-clause stage.`,['hop'],null);
+  makeWidget('w-budget','Voice-to-voice latency budget, stage by stage',640,370,b.out.map(s=>({svg:svg(s.S,s.hot),caption:s.caption,panel:panel(s.S,s.S.hotk)})));
+})();
+
+/* ================= 2. Architecture ================= */
+(function(){
+  const N={
+    caller:[10,170,110,56,['Caller','phone or app']],
+    gw:[150,160,130,76,['Media gateway','audio in and out,','echo cancel, keypad']],
+    turn:[310,30,140,62,['Turn manager','end of turn,','barge-in']],
+    asr:[490,30,150,50,['Streaming ASR','speech to text']],
+    dm:[490,150,150,62,['Dialogue orchestrator','LLM writes short','spoken replies']],
+    tts:[310,166,140,50,['Streaming TTS','text to speech']],
+    tools:[490,262,150,50,['Booking tools','search, book, change']],
+    xfer:[310,262,140,50,['Warm transfer','to a person']],
+    store:[490,352,150,50,['Call records','audio, text, timings']],
+    ev:[310,352,140,50,['Test harness','simulated callers']]};
+  const E={cg:[120,192,150,192],gc:[150,210,120,210],gt:[250,160,330,92],ta:[450,55,490,55],ad:[565,80,565,150],dt:[490,188,450,190],tg:[310,192,280,196],
+    bc:[380,92,380,166],dto:[565,212,565,262],dx:[500,212,420,262],se:[490,377,450,377]};
+  const b=builder();const S=b.S;S.n=[];S.e=[];S.store=false;S.legacy=false;
+  function svg(st,hot){let g='';
+    st.e.forEach(k=>{const [a,c,d,f]=E[k];g+=arrow(a,c,d,f,hot.has(k),k==='bc')});
+    if(st.e.includes('bc'))g+=`<text x="386" y="134" fill="${hot.has('bc')?'#e91e63':'#777'}" font-size="10.5">cancel on</text><text x="386" y="147" fill="${hot.has('bc')?'#e91e63':'#777'}" font-size="10.5">barge-in</text>`;
+    if(st.store)g+=pathArrow('M640,181 H654 V377 H642',hot.has('ds'));
+    if(st.legacy)g+=box(10,262,130,50,['Old phone tree','if the agent is down'],hot.has('legacy'),{fill:'#fff8e6',stroke:'#e0b44c'})+pathArrow('M65,226 V260',hot.has('legacy'),true);
+    st.n.forEach(k=>{const [x,y,w,h,l]=N[k];g+=box(x,y,w,h,l,hot.has(k))});
+    return g}
+  const P=(h,body)=>`<h3>${h}</h3>${body}`;
+  S.n.push('caller');
+  b.snap(`A <b>caller</b> rings, either on an ordinary phone line (85% of calls) or from the mobile app (15%). At the busiest moment about 900 calls are open at once.`,['caller'],P('Two kinds of audio',`<table><tr><th>Channel</th><th>Audio</th></tr><tr><td>Phone (PSTN)</td><td>G.711 mu-law, 8 kHz</td></tr><tr><td>App (WebRTC)</td><td>Opus, 16–48 kHz</td></tr></table><p>A <b>codec</b> is the format that compresses the audio. 8 kHz phone audio loses the high sounds that tell "s" from "f".</p>`));
+  S.n.push('gw');S.e.push('cg','gc');
+  b.snap(`The <b>media gateway</b> connects to the phone network and the app. It smooths uneven packets with a jitter buffer, cancels echo, and picks up keypad tones.`,['gw','cg','gc'],P('What it does',`<ul style="padding-left:18px;margin:0"><li>Receives audio in 20 ms packets.</li><li>Removes the agent's own voice from what comes back (echo cancellation).</li><li>Reads keypad presses (DTMF).</li><li>Plays the agent's audio, and reports how much of it has actually played.</li></ul>`));
+  S.n.push('turn');S.e.push('gt');
+  b.snap(`The <b>turn manager</b> is the most important box. It decides when the caller has finished speaking, when to stop because they interrupted, and what the agent should believe it has already said.`,['turn','gt'],P('Why this box matters most',`<p>Every other box is a streaming service you can buy. The turn manager is your own code.</p><p>If it gets turn-taking wrong, no amount of model quality saves the call.</p>`));
+  S.n.push('asr');S.e.push('ta');
+  b.snap(`<b>Streaming ASR</b> (automatic speech recognition) turns speech into text while the caller talks. It sends a <b>partial transcript</b> every 100–300 ms and a <b>final</b> one when the turn ends.`,['asr','ta'],P('Partials while the caller speaks',`<pre>"table"
+"table for"
+"table for four"
+"table for four on Friday"   ← final</pre><p>Each partial is the recogniser's current best guess, and it may still change.</p>`));
+  S.n.push('dm');S.e.push('ad');
+  b.snap(`The <b>dialogue orchestrator</b> runs the LLM loop. The LLM is the large language model that decides what to say and which tool to call. Its replies are shaped for listening: short, no lists, no links.`,['dm','ad'],P('Limits that are special to voice',`<table><tr><td>Reply length</td><td class="num">about 2 sentences, 40 words</td></tr><tr><td>Tool calls per caller turn</td><td class="num">2–3 at most</td></tr><tr><td>Prompt per turn</td><td class="num">about 1.8–2.3k tokens</td></tr></table>`));
+  S.n.push('tts');S.e.push('dt','tg');
+  b.snap(`<b>Streaming TTS</b> (text-to-speech) turns text into audio. It starts on the <b>first clause</b>, so the caller hears the agent while the rest of the reply is still being written.`,['tts','dt','tg'],P('Clause-level chunks',`<pre>"Friday at 7 is full."        → speak now
+"I have 6:30 or 8:15,"         → next chunk
+"which works better?"          → last chunk</pre><p>Waiting for the full reply would add the whole writing time to every turn.</p>`));
+  S.e.push('bc');
+  b.snap(`The line from the turn manager down to the TTS is the <b>barge-in</b> path. If the caller speaks while the agent talks, the turn manager stops the speech output at once and cancels the LLM's writing.`,['bc'],P('Target',`<p>Stop the agent's audio within <b>120 ms</b> of the caller starting to speak.</p><p>Section 7 steps through one interruption.</p>`));
+  S.n.push('tools');S.e.push('dto');
+  b.snap(`The <b>booking tools</b> are the six functions the agent can call: search availability, create, modify, cancel and look up a booking, and get location facts.`,['tools','dto'],P('Rules on the tools',`<ul style="padding-left:18px;margin:0"><li>Every write carries an idempotency key, so a redial cannot book twice.</li><li>Changing or cancelling needs a second factor (section 10).</li><li>Availability always comes live from the tool.</li></ul>`));
+  S.n.push('xfer');S.e.push('dx');
+  b.snap(`<b>Warm transfer</b> hands the call to a person in the contact centre. The person's screen receives a summary before the call arrives, so the caller does not have to start again.`,['xfer','dx'],P('When it transfers',`<ul style="padding-left:18px;margin:0"><li>The caller asks for a person, on the first ask.</li><li>Large parties, disputes, allergy incidents.</li><li>Two failed confirmations of the same detail.</li><li>The agent is going round in a loop.</li></ul>`));
+  S.n.push('store');S.store=true;
+  b.snap(`<b>Call records</b> keep the audio, the transcript lined up with it, the latency of every stage in every turn, and every tool call. Any call can be replayed.`,['store','ds'],P('Why keep timings per stage',`<p>A complaint that "the agent felt slow" then points to one stage, for example "LLM first token took 900 ms on turn 4".</p>`));
+  S.n.push('ev');S.e.push('se');
+  b.snap(`The <b>test harness</b> replays recorded calls and runs simulated callers against the real system. A change ships only after it passes (section 12).`,['ev','se'],P('What it tests',`<p>Simulated callers with different accents, noise and speaking speeds. Speech errors injected on purpose. Scripted interruptions. Slow and failing tools.</p>`));
+  S.legacy=true;
+  b.snap(`If the agent system is down, calls go to the <b>old phone tree</b> or an overflow queue. The caller always gets a working phone call, and never silence. The call path must be up 99.95% of the time.`,['legacy'],P('The fallback rule',`<p>A working phone tree is better than a broken agent. One switch sends every call back to it.</p>`));
+  b.snap(`<b>Follow one normal turn.</b> The caller says "table for four on Friday". The gateway passes the audio to the turn manager and the ASR. The orchestrator checks availability and the TTS speaks the reply back through the gateway.`,['cg','gt','ta','ad','dto','tools','dt','tg','gc'],P('Typical timing',`<table><tr><td>Caller stops speaking</td><td class="num">0 ms</td></tr><tr><td>Turn ends (endpointing)</td><td class="num">~260 ms</td></tr><tr><td>LLM first token</td><td class="num">~540 ms</td></tr><tr><td>Caller hears the agent</td><td class="num">~760 ms</td></tr></table><p>Plus 200–600 ms when a tool call is needed, which section 8 hides.</p>`));
+  b.snap(`<b>Follow one interruption.</b> The agent is reading out two times. The caller says "no, wait". The turn manager cancels the TTS and the LLM, and the gateway reports how much audio was actually played.`,['cg','gt','bc','tts','dm','turn'],P('What enters the conversation',`<pre>"I can do 7:30 or 8:15 at the Mis
+ [interrupted by caller]"</pre><p>Only the words the caller heard, plus a marker.</p>`));
+  b.snap(`<b>Follow one transfer.</b> The caller says "can I speak to someone?". The orchestrator honours it at once: it sends the summary and passes the call to a person.`,['cg','gt','ta','ad','dx','xfer'],P('The summary the person sees',`<pre>caller:    Sarah, number on file
+wants:     move Friday 7:30 to Saturday
+collected: party of 4, Mission location
+failed:    nothing yet
+transcript attached</pre><p>This example summary uses the fields the case study lists.</p>`));
+  makeWidget('w-arch','Voice agent architecture, step by step',660,420,b.out.map(s=>({svg:svg(s.S,s.hot),caption:s.caption,panel:s.panel})));
+})();
+
+/* ================= 3. Barge-in ================= */
+const SENT='I can do 7:30 or 8:15 at the Mission location, and there is street parking on Valencia.';
+const MSPC=65; // example speaking speed: milliseconds per character
+const CHUNKS=[[0,22],[22,47],[47,87]];
+(function(){
+  const X0=110,X1=605,T=6000,sx=t=>X0+t/T*(X1-X0);const ROW={gen:60,play:140,caller:220};
+  const CALL=1850,GATE=150,STOP=80,FIRE=CALL+GATE,PLAYED=FIRE+STOP,CH=Math.floor(PLAYED/MSPC);
+  const b=builder();const S=b.S;S.play=0;S.caller=false;S.fire=false;S.stop=false;S.gen='full';S.cancel=[];
+  function svg(st,hot){let g='';
+    const lab={gen:'Text written',play:'Audio played',caller:'Caller'};
+    for(const k in ROW){g+=`<text x="8" y="${ROW[k]+4}" fill="#444" font-weight="600">${lab[k]}</text><line x1="${X0}" x2="${X1}" y1="${ROW[k]}" y2="${ROW[k]}" stroke="#eee"/>`}
+    for(let t=0;t<=T;t+=1000){g+=`<line x1="${sx(t)}" x2="${sx(t)}" y1="34" y2="250" stroke="#f1f1f5"/><text x="${sx(t)}" y="268" text-anchor="middle" fill="#888" font-size="11">${t}</text>`}
+    g+=`<text x="${(X0+X1)/2}" y="286" text-anchor="middle" fill="#666" font-size="11">milliseconds after the agent starts speaking</text>`;
+    CHUNKS.forEach(([a,c],i)=>{const cut=st.gen==='cut'&&a*MSPC>=PLAYED;const part=st.gen==='cut'&&a*MSPC<PLAYED&&c*MSPC>PLAYED;
+      g+=`<rect x="${sx(a*MSPC)+1}" y="${ROW.gen-10}" width="${sx(c*MSPC)-sx(a*MSPC)-2}" height="20" rx="3" fill="${cut?'#eeeeee':'#d7d3ee'}" stroke="${hot.has('gen')?'#e91e63':'none'}"/><text x="${sx(a*MSPC)+4}" y="${ROW.gen+4}" font-size="10.5" fill="${cut?'#aaa':'#333'}">chunk ${i+1}</text>`;
+      if(part)g+=`<rect x="${sx(PLAYED)}" y="${ROW.gen-10}" width="${sx(c*MSPC)-sx(PLAYED)-1}" height="20" fill="#eeeeee" opacity=".85"/>`});
+    if(st.play>0)g+=`<rect x="${X0}" y="${ROW.play-10}" width="${sx(st.play)-X0}" height="20" rx="3" fill="${hot.has('play')?'#ff4f93':'#26a69a'}" class="${hot.has('play')?'pop':''}"/><text x="${X0+6}" y="${ROW.play+4}" fill="#fff" font-size="10.5" font-weight="600">${st.play} ms played</text>`;
+    if(st.caller){g+=`<rect x="${sx(CALL)}" y="${ROW.caller-10}" width="${sx(CALL+700)-sx(CALL)}" height="20" rx="3" fill="${hot.has('caller')?'#ff4f93':'#5c6bc0'}" class="${hot.has('caller')?'pop':''}"/><text x="${sx(CALL+700)+5}" y="${ROW.caller+4}" fill="#333" font-size="10.5" font-weight="600">"No, wait, Friday" (700 ms)</text>`;
+      g+=`<rect x="${sx(CALL)}" y="${ROW.caller+14}" width="${sx(CALL+GATE)-sx(CALL)}" height="6" fill="#ffb74d"/><text x="${sx(CALL)}" y="${ROW.caller+34}" font-size="10" fill="#b26a00">150 ms check</text>`}
+    if(st.fire)g+=`<line x1="${sx(FIRE)}" x2="${sx(FIRE)}" y1="34" y2="${ROW.caller+10}" stroke="#e91e63" stroke-width="${hot.has('fire')?2.5:1.5}" stroke-dasharray="4 3"/><text x="${sx(FIRE)+4}" y="${ROW.caller-18}" font-size="10.5" fill="#c2185b">barge-in fires at ${FIRE}</text>`;
+    if(st.stop)g+=`<line x1="${sx(PLAYED)}" x2="${sx(PLAYED)}" y1="${ROW.play-18}" y2="${ROW.play+18}" stroke="#c62828" stroke-width="2.5"/><text x="${sx(PLAYED)+5}" y="${ROW.play-16}" font-size="10.5" fill="#c62828">audio stops at ${PLAYED}</text>`;
+    st.cancel.forEach((c,i)=>{g+=`<g class="${hot.has('c'+i)?'pop':''}"><rect x="${X0+i*172}" y="300" width="164" height="30" rx="6" fill="${hot.has('c'+i)?'#ffc9de':'#ffebee'}" stroke="#c62828"/><text x="${X0+i*172+82}" y="319" text-anchor="middle" font-size="11" fill="#c62828" font-weight="600">${c}</text></g>`});
+    return g}
+  const chunkTable=hl=>`<table><tr><th>Chunk</th><th>Text</th><th>Plays from</th></tr>${CHUNKS.map(([a,c],i)=>`<tr class="${hl===i?'hot':''}"><td>${i+1}</td><td>${esc(SENT.slice(a,c))}</td><td class="num">${a*MSPC} ms</td></tr>`).join('')}</table>`;
+  b.snap(`The LLM wrote a whole reply: <i>"${SENT}"</i> The TTS splits it into three clause chunks and keeps a <b>chunk map</b>: which milliseconds of audio hold which characters.`,['gen'],`<h3>The chunk map</h3>${chunkTable(null)}<p>At the example speed of ${MSPC} ms per character, ${SENT.length} characters take ${SENT.length} × ${MSPC} = ${(SENT.length*MSPC).toLocaleString('en-US')} ms to say.</p>`);
+  S.play=1430;b.snap(`Playback starts. Chunk 1, "I can do 7:30 or 8:15", is 22 characters, so it plays from 0 to 22 × 65 = <b>1,430 ms</b>.`,['play'],`<h3>The chunk map</h3>${chunkTable(0)}`);
+  S.play=CALL;S.caller=true;b.snap(`At <b>${CALL} ms</b>, in chunk 2, the caller says "No, wait, Friday". VAD hears sound above the background noise, but does not react yet.`,['caller','play'],`<h3>Why not stop at once?</h3><p>A cough or a "mm-hmm" should not stop the agent. So the sound must last a minimum time first: 120–200 ms in the case study. This example uses 150 ms.</p>`);
+  S.play=FIRE;S.fire=true;b.snap(`The sound has lasted 150 ms, so at ${CALL} + 150 = <b>${FIRE} ms</b> barge-in fires. From here the target is to stop the audio within 120 ms.`,['fire'],`<h3>Barge-in fires</h3><pre>caller speech: ${CALL} ms
++ minimum length: 150 ms
+= barge-in at ${FIRE} ms</pre>`);
+  S.play=PLAYED;S.stop=true;S.cancel.push('1. stop speech output');b.snap(`First step: <b>stop synthesising</b>. The audio stops at <b>${PLAYED} ms</b> (80 ms after barge-in in this example, within the 120 ms target).`,['c0','play'],`<h3>Step 1 of 3</h3><pre>tts.cancel(turn.stream_id)</pre><p>No more audio is made for this reply.</p>`);
+  S.cancel.push('2. flush gateway buffer');b.snap(`Second step: the gateway <b>drops audio it had already buffered</b>. If only future audio stopped, the caller would still hear the buffered words, and the agent would talk over them.`,['c1'],`<h3>Step 2 of 3</h3><pre>gateway.flush_playout()</pre><p>The case study calls a cancelled TTS that keeps buffering a behaviour bug.</p>`);
+  S.cancel.push('3. cancel the LLM');S.gen='cut';b.snap(`Third step: <b>abort the LLM's writing</b>. A cancelled reply that keeps generating tokens keeps costing money for words nobody will hear.`,['c2','gen'],`<h3>Step 3 of 3</h3><pre>llm.cancel(turn.generation_id)</pre><p>The greyed text was written but never played.</p>`);
+  b.snap(`The gateway reports that <b>${PLAYED} ms</b> of audio played. The chunk map turns that into characters: ${PLAYED} ÷ ${MSPC} = <b>${CH} characters</b>. The caller heard only <i>"${SENT.slice(0,CH)}"</i>.`,['play'],`<h3>From milliseconds to text</h3><pre>played_ms = ${PLAYED}
+${PLAYED} ÷ ${MSPC} ms per character = ${CH}
+spoken = "${SENT.slice(0,CH)}"</pre>`);
+  b.snap(`The conversation state records only <b>the spoken part plus a marker</b>. Otherwise the agent might later say "as I mentioned, there is parking", about words the caller never heard.`,[],`<h3>What enters the conversation</h3><table><tr><th>Wrong</th></tr><tr><td>${esc(SENT)}</td></tr><tr><th>Right</th></tr><tr class="hot"><td>${esc(SENT.slice(0,CH))} [interrupted by caller]</td></tr></table>`);
+  b.snap(`The <b>marker</b> matters as much as the cut. Without it, the model sees a sentence that trails off and often restarts the same thought, which is exactly what the caller interrupted to avoid. Now the agent listens to "No, wait, Friday".`,[],`<h3>The whole handler</h3><pre>def on_barge_in(turn, played_ms):
+    tts.cancel(turn.stream_id)
+    gateway.flush_playout()
+    llm.cancel(turn.generation_id)
+    spoken = turn.text_up_to(played_ms)
+    return spoken + " [interrupted by caller]"</pre>`);
+  makeWidget('w-barge','One barge-in, millisecond by millisecond',640,340,b.out.map(s=>({svg:svg(s.S,s.hot),caption:s.caption,panel:s.panel})));
+})();
+
+/* ================= 4. Turn state machine ================= */
+(function(){
+  const N={lis:[20,170,140,56,['Listening','partials arriving']],cmt:[200,50,140,56,['Committed','final transcript']],thk:[420,50,160,56,['Thinking','LLM writes, maybe filler']],
+    spk:[420,270,160,56,['Speaking','speech chunks playing']],bi:[200,270,140,56,['Barge-in','stop, cancel, cut']],rp:[20,30,140,50,['Re-prompt','then transfer']]};
+  const E={lc:['M160,180 L198,110'],ct:['M340,78 L418,78'],ts:['M500,106 L500,268'],sl:['M500,326 V392 H95 V228'],sb:['M420,298 L342,298'],bl:['M200,290 L162,222'],lr:['M60,170 V82'],rl:['M120,80 V168']};
+  const LAB={lc:[186,152,'silence past threshold','start'],sl:[300,407,'playback complete','middle'],sb:[381,290,'caller speaks','middle'],lr:[66,122,'no audio','start'],lr2:[66,135,'for 8 s','start']};
+  const b=builder();const S=b.S;S.on=null;S.edge=null;S.log=[];
+  function svg(st,hot){let g='';
+    for(const k in E){g+=pathArrow(E[k][0],st.edge===k)}
+    for(const k in LAB){const [x,y,t,a]=LAB[k];g+=`<text x="${x}" y="${y}" text-anchor="${a}" font-size="10.5" fill="${st.edge===k.slice(0,2)?'#e91e63':'#777'}">${t}</text>`}
+    for(const k in N){const [x,y,w,h,l]=N[k];g+=box(x,y,w,h,l,st.on===k)}
+    return g}
+  function panel(st){let h=`<h3>One call, event by event</h3><table><tr><th>Time</th><th>What happened</th></tr>`;
+    st.log.forEach((l,i)=>{h+=`<tr class="${i>=st.hotFrom?'hot':''}"><td class="num">${l[0]}</td><td>${l[1]}</td></tr>`});return h+'</table>'}
+  let prev=0;const snap=(c)=>{S.hotFrom=prev;b.snap(c,[]);prev=S.log.length};
+  S.on='lis';S.log.push(['0.0 s','Caller: "table for four on Friday" (partials arriving)']);
+  snap(`The turn starts in <b>Listening</b>. The ASR sends partial transcripts while the caller speaks. Time here is measured from when the caller started talking (example values).`);
+  S.on='cmt';S.edge='lc';S.log.push(['1.6 s','200 ms of silence passed the threshold. Final transcript.']);
+  snap(`The silence after "Friday" passes the endpointing threshold, so the turn is <b>Committed</b>. The final transcript is fixed and handed to the orchestrator.`);
+  S.on='thk';S.edge='ct';S.log.push(['1.6 s','LLM calls search_availability']);S.log.push(['2.0 s','Tool still running after 400 ms: filler "let me check that"']);
+  snap(`<b>Thinking.</b> The LLM calls the availability tool. The tool is still running after 400 ms, so the agent plays a pre-recorded filler: "let me check that".`);
+  S.on='spk';S.edge='ts';S.log.push(['2.6 s','Agent: "Friday at 7 is full. I have 6:30 or 8:15, which works better?"']);
+  snap(`<b>Speaking.</b> The tool answered, and TTS chunks play the reply. It narrows to two options, because callers only remember the first and last of a long list.`);
+  S.on='lis';S.edge='sl';S.log.push(['6.0 s','Playback complete. Listening.']);
+  snap(`The reply finished playing, so the turn manager goes back to <b>Listening</b>.`);
+  S.on='spk';S.edge='ts';S.log.push(['7.5 s','Caller: "6:30". Agent starts the confirmation.']);
+  snap(`The caller says "6:30". The agent commits, thinks and starts <b>speaking</b> the confirmation of the whole booking.`);
+  S.on='bi';S.edge='sb';S.log.push(['8.3 s','Caller speaks over the agent: barge-in']);
+  snap(`The caller talks over the confirmation, so the turn goes to <b>Barge-in</b>: stop the audio, cancel the writing, and cut the agent's turn to what was heard.`);
+  S.on='lis';S.edge='bl';S.log.push(['8.4 s','State truncated. Listening.']);
+  snap(`Barge-in always returns to <b>Listening</b>, so the agent hears what the caller is saying now.`);
+  S.on='rp';S.edge='lr';S.log.push(['16.4 s','No audio for 8 s: "Are you still there?"']);
+  snap(`Then the line goes quiet. After <b>8 seconds</b> with no audio, the agent <b>re-prompts</b>: "Are you still there?"`);
+  S.on='lis';S.edge='rl';S.log.push(['16.9 s','Listening again. If still silent: second re-prompt, then transfer or a polite goodbye.']);
+  snap(`Back to <b>Listening</b>. A caller who still says nothing gets a second re-prompt. Then the call is transferred, or ended politely if it is a pocket dial.`);
+  makeWidget('w-state','The states of one turn',600,420,b.out.map(s=>({svg:svg(s.S,s.hot),caption:s.caption,panel:panel(s.S)})));
+})();
+
+/* ================= 5. Cost ================= */
+(function(){
+  const MAX=0.045,BX=210,BW=360,bx=v=>BX+v/MAX*BW;
+  const ROWS=[['tel','Telephony'],['asr','Streaming ASR'],['llm','LLM turns'],['tts','TTS'],['cmp','Media + orchestration'],['rec','Recording, storage'],['total','Total per minute']];
+  const b=builder();const S=b.S;S.bars={};S.f=[];
+  function svg(st,hot){let g='';
+    [0,0.01,0.02,0.03,0.04].forEach(v=>{g+=`<line x1="${bx(v)}" x2="${bx(v)}" y1="20" y2="330" stroke="#eee"/><text x="${bx(v)}" y="346" text-anchor="middle" fill="#888" font-size="11">$${v.toFixed(2)}</text>`});
+    g+=`<text x="${BX+BW/2}" y="366" text-anchor="middle" fill="#666" font-size="11">dollars per call-minute</text>`;
+    g+=`<line x1="${bx(0.04)}" x2="${bx(0.04)}" y1="20" y2="330" stroke="#ddd"/>`;
+    ROWS.forEach(([k,l],i)=>{const y=30+i*44;g+=`<text x="${BX-8}" y="${y+14}" text-anchor="end" fill="#333" font-size="12">${l}</text>`;
+      const v=st.bars[k];if(v===undefined)return;const h=hot.has(k);
+      g+=`<rect x="${BX}" y="${y}" width="${Math.max(2,bx(v)-BX)}" height="20" rx="3" fill="${h?'#ff4f93':(k==='total'?'#3730a3':'#7e57c2')}" class="${h?'pop':''}"/><text x="${bx(v)+6}" y="${y+14}" fill="#333" font-size="11.5">$${v.toFixed(3)}</text>`});
+    return g}
+  function panel(st,hot){return `<h3>The arithmetic</h3>`+st.f.map((t,i)=>`<div class="f${hot.has('f-'+i)?' hot fade-in':''}">${t}</div>`).join('')}
+  const F=t=>{S.f.push(t);return 'f-'+(S.f.length-1)};let id;
+  id=F('telephony: phone number + SIP trunk ≈ $0.008/min');S.bars.tel=0.008;
+  b.snap(`Start with the phone line. The incoming number and the <b>SIP trunk</b> (a phone line delivered over the internet) cost about <b>$0.008 per minute</b>.`,[id,'tel']);
+  id=F('streaming ASR ≈ $0.011/min, for the whole call');S.bars.asr=0.011;
+  b.snap(`Streaming ASR costs about <b>$0.011 per minute</b>. It listens for the <b>whole call</b>, including while the agent speaks, because it must catch barge-in.`,[id,'asr']);
+  id=F('LLM input per turn: 2,000 tokens<br>30% full price + 70% cached at 10% of the price<br>2,000 × (0.30 + 0.70 × 0.10) = 2,000 × 0.37 = 740 tokens billed<br>740 ÷ 1,000,000 × $1 = $0.00074');
+  b.snap(`The LLM reads about 2,000 input tokens per turn. About 70% is the cached prompt start, billed at about 10% of the price. So it pays for the equivalent of <b>740 tokens</b>, which is $0.00074 at $1 per million.`,[id]);
+  id=F('LLM output per turn: 70 tokens × $5 per million = $0.00035<br>per turn: $0.00074 + $0.00035 = $0.00109<br>per minute: 4 turns × $0.00109 = $0.0044 (case study: ~$0.005)');S.bars.llm=0.005;
+  b.snap(`Each reply is about 70 output tokens at $5 per million: $0.00035. One turn costs $0.00109. With about 4 turns a minute, that is <b>$0.0044</b>, which the case study rounds up to about <b>$0.005</b>.`,[id,'llm']);
+  id=F('agent speaks ~40% of the call ≈ 350 characters/min<br>350 ÷ 1,000,000 × $30 = $0.0105 ≈ $0.011/min');S.bars.tts=0.011;
+  b.snap(`The agent speaks about 40% of the call, about 350 characters a minute. At about $30 per million characters, TTS costs <b>$0.0105</b>, about <b>$0.011 per minute</b>.`,[id,'tts']);
+  id=F('media + orchestration servers ≈ $0.004/min<br>recording, storage, traces ≈ $0.001/min');S.bars.cmp=0.004;S.bars.rec=0.001;
+  b.snap(`Each call holds one media session, and echo cancellation and VAD use processor time: about <b>$0.004</b>. Recording audio, transcripts and traces adds about <b>$0.001</b>.`,[id,'cmp','rec']);
+  id=F('total = 0.008 + 0.011 + 0.005 + 0.011 + 0.004 + 0.001 = $0.040/min');S.bars.total=0.040;
+  b.snap(`Add them up: <b>$0.040 per call-minute</b>. The target was under $0.06, so this leaves room.`,[id,'total']);
+  id=F('per call: $0.040 × 3.2 minutes = $0.128 ≈ $0.13');
+  b.snap(`An average call lasts 3.2 minutes: $0.040 × 3.2 = <b>about $0.13 per call</b>.`,[id]);
+  id=F('a person: $28/hour ÷ 60 = $0.467/min<br>3.2 min call + 1 min wrap-up = 4.2 min<br>4.2 × $0.467 = $1.96 ≈ $1.95 per call<br>$1.96 ÷ $0.128 ≈ 15×');
+  b.snap(`A person costs about $28 an hour including overheads. A 3.2-minute call plus 1 minute of notes afterwards is 4.2 minutes, about <b>$1.95</b>. That is roughly <b>15 times</b> the agent's cost.`,[id]);
+  id=F('ASR + TTS = $0.011 + $0.011 = $0.022<br>$0.022 ÷ $0.040 = 55% of the bill');
+  b.snap(`ASR and TTS together are $0.022, which is <b>55%</b> of the bill. Both are billed on seconds of audio. So the biggest saving comes from <b>talking less and ending calls sooner</b>. Token savings matter least, because the LLM is only $0.005.`,[id,'asr','tts']);
+  id=F('per day: 60,000 calls × $0.128 = $7,680<br>people:  60,000 calls × $1.96 = $117,600');
+  b.snap(`For scale, our own arithmetic on the case study's numbers: 60,000 calls a day cost about <b>$7,680</b> with the agent, against about $117,600 if a person took every call.`,[id]);
+  makeWidget('w-cost','Cost of one call-minute, step by step',640,370,b.out.map(s=>({svg:svg(s.S,s.hot),caption:s.caption,panel:panel(s.S,s.hot)})));
+})();
+
+/* ================= code runners ================= */
+let PY=null;
+async function loadPy(out){if(PY)return PY;out.textContent='Loading Python in your browser…';
+  await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+  PY=await loadPyodide();return PY}
+document.querySelectorAll('.code').forEach(el=>{
+  const src=document.getElementById(el.dataset.src).textContent.replace(/^\n/,'');
+  el.innerHTML=`<div class="bar"><span>main.py · Python 3</span><span><button class="reset">Reset</button> <button class="run primary">Run</button></span></div><textarea spellcheck="false" rows="${el.dataset.rows}"></textarea><pre class="out">Press Run to see the output.</pre>`;
+  const ta=el.querySelector('textarea'),out=el.querySelector('.out'),run=el.querySelector('.run');ta.value=src;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  el.querySelector('.reset').onclick=()=>{ta.value=src;out.textContent='Press Run to see the output.'};
+  run.onclick=async()=>{run.disabled=true;try{const p=await loadPy(out);let buf='';p.setStdout({batched:t=>{buf+=t+'\n'}});p.setStderr({batched:t=>{buf+=t+'\n'}});out.textContent='Running…';
+    try{await p.runPythonAsync(ta.value)}catch(err){buf+=String(err.message||err)}out.textContent=buf||'(no output)'}catch(err){out.textContent=String(err.message||err)}run.disabled=false};
+});
+
+</script>
+<script>
+
+/* ================= interactive pieces ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+// progress: an activity counts as done when the user first interacts with it
+const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+function markDone(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}}
+document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input'))markDone(e.target)});
+document.addEventListener('input',e=>markDone(e.target));
+$$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+function tabs(root){const bs=$$('.tabbar button',root),ps=$$('.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})}
+['#s2s-tabs','#speech-tabs','#tel-tabs','#data-tabs','#eval-tabs','#ops-tabs'].forEach(s=>tabs($(s)));
+function qaList(root,items){items.forEach(([q,a])=>{const d=document.createElement('div');d.className='qa';d.innerHTML=`<button class="qbtn">${q}</button><div class="qans">${a}</div>`;d.querySelector('button').onclick=()=>d.classList.toggle('on');root.appendChild(d)})}
+
+// interviewer Q&A
+qaList($('#qa'),[
+ ['How many calls, and how long are they?','About 60,000 calls a day, each about 3.2 minutes on average. At the peak, 18:00–20:00 local time, about 900 calls are open at once. Averaged over 24 hours it is about 130: 60,000 × 3.2 minutes ÷ 1,440 minutes in a day. So the peak is about 7 times the daily average, and 3–4 times the average over opening hours.'],
+ ['Which channels do callers use?','About 85% call over the ordinary phone network, through SIP trunks, with 8 kHz G.711 mu-law audio. About 15% call from the mobile app over WebRTC, with Opus audio at 16–48 kHz.'],
+ ['What do callers want?','New bookings 45%, changing or cancelling 20%, confirming an existing booking 10%, information questions 20%, everything else 5%.'],
+ ['What may the agent do on its own?','Read and confirm freely. Create, change and cancel bookings within policy. It never takes payment, never squeezes a party into a full service, and never promises anything as a goodwill gesture.'],
+ ['How fast must it be?','Voice-to-voice under 800 ms for a typical turn (p50) and under 1.5 s for a slow one (p95). No unexplained silence longer than 1.5 s at any point in the call.'],
+ ['Which languages?','English and Spanish at launch, each with its own test suite. In version 1 a caller cannot switch language in the middle of a call.'],
+ ['What systems exist already?','A reservation platform with an availability API, a contact centre that can receive transferred calls over SIP, and call recording that is already disclosed to callers.'],
+ ['How do we measure success?','Containment rate (calls resolved without a person) with booking accuracy and caller satisfaction at least as good as today. Fewer callers hanging up unanswered is the headline business win.'],
+ ['Anything else that must hold?','Stop speaking within 120 ms of a barge-in. Wrong details on fewer than 0.5% of audited bookings. The call path up 99.95% of the time. Under $0.06 per call-minute, all costs included.']]);
+
+// concurrent calls calculator
+(function(){function up(){const calls=+$('#cc-calls').value,aht=+$('#cc-aht').value,pk=+$('#cc-pk').value,ut=+$('#cc-ut').value;
+  $('#cc-calls-v').textContent=fmt(calls);$('#cc-aht-v').textContent=aht.toFixed(1)+' min';$('#cc-pk-v').textContent=pk+'×';$('#cc-ut-v').textContent=ut+'%';
+  const mins=calls*aht,mean=mins/1440,peak=mean*pk,nw=peak/aht,slots=peak/(ut/100);
+  $('#cc-mean').textContent=fmt(mean);$('#cc-peak').textContent=fmt(peak);$('#cc-new').textContent=fmt(nw);$('#cc-slots').textContent=fmt(slots);
+  $('#cc-say').innerHTML=`${fmt(calls)} calls × ${aht.toFixed(1)} minutes = ${fmt(mins)} call-minutes a day. Divided by 1,440 minutes in a day, about <b>${fmt(mean)}</b> calls are open at any moment on average. The busiest moment is ${pk} times that: <b>${fmt(peak)} calls open at once</b>, of which ${fmt(peak*0.85)} are phone calls (85%). Each lasts ${aht.toFixed(1)} minutes, so ${fmt(peak)} ÷ ${aht.toFixed(1)} ≈ <b>${fmt(nw)} new calls arrive every minute</b>. To keep servers at ${ut}% use at that peak, provision ${fmt(peak)} ÷ ${(ut/100).toFixed(2)} ≈ <b>${fmt(slots)} call sessions</b>.`}
+ ['calls','aht','pk','ut'].forEach(i=>$('#cc-'+i).addEventListener('input',up));up()})();
+
+// latency budget builder
+(function(){function up(){const ep=+$('#lb-ep').value,llm=+$('#lb-llm').value,tts=+$('#lb-tts').value,hop=$('#lb-hop').checked,full=$('#lb-full').checked,fin=$('#lb-final').checked;
+  $('#lb-ep-v').textContent=ep+' ms';$('#lb-llm-v').textContent=llm+' ms';$('#lb-tts-v').textContent=tts+' ms';
+  const rows=[['Inbound transit',60],['Endpointing wait',ep],['ASR finalisation',80+(fin?150:0)],['LLM first token',llm],['First clause ready',40],['Wait for the whole reply',full?600:0],['TTS first audio',tts],['Return transit',60],['Cross-region hops',hop?100:0]].filter(r=>r[1]>0);
+  const tot=rows.reduce((a,r)=>a+r[1],0),mx=Math.max(1000,tot);
+  $('#lb-bars').innerHTML=rows.map(([l,v])=>`<div class="br"><span>${l}</span><span class="track"><i style="width:${100*v/mx}%"></i></span><span>${v} ms</span></div>`).join('')+`<div class="br"><span><b>Voice to voice</b></span><span class="track"><i style="width:${100*tot/mx}%;background:${tot>800?'#e53935':'#43a047'}"></i></span><span>${fmt(tot)} ms</span></div>`;
+  const big=rows.reduce((a,r)=>r[1]>a[1]?r:a);
+  let s=`${rows.map(r=>r[1]).join(' + ')} = <b>${fmt(tot)} ms</b>. `;
+  s+=tot<=800?`That is ${800-tot} ms inside the 800 ms target. `:`That is ${tot-800} ms over the 800 ms target, so typical turns would feel slow. `;
+  s+=`The biggest stage is ${big[0].toLowerCase()} at ${big[1]} ms.`;
+  if(full)s+=' Waiting for the whole reply adds the full writing time, so speech should start on the first clause.';
+  if(hop)s+=' The extra hops alone cost more than the whole first-clause stage.';
+  if(ep<150)s+=' An endpointing wait this short will cut off callers who pause to think.';
+  const el=$('#lb-say');el.innerHTML=s;el.classList.toggle('bad',tot>800)}
+ ['ep','llm','tts','hop','full','final'].forEach(i=>{$('#lb-'+i).addEventListener('input',up);$('#lb-'+i).addEventListener('change',up)});up()})();
+
+// endpointing simulator
+(function(){const DIG=new Set('zero one two three four five six seven eight nine'.split(' ')),OPEN=new Set('is and for at the my to on a'.split(' '));
+ const CALLS=[['How many people?','party_size',['four'],[]],['Shall I book it?','yes_no',['yes'],[]],['What is your phone number?','digits',['four one five','five five five','zero one nine two'],[550,600]],
+  ['How can I help?','open',["I'd like to book for Friday",'around seven, please'],[350]],['Can I take a number for the booking?','open',['my number is four one five','two two two, three three three three'],[650]],['Anything else?','open',['Can I change my booking?'],[]]];
+ const mid=p=>{const w=p.toLowerCase().replace(/,/g,'').split(/\s+/);const l=w[w.length-1];return DIG.has(l)||OPEN.has(l)};
+ const rule=(e,p)=>e==='digits'?800:(e==='party_size'||e==='yes_no')?180:mid(p)?900:400;
+ let mode='fixed';
+ $$('#ep-mode button').forEach(b=>b.onclick=()=>{$$('#ep-mode button').forEach(x=>x.classList.remove('on'));b.classList.add('on');mode=b.dataset.m;$('#ep-fixed-row').style.display=mode==='fixed'?'flex':'none';up()});
+ function up(){const f=+$('#ep-fixed').value;$('#ep-fixed-v').textContent=f+' ms';const th=(e,p)=>mode==='fixed'?f:rule(e,p);
+  let cut=0,waits=[],html='';
+  CALLS.forEach(([ask,exp,gr,pz])=>{let at=-1;for(let i=0;i<pz.length;i++){if(pz[i]>=th(exp,gr.slice(0,i+1).join(' '))){at=i;break}}
+   let seq='';gr.forEach((g,i)=>{const gone=at>=0&&i>at;seq+=`<span style="padding:2px 6px;border-radius:4px;background:${gone?'#eee':'#e8eaf6'};color:${gone?'#999':'#222'};${gone?'text-decoration:line-through':''}">${esc(g)}</span>`;
+     if(i<pz.length){const t=th(exp,gr.slice(0,i+1).join(' '));const c=i===at;seq+=` <span style="font-size:12.5px;padding:2px 6px;border-radius:4px;background:${c?'#ffcdd2':'#f1f1f5'};color:${c?'#c62828':'#666'}">${pz[i]} ms pause${c?` ≥ ${t}: agent jumps in`:` < ${t}: keep listening`}</span> `}});
+   const endT=th(exp,gr.join(' '));let res;
+   if(at>=0){cut++;res=`<span class="badge b-deny">CUT OFF</span>`}else{waits.push(endT);res=`<span class="badge b-allow">replies after ${endT} ms</span>`}
+   html+=`<div class="item ${at>=0?'wrong':''}" style="font-size:14px"><div class="top"><span><b>Agent:</b> "${esc(ask)}" <span style="color:#777">(expects: ${exp.replace('_',' ')})</span></span><span>${res}</span></div><div style="margin-top:6px;line-height:2">${seq}</div></div>`});
+  $('#ep-list').innerHTML=html;const avg=waits.length?waits.reduce((a,b)=>a+b,0)/waits.length:0,mx=waits.length?Math.max(...waits):0;
+  $('#ep-cut').textContent=`${cut} of 6`;$('#ep-wait').textContent=waits.length?fmt(avg)+' ms':'–';$('#ep-max').textContent=waits.length?mx+' ms':'–';$('#ep-ok').textContent=`${6-cut} of 6`;$('#ep-st-cut').classList.toggle('warn',cut>0);
+  let s=mode==='fixed'?`With one fixed ${f} ms threshold, ${cut} of 6 callers are cut off mid-answer`:`With the case study's rule, ${cut} of 6 callers are cut off`;
+  s+=waits.length?`, and the others wait (${waits.join(' + ')}) ÷ ${waits.length} ≈ <b>${fmt(avg)} ms</b> on average after they finish. `:'. ';
+  if(mode==='fixed'&&cut>0)s+='The longest pause is 650 ms, so a fixed threshold must be above 650 ms to cut nobody off, and then every "yes" waits that long too.';
+  else if(mode==='fixed')s+=`Nobody is cut off, but even a one-word "yes" waits ${f} ms. Try the case study's rule to get both.`;
+  else s+='Short answers get 180 ms, digits get 800 ms, and unfinished phrases are held open for 900 ms.';
+  const el=$('#ep-say');el.innerHTML=s;el.classList.toggle('bad',cut>0)}
+ $('#ep-fixed').addEventListener('input',up);up()})();
+
+// barge-in playground
+(function(){const SND={cough:[80,'a cough'],mm:[110,'"mm-hmm"'],talk:[700,'"No, wait, Friday"']};let snd='talk';
+ const slider=$('#bi-at');slider.max=SENT.length*MSPC;slider.value=1850;
+ $('#bi-sentence').innerHTML=`<b>Agent is saying:</b> ${esc(SENT)} <span style="color:#777">(${SENT.length} characters × ${MSPC} ms = ${fmt(SENT.length*MSPC)} ms)</span>`;
+ $$('#bi-sound button').forEach(b=>b.onclick=()=>{$$('#bi-sound button').forEach(x=>x.classList.remove('on'));b.classList.add('on');snd=b.dataset.s;up()});
+ function up(){const at=+slider.value,gate=+$('#bi-gate').value,[len,name]=SND[snd],STOP=80,END=SENT.length*MSPC;
+  $('#bi-at-v').textContent=fmt(at)+' ms';$('#bi-gate-v').textContent=gate+' ms';
+  const log=[`${fmt(at)} ms  VAD hears ${name}, lasting ${len} ms`];let state,say,bad=false;
+  if(len<gate){log.push(`${fmt(at+len)} ms  sound ended after ${len} ms, below the ${gate} ms minimum: ignored`);log.push(`${fmt(END)} ms  agent finishes the sentence`);
+   state=esc(SENT);say=`${name[0].toUpperCase()+name.slice(1)} lasted ${len} ms, which is shorter than the ${gate} ms minimum, so barge-in did not fire. The agent kept talking, which is what we want.`;
+   if(snd==='mm'&&gate<=100)say+='';}
+  else{const fire=at+gate;
+   if(fire>=END){log.push(`${fmt(END)} ms  agent had already finished before the ${gate} ms check ended`);state=esc(SENT);say=`The caller started too late to interrupt: the agent finished at ${fmt(END)} ms. The whole sentence was heard, so the whole sentence enters the conversation.`}
+   else{const played=Math.min(END,fire+STOP),ch=Math.floor(played/MSPC),spoken=SENT.slice(0,ch);
+    log.push(`${fmt(fire)} ms  sound passed ${gate} ms: BARGE-IN fires`);log.push(`${fmt(played)} ms  audio stopped (80 ms later), buffer flushed`);log.push(`${fmt(played)} ms  TTS stream and LLM generation cancelled`);log.push(`gateway: ${fmt(played)} ms played ÷ ${MSPC} = ${ch} characters`);
+    state=`${esc(spoken)} <mark>[interrupted by caller]</mark>`;const lost=SENT.slice(ch);
+    say=`${fmt(at)} + ${gate} = ${fmt(fire)} ms, so barge-in fired, and audio stopped at ${fmt(played)} ms. The caller heard ${ch} of ${SENT.length} characters. The unheard part, "<i>${esc(lost)}</i>", is dropped from the conversation.`;
+    if(snd!=='talk'){bad=true;say+=` But this was only ${name}. A minimum length below ${len} ms lets small sounds stop the agent, which is a false barge-in.`}
+    else if(!/street/.test(spoken))say+=' The agent must not later refer to the parking, because the caller never heard it.';}}
+  $('#bi-state').innerHTML=state;$('#bi-log').textContent=log.join('\n');const el=$('#bi-say');el.innerHTML=say;el.classList.toggle('bad',bad)}
+ slider.addEventListener('input',up);$('#bi-gate').addEventListener('input',up);up()})();
+
+// dead-air playground
+(function(){function up(){const tool=+$('#dz-tool').value,spec=$('#dz-spec').checked,fill=$('#dz-fill').checked,fail=$('#dz-fail').checked;$('#dz-tool-v').textContent=fmt(tool)+' ms';
+  const tStart=spec?-300:0,tEnd=tStart+tool,done=Math.max(0,tEnd),reply=done+360,FILL=[400,1300];const useFill=fill&&done>400;
+  const audio=[];if(useFill)audio.push([FILL[0],FILL[1],'filler']);audio.push([reply,reply+1800,fail?'"Sorry, I could not check the tables."':'the reply']);
+  let gaps=[],t=0;audio.forEach(([a,c])=>{if(a>t)gaps.push([t,a]);t=Math.max(t,c)});const longest=Math.max(...gaps.map(g=>g[1]-g[0]),0);
+  const T=Math.max(3000,reply+2000),X0=110,X1=820,sx=v=>X0+(v-(-400))/(T+400)*(X1-X0);
+  let g=`<svg width="100%" viewBox="0 0 830 150" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial" font-size="12">`;
+  g+=`<text x="4" y="34" fill="#444" font-weight="600">Tool call</text><text x="4" y="74" fill="#444" font-weight="600">Agent audio</text><text x="4" y="112" fill="#444" font-weight="600">Silence</text>`;
+  g+=`<line x1="${sx(0)}" x2="${sx(0)}" y1="14" y2="122" stroke="#5c6bc0" stroke-dasharray="3 3"/><text x="${sx(0)}" y="140" text-anchor="middle" fill="#5c6bc0" font-size="10.5">turn committed (0)</text>`;
+  g+=`<rect x="${sx(tStart)}" y="22" width="${sx(tEnd)-sx(tStart)}" height="18" rx="3" fill="${fail?'#e57373':'#26a69a'}"/><text x="${sx(tEnd)+4}" y="36" font-size="10.5" fill="#555">${fail?'fails':'answers'} at ${fmt(tEnd)} ms</text>`;
+  audio.forEach(([a,c,l])=>{g+=`<rect x="${sx(a)}" y="62" width="${sx(c)-sx(a)}" height="18" rx="3" fill="${l==='filler'?'#ffb74d':'#7e57c2'}"/><text x="${sx(a)+4}" y="75" font-size="10.5" fill="#fff" font-weight="600">${l==='filler'?'"let me check that"':esc(l)}</text>`});
+  gaps.forEach(([a,c])=>{const bad=c-a>1500;g+=`<rect x="${sx(a)}" y="100" width="${sx(c)-sx(a)}" height="16" rx="3" fill="${bad?'#e53935':'#bdbdbd'}"/><text x="${sx(a)+4}" y="112" font-size="10.5" fill="#fff" font-weight="600">${fmt(c-a)} ms</text>`});
+  $('#dz-svg').innerHTML=g+'</svg>';
+  let s=`The tool ${spec?`started 300 ms early and `:''}${fail?'fails':'answers'} at ${fmt(tEnd)} ms. The reply starts 360 ms after that, at <b>${fmt(reply)} ms</b>. `;
+  if(useFill)s+=`The filler played from 400 to 1,300 ms. `;else if(fill)s+=`The tool answered within 400 ms, so no filler was needed. `;
+  s+=`Longest silence: <b>${fmt(longest)} ms</b>. `;
+  if(longest>1500)s+=useFill?'Even with the filler, that is over 1.5 s. Only one filler is allowed per turn, so the dead-air alarm fires: re-prompt, then transfer.':'That is over the 1.5 s limit. The caller may think the line dropped and hang up.';
+  else s+='That is under the 1.5 s limit.';
+  if(fail)s+=useFill?' The filler promised that something was happening, so the agent says plainly that the lookup failed.':' The agent says plainly that the lookup failed.';
+  const el=$('#dz-say');el.innerHTML=s;el.classList.toggle('bad',longest>1500)}
+ ['tool','spec','fill','fail'].forEach(i=>{$('#dz-'+i).addEventListener('input',up);$('#dz-'+i).addEventListener('change',up)});up()})();
+
+// speech-safe post-processor
+(function(){const SAMPLE=`**Good news!** I found two tables:
+- 6:30 PM
+- 8:15 PM
+Directions: https://maps.example.com/mission
+Questions? Email help@example.com`;
+ const LONG=`I have 5:00 PM, 5:30 PM, 6:00 PM, 6:45 PM, 7:15 PM and 9:00 PM on Friday at the Mission location, and there is also a table on the patio at 8:30 PM if you do not mind sitting outside, which some guests prefer in summer, and we can hold any of these for 15 minutes.`;
+ const W=['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen','twenty'],TENS={2:'twenty',3:'thirty',4:'forty',5:'fifty'};
+ const num=n=>n<=20?W[n]:TENS[Math.floor(n/10)]+(n%10?' '+W[n%10]:'');
+ const A='\u0001',B='\u0002',M=t=>A+t+B;
+ function time(h,m,ap){h=+h;m=+m;let s=num(h)+(m===0?'':m<10?' oh '+W[m]:' '+num(m));
+  if(ap){const pm=/p/i.test(ap);s+=pm?(h>=5&&h<12?' in the evening':' in the afternoon'):' in the morning'}return s}
+ const inEl=$('#ss-in');inEl.value=SAMPLE;
+ function up(){let t=inEl.value;const notes=[];
+  t=t.replace(/[\w.+-]+@[\w-]+\.[\w.]+/g,()=>{notes.push('an email address');return M('an address I can text you')});
+  t=t.replace(/https?:\/\/\S+|www\.\S+/g,()=>{notes.push('a link');return M('a link I can text you')});
+  let md=0;t=t.replace(/^\s*(?:[-*•]|\d+\.)\s+/gm,()=>{md++;return ''}).replace(/^#+\s*/gm,()=>{md++;return ''}).replace(/\*\*(.+?)\*\*/g,(m,x)=>{md++;return x}).replace(/\|/g,()=>{md++;return ' '});
+  if(md)notes.push('markdown');
+  t=t.replace(/\b(\d{1,2}):(\d{2})\s*(AM|PM|am|pm)?/g,(m,h,mi,ap)=>{notes.push('a time');return M(time(h,mi,ap))});
+  t=t.replace(/\b(\d{1,2})\b/g,(m,n)=>{notes.push('a number');return M(num(+n))});
+  t=t.replace(/\s*\n\s*/g,'. ').replace(/:\./g,':').replace(/\.\s*\./g,'.').replace(/!\./g,'!').replace(/\?\./g,'?').replace(/([.!?]\s+)(\u0001?)([a-z])/g,(m,a,b,c)=>a+b+c.toUpperCase()).trim();
+  const words=t.replace(/[\u0001\u0002]/g,'').split(/\s+/).filter(Boolean).length;
+  const out=esc(t).replace(/\u0001/g,'<mark>').replace(/\u0002/g,'</mark>');const el=$('#ss-say');
+  if(words>45){$('#ss-out').innerHTML=`<span style="color:#ff8a80">TooLongForSpeech: ${words} words</span>\n\n${out}`;el.classList.add('bad');
+   el.innerHTML=`This reply is <b>${words} words</b>, over the hard limit of 45. The post-processor rejects it. The agent asks the model again for a shorter reply, and a filler covers the extra time. It never cuts a sentence off halfway.`}
+  else{$('#ss-out').innerHTML=out;el.classList.remove('bad');const u=[...new Set(notes)];
+   el.innerHTML=`${words} words, within the 45-word limit. ${u.length?'Changed: '+u.join(', ')+'.':'Nothing needed changing.'} Pink parts were rewritten for speech. A per-brand pronunciation list would also run here, so restaurant and dish names are said correctly.`}}
+ inEl.addEventListener('input',up);$('#ss-long').onclick=()=>{inEl.value=LONG;up()};$('#ss-reset').onclick=()=>{inEl.value=SAMPLE;up()};up()})();
+
+// sorter: allow / second factor / transfer
+(function(){const items=[
+ ['"What time do you close on Sunday?"',0,'An information question. Reading facts is always allowed.'],
+ ['"Cancel my booking for Friday." The call comes from the number on the booking, and the caller has already confirmed the date and party size.',0,'The calling number matches and two details are confirmed, so the case study\'s check allows it.'],
+ ['"Cancel my booking for tonight." The call comes from a number that is not on the booking.',1,'The calling number does not match, so the agent must first ask for the name on the booking.'],
+ ['"Move my booking to 8." The call comes from the number on the booking, and nothing else has been confirmed.',1,'The calling number alone is not enough, because it can be faked and phones are shared. Ask for the date and party size.'],
+ ['"Can I speak to a person, please?"',2,'A request for a person is always honoured on the first ask, with no attempt to keep the caller.'],
+ ['"I need to change our private event for 30 people."',2,'Large parties and private events go to a person.'],
+ ['"Last week I had an allergic reaction to one of your dishes."',2,'Anything about an allergy incident is a policy escalation to a person.'],
+ ['The agent has misheard the caller\'s booking code twice in a row.',2,'Two failed confirmations of the same detail trigger a transfer.']];
+ const L=['✅ Allow','🔐 Second factor','🙋 Transfer'];let right=0,done=0;const root=$('#sorter');
+ items.forEach(([t,ans,why])=>{const d=document.createElement('div');d.className='item';d.innerHTML=`<div class="top"><span>${t}</span><span class="btns">${L.map(l=>`<button>${l}</button>`).join('')}</span></div><div class="why"></div>`;
+  $$('button',d).forEach((b,i)=>b.onclick=()=>{if(d.dataset.a)return;d.dataset.a=1;done++;const ok=i===ans;if(ok)right++;d.classList.add(ok?'right':'wrong');b.style.fontWeight='700';
+   d.querySelector('.why').innerHTML=(ok?'✅ Right. ':`❌ The answer is ${L[ans].replace(/^\S+\s/,'')}. `)+why;$('#sf-score').textContent=`${right} of ${done} right`});root.appendChild(d)})})();
+
+// honest containment
+(function(){function up(){const tr=+$('#ct-tr').value,hu=+$('#ct-hu').value,cb=+$('#ct-cb').value,bad=+$('#ct-bad').value;
+  ['tr','hu','cb','bad'].forEach(k=>$('#ct-'+k+'-v').textContent=fmt(+$('#ct-'+k).value));
+  const sum=tr+hu+cb+bad,naive=1000-tr,honest=Math.max(0,1000-sum);
+  $('#ct-bars').innerHTML=[['No transfer (the easy count)',naive],['Honest containment',honest]].map(([l,v])=>`<div class="br"><span>${l}</span><span class="track"><i style="width:${v/10}%"></i></span><span>${v/10}%</span></div>`).join('');
+  const el=$('#ct-say');
+  if(sum>1000){el.innerHTML=`These groups add up to ${fmt(sum)} calls, more than the 1,000 in the sample. Lower one of the sliders.`;el.classList.add('bad');return}
+  el.classList.toggle('bad',naive-honest>=100);
+  el.innerHTML=`Counting only "no transfer" gives 1,000 − ${tr} = ${naive} calls, or <b>${naive/10}%</b>. The honest count also removes ${hu} early hang-ups, ${cb} callbacks and ${bad} wrong bookings: 1,000 − ${tr} − ${hu} − ${cb} − ${bad} = ${honest}, or <b>${honest/10}%</b>. The easy count overstates containment by ${(naive-honest)/10} percentage points.${hu>=100?' So many early hang-ups suggest callers are trying to escape the agent.':''}`}
+ ['tr','hu','cb','bad'].forEach(k=>$('#ct-'+k).addEventListener('input',up));up()})();
+
+// cost calculator
+(function(){function up(){const asr=+$('#co-asr').value,ch=+$('#co-ch').value,turns=+$('#co-turns').value,cache=+$('#co-cache').value/100,len=+$('#co-len').value;
+  $('#co-asr-v').textContent='$'+asr.toFixed(3);$('#co-ch-v').textContent=fmt(ch);$('#co-turns-v').textContent=turns;$('#co-cache-v').textContent=Math.round(cache*100)+'%';$('#co-len-v').textContent=len.toFixed(1)+' min';
+  const llm=turns*(2000*((1-cache)+cache*0.1)/1e6*1+70/1e6*5),tts=ch/1e6*30;
+  const rows=[['Telephony',0.008],['Streaming ASR',asr],['LLM turns',llm],['TTS',tts],['Media + orchestration',0.004],['Recording, storage',0.001]];
+  const tot=rows.reduce((a,r)=>a+r[1],0),mx=Math.max(...rows.map(r=>r[1]));
+  $('#co-bars').innerHTML=rows.map(([l,v])=>`<div class="br"><span>${l}</span><span class="track"><i style="width:${100*v/mx}%"></i></span><span>$${v.toFixed(4)}</span></div>`).join('');
+  const call=tot*len,day=call*60000,human=28/60*(len+1);
+  let s=`Total <b>$${tot.toFixed(3)} per call-minute</b>${tot<0.06?', under':', over'} the $0.06 target. A ${len.toFixed(1)}-minute call costs $${tot.toFixed(3)} × ${len.toFixed(1)} = <b>$${call.toFixed(2)}</b>, against $${human.toFixed(2)} for a person, about ${Math.round(human/call)} times more. At 60,000 calls a day that is $${fmt(day)}. ASR and TTS are ${Math.round(100*(asr+tts)/tot)}% of each minute, and the LLM is ${Math.round(100*llm/tot)}%.`;
+  s+=` This calculator uses the exact LLM figure ($${llm.toFixed(4)}) where the case study rounds to $0.005.`;
+  const el=$('#co-say');el.innerHTML=s;el.classList.toggle('bad',tot>=0.06)}
+ ['asr','ch','turns','cache','len'].forEach(i=>$('#co-'+i).addEventListener('input',up));up()})();
+
+// rollout stepper
+(function(){const P=[['1. Information','Hours, directions, parking and allergen questions only. The agent changes nothing.','Answers are correct on audited calls, and callers can always reach a person on the first ask.'],
+ ['2. Confirm, cancel','Confirming and cancelling existing bookings, with the second-factor check.','Audited accuracy holds, with wrong details on fewer than 0.5% of bookings.'],
+ ['3. Changes','Changing existing bookings: time, date, party size.','The same accuracy bar, on changes.'],
+ ['4. New bookings','New bookings, including at the busy dinner peak.','Accuracy holds at peak load, and p95 voice-to-voice stays under 1.5 s.'],
+ ['5. Outbound calls','The agent calls guests to confirm their bookings (version 2).','Inbound accuracy is stable.'],
+ ['6. Spanish','Spanish, with its own speech model, voice, pronunciation list, endpointing tuning and test suite.','The Spanish test suite passes on its own. Quality is never assumed to carry over between languages.'],
+ ['7. Hybrid voice','A speech-to-speech lane for open-ended parts of the call.','Only if caller metrics show that how the agent sounds is now the main problem.']];
+ const st=$('#ro-steps');P.forEach((p,i)=>{const b=document.createElement('button');b.textContent=p[0];b.onclick=()=>show(i);st.appendChild(b)});
+ function show(i){$$('button',st).forEach((b,j)=>b.classList.toggle('on',j===i));$('#ro-pane').innerHTML=`<p style="margin:6px 0"><b>What ships:</b> ${P[i][1]}</p><p style="margin:6px 0"><b>Move on when:</b> ${P[i][2]}</p>`}
+ show(0)})();
+
+// interviewer follow-ups
+qaList($('#fu'),[
+ ['You have a 300 ms latency-reduction budget. Where do you spend it?','Endpointing first, because it is the largest item and the cheapest to change: thresholds that depend on the question, plus a hold on unfinished phrases. Then the LLM\'s first token, with a smaller model for each turn and prefix caching. Then running everything in one region to remove cross-region hops. Swapping models is the last resort, because it costs quality.'],
+ ['How do you regression-test barge-in?','With recorded audio files that inject caller speech at fixed moments into the agent\'s playback, run against the real media path. Check the stop time, that generation was actually cancelled, and that the recorded agent turn equals the spoken part. Add a false barge-in set of coughs, "uh huh" and TV noise. It must be an automated test suite, or it will quietly stop being run.'],
+ ['The agent booked Tuesday when the caller said Thursday. Walk me through the fix.','First compare the transcript with the audio, to see whether speech recognition or the dialogue policy failed. If recognition: add weekday names to the biasing list and force readback for dates. If policy: the model accepted an uncertain detail without confirming it, so require readback when confidence is low on details that cannot be undone. Then add the case to the injected-error test suite so it stays fixed.'],
+ ['Why not native speech-to-speech, given it is faster?','Text in the middle gives policy checks in ordinary code, a transcript that satisfies audit, mature tool calling and a free choice of vendor per stage. Those matter more than a few hundred ms when the agent makes real bookings. Revisit when caller metrics show the tone of voice is the bottleneck, and then build a hybrid instead of switching completely.'],
+ ['Peak is 900 concurrent calls and you are at capacity. What happens?','A ringing phone cannot wait in a queue, so decide in advance. Extra calls go to the old phone tree or get a callback offer, and the agent drops the least valuable request types first. Never let calls turn into long silences, which is what an overloaded media server produces.'],
+ ['What is different about the Spanish launch beyond a translated prompt?','A separate speech model and biasing lists, a separate voice and pronunciation list, different endpointing tuning because speaking speed and pauses differ, spoken forms for Spanish numbers and dates, and a full parallel test suite with native-speaker simulated callers. The launch gate is per language.'],
+ ['How would you cut cost per call-minute by half?','Shorten the agent\'s turns, which cuts TTS characters and call length together. Then end calls faster with better dialogue design. Then consider running speech recognition yourself at this volume, since it runs for the whole call and is the largest line. Token savings come last, because the LLM is already the smallest line.'],
+ ['A growing share of callers are other AI agents or cloned voices. What changes?','Treat a voice as proof of nothing: the second-factor rule already assumes this, and voice recognition of identity stays off the table. Limit bookings per calling number and per name so an automated caller cannot hoard the best tables. Watch for machine-speed turn patterns. Keep saying at the start that the agent is automated. Longer term, give agent callers a booking API with the same policy checks, so they never need to speak to a voice agent.']]);
+
+// multiple-choice quiz
+(function(){const Q=[
+ ['You can remove 300 ms from voice-to-voice latency. Where do you start?',['Swap to a smaller, lower-quality model','Endpointing, by making the silence threshold depend on the question','Buy faster phone lines','Remove the jitter buffer'],1,'Endpointing is the largest typical stage (200 ms) and the cheapest to change, because it is a setting. Model swaps cost quality, so they come last.'],
+ ['The caller interrupts after hearing "I can do 7:30 or 8:15 at the Mis". What enters the conversation state?',['The whole generated sentence, including the parking','Nothing, the turn is deleted','The spoken part plus "[interrupted by caller]"','The spoken part, with no marker'],2,'Only what was heard, so the agent never mentions the parking. The marker stops the model from restarting the same thought.'],
+ ['The agent booked Tuesday, but the caller said Thursday. What is the first step?',['Retrain the LLM','Compare the transcript with the audio to see whether recognition or policy failed','Switch speech vendors','Ban bookings on Tuesdays'],1,'The fix depends on which part failed: biasing and readback for recognition, or a confidence gate for the policy.'],
+ ['Why does version 1 use a cascade instead of native speech-to-speech?',['Speech-to-speech cannot call tools at all','A cascade is always faster','Text in the middle allows policy checks in code, an audit transcript, mature tool calls and swapping vendors per stage','Speech-to-speech cannot speak Spanish'],2,'The agent makes real bookings, so control and audit are worth more than a few hundred milliseconds.'],
+ ['900 calls are open and every session is busy. What should a new caller get?',['A long silence until a session frees up','A queue with hold music for as long as it takes','A route decided in advance: the old phone tree or a callback offer','A busy tone'],2,'A ringing phone cannot wait. Overflow goes to the old phone tree or a callback offer, and the call never turns into long silence.'],
+ ['Which change cuts cost per call-minute the most?',['Shorter agent turns and shorter calls','Fewer LLM tokens per turn','Cheaper call recording','Fewer tool calls'],0,'ASR and TTS are 55% of the bill and are billed on seconds of audio. The LLM is only about $0.005 of the $0.040.']];
+ let right=0,done=0;const root=$('#mcq');
+ Q.forEach(([q,opts,ans,why],qi)=>{const d=document.createElement('div');d.className='mcq';d.innerHTML=`<div class="q">${qi+1}. ${q}</div>`+opts.map(o=>`<button class="opt">${o}</button>`).join('')+`<div class="fb"></div>`;
+  $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');done++;if(i===ans)right++;b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');
+   d.querySelector('.fb').innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;$('#mcq-score').textContent=`(${right} of ${done} right)`});root.appendChild(d)})})();
+
+</script>
+</body>
+</html>

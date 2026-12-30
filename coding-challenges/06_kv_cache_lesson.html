@@ -1,0 +1,917 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Decoding with and without a KV cache</title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:28px 24px 80px}
+  .text{max-width:830px}
+  .crumb{font-size:13px;color:#777;margin-bottom:6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:40px 0 10px}
+  h3.sub{font-size:17px;margin:24px 0 8px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  blockquote{margin:12px 0;padding:10px 16px;background:#f7f7fb;border-left:4px solid #9fa0e8;font-size:15px;line-height:1.6}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .callout b{color:#8a5a00}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin-bottom:10px;line-height:1.9}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:14px;white-space:nowrap}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:18px;padding:14px 20px 4px;min-height:400px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work td.num{text-align:right}
+  .work pre{font-family:Menlo,Consolas,monospace;font-size:11px;background:#1e1e2e;color:#e4e4ef;padding:8px 10px;border-radius:6px;white-space:pre-wrap;margin:0 0 8px;line-height:1.45}
+  .work pre .tag{color:#ffb86c}.work pre .hl{background:#ff4f93;color:#fff}
+  .work pre .ln{display:block;padding:0 3px;border-radius:3px}
+  .work pre .ln.hl{background:#ff4f93;color:#fff;animation:fi .45s ease}
+  .work .codelabel{font-size:11.5px;color:#777;margin:0 0 3px}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45}
+  .hot,tr.hot td{background:#ffc9de !important;transition:background .4s}
+  .f.hot{border-color:#f48fb1}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:66px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee;gap:10px;flex-wrap:wrap}
+  .wrap footer .mid{display:flex;align-items:center;gap:10px}
+  .wrap footer select{font-size:13.5px;padding:4px 6px;border-radius:6px;border:1px solid #ccc}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444;min-width:56px;text-align:center}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .6s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555;gap:8px;flex-wrap:wrap}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  pre.src{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#1e1e2e;color:#e4e4ef;padding:10px 14px;border-radius:6px;white-space:pre-wrap;line-height:1.5;margin:8px 0}
+  /* interactive pieces */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.four{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:120px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:26px}
+  .flip .t{font-weight:700;font-size:16px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px}
+  .row label{flex:0 0 260px}
+  .row input[type=range]{flex:1}
+  .row .val{flex:0 0 120px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;word-break:break-all}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane ul{margin:6px 0;padding-left:20px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none}
+  .mcq.done .fb{display:block}
+  .score{font-weight:700;color:#3730a3}
+  details.show-code{margin:10px 0}
+  details.show-code summary{cursor:pointer;color:#4f46e5;font-weight:600;font-size:15px}
+  .progress{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eee;padding:6px 0;margin:0 -24px 8px;padding-left:24px;font-size:13px;color:#555;display:flex;gap:14px;align-items:center}
+  .progress .pbar{flex:0 0 220px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .progress .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  /* additions for coding lessons */
+  .nums{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+  .nums input{width:84px;font-family:Menlo,Consolas,monospace;font-size:14px;padding:5px 7px;border:1px solid #bbb;border-radius:6px}
+  .nums input.wide{width:300px}
+  .nums .lab{font-size:14px;color:#444;min-width:120px}
+  .vec{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
+  .vec span{display:inline-block;min-width:86px;text-align:center;font-family:Menlo,Consolas,monospace;font-size:13px;padding:5px 6px;border-radius:6px;background:#f5f3ff;border:1px solid #d7d3ee;transition:background .3s}
+  .vec.tight span{min-width:30px;padding:5px 4px}
+  .vec span.bad{background:#ffebee;border-color:#e53935;color:#b71c1c;font-weight:700}
+  .vec span.good{background:#e8f5e9;border-color:#43a047}
+  .vrow{display:flex;align-items:center;gap:10px;margin:4px 0;font-size:14px}
+  .vrow .vl{flex:0 0 210px;color:#444}
+  .hbar{display:flex;align-items:center;gap:8px;margin:4px 0;font-size:13.5px}
+  .hbar .nm{flex:0 0 160px;text-align:right;font-family:Menlo,Consolas,monospace;font-size:12.5px}
+  .hbar .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden;position:relative}
+  .hbar .track i{position:absolute;top:0;bottom:0;background:#7e57c2;transition:all .35s}
+  .hbar .track i.neg{background:#26a69a}
+  .hbar .track b{position:absolute;top:0;bottom:0;left:50%;width:1px;background:#999}
+  .hbar .v{flex:0 0 120px;font-variant-numeric:tabular-nums;font-weight:600;font-family:Menlo,Consolas,monospace;font-size:12.5px}
+  .toggle{display:inline-flex;border:1px solid #ccc;border-radius:6px;overflow:hidden;margin:4px 8px 4px 0}
+  .toggle button{border:0;border-radius:0;font-size:13.5px;padding:5px 11px}
+  .toggle button.on{background:#4f46e5;color:#fff}
+  .tests{margin:0;padding:8px 12px;background:#fff;border-top:1px solid #ddd;font-size:14px;line-height:1.5;max-height:520px;overflow:auto}
+  .tests .t{padding:5px 8px;border-radius:5px;margin:3px 0}
+  .tests .t.ok{background:#eef7ee}.tests .t.no{background:#fdf1f1}
+  .tests .t .w{font-size:13px;color:#555;display:block;margin-top:2px}
+  .tests .sum{font-weight:700;margin:4px 0 8px}
+  .tests .t.extra{border:1px dashed #9c8fe0}
+  .hintbox{display:none;background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:8px 12px;margin:6px 0;font-size:15px;line-height:1.55}
+  .hintbox.on{display:block;animation:fi .3s ease}
+  .bugcode{font-family:Menlo,Consolas,monospace;font-size:13px;background:#1e1e2e;color:#e4e4ef;border-radius:6px;padding:8px 0;margin:8px 0;line-height:1.5}
+  .bugcode div{padding:1px 14px;cursor:pointer;white-space:pre-wrap}
+  .bugcode div:hover{background:#34344e}
+  .bugcode div.right{background:#2e7d32}
+  .bugcode div.wrong{background:#8e2424}
+  table.expl td:first-child{font-family:Menlo,Consolas,monospace;font-size:12.5px;white-space:pre-wrap;background:#f7f7fb;width:46%}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="progress"><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI coding challenges · Challenge 06 · Medium</div>
+  <h1 class="title">Decoding with and without a KV cache</h1>
+  <p class="lede">A language model writes text one token at a time, and the simple way to do that redoes all the earlier work at every step. You will build that simple version and a cached version, watch both run on a tiny model, and prove that they produce exactly the same tokens while the cached version does far less work.</p>
+  <p class="source">Adapted from <a href="https://github.com/ombharatiya/AI-Engineer-Interview-Questions/blob/main/12-coding-challenges/06_kv_cache.py">12-coding-challenges/06_kv_cache.py</a> in the AI Engineer Interview Questions repository, including its problem statement, interview notes, reference solution and tests. Inputs marked "example values" were made up for this page.</p>
+  <div class="toc"><a href="#why">1. Why it matters</a><a href="#problem">2. The problem</a><a href="#concepts">3. Concepts</a><a href="#algo">4. The algorithm</a><a href="#walk">5. Step by step</a><a href="#try">6. Try it</a><a href="#yourturn">7. Your turn</a><a href="#bugs">8. Spot the bug</a><a href="#cx">9. Complexity</a><a href="#follow">10. Follow-ups</a><a href="#quiz">11. Quiz</a></div>
+
+  <h2 id="why">1. Why this matters</h2>
+  <p>A KV cache is what keeps long answers affordable to generate. Without one, writing the 1,000th word would mean re-reading the 999 words before it from scratch. The cache also costs memory, and that memory bill limits how long a conversation can be and how many users one GPU can serve. Click each card.</p>
+  <div class="cards" data-activity>
+    <div class="flip"><div class="front"><div class="icon">🔁</div><div class="t">Decoding without a cache</div>Each new token re-runs the whole model over the whole text.</div>
+      <div class="back">At length T, attention compares every token with every earlier token: about <b>T × T</b> score calculations, every single step.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🗄️</div><div class="t">Decoding with a cache</div>Keep each token's key and value. Only the new token is processed.</div>
+      <div class="back">The new token compares itself with the T stored keys: <b>T</b> score calculations per step. In the file's test that is 276 instead of 3,790.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">✅</div><div class="t">It is exact</div>The cached answer equals the slow answer.</div>
+      <div class="back">Each token only looks at earlier tokens, so a stored key and value never change when a later token arrives. <b>Same tokens, same logits</b>, much less work.</div><span class="hint">click to flip</span></div>
+  </div>
+
+  <h2 id="problem">2. The problem in plain English</h2>
+  <p>You are given a toy language model with one attention layer. Its parts (the embedding matrix and the weight matrices Wq, Wk, Wv, Wo and the unembedding) are already filled with random numbers. You write greedy decoding two ways:</p>
+  <table class="plain">
+    <tr><th>Function</th><th>What it does each step</th><th>Attention work per step</th></tr>
+    <tr><td><code>generate_no_cache(model, prompt_ids, n_new)</code></td><td>Runs the full forward pass over the whole sequence and takes the last position's logits.</td><td>T × T score dot products</td></tr>
+    <tr><td><code>generate_with_cache(model, prompt_ids, n_new)</code></td><td>Processes only the newest token, adds its key and value to the cache, and compares its query with every cached key.</td><td>T score dot products</td></tr>
+  </table>
+  <p>Both return the prompt followed by the new token ids. They must return identical token lists, and their logits must match to within 0.0000000001. The model counts every query-key dot product in <code>score_dots</code>, so you can show the cached path does less work.</p>
+  <p>The tiny example used on this page has a vocabulary of 6 tokens and vectors of 2 numbers (example values, built with the file's own model class and seed 0). Given the prompt [1, 4] and 3 new tokens, both decoders return [1, 4, 2, 5, 4].</p>
+
+  <h2 id="concepts">3. Concepts, one at a time</h2>
+  <h3 class="sub">3.1 Tokens and embeddings</h3>
+  <p>A <b>token</b> is a piece of text that the model treats as one unit, and each token has a number called its id. The <b>vocabulary</b> is the list of all tokens the model knows; here it has 6, with ids 0 to 5. A <b>vector</b> is a list of numbers, and a <b>matrix</b> is a grid of numbers with rows and columns. The <b>embedding matrix</b> has one row per token. Looking up a token's row turns its id into a vector the model can compute with. Click a token id.</p>
+  <div class="box" data-activity id="c-emb">
+    <h4>Look up a token's embedding</h4>
+    <div class="tabbar" id="ce-btns"></div>
+    <div id="ce-table"></div>
+    <div class="say" id="ce-say"></div>
+  </div>
+
+  <h3 class="sub">3.2 Query, key, value and the dot product</h3>
+  <p>The model turns each token's vector into three new vectors by multiplying it by three weight matrices. Multiplying a row vector by a matrix means: each output number is the vector's numbers times one column of the matrix, added up. The three results are the <b>query</b> (what this token is looking for), the <b>key</b> (what this token offers to others) and the <b>value</b> (what this token passes on if it is chosen).</p>
+  <p>To decide how much token i should look at token j, the model takes the <b>dot product</b> of i's query and j's key: multiply matching entries and add them up. It then divides by the square root of the vector length, here sqrt(2) = 1.414214, to keep the numbers in a steady range. The result is a <b>score</b>. Edit the vectors.</p>
+  <div class="box" data-activity id="c-dot">
+    <h4>One score, by hand</h4>
+    <div class="nums"><span class="lab">query q</span><input id="cd-q0" value="1.606404"><input id="cd-q1" value="0.540299"></div>
+    <div class="nums"><span class="lab">key k</span><input id="cd-k0" value="-0.152688"><input id="cd-k1" value="-0.046603"></div>
+    <div class="f" id="cd-math"></div>
+    <div class="say" id="cd-say"></div>
+  </div>
+
+  <h3 class="sub">3.3 The causal mask</h3>
+  <p>A model that writes left to right must never use a token that comes later. So in the grid of scores, row i (the token doing the looking) may only use columns 0 to i. The forbidden cells are set to minus infinity before softmax. Softmax turns scores into weights that add up to 1, and exp(−inf) = 0, so those cells get weight 0. This is the <b>causal mask</b>. Click any cell.</p>
+  <div class="box" data-activity id="c-mask">
+    <h4>Which scores may token i use?</h4>
+    <div class="row"><label>Sequence length T</label><input type="range" id="cm-t" min="2" max="8" value="4"><span class="val" id="cm-tv"></span></div>
+    <div id="cm-grid"></div>
+    <div class="say" id="cm-say"></div>
+  </div>
+
+  <h3 class="sub">3.4 Attention, residual, logits and greedy choice</h3>
+  <p>For each token, the softmax weights mix the value vectors of the tokens it may see: weight × value, added up. That mixed vector goes through one more matrix, Wo, and is added back onto the token's own embedding. Adding the input back is called a <b>residual</b> connection. Finally the <b>unembedding</b> matrix turns the vector into one <b>logit</b> per vocabulary token, a raw score for "this token comes next".</p>
+  <p><b>Greedy decoding</b> picks the token with the largest logit, which is called the <b>argmax</b>. It appends that token and repeats. Generating one token at a time, each based on the ones before, is called <b>autoregressive</b> decoding.</p>
+  <h3 class="sub">3.5 Why the cache is exact</h3>
+  <p>When token 5 arrives, the key and value of token 2 do not change. They depend only on token 2's own embedding, and token 2 never looks forward. Only the new token needs a query, because only its output row is new. So we can store every key and value the first time we compute them. That store is the <b>KV cache</b>. The new query is compared with every cached key, including its own key, and no mask is needed, because the cache only holds the past.</p>
+
+  <h2 id="algo">4. The algorithm</h2>
+  <ol>
+    <li><b>Without a cache:</b> start from the prompt ids. For each new token: run <code>forward_full</code> on all ids, take the last row of logits, append its argmax.</li>
+    <li><b>forward_step (one token, with the cache):</b> look up the token's embedding x. Compute q = x·Wq. Append k = x·Wk and v = x·Wv to the cache. Stack the cached keys and values. Add the number of cached keys to <code>score_dots</code>. Score every key against q, divide by sqrt(d), softmax, mix the values, apply Wo, add x, and multiply by the unembedding.</li>
+    <li><b>With a cache:</b> make an empty cache. <b>Prefill:</b> feed every prompt token through <code>forward_step</code>, keeping the last logits. <b>Decode:</b> for each new token, append the argmax of the last logits, then feed that new token through <code>forward_step</code>.</li>
+  </ol>
+
+  <h2 id="walk">5. Step by step</h2>
+  <p>Three illustrations run the reference solution on the tiny model. The code shows the line being run in pink, and the box below shows the exact arithmetic. Every number matches what the reference solution printed in numpy.</p>
+  <h3 class="sub">5.1 One full forward pass on the prompt [1, 4]</h3>
+</div>
+<div id="w-full"></div>
+<div class="text">
+  <h3 class="sub">5.2 Decoding without a cache: the grid grows every step</h3>
+</div>
+<div id="w-nocache"></div>
+<div class="text">
+  <h3 class="sub">5.3 Decoding with a KV cache: one new row per step</h3>
+</div>
+<div id="w-cache"></div>
+
+<div class="text">
+  <h2 id="try">6. Try it yourself</h2>
+  <div class="box" data-activity id="p-run">
+    <h4>Playground 1: run both decoders on the tiny model</h4>
+    <p class="sub">Type a prompt of token ids from 0 to 5, pick how many tokens to generate, and compare. Both decoders run in your browser on the same 6-token model as the illustrations.</p>
+    <div class="nums"><span class="lab">Prompt ids</span><input class="wide" id="pr-in" value="1, 4"></div>
+    <div class="row"><label>New tokens</label><input type="range" id="pr-n" min="1" max="15" value="3"><span class="val" id="pr-nv"></span></div>
+    <div><span class="toggle" id="pr-bug"><button class="on" data-v="ok">cached path as written</button><button data-v="mask">add a causal mask to the cached path (mistake)</button></span></div>
+    <div class="vrow"><span class="vl">without a cache</span><div class="vec tight" id="pr-a"></div></div>
+    <div class="vrow"><span class="vl">with a cache</span><div class="vec tight" id="pr-b"></div></div>
+    <div class="stats"><div class="stat"><div class="v" id="pr-da"></div><div class="l">score dot products, no cache</div></div><div class="stat"><div class="v" id="pr-db"></div><div class="l">score dot products, cache</div></div><div class="stat"><div class="v" id="pr-md"></div><div class="l">largest logit difference</div></div><div class="stat"><div class="v" id="pr-eq"></div><div class="l">same tokens?</div></div></div>
+    <div class="say" id="pr-say"></div>
+  </div>
+
+  <div class="box" data-activity id="p-cost">
+    <h4>Playground 2: how the work grows</h4>
+    <p class="sub">The file's test uses a 3-token prompt and 20 new tokens. Move the sliders to see the two totals.</p>
+    <div class="row"><label>Prompt length</label><input type="range" id="pc-p" min="1" max="200" value="3"><span class="val" id="pc-pv"></span></div>
+    <div class="row"><label>New tokens</label><input type="range" id="pc-n" min="1" max="500" value="20"><span class="val" id="pc-nv"></span></div>
+    <div id="pc-bars"></div>
+    <div class="f" id="pc-math"></div>
+    <div class="say" id="pc-say"></div>
+  </div>
+
+  <div class="box" data-activity id="p-mem">
+    <h4>Playground 3: the cache's memory bill</h4>
+    <p class="sub">Per token, the cache stores 2 × layers × KV heads × head size values (a key and a value for each). The starting numbers are example values for a mid-sized model.</p>
+    <div class="row"><label>Layers</label><input type="range" id="pm-l" min="1" max="128" value="32"><span class="val" id="pm-lv"></span></div>
+    <div><span class="toggle" id="pm-h"><button data-v="32">32 KV heads (one per query head)</button><button class="on" data-v="8">8 KV heads (GQA)</button><button data-v="1">1 KV head (MQA)</button></span></div>
+    <div class="row"><label>Head size (numbers per head)</label><input type="range" id="pm-d" min="32" max="256" step="32" value="128"><span class="val" id="pm-dv"></span></div>
+    <div><span class="toggle" id="pm-b"><button data-v="4">float32 (4 bytes)</button><button class="on" data-v="2">float16 (2 bytes)</button><button data-v="1">fp8 (1 byte)</button></span></div>
+    <div class="row"><label>Tokens in the context</label><input type="range" id="pm-t" min="1024" max="131072" step="1024" value="8192"><span class="val" id="pm-tv"></span></div>
+    <div class="row"><label>Conversations served at once</label><input type="range" id="pm-u" min="1" max="64" value="8"><span class="val" id="pm-uv"></span></div>
+    <div class="f" id="pm-math"></div>
+    <div class="stats"><div class="stat"><div class="v" id="pm-pt"></div><div class="l">cache per token</div></div><div class="stat"><div class="v" id="pm-one"></div><div class="l">cache for one conversation</div></div><div class="stat"><div class="v" id="pm-all"></div><div class="l">cache for all conversations</div></div><div class="stat"><div class="v" id="pm-x"></div><div class="l">compared with 32 KV heads</div></div></div>
+    <div class="say" id="pm-say"></div>
+  </div>
+
+  <h2 id="yourturn">7. Your turn</h2>
+  <p>The model class, its full forward pass and softmax are given. Write <code>forward_step</code> and the two decoders, then press <b>Run tests</b>. The tests are the file's own checks, run in your browser by Pyodide, which is Python compiled to run inside a web page. The first run downloads Python and numpy, which takes a few seconds.</p>
+  <div class="code" id="yt" data-activity>
+    <div class="bar"><span>solution.py · Python 3 with numpy</span><span><button id="yt-reset">Reset to starter</button> <button id="yt-ref">Put the reference solution in the editor</button> <button id="yt-run" class="primary">Run tests</button></span></div>
+    <textarea id="yt-code" spellcheck="false" rows="40"></textarea>
+    <div class="tests" id="yt-out">Press Run tests to check your code.</div>
+  </div>
+  <p><button class="hbtn" data-h="1">Show hint 1</button> <button class="hbtn" data-h="2">Show hint 2</button> <button class="hbtn" data-h="3">Show hint 3</button> <button id="yt-sol">Show solution</button></p>
+  <div class="hintbox" id="hint1"><b>Hint 1.</b> <code>generate_no_cache</code> is three lines inside a loop: call <code>model.forward_full(ids)</code>, take <code>logits[-1]</code>, append <code>int(np.argmax(...))</code>.</div>
+  <div class="hintbox" id="hint2"><b>Hint 2.</b> In <code>forward_step</code>, append to <code>cache["k"]</code> and <code>cache["v"]</code> <i>before</i> scoring, then <code>k = np.stack(cache["k"])</code>. Scores are <code>k @ q / np.sqrt(self.d_model)</code>, and <code>score_dots</code> grows by <code>k.shape[0]</code>. Do not apply any mask.</div>
+  <div class="hintbox" id="hint3"><b>Hint 3.</b> In <code>generate_with_cache</code>, run every prompt token through <code>forward_step</code> first. Then, n_new times: pick <code>int(np.argmax(logits))</code>, append it, and call <code>forward_step</code> on it to get the next logits.</div>
+  <div id="sol" style="display:none">
+    <h3 class="sub">The reference solution, line by line</h3>
+    <table class="plain expl" id="sol-tab"></table>
+  </div>
+
+  <h2 id="bugs">8. Spot the bug <span class="score" id="bug-score"></span></h2>
+  <p>Each version below makes one of the common mistakes from the interview notes, or a close cousin of one. Click the line you think is wrong. Then run the tests on that version to see which test catches it.</p>
+  <div class="box" data-activity id="bug">
+    <div class="tabbar" id="bug-tabs"></div>
+    <div id="bug-desc" style="font-size:15px"></div>
+    <div class="bugcode" id="bug-code"></div>
+    <div class="say" id="bug-say">Click a line.</div>
+    <p style="margin:8px 0 0"><button id="bug-run" class="primary">Run the tests on this buggy version</button></p>
+    <div class="tests" id="bug-out" style="border:1px solid #eee;border-radius:6px;margin-top:8px">The test results will appear here.</div>
+  </div>
+
+  <h2 id="cx">9. Complexity analysis</h2>
+  <p>Let T be the current sequence length and d the vector size. A <b>FLOP</b> is one floating-point addition or multiplication; the file counts score dot products as a stand-in for them.</p>
+  <p><b>Without a cache.</b> Each step computes T × T scores, so attention costs O(T²·d) per step. Over a whole generation the steps add up: for the file's test, 3² + 4² + … + 22² = 3,790 dot products. The projections (x times Wq, Wk, Wv) are also redone for all T tokens, which is O(T·d²) per step.</p>
+  <p><b>With a cache.</b> Each step computes T scores, so attention costs O(T·d) per step, and the projections run for one token only, O(d²). For the file's test the total is 1 + 2 + … + 23 = 276. The cached loop scores 23 positions, not 22, because it also runs <code>forward_step</code> on the last generated token, whose logits are never used.</p>
+  <p><b>Worked numbers at scale.</b> At T = 4,096, one uncached step computes 4,096 × 4,096 = 16,777,216 scores, while one cached step computes 4,096. That is 4,096 times fewer for that step.</p>
+  <p><b>Space.</b> The cache holds 2 × T × d numbers for this one-layer model: one key and one value per token. For the file's test, that is 2 × 23 × 16 = 736 numbers. A real model multiplies this by its layers and KV heads, which is what Playground 3 computes. The interview notes call long-context decoding <b>memory-bound</b>: each step must read the whole cache from GPU memory, and that reading takes longer than the arithmetic.</p>
+
+  <h2 id="follow">10. Follow-up questions an interviewer may ask</h2>
+  <div class="box" id="fu-tabs">
+    <div class="tabbar"><button class="on" data-t="0">Prefill and decode</button><button data-t="1">Batching and paging</button><button data-t="2">Prefix caching</button><button data-t="3">Shrinking the cache</button><button data-t="4">Evicting old tokens</button><button data-t="5">Positions (RoPE)</button><button data-t="6">Speculative decoding</button></div>
+    <div class="tabpane on"><p><b>Prefill</b> is the first phase: the whole prompt is processed. All prompt tokens can be processed together, so the GPU is busy with arithmetic, and the notes call this phase compute-bound. <b>Decode</b> is the second phase: one token per step, reading the whole cache each time, which the notes call memory-bandwidth-bound.</p><p>Because the two phases stress different parts of the hardware, some systems run them on separate pools of GPUs. This is called <b>prefill/decode disaggregation</b>. In the toy solution the prefill runs one token at a time to keep the code short.</p></div>
+    <div class="tabpane"><p><b>Continuous batching</b> means the server adds new requests to the running batch and removes finished ones at every decode step, instead of waiting for a whole batch to finish.</p><p><b>PagedAttention</b>, from the vLLM project, stores each request's cache in small fixed-size blocks instead of one long piece of memory. That avoids <b>fragmentation</b>, which is memory wasted in gaps between caches of different lengths.</p></div>
+    <div class="tabpane"><p>Many requests start with the same system prompt. <b>Prefix caching</b> keeps the keys and values for that shared start and reuses them across requests, so the prefill for it runs once instead of every time. It is exact for the same reason the KV cache is exact: the keys and values of earlier tokens do not depend on what comes after.</p></div>
+    <div class="tabpane"><p>The per-token bill is 2 × layers × KV heads × head size × bytes per value. Each factor can shrink.</p><ul><li><b>GQA</b> (grouped-query attention) lets several query heads share one key/value head, and <b>MQA</b> (multi-query attention) shares one across all of them. Both lower the number of KV heads.</li><li><b>MLA</b>, used by DeepSeek-V2 and V3, caches a compressed <b>latent</b> vector per token instead of full keys and values.</li><li><b>Cache quantization</b>, such as an fp8 KV cache, stores each value in fewer bytes.</li></ul></div>
+    <div class="tabpane"><p><b>Sliding-window attention</b> lets each token look only at the most recent W tokens, so older keys and values can be dropped from the cache. <b>Attention sinks</b> keep a few of the very first tokens as well, alongside the recent window. Both are ways to decide what to <b>evict</b>, meaning remove, from the cache.</p></div>
+    <div class="tabpane"><p>This toy model has no position information, to keep the code focused on caching. Real models usually add it with <b>RoPE</b>, which rotates each query and key by an angle that depends on the token's position.</p><p>The common mistake from the interview notes: in the cached path, the new token must be rotated by its true absolute position, for example position 4 for the fifth token, and never by 0. The cached keys were rotated by their own positions when they were stored.</p></div>
+    <div class="tabpane"><p><b>Speculative decoding</b> lets a small, fast model guess several next tokens, and the large model checks all of the guesses in one pass. It is listed in the notes as a follow-up because it changes the decode loop that this challenge builds.</p></div>
+  </div>
+
+  <h2 id="quiz">11. Check yourself <span class="score" id="mcq-score"></span></h2>
+  <div id="mcq" data-activity></div>
+
+  <h2>Summary</h2>
+  <ul>
+    <li>Without a cache, each step re-runs attention over all T tokens: T × T scores per step, 3,790 in the file's test.</li>
+    <li>With a cache, each step embeds one token, appends its key and value, and scores one query against all cached keys: T scores per step, 276 in the test.</li>
+    <li>The two give identical tokens and logits, because past keys and values never change when a token is appended.</li>
+    <li>The cached path needs no mask, and the new query must attend to its own key too.</li>
+    <li>The cache costs 2 × layers × KV heads × head size × bytes per token, which GQA, MQA, MLA and fp8 caches shrink.</li>
+  </ul>
+</div>
+</div>
+
+<script id="py-ref" type="text/plain">
+from __future__ import annotations
+
+import numpy as np
+
+
+def softmax(x: np.ndarray, axis: int = -1) -> np.ndarray:
+    e = np.exp(x - np.max(x, axis=axis, keepdims=True))
+    return e / np.sum(e, axis=axis, keepdims=True)
+
+
+class TinyDecoder:
+    """One causal self-attention layer + residual + unembedding."""
+
+    def __init__(self, vocab_size: int, d_model: int, seed: int = 0) -> None:
+        rng = np.random.default_rng(seed)
+        s = 1.0 / np.sqrt(d_model)
+        self.emb = rng.normal(0.0, s, (vocab_size, d_model))
+        self.w_q = rng.normal(0.0, s, (d_model, d_model))
+        self.w_k = rng.normal(0.0, s, (d_model, d_model))
+        self.w_v = rng.normal(0.0, s, (d_model, d_model))
+        self.w_o = rng.normal(0.0, s, (d_model, d_model))
+        self.w_u = rng.normal(0.0, s, (d_model, vocab_size))  # unembedding
+        self.d_model = d_model
+        self.score_dots = 0  # number of q.k dot products computed (FLOP proxy)
+
+    def forward_full(self, token_ids: list[int]) -> np.ndarray:
+        """Recompute everything. Returns logits for every position: (T, V)."""
+        x = self.emb[np.asarray(token_ids)]                      # (T, d)
+        q, k, v = x @ self.w_q, x @ self.w_k, x @ self.w_v
+        t = len(token_ids)
+        self.score_dots += t * t
+        scores = q @ k.T / np.sqrt(self.d_model)                 # (T, T)
+        scores = np.where(np.tril(np.ones((t, t), dtype=bool)), scores, -np.inf)
+        h = x + softmax(scores) @ v @ self.w_o                   # residual
+        return h @ self.w_u                                      # (T, V)
+
+    def forward_step(
+        self, token_id: int, cache: dict[str, list[np.ndarray]]
+    ) -> np.ndarray:
+        """Process ONE new token using the KV cache. Returns logits: (V,)."""
+        x = self.emb[token_id]                                   # (d,)
+        q = x @ self.w_q
+        cache["k"].append(x @ self.w_k)
+        cache["v"].append(x @ self.w_v)
+        k = np.stack(cache["k"])                                 # (T_past+1, d)
+        v = np.stack(cache["v"])
+        self.score_dots += k.shape[0]
+        scores = k @ q / np.sqrt(self.d_model)                   # (T_past+1,)
+        h = x + softmax(scores) @ v @ self.w_o
+        return h @ self.w_u                                      # (V,)
+
+
+def generate_no_cache(
+    model: TinyDecoder, prompt_ids: list[int], n_new: int
+) -> list[int]:
+    ids = list(prompt_ids)
+    for _ in range(n_new):
+        logits = model.forward_full(ids)          # O(T^2) attention, every step
+        ids.append(int(np.argmax(logits[-1])))
+    return ids
+
+
+def generate_with_cache(
+    model: TinyDecoder, prompt_ids: list[int], n_new: int
+) -> list[int]:
+    ids = list(prompt_ids)
+    cache: dict[str, list[np.ndarray]] = {"k": [], "v": []}
+    logits = None
+    for tok in prompt_ids:                        # prefill (token by token here)
+        logits = model.forward_step(tok, cache)
+    for _ in range(n_new):                        # decode: O(T) per step
+        nxt = int(np.argmax(logits))
+        ids.append(nxt)
+        logits = model.forward_step(nxt, cache)
+    return ids
+</script>
+<script id="py-starter" type="text/plain">
+from __future__ import annotations
+import numpy as np
+
+
+def softmax(x: np.ndarray, axis: int = -1) -> np.ndarray:
+    e = np.exp(x - np.max(x, axis=axis, keepdims=True))
+    return e / np.sum(e, axis=axis, keepdims=True)
+
+
+class TinyDecoder:
+    """One causal self-attention layer + residual + unembedding."""
+
+    def __init__(self, vocab_size: int, d_model: int, seed: int = 0) -> None:
+        rng = np.random.default_rng(seed)
+        s = 1.0 / np.sqrt(d_model)
+        self.emb = rng.normal(0.0, s, (vocab_size, d_model))
+        self.w_q = rng.normal(0.0, s, (d_model, d_model))
+        self.w_k = rng.normal(0.0, s, (d_model, d_model))
+        self.w_v = rng.normal(0.0, s, (d_model, d_model))
+        self.w_o = rng.normal(0.0, s, (d_model, d_model))
+        self.w_u = rng.normal(0.0, s, (d_model, vocab_size))  # unembedding
+        self.d_model = d_model
+        self.score_dots = 0  # number of q.k dot products computed (FLOP proxy)
+
+    def forward_full(self, token_ids: list[int]) -> np.ndarray:
+        """Recompute everything. Returns logits for every position: (T, V)."""
+        x = self.emb[np.asarray(token_ids)]                      # (T, d)
+        q, k, v = x @ self.w_q, x @ self.w_k, x @ self.w_v
+        t = len(token_ids)
+        self.score_dots += t * t
+        scores = q @ k.T / np.sqrt(self.d_model)                 # (T, T)
+        scores = np.where(np.tril(np.ones((t, t), dtype=bool)), scores, -np.inf)
+        h = x + softmax(scores) @ v @ self.w_o                   # residual
+        return h @ self.w_u                                      # (T, V)
+
+    def forward_step(
+        self, token_id: int, cache: dict[str, list[np.ndarray]]
+    ) -> np.ndarray:
+        """Process ONE new token using the KV cache. Returns logits: (V,).
+        Embed the token, compute q, k and v, append k and v to the cache,
+        attend the single query over ALL cached keys, and add 1 to
+        self.score_dots for every key it scores."""
+        # your code here
+
+
+def generate_no_cache(
+    model: TinyDecoder, prompt_ids: list[int], n_new: int
+) -> list[int]:
+    """Greedy decoding. Every step re-runs forward_full over the whole
+    sequence and takes the last position's logits."""
+    # your code here
+
+
+def generate_with_cache(
+    model: TinyDecoder, prompt_ids: list[int], n_new: int
+) -> list[int]:
+    """Greedy decoding with a KV cache {"k": [], "v": []}: feed every prompt
+    token through forward_step, then one forward_step per new token."""
+    # your code here
+</script>
+<script id="py-harness" type="text/plain">
+import json, numpy as np
+def _run_tests(ns):
+    def _wrap(name):
+        f = ns.get(name)
+        if f is None:
+            def missing(*a, **k):
+                raise NameError(f"There is no function called {name}.")
+            return missing
+        def g(*a, **k):
+            r = f(*a, **k)
+            if r is None:
+                raise ValueError(f"{name} returned nothing (None). Its body is probably still empty, or it is missing a return line.")
+            return r
+        return g
+    generate_no_cache, generate_with_cache = _wrap("generate_no_cache"), _wrap("generate_with_cache")
+    TinyDecoder = ns.get("TinyDecoder")
+    vocab, d_model, n_new = 50, 16, 20
+    prompt = [1, 7, 42]
+    memo = {}
+    def full():
+        if "full" not in memo:
+            m1 = TinyDecoder(vocab, d_model)
+            memo["full"] = (generate_no_cache(m1, prompt, n_new), m1.score_dots)
+        return memo["full"]
+    def cached():
+        if "cache" not in memo:
+            m2 = TinyDecoder(vocab, d_model)
+            memo["cache"] = (generate_with_cache(m2, prompt, n_new), m2.score_dots)
+        return memo["cache"]
+    def step_run():
+        if "step" not in memo:
+            out_full = full()[0]
+            m3 = TinyDecoder(vocab, d_model)
+            cache = {"k": [], "v": []}
+            pairs = []
+            for i, tok in enumerate(out_full):
+                step_logits = m3.forward_step(tok, cache)
+                if step_logits is None:
+                    raise ValueError("forward_step returned nothing (None). Its body is probably still empty, or it is missing a return line.")
+                pairs.append((step_logits, m3.forward_full(out_full[: i + 1])[-1]))
+            memo["step"] = (pairs, cache, out_full)
+        return memo["step"]
+    t0, T = len(prompt), len(prompt) + n_new
+    def t1():
+        assert full()[0] == cached()[0]
+    def t2():
+        assert len(full()[0]) == len(prompt) + n_new
+    def t3():
+        assert len(set(full()[0][len(prompt):])) >= 4
+    def t4():
+        for a, b in step_run()[0]:
+            assert np.allclose(a, b, atol=1e-10)
+    def t5():
+        pairs, cache, out_full = step_run()
+        assert len(cache["k"]) == len(cache["v"]) == len(out_full)
+        assert cache["k"][0].shape == (d_model,)
+    def t6():
+        assert full()[1] == sum(t * t for t in range(t0, T))
+    def t7():
+        assert cached()[1] == sum(range(1, T + 1))
+    def t8():
+        assert cached()[1] < full()[1] / 10
+    def t9():
+        assert full()[0][: len(prompt)] == prompt
+    tests = [
+        (t1, "both decoders produce the same tokens", "generate_no_cache and generate_with_cache return the same 23 token ids for the prompt [1, 7, 42] and 20 new tokens"),
+        (t2, "the output has the right length", "3 prompt tokens + 20 new tokens = 23 ids"),
+        (t3, "the generation is not stuck on one token", "at least 4 different new tokens, so the equality test proves something"),
+        (t4, "per-step logits match the full pass", "forward_step's logits equal the last row of forward_full at every step, within 1e-10"),
+        (t5, "the cache holds one k and one v per token", "23 keys, 23 values, and each key is a vector of 16 numbers"),
+        (t6, "the no-cache path does sum of T x T work", "3^2 + 4^2 + ... + 22^2 = 3,790 score dot products"),
+        (t7, "the cached path does sum of T work", "1 + 2 + ... + 23 = 276 score dot products"),
+        (t8, "the cache saves more than 10 times the work", "cached dot products < no-cache dot products / 10"),
+        (t9, "the prompt is kept as it was", "the first 3 ids of the output are [1, 7, 42]"),
+    ]
+    res = []
+    for fn, name, expect in tests:
+        try:
+            with np.errstate(all="ignore"):
+                fn()
+            res.append({"name": name, "ok": True, "expect": expect, "why": ""})
+        except AssertionError:
+            res.append({"name": name, "ok": False, "expect": expect, "why": "The check did not hold, so the numbers your code returned are not the expected ones."})
+        except Exception as e:
+            msg = str(e) if isinstance(e, (ValueError, NameError)) and ("returned nothing" in str(e) or "no function called" in str(e)) else f"{type(e).__name__}: {e}"
+            res.append({"name": name, "ok": False, "expect": expect, "why": "Your code raised an error: " + msg})
+    return json.dumps(res)
+</script>
+<script>
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const SPEEDS={slow:4200,normal:2600,fast:1300,test:120};
+function makeWidget(id,title,W,H,slides){
+  const root=document.getElementById(id); root.className='wrap';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next, press Play, or use the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work"></div></div><div class="caption"></div>
+   <footer><button class="restart">&#8635; Start again</button>
+   <span class="mid"><button class="play">&#9654; Play</button><select class="speed" aria-label="speed"><option value="slow">Slow</option><option value="normal" selected>Normal</option><option value="fast">Fast</option></select><span class="counter"></span></span>
+   <span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0,last=-1,timer=null;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    const fwd=cur===last+1&&last>=0; const prev=fwd?slides[last].st:null;
+    const body=typeof s.svg==='function'?s.svg(prev):s.svg;
+    q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${body.replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`;
+    q('.work').innerHTML=s.panel||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1;last=cur;
+    if(cur===slides.length-1&&timer)stop()}
+  function stop(){clearInterval(timer);timer=null;q('.play').innerHTML='&#9654; Play'}
+  function play(){if(timer){stop();return} if(cur===slides.length-1)show(0);
+    q('.play').innerHTML='&#10074;&#10074; Pause';timer=setInterval(()=>{if(cur<slides.length-1)show(cur+1);else stop()},SPEEDS[q('.speed').value]||2600)}
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1),play,root};
+  q('.next').onclick=()=>{ACTIVE.w=api;show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;show(cur-1)};
+  q('.restart').onclick=()=>{stop();last=-1;show(0)};q('.play').onclick=()=>{ACTIVE.w=api;play()};
+  q('.speed').onchange=()=>{if(timer){stop();play()}};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0);root._api=api;return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+function builder(){const S={};const out=[];return {S,out,snap(caption,hot,panel){out.push({S:JSON.parse(JSON.stringify(S)),caption,hot:new Set(hot||[]),panel})}}}
+function arrow(x1,y1,x2,y2,hot,dash){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.4:1.3}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+// motion helpers: a group that slides in from an offset, and a rect whose width/height grows from an old value
+function moveFrom(dx,dy,inner){if(!dx&&!dy)return `<g>${inner}</g>`;return `<g>${inner}<animateTransform attributeName="transform" type="translate" from="${dx} ${dy}" to="0 0" dur="0.75s" fill="freeze" calcMode="spline" keySplines="0.3 0 0.2 1" keyTimes="0;1"/></g>`}
+function growRect(x,y,w,h,fill,from,extra=''){let a='';if(from){for(const k of Object.keys(from)){const v={x,y,width:w,height:h}[k];if(from[k]!==v)a+=`<animate attributeName="${k}" from="${from[k]}" to="${v}" dur="0.7s" fill="freeze" calcMode="spline" keySplines="0.3 0 0.2 1" keyTimes="0;1"/>`}}
+  return `<rect x="${x}" y="${y}" width="${Math.max(0,w)}" height="${Math.max(0,h)}" fill="${fill}" ${extra}>${a}</rect>`}
+function codeBlock(label,lines,hl){const H=new Set([].concat(hl===undefined?[]:hl));
+  return `<div class="codelabel">${label}</div><pre>${lines.map((l,i)=>`<span class="ln${H.has(i)?' hl':''}">${esc(l.replace(/(\S) {2,}#/,'$1  #'))||' '}</span>`).join('')}</pre>`}
+function fx(v,d=6){if(typeof v==='string')return v;if(Number.isNaN(v))return 'nan';if(v===Infinity)return 'inf';if(v===-Infinity)return '-inf';
+  if(v!==0&&Math.abs(v)<1e-4)return v.toExponential(3);const s=v.toFixed(d);return String(parseFloat(s))}
+function arith(lines,hot){const H=new Set(hot||[]);return `<h3>The arithmetic</h3>`+lines.map((t,i)=>`<div class="f${H.has(i)?' hot fade-in':''}">${t}</div>`).join('')}
+
+const TINY={"emb": [[0.08890469193522228, -0.09341224466100137], [0.4528471989539066, 0.07417558418617765], [-0.3787754462361687, 0.2556863153700186], [0.922067274579084, 0.6696873713613737], [-0.4976159573990385, -0.8947881032357201], [-0.44072159900056246, 0.02922188023561116]], "w_q": [[-1.6440450272145313, -0.15470906923379124], [-0.8809920795571973, -0.5177912121523455]], "w_k": [[-0.3848492175000967, -0.2236579854589945], [0.29106674361360513, 0.7371682730105538]], "w_v": [[-0.09088773178525386, 0.966235586269387], [-0.47036366443155575, 0.24855515421813285]], "w_o": [[0.6388498920458358, 0.06647673326164327], [-0.5257333610251856, -0.6517582639440503]], "w_u": [[-0.32366103525358697, 0.15570146498988102, -0.7139078639894845, -0.1479094674503827, -0.11258908424502244, 0.38243558050613774], [0.15178692116778747, 0.2512864524107623, -0.46232664345347835, -0.09165067931838645, 0.5543543711642772, 1.0560152900207915]]};
+
+/* ================= the tiny model, in JavaScript (same weights as numpy, seed 0) ================= */
+const D=2,SQ=Math.sqrt(D);
+const vm=(x,W)=>W[0].map((_,j)=>x.reduce((a,xi,i)=>a+xi*W[i][j],0));
+const dotp=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
+const smax=r=>{const m=Math.max(...r),e=r.map(v=>Math.exp(v-m)),s=e.reduce((a,c)=>a+c,0);return e.map(v=>v/s)};
+const argmax=r=>r.reduce((b,v,i)=>v>r[b]?i:b,0);
+function fullPass(ids){const x=ids.map(t=>TINY.emb[t].slice()),q=x.map(r=>vm(r,TINY.w_q)),k=x.map(r=>vm(r,TINY.w_k)),v=x.map(r=>vm(r,TINY.w_v)),T=ids.length;
+  const S=q.map(qi=>k.map(kj=>dotp(qi,kj)/SQ)),SM=S.map((r,i)=>r.map((s,j)=>j<=i?s:-Infinity)),A=SM.map(smax);
+  const AV=A.map(a=>[0,1].map(c=>a.reduce((s,w,j)=>s+w*v[j][c],0))),AVO=AV.map(r=>vm(r,TINY.w_o)),H=x.map((r,i)=>r.map((z,c)=>z+AVO[i][c])),L=H.map(h=>vm(h,TINY.w_u));
+  return {x,q,k,v,S,SM,A,AV,AVO,H,L,dots:T*T}}
+function stepPass(tok,cache,bug){const x=TINY.emb[tok].slice(),q=vm(x,TINY.w_q);cache.k.push(vm(x,TINY.w_k));cache.v.push(vm(x,TINY.w_v));
+  const K=cache.k,V=cache.v;let s=K.map(kj=>dotp(kj,q)/SQ);if(bug==='mask')s=s.map((z,j)=>j===0?z:-Infinity);const a=smax(s);
+  const av=[0,1].map(c=>a.reduce((t,w,j)=>t+w*V[j][c],0)),avo=vm(av,TINY.w_o),h=x.map((z,c)=>z+avo[c]),L=vm(h,TINY.w_u);return {x,q,k:K[K.length-1],v:V[V.length-1],s,a,av,avo,h,L,dots:K.length}}
+const f4=v=>v===-Infinity?'−inf':(Math.abs(v)<5e-5?'0':v.toFixed(4).replace('-','−'));
+const f6=v=>v===-Infinity?'−inf':fx(v).replace(/^-/,'−');
+function matSVG(x,y,label,M,o={}){const cw=o.cw||58,ch=o.ch||24,H=o.hot||new Set();let g='';
+  if(label)g+=`<text x="${x}" y="${y-7}" font-size="11.5" font-weight="600" fill="#333">${esc(label)}</text>`;
+  M.forEach((row,i)=>{if(!row)return;if(o.rl)g+=`<text x="${x-6}" y="${y+i*ch+ch/2+4}" text-anchor="end" font-size="10.5" fill="#666">${esc(o.rl[i])}</text>`;
+    row.forEach((v,j)=>{if(v===null||v===undefined)return;const hot=H.has('all')||H.has('r'+i)||H.has(i+','+j),masked=v===-Infinity||v==='−inf',re=o.re&&o.re.has(i+','+j);
+      const fill=masked?'#eeeeee':(hot?'#ffc9de':(re?'#fff1dc':(o.fill||'#f5f3ff'))),stroke=masked?'#bbb':(hot?'#e91e63':(re?'#f0a040':'#9c8fe0'));
+      let c=`<rect x="${x+j*cw}" y="${y+i*ch}" width="${cw}" height="${ch}" fill="${fill}" stroke="${stroke}" stroke-width="${hot?1.8:1}"/><text x="${x+j*cw+cw/2}" y="${y+i*ch+ch/2+4}" text-anchor="middle" font-family="Menlo,monospace" font-size="${o.fs||10.5}" fill="${masked?'#888':'#222'}">${esc(typeof v==='string'?v:f4(v))}</text>`;
+      g+=hot&&o.mv?moveFrom(o.mv[0],o.mv[1],c):`<g class="${hot?'pop':''}">${c}</g>`})});return g}
+function logitBars(x,y,L,prevL,pick,hot,label){const bw=30,gap=10,base=y+62,sc=50/Math.max(...L.map(Math.abs));let g=`<text x="${x}" y="${y-14}" font-size="11.5" font-weight="600" fill="#333">${esc(label||'logits for the next token')}</text><line x1="${x-4}" x2="${x+6*(bw+gap)}" y1="${base}" y2="${base}" stroke="#999"/>`;
+  L.forEach((v,i)=>{const h=Math.abs(v)*sc,top=v>=0?base-h:base,ph=prevL?Math.abs(prevL[i])*sc:0,ptop=prevL?(prevL[i]>=0?base-ph:base):base;const xx=x+i*(bw+gap),isP=i===pick;
+    g+=growRect(xx,top,bw,h,isP?'#e91e63':(v>=0?'#7e57c2':'#26a69a'),hot?{y:ptop,height:ph}:null,'rx="2"');
+    g+=`<text x="${xx+bw/2}" y="${base+14+(v<0?h:0)}" text-anchor="middle" font-size="10" font-family="Menlo,monospace" fill="#444">${f4(v)}</text><text x="${xx+bw/2}" y="${y+4}" text-anchor="middle" font-size="10.5" fill="${isP?'#e91e63':'#555'}" font-weight="${isP?700:400}">id ${i}</text>`});
+  return g}
+function chips(x,y,ids,hotIdx,prompt){let g='';ids.forEach((t,i)=>{const hot=i===hotIdx,pr=i<prompt;const c=`<rect x="${x+i*46}" y="${y}" width="40" height="26" rx="6" fill="${hot?'#ffc9de':(pr?'#e8eaf6':'#e8f5e9')}" stroke="${hot?'#e91e63':(pr?'#7986cb':'#66bb6a')}"/><text x="${x+i*46+20}" y="${y+17}" text-anchor="middle" font-family="Menlo,monospace" font-size="12" font-weight="700">${t}</text>`;
+  g+=hot?moveFrom(0,-18,c):`<g>${c}</g>`});return g}
+const FULL_CODE=['def forward_full(self, token_ids: list[int]) -> np.ndarray:','    x = self.emb[np.asarray(token_ids)]                      # (T, d)','    q, k, v = x @ self.w_q, x @ self.w_k, x @ self.w_v','    t = len(token_ids)','    self.score_dots += t * t','    scores = q @ k.T / np.sqrt(self.d_model)                 # (T, T)','    scores = np.where(np.tril(np.ones((t, t), dtype=bool)), scores, -np.inf)','    h = x + softmax(scores) @ v @ self.w_o                   # residual','    return h @ self.w_u                                      # (T, V)'];
+const NOC_CODE=['def generate_no_cache(model, prompt_ids, n_new):','    ids = list(prompt_ids)','    for _ in range(n_new):','        logits = model.forward_full(ids)          # O(T^2) attention, every step','        ids.append(int(np.argmax(logits[-1])))','    return ids'];
+const STEP_CODE=['def forward_step(self, token_id, cache):','    x = self.emb[token_id]                                   # (d,)','    q = x @ self.w_q','    cache["k"].append(x @ self.w_k)','    cache["v"].append(x @ self.w_v)','    k = np.stack(cache["k"])                                 # (T_past+1, d)','    v = np.stack(cache["v"])','    self.score_dots += k.shape[0]','    scores = k @ q / np.sqrt(self.d_model)                   # (T_past+1,)','    h = x + softmax(scores) @ v @ self.w_o','    return h @ self.w_u                                      # (V,)'];
+const GEN_CODE=['def generate_with_cache(model, prompt_ids, n_new):','    ids = list(prompt_ids)','    cache = {"k": [], "v": []}','    logits = None','    for tok in prompt_ids:                        # prefill (token by token here)','        logits = model.forward_step(tok, cache)','    for _ in range(n_new):                        # decode: O(T) per step','        nxt = int(np.argmax(logits))','        ids.append(nxt)','        logits = model.forward_step(nxt, cache)','    return ids'];
+const mulLine=(xv,W,c)=>`${f6(xv[0])} × ${f6(W[0][c])} + ${f6(xv[1])} × ${f6(W[1][c])} = ${f6(xv[0]*W[0][c]+xv[1]*W[1][c])}`;
+
+/* ================= W1: one full forward pass ================= */
+(function(){
+  const ids=[1,4],F=fullPass(ids);const b=builder(),S=b.S;S.x=[null,null];S.q=null;S.k=null;S.v=null;S.s=[[null,null],[null,null]];S.mask=false;S.A=[null,null];S.AV=null;S.H=null;S.L=null;S.pick=null;S.dots=0;
+  const RL=['id 1','id 4'];
+  const svg=(st,hot)=>prev=>{let g=matSVG(40,40,'embedding matrix (6 × 2)',TINY.emb,{rl:['token 0','token 1','token 2','token 3','token 4','token 5'],ch:22,hot:new Set(hot.has('e1')?['r1']:hot.has('e4')?['r4']:[]),fill:'#fafafa'});
+    if(st.x[0]||st.x[1])g+=matSVG(230,40,'x = embeddings of [1, 4]',st.x,{rl:RL,hot:new Set(hot.has('x0')?['r0']:hot.has('x1')?['r1']:[]),mv:hot.has('x0')?[40-230,22-0]:hot.has('x1')?[40-230,88-24]:null});
+    if(st.q)g+=matSVG(230,140,'q = x · Wq',st.q,{rl:RL,hot:new Set(hot.has('q')?['all']:[]),mv:[0,-100]});
+    if(st.k)g+=matSVG(360,140,'k = x · Wk',st.k,{hot:new Set(hot.has('k')?['all']:[]),mv:[130,-100]});
+    if(st.v)g+=matSVG(490,140,'v = x · Wv',st.v,{hot:new Set(hot.has('v')?['all']:[]),mv:[260,-100]});
+    if(st.s[0][0]!==null){const SS=st.s.map((r,i)=>r.map((z,j)=>st.mask&&j>i?-Infinity:z));g+=matSVG(230,232,'scores = q · kᵀ ÷ √2',SS,{rl:['row 0','row 1'],hot:new Set([...hot].filter(h=>/^\d,\d$/.test(h)).concat(hot.has('mask')?['0,1']:[]))});
+      g+=`<text x="230" y="296" font-size="10" fill="#777">columns: key 0, key 1</text>`}
+    if(st.A[0]||st.A[1])g+=matSVG(360,232,'softmax weights',st.A,{hot:new Set(hot.has('A0')?['r0']:hot.has('A1')?['r1']:[])});
+    if(st.AV)g+=matSVG(490,232,'weights · v',st.AV,{hot:new Set(hot.has('AV')?['all']:[]),mv:[-130,0]});
+    if(st.H)g+=matSVG(40,232,'h = x + (weights · v) · Wo',st.H,{rl:RL,hot:new Set(hot.has('H')?['all']:[]),cw:56});
+    if(st.L)g+=logitBars(230,330,st.L,prev&&prev.L?prev.L:st.L.map(()=>0),st.pick,hot.has('L'),'logits = h · Wu, last row (position of token 4)');
+    if(st.dots)g+=`<text x="40" y="330" font-size="12" fill="${hot.has('dots')?'#e91e63':'#333'}" font-weight="700">score_dots = ${st.dots}</text>`;
+    return g};
+  const C=(hl,lines,hi)=>codeBlock('Reference solution: TinyDecoder.forward_full',FULL_CODE,hl)+arith(lines,hi);
+  b.snap(`The prompt is the token ids [1, 4]. The model will run its full forward pass over both tokens. The table on the left is the embedding matrix: one row of 2 numbers for each of the 6 tokens.`,[],C(0,['token_ids = [1, 4]','vocabulary 6 tokens, d_model = 2 (example values, seed 0)']));
+  S.x[0]=F.x[0];b.snap(`Look up token 1's row of the embedding matrix. That row, [${F.x[0].map(f6).join(', ')}], moves into x as position 0.`,['e1','x0'],C(1,[`emb[1] = [${F.x[0].map(f6).join(', ')}]`],[0]));
+  S.x[1]=F.x[1];b.snap(`Look up token 4's row: [${F.x[1].map(f6).join(', ')}]. It becomes position 1. x is now a 2 × 2 matrix, one row per token.`,['e4','x1'],C(1,[`emb[1] = [${F.x[0].map(f6).join(', ')}]`,`emb[4] = [${F.x[1].map(f6).join(', ')}]`],[1]));
+  S.q=F.q;b.snap(`Multiply x by Wq to get a query for each token. Each number is a row of x times a column of Wq, added up.`,['q'],C(2,[`Wq = [[${TINY.w_q[0].map(f6).join(', ')}], [${TINY.w_q[1].map(f6).join(', ')}]]`,`q[0][0] = ${mulLine(F.x[0],TINY.w_q,0)}`,`q[0][1] = ${mulLine(F.x[0],TINY.w_q,1)}`,`q[1][0] = ${mulLine(F.x[1],TINY.w_q,0)}`,`q[1][1] = ${mulLine(F.x[1],TINY.w_q,1)}`],[1,2,3,4]));
+  S.k=F.k;b.snap(`Multiply x by Wk to get a key for each token, the same way.`,['k'],C(2,[`Wk = [[${TINY.w_k[0].map(f6).join(', ')}], [${TINY.w_k[1].map(f6).join(', ')}]]`,`k[0] = [${F.k[0].map(f6).join(', ')}]`,`k[1] = [${F.k[1].map(f6).join(', ')}]`,`k[1][1] = ${mulLine(F.x[1],TINY.w_k,1)}`],[1,2]));
+  S.v=F.v;b.snap(`Multiply x by Wv to get a value for each token.`,['v'],C(2,[`Wv = [[${TINY.w_v[0].map(f6).join(', ')}], [${TINY.w_v[1].map(f6).join(', ')}]]`,`v[0] = [${F.v[0].map(f6).join(', ')}]`,`v[1] = [${F.v[1].map(f6).join(', ')}]`],[1,2]));
+  S.dots=4;b.snap(`The model counts the score dot products it is about to compute: t × t = 2 × 2 = <b>4</b>. The masked cell is counted too, because the full pass computes it before masking it.`,['dots'],C(4,['t = 2','score_dots += 2 × 2 = 4'],[1]));
+  const cells=[[0,0],[0,1],[1,0],[1,1]];
+  cells.forEach(([i,j],n)=>{S.s[i][j]=F.S[i][j];
+    b.snap(`Score row ${i}, column ${j}: the query at position ${i} (token ${ids[i]}) dotted with the key at position ${j} (token ${ids[j]}), divided by √2 = 1.414214. The result is <b>${f6(F.S[i][j])}</b>.`,[i+','+j],
+      C(5,cells.slice(0,n+1).map(([a,c])=>`s[${a}][${c}] = (${f6(F.q[a][0])} × ${f6(F.k[c][0])} + ${f6(F.q[a][1])} × ${f6(F.k[c][1])}) ÷ 1.414214 = ${f6(F.S[a][c])}`),[n]))});
+  S.mask=true;b.snap(`Apply the causal mask. Row 0 is token 1, and it may not look at column 1, token 4, which comes later. That cell becomes <b>−inf</b>.`,['mask'],C(6,['tril keeps cells with column ≤ row','s[0][1]: column 1 > row 0 → −inf','s[1][0], s[1][1]: allowed'],[1]));
+  S.A[0]=F.A[0];b.snap(`Softmax row 0: exp(−inf) = 0, so token 1 puts all its weight on itself: <b>[1, 0]</b>.`,['A0'],C(7,[`row 0: [${f6(F.S[0][0])}, −inf] → exp → [1, 0] → ÷ 1 → [1, 0]`],[0]));
+  const m1=Math.max(F.S[1][0],F.S[1][1]),e1=[Math.exp(F.S[1][0]-m1),Math.exp(F.S[1][1]-m1)];
+  S.A[1]=F.A[1];b.snap(`Softmax row 1: token 4 can see both tokens. The weights are <b>${f6(F.A[1][0])}</b> on token 1 and <b>${f6(F.A[1][1])}</b> on itself, adding up to 1.`,['A1'],C(7,[`row 1: [${f6(F.S[1][0])}, ${f6(F.S[1][1])}], max = ${f6(m1)}`,`exp(x − max) = [${e1.map(f6).join(', ')}], sum = ${f6(e1[0]+e1[1])}`,`weights = [${F.A[1].map(f6).join(', ')}]`],[2]));
+  S.AV=F.AV;b.snap(`Each row of weights mixes the value vectors: weight × value, added up. Token 4's mix is ${f6(F.A[1][0])} × v[0] + ${f6(F.A[1][1])} × v[1].`,['AV'],C(7,[`row 0 = 1 × v[0] = [${F.AV[0].map(f6).join(', ')}]`,`row 1 = ${f6(F.A[1][0])} × ${f6(F.v[0][0])} + ${f6(F.A[1][1])} × ${f6(F.v[1][0])} = ${f6(F.AV[1][0])}`,`        ${f6(F.A[1][0])} × ${f6(F.v[0][1])} + ${f6(F.A[1][1])} × ${f6(F.v[1][1])} = ${f6(F.AV[1][1])}`],[1,2]));
+  S.H=F.H;b.snap(`Multiply the mix by Wo and add it back onto x. This is the residual connection, and the result is h.`,['H'],C(7,[`(weights · v) · Wo = [[${F.AVO[0].map(f6).join(', ')}], [${F.AVO[1].map(f6).join(', ')}]]`,`h[0] = [${F.x[0].map(f6).join(', ')}] + [${F.AVO[0].map(f6).join(', ')}] = [${F.H[0].map(f6).join(', ')}]`,`h[1] = [${F.x[1].map(f6).join(', ')}] + [${F.AVO[1].map(f6).join(', ')}] = [${F.H[1].map(f6).join(', ')}]`],[1,2]));
+  S.L=F.L[1];b.snap(`Multiply h by the unembedding to get one logit per vocabulary token. Only the last row matters for the next token, so the bars show row 1.`,['L'],C(8,[`logits[-1] = h[1] · Wu = [${F.L[1].map(f6).join(', ')}]`],[0]));
+  S.pick=argmax(F.L[1]);b.snap(`Greedy decoding takes the largest logit: ${f6(F.L[1][2])} at id <b>2</b>. The next token is 2, and the full pass is done.`,['L'],codeBlock('Reference solution: generate_no_cache',NOC_CODE,4)+arith([`argmax([${F.L[1].map(f6).join(', ')}]) = 2`],[0]));
+  makeWidget('w-full','One full forward pass on the prompt [1, 4]',620,470,b.out.map(s=>({st:s.S,svg:svg(s.S,s.hot),caption:s.caption,panel:s.panel})));
+})();
+
+/* ================= W2: decoding without a cache ================= */
+(function(){
+  const prompt=[1,4];let ids=prompt.slice();const steps=[];for(let n=0;n<3;n++){const F=fullPass(ids);const nx=argmax(F.L[F.L.length-1]);steps.push({ids:ids.slice(),F,nx});ids=ids.concat([nx])}
+  const b=builder(),S=b.S;S.ids=prompt.slice();S.T=0;S.grid=null;S.per=[];S.total=0;S.L=null;S.pick=null;S.newTok=-1;
+  const svg=(st,hot)=>prev=>{let g=`<text x="40" y="20" font-size="11.5" font-weight="600" fill="#333">ids so far (blue = prompt, green = generated)</text>`+chips(40,28,st.ids,hot.has('chip')?st.ids.length-1:-1,2);
+    if(st.grid){const T=st.T,re=new Set();if(st.prevT)for(let i=0;i<st.prevT;i++)for(let j=0;j<st.prevT;j++)re.add(i+','+j);
+      const newC=new Set();for(let i=0;i<T;i++)for(let j=0;j<T;j++)if(!re.has(i+','+j))newC.add(i+','+j);
+      g+=matSVG(110,96,`scores this step: ${T} × ${T} = ${T*T} dot products`,st.grid,{cw:62,ch:30,rl:st.ids.slice(0,T).map((t,i)=>`row ${i} (id ${t})`),hot:hot.has('grid')?newC:new Set(),re:hot.has('grid')?re:new Set(),fs:11});
+      if(st.prevT&&hot.has('grid'))g+=`<rect x="110" y="232" width="12" height="12" fill="#fff1dc" stroke="#f0a040"/><text x="128" y="242" font-size="10.5" fill="#555">orange: already computed in an earlier step, computed again</text>`}
+    const bx=430;g+=`<text x="${bx}" y="96" font-size="11.5" font-weight="600" fill="#333">score dot products per step</text>`;
+    st.per.forEach((n,i)=>{const w=n*7,pw=prev&&prev.per[i]!==undefined?w:0;g+=growRect(bx,108+i*30,w,20,hot.has('per'+i)?'#e91e63':'#7e57c2',prev?{width:pw}:null,'rx="3"')+`<text x="${bx+w+6}" y="${123+i*30}" font-size="11.5" font-family="Menlo,monospace">step ${i+1}: ${n}</text>`});
+    g+=`<text x="${bx}" y="214" font-size="12.5" font-weight="700" fill="${hot.has('tot')?'#e91e63':'#333'}">total so far: ${st.total}</text>`;
+    if(st.L)g+=logitBars(110,290,st.L,prev&&prev.L?prev.L:st.L.map(()=>0),st.pick,hot.has('L'),'last row of logits: the only row used');
+    return g};
+  const C=(hl,lines,hi)=>codeBlock('Reference solution: generate_no_cache',NOC_CODE,hl)+arith(lines,hi);
+  b.snap(`Start with the prompt [1, 4]. Without a cache, each step calls <code>forward_full</code> on all the ids so far.`,[],C(1,['ids = [1, 4]','n_new = 3']));
+  steps.forEach((st,n)=>{const T=st.ids.length,F=st.F;
+    S.prevT=n?steps[n-1].ids.length:0;S.T=T;S.grid=F.SM.map(r=>r.map(z=>z===-Infinity?'−inf':z));S.per.push(T*T);S.total+=T*T;S.L=null;S.pick=null;
+    b.snap(`Step ${n+1}: run the full pass over all ${T} tokens. The grid has ${T} × ${T} = <b>${T*T}</b> scores${n?`, and the ${S.prevT*S.prevT} orange ones are exactly the same numbers as in the step before`:''}.`,['grid','per'+n,'tot'],
+      C(3,[`T = ${T}`,`score_dots += ${T} × ${T} = ${T*T}`,`running total = ${S.per.join(' + ')} = ${S.total}`,...(n?[`row 0 is still [${f6(F.SM[0][0])}, −inf, …]: nothing about it changed`]:[])],[1,2]));
+    S.L=F.L[T-1];
+    b.snap(`Take the last row of logits, for the newest position. All the other rows were computed and then thrown away.`,['L'],C(4,[`logits[-1] = [${S.L.map(f6).join(', ')}]`,`rows thrown away this step: ${T-1}`],[0]));
+    S.pick=st.nx;S.ids=st.ids.concat([st.nx]);
+    b.snap(`The largest logit is ${f6(S.L[st.nx])} at id <b>${st.nx}</b>, so token ${st.nx} is appended. The ids are now [${S.ids.join(', ')}].`,['L','chip'],C(4,[`argmax = ${st.nx}`,`ids = [${S.ids.join(', ')}]`],[0,1]))});
+  S.grid=null;S.L=null;
+  b.snap(`Done: [${S.ids.join(', ')}], with 4 + 9 + 16 = <b>29</b> score dot products. In the file's test, with a 3-token prompt and 20 new tokens, the same loop costs 3² + 4² + … + 22² = 3,790.`,['tot'],C(5,['total = 4 + 9 + 16 = 29','file test: Σ t² for t = 3 … 22 = 3,790'],[0,1]));
+  makeWidget('w-nocache','Greedy decoding without a cache: [1, 4] plus 3 new tokens',640,430,b.out.map(s=>({st:s.S,svg:svg(s.S,s.hot),caption:s.caption,panel:s.panel})));
+})();
+
+/* ================= W3: decoding with a cache ================= */
+(function(){
+  const cache={k:[],v:[]},seq=[];const run=t=>{const r=stepPass(t,cache);seq.push(r);return r};
+  const b=builder(),S=b.S;S.ids=[1,4];S.K=[];S.V=[];S.s=[];S.a=[];S.cur=null;S.L=null;S.pick=null;S.dots=0;S.phase='prefill';
+  const RY=96,CH=30,KX=236,VX=366,SX=500,WX=572;
+  const svg=(st,hot)=>prev=>{let g=`<text x="40" y="20" font-size="11.5" font-weight="600" fill="#333">ids so far (blue = prompt, green = generated)</text>`+chips(40,28,st.ids,hot.has('chip')?st.ids.length-1:-1,2);
+    if(st.cur){g+=`<text x="40" y="${RY-8}" font-size="11.5" font-weight="600" fill="#333">new token: id ${st.cur.tok}</text>`;
+      g+=matSVG(40,RY+24,'x',[st.cur.x],{hot:new Set(hot.has('cx')?['all']:[]),cw:58});g+=matSVG(40,RY+80,'q = x · Wq',[st.cur.q],{hot:new Set(hot.has('cq')?['all']:[]),cw:58,mv:[0,-56]})}
+    g+=`<text x="${KX}" y="${RY-8}" font-size="11.5" font-weight="600" fill="#333">K cache</text><text x="${VX}" y="${RY-8}" font-size="11.5" font-weight="600" fill="#333">V cache</text>`;
+    const n=st.K.length;for(let i=0;i<5;i++){if(i>=n)g+=`<rect x="${KX}" y="${RY+i*CH}" width="116" height="${CH}" fill="none" stroke="#ddd" stroke-dasharray="3 3"/><rect x="${VX}" y="${RY+i*CH}" width="116" height="${CH}" fill="none" stroke="#ddd" stroke-dasharray="3 3"/>`}
+    const newRow=hot.has('kv')?n-1:-1;
+    g+=matSVG(KX,RY,'',st.K,{ch:CH,rl:st.ids.slice(0,n).map((t,i)=>`pos ${i} (id ${t})`),hot:new Set(newRow>=0?['r'+newRow]:[]),mv:newRow>=0?[40-KX,RY+80-(RY+newRow*CH)]:null});
+    g+=matSVG(VX,RY,'',st.V,{ch:CH,hot:new Set(newRow>=0?['r'+newRow]:[]),mv:newRow>=0?[40-VX,RY+80-(RY+newRow*CH)]:null});
+    if(st.s.length){g+=`<text x="${SX}" y="${RY-8}" font-size="11.5" font-weight="600" fill="#333">score</text><text x="${WX}" y="${RY-8}" font-size="11.5" font-weight="600" fill="#333">weight</text>`;
+      st.s.forEach((v,i)=>{g+=matSVG(SX,RY+i*CH,'',[[v]],{ch:CH,cw:64,hot:new Set(hot.has('s')?['all']:[])})});
+      st.a.forEach((w,i)=>{const pw=prev&&prev.a&&prev.a[i]!==undefined&&!hot.has('a')?w*40:0;g+=growRect(WX,RY+i*CH+8,w*40,14,hot.has('a')?'#e91e63':'#7e57c2',prev?{width:pw}:null,'rx="3"')+`<text x="${WX+w*40+4}" y="${RY+i*CH+19}" font-size="10.5" font-family="Menlo,monospace">${f4(w)}</text>`})}
+    g+=`<text x="40" y="270" font-size="12" font-weight="700" fill="${hot.has('dots')?'#e91e63':'#333'}">score_dots = ${st.dots}</text><text x="40" y="288" font-size="11" fill="#666">phase: ${st.phase}</text>`;
+    if(st.L)g+=logitBars(210,300,st.L,prev&&prev.L?prev.L:st.L.map(()=>0),st.pick,hot.has('L'),st.unused?'logits (computed, never used)':'logits for the next token');
+    return g};
+  const CS=(hl,lines,hi)=>codeBlock('Reference solution: TinyDecoder.forward_step',STEP_CODE,hl)+arith(lines,hi);
+  const CG=(hl,lines,hi)=>codeBlock('Reference solution: generate_with_cache',GEN_CODE,hl)+arith(lines,hi);
+  b.snap(`Start with an empty cache: no keys and no values. The prompt is [1, 4].`,[],CG(2,['cache = {"k": [], "v": []}']));
+  function stepSlides(tok,isLast){const r=run(tok);const n=cache.k.length;
+    S.cur={tok,x:r.x,q:r.q};S.s=[];S.a=[];S.L=null;S.pick=null;S.unused=false;
+    b.snap(`Feed token ${tok} to <code>forward_step</code>. Look up its embedding x and compute its query q = x · Wq.`,['cx','cq'],CS([1,2],[`x = emb[${tok}] = [${r.x.map(f6).join(', ')}]`,`q = [${r.q.map(f6).join(', ')}]`],[0,1]));
+    S.K=cache.k.slice(0,n).map(z=>z.slice());S.V=cache.v.slice(0,n).map(z=>z.slice());
+    b.snap(`Compute this token's key and value and append them to the cache. The cache now has <b>${n}</b> row${n>1?'s':''}. The ${n-1>0?n-1+' older row'+(n-1>1?'s':''):'cache'} ${n-1>0?'stay exactly as they were':'was empty before'}.`,['kv'],CS([3,4],[`k = x · Wk = [${r.k.map(f6).join(', ')}]`,`v = x · Wv = [${r.v.map(f6).join(', ')}]`,`len(cache["k"]) = ${n}`],[0,1,2]));
+    S.dots+=n;S.s=r.s.slice();S.a=r.a.slice();
+    b.snap(`Score the one query against all ${n} cached keys, including its own, and softmax them. That is only <b>${n}</b> dot product${n>1?'s':''}. No mask is needed, because the cache holds only the past.`,['s','a','dots'],
+      CS([7,8],[...r.s.map((s,j)=>`key ${j}: (${f6(r.q[0])} × ${f6(cache.k[j][0])} + ${f6(r.q[1])} × ${f6(cache.k[j][1])}) ÷ 1.414214 = ${f6(s)}`),`weights = [${r.a.map(f6).join(', ')}]`,`score_dots = ${S.dots}`],[r.s.length,r.s.length+1]));
+    S.L=r.L;S.unused=!!isLast;
+    b.snap(isLast?`Mix the values, apply Wo, add x and unembed. These logits are never used, because the loop has already produced all 3 new tokens. This last call is why the file's total is 1 + 2 + … + 23.`:`Mix the values with the weights, apply Wo, add x and unembed. These logits equal the last row of the full pass on the same ids.`,['L'],
+      CS([9,10],[`weights · v = [${r.av.map(f6).join(', ')}]`,`h = x + (weights · v) · Wo = [${r.h.map(f6).join(', ')}]`,`logits = [${r.L.map(f6).join(', ')}]`],[2]));return r}
+  let r=stepSlides(1);r=stepSlides(4);S.phase='decode';
+  for(let n=0;n<3;n++){const nx=argmax(r.L);S.pick=nx;S.ids=S.ids.concat([nx]);
+    b.snap(`Decode: the largest logit is at id <b>${nx}</b>, the same token the no-cache loop chose at step ${n+1}. Append it.`,['L','chip'],CG([7,8],[`argmax = ${nx}`,`ids = [${S.ids.join(', ')}]`],[0,1]));
+    r=stepSlides(nx,n===2)}
+  S.cur=null;S.L=null;S.s=[];S.a=[];
+  b.snap(`Done: [${S.ids.join(', ')}], the same tokens as without a cache, with 1 + 2 + 3 + 4 + 5 = <b>15</b> dot products instead of 29. In the file's test it is 276 instead of 3,790.`,['dots'],CG(10,['cache: 1 + 2 + 3 + 4 + 5 = 15','no cache: 4 + 9 + 16 = 29','file test: 276 against 3,790'],[0,2]));
+  makeWidget('w-cache','Greedy decoding with a KV cache: [1, 4] plus 3 new tokens',650,440,b.out.map(s=>({st:s.S,svg:svg(s.S,s.hot),caption:s.caption,panel:s.panel})));
+})();
+
+</script>
+<script>
+/* ================= shared interactive helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+function markDone(el){const a=el.closest&&el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}}
+document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,.bugcode div'))markDone(e.target)});
+document.addEventListener('input',e=>markDone(e.target));
+$$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+function tabs(root){const bs=$$('.tabbar button',root),ps=$$('.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})}
+function toggle(root,cb){const bs=$$('button',root);bs.forEach(b=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));b.classList.add('on');cb(b.dataset.v)});return ()=>$('button.on',root).dataset.v}
+function num(el){const v=parseFloat(String(el.value).replace('−','-'));return isNaN(v)?0:v}
+function vec(el,vals,cls){el.innerHTML=vals.map((v,i)=>{const t=typeof v==='string'?v:fx(v);const bad=typeof v==='number'&&!isFinite(v)||/inf|nan/.test(t);return `<span class="${bad?'bad':(cls&&cls[i]||'')}">${esc(t)}</span>`}).join('')}
+function hbars(el,rows,range,signed){el.innerHTML=rows.map(([nm,v])=>{const ok=isFinite(v);let bar='';
+  if(ok){if(signed){const f=Math.max(-1,Math.min(1,v/range))*50;bar=`<b></b><i class="${f<0?'neg':''}" style="left:${f<0?50+f:50}%;width:${Math.abs(f)}%"></i>`}else{bar=`<i style="left:0;width:${Math.max(0,Math.min(1,v/range))*100}%"></i>`}}
+  return `<div class="hbar"><span class="nm">${esc(nm)}</span><span class="track">${bar}</span><span class="v">${ok?fx(v):(Number.isNaN(v)?'nan':'inf')}</span></div>`}).join('')}
+
+/* ================= Pyodide test runner ================= */
+let PY=null,PYP=null;
+function loadPy(out){if(PYP)return PYP;
+  PYP=(async()=>{out.textContent='Loading Python and numpy in your browser… (first run only, a few seconds)';
+    await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+    const p=await loadPyodide();await p.loadPackage('numpy');p.runPython($('#py-harness').textContent);PY=p;return p})();
+  PYP.catch(()=>{PYP=null});return PYP}
+async function runTests(code,out,btn){if(btn)btn.disabled=true;
+  try{const p=await loadPy(out);out.textContent='Running the tests…';p.globals.set('_src',code);
+    const r=await p.runPythonAsync(`
+import json
+try:
+    _ns = {}
+    exec(_src, _ns)
+    _res = _run_tests(_ns)
+except Exception as _e:
+    _res = json.dumps([{"name": "your code could not run", "ok": False, "expect": "the code runs without errors", "why": f"{type(_e).__name__}: {_e}"}])
+_res`);
+    const res=JSON.parse(r);const ok=res.filter(t=>t.ok).length;
+    out.innerHTML=`<div class="sum">${ok===res.length?'✅':'❌'} ${ok} of ${res.length} tests passed.</div>`+[...res.filter(t=>!t.ok),...res.filter(t=>t.ok)].map(t=>`<div class="t ${t.ok?'ok':'no'}${t.extra?' extra':''}">${t.ok?'✅ Passed':'❌ Failed'}: ${esc(t.name)}${t.extra?' (added by this page)':''}<span class="w">${t.ok?'Checked that ':'Expected: '}${esc(t.expect)}.${t.ok?'':' '+esc(t.why)}</span></div>`).join('');
+    out.dataset.result=JSON.stringify(res);return res}
+  catch(err){out.textContent=String(err.message||err)}finally{if(btn)btn.disabled=false}}
+
+/* ================= quiz ================= */
+function quiz(Q){let right=0,done=0;const root=$('#mcq');
+ Q.forEach(([q,opts,ans,why],qi)=>{const d=document.createElement('div');d.className='mcq';d.innerHTML=`<div class="q">${qi+1}. ${q}</div>`+opts.map(o=>`<button class="opt">${o}</button>`).join('')+`<div class="fb"></div>`;
+  $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');done++;if(i===ans)right++;b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');
+   d.querySelector('.fb').innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;$('#mcq-score').textContent=`(${right} of ${done} right)`});root.appendChild(d)})}
+
+/* ================= your turn + spot the bug ================= */
+function yourTurn(STARTER,REF,EXPL){const ta=$('#yt-code');ta.value=STARTER;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  $('#yt-reset').onclick=()=>{ta.value=STARTER};$('#yt-ref').onclick=()=>{ta.value=REF};
+  $('#yt-run').onclick=()=>runTests(ta.value,$('#yt-out'),$('#yt-run'));
+  $$('.hbtn').forEach(b=>b.onclick=()=>$('#hint'+b.dataset.h).classList.add('on'));
+  $('#sol-tab').innerHTML='<tr><th>Code</th><th>What it does</th></tr>'+EXPL.map(([c,t])=>`<tr><td>${esc(c)}</td><td>${t}</td></tr>`).join('');
+  $('#yt-sol').onclick=()=>{$('#sol').style.display='block';$('#sol').classList.add('fade-in')}}
+function bugGame(REF,BUGS){let cur=0,score=0;const found=new Set();const bar=$('#bug-tabs');
+  BUGS.forEach((bg,i)=>{const b=document.createElement('button');b.textContent=bg.title;b.onclick=()=>show(i);bar.appendChild(b)});
+  function src(i){const bg=BUGS[i];if(!REF.includes(bg.a))throw new Error('bug '+i+' does not apply');return REF.replace(bg.a,bg.b)}
+  function show(i){cur=i;$$('button',bar).forEach((b,j)=>b.classList.toggle('on',j===i));const bg=BUGS[i];
+    const all=src(i).split('\n');const s=all.findIndex(l=>l.trim().startsWith('def '+bg.fn+'('));const ind=all[s].search(/\S/);let e=all.findIndex((l,j)=>j>s&&/^\s*(def |class |if __name__)/.test(l)&&l.search(/\S/)<=ind);if(e<0)e=all.length;
+    const lines=all.slice(s,e);while(lines.length&&!lines[lines.length-1].trim())lines.pop();const aL=new Set(bg.a.split('\n'));const bugLines=new Set(bg.b.split('\n').filter(l=>!aL.has(l)));
+    $('#bug-desc').innerHTML=bg.desc;$('#bug-code').innerHTML=lines.map(l=>`<div>${esc(l)||' '}</div>`).join('');
+    $('#bug-say').className='say';$('#bug-say').textContent='Click the line you think is wrong.';
+    $('#bug-out').textContent='The test results will appear here.';
+    $$('#bug-code div').forEach((d,j)=>d.onclick=()=>{$$('#bug-code div').forEach(x=>x.classList.remove('right','wrong'));
+      if(bugLines.has(lines[j])){d.classList.add('right');$('#bug-say').className='say';$('#bug-say').innerHTML='✅ Yes, this is the bug. '+bg.why+` <b>The test that catches it:</b> ${bg.caught}.`;if(!found.has(cur)){found.add(cur);score++}}
+      else{d.classList.add('wrong');$('#bug-say').className='say bad';$('#bug-say').innerHTML='❌ This line is the same as in the reference solution. Look for the line that differs.'}
+      $('#bug-score').textContent=`(${score} of ${BUGS.length} found)`})}
+  $('#bug-run').onclick=()=>runTests(src(cur),$('#bug-out'),$('#bug-run'));
+  show(0);return {src}}
+
+tabs($('#fu-tabs'));
+/* ---------- 3.1 embedding lookup ---------- */
+(function(){const bar=$('#ce-btns');let cur=1;for(let t=0;t<6;t++){const b=document.createElement('button');b.textContent='token '+t;b.onclick=()=>{cur=t;up()};bar.appendChild(b)}
+ function up(){$$('button',bar).forEach((b,i)=>b.classList.toggle('on',i===cur));
+  $('#ce-table').innerHTML='<table class="plain" style="width:auto"><tr><th>token id</th><th>number 1</th><th>number 2</th></tr>'+TINY.emb.map((r,i)=>`<tr class="${i===cur?'hot':''}"><td>${i}</td><td>${f6(r[0])}</td><td>${f6(r[1])}</td></tr>`).join('')+'</table>';
+  $('#ce-say').innerHTML=`Token ${cur} becomes the vector [${TINY.emb[cur].map(f6).join(', ')}]. The lookup is <code>emb[${cur}]</code>: row ${cur} of the embedding matrix. These numbers were drawn at random by the model's seed, as in the file.`}
+ up()})();
+/* ---------- 3.2 one score ---------- */
+(function(){const ids=['cd-q0','cd-q1','cd-k0','cd-k1'].map(i=>$('#'+i));function up(){const [q0,q1,k0,k1]=ids.map(num);const p0=q0*k0,p1=q1*k1,d=p0+p1,s=d/SQ;
+  $('#cd-math').innerHTML=`q · k = ${f6(q0)} × ${f6(k0)} + ${f6(q1)} × ${f6(k1)}<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;= ${f6(p0)} + ${f6(p1)} = ${f6(d)}<br>score = ${f6(d)} ÷ √2 = ${f6(d)} ÷ 1.414214 = ${f6(s)}`;
+  $('#cd-say').innerHTML=`The starting numbers are token 4's query and token 1's key in the tiny model, so this score, ${f6(s)}, is the one in row 1, column 0 of the grid in section 5.1. A bigger score means the query and key point in a more similar direction.`}
+ ids.forEach(i=>i.oninput=up);up()})();
+/* ---------- 3.3 causal mask ---------- */
+(function(){const sl=$('#cm-t');let sel=null;function up(){const T=+sl.value;$('#cm-tv').textContent=T;
+  let h=`<div style="display:grid;grid-template-columns:110px repeat(${T},46px);gap:3px;font-size:12px;margin:8px 0"><div></div>`;for(let j=0;j<T;j++)h+=`<div style="text-align:center;color:#666">key ${j}</div>`;
+  for(let i=0;i<T;i++){h+=`<div style="color:#666;text-align:right;padding-right:6px">query ${i}</div>`;for(let j=0;j<T;j++){const ok=j<=i,on=sel&&sel[0]===i&&sel[1]===j;h+=`<div data-i="${i}" data-j="${j}" style="height:30px;border-radius:4px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-family:Menlo,monospace;background:${on?'#ffc9de':(ok?'#ede7f6':'#eeeeee')};border:1px solid ${on?'#e91e63':(ok?'#9c8fe0':'#ccc')};color:${ok?'#222':'#888'}">${ok?'✓':'−inf'}</div>`}}
+  $('#cm-grid').innerHTML=h+'</div>';$$('#cm-grid [data-i]').forEach(c=>c.onclick=()=>{sel=[+c.dataset.i,+c.dataset.j];up()});
+  const allowed=T*(T+1)/2;let msg=`With T = ${T}, the full pass computes all ${T} × ${T} = ${T*T} scores, and the mask throws away ${T*T-allowed} of them, keeping ${allowed}.`;
+  if(sel&&sel[0]<T&&sel[1]<T){const [i,j]=sel;msg=(j<=i?`Query ${i} may use key ${j}, because position ${j} is not after position ${i}. `:`Query ${i} may not use key ${j}: position ${j} comes after position ${i}, so the score becomes −inf and its weight becomes 0. `)+msg}
+  $('#cm-say').innerHTML=msg+` A cached step only ever computes the bottom row: query ${T-1} against keys 0 to ${T-1}, which are ${T} scores, all allowed.`}
+ sl.oninput=up;up()})();
+/* ---------- playground 1: run both ---------- */
+(function(){let bug='ok';toggle($('#pr-bug'),v=>{bug=v;up()});
+ function up(){const n=+$('#pr-n').value;$('#pr-nv').textContent=n;const raw=$('#pr-in').value.split(',').map(t=>parseInt(t.trim(),10)).filter(v=>!isNaN(v));const say=$('#pr-say');
+  if(!raw.length||raw.some(v=>v<0||v>5)){say.className='say bad';say.textContent='Use token ids from 0 to 5, separated by commas, for example 1, 4.';return}
+  let a=raw.slice(),da=0;const La=[];for(let i=0;i<n;i++){const F=fullPass(a);da+=F.dots;const L=F.L[a.length-1];La.push(L);a.push(argmax(L))}
+  const cache={k:[],v:[]};let bq=raw.slice(),db=0,L=null;const Lb=[];for(const t of raw){const r=stepPass(t,cache,bug);db+=r.dots;L=r.L}
+  for(let i=0;i<n;i++){Lb.push(L);const nx=argmax(L);bq.push(nx);const r=stepPass(nx,cache,bug);db+=r.dots;L=r.L}
+  let md=0;La.forEach((l,i)=>l.forEach((v,j)=>{md=Math.max(md,Math.abs(v-Lb[i][j]))}));const same=a.every((t,i)=>t===bq[i]);
+  vec($('#pr-a'),a.map(String),a.map((t,i)=>i<raw.length?'':'good'));vec($('#pr-b'),bq.map(String),bq.map((t,i)=>i<raw.length?'':(t===a[i]?'good':'bad')));
+  $$('#pr-b span').forEach((s,i)=>{if(bq[i]!==a[i])s.className='bad'});
+  $('#pr-da').textContent=da;$('#pr-db').textContent=db;const mds=md===0?'0':(md<1e-3?md.toExponential(2):fx(md));$('#pr-md').textContent=mds;$('#pr-eq').textContent=same?'yes':'no';$('#pr-eq').parentNode.className='stat'+(same?'':' warn');
+  if(bug==='mask'){say.className='say bad';say.innerHTML=`With a mask added to the cached path, the single query may only see key 0, so valid past positions are thrown away. The logits differ by up to ${mds}${same?', although the tokens happen to agree for this prompt. Try more tokens or another prompt.':`, and the tokens split apart at position ${a.findIndex((t,i)=>t!==bq[i])}, counting from 0.`}`}
+  else{say.className='say';say.innerHTML=`Both decoders agree on every token, and the logits differ by ${md===0?'exactly 0':'at most '+mds}. The cache did ${db} dot products instead of ${da}, which is ${(da/db).toFixed(1)} times fewer.`}}
+ $('#pr-in').oninput=up;$('#pr-n').oninput=up;up()})();
+/* ---------- playground 2: cost ---------- */
+(function(){const sq=m=>m*(m+1)*(2*m+1)/6;function up(){const p=+$('#pc-p').value,n=+$('#pc-n').value;$('#pc-pv').textContent=p;$('#pc-nv').textContent=n;const T=p+n;
+  const full=sq(T-1)-sq(p-1),cache=T*(T+1)/2;
+  $('#pc-bars').innerHTML=`<div class="bars">${[['without a cache',full],['with a cache',cache]].map(([nm,v])=>`<div class="hbar"><span class="nm">${nm}</span><span class="track"><i style="left:0;width:${100*v/full}%"></i></span><span class="v">${v.toLocaleString('en-US')}</span></div>`).join('')}</div>`;
+  $('#pc-math').innerHTML=`no cache: ${p}² + ${p+1}² + … + ${T-1}² = ${full.toLocaleString('en-US')}<br>cache: 1 + 2 + … + ${T} = ${T} × ${T+1} ÷ 2 = ${cache.toLocaleString('en-US')}`;
+  $('#pc-say').innerHTML=`The cache does ${(full/cache).toFixed(1)} times fewer score dot products. ${p===3&&n===20?'These are the file\'s exact numbers, 3,790 and 276.':'The gap keeps widening: the no-cache total grows with the cube of the length, the cached one with its square.'}`}
+ $('#pc-p').oninput=up;$('#pc-n').oninput=up;up()})();
+/* ---------- playground 3: memory ---------- */
+(function(){let H=8,B=2;toggle($('#pm-h'),v=>{H=+v;up()});toggle($('#pm-b'),v=>{B=+v;up()});
+ const fb=x=>x>=2**30?(x/2**30).toFixed(2)+' GiB':x>=2**20?(x/2**20).toFixed(1)+' MiB':(x/1024).toFixed(0)+' KiB';
+ function up(){const L=+$('#pm-l').value,d=+$('#pm-d').value,T=+$('#pm-t').value,U=+$('#pm-u').value;$('#pm-lv').textContent=L;$('#pm-dv').textContent=d;$('#pm-tv').textContent=T.toLocaleString('en-US');$('#pm-uv').textContent=U;
+  const per=2*L*H*d*B,one=per*T,all=one*U;
+  $('#pm-math').innerHTML=`per token: 2 × ${L} layers × ${H} KV heads × ${d} numbers × ${B} byte${B>1?'s':''} = ${per.toLocaleString('en-US')} bytes<br>one conversation: ${per.toLocaleString('en-US')} × ${T.toLocaleString('en-US')} tokens = ${one.toLocaleString('en-US')} bytes<br>all: × ${U} = ${all.toLocaleString('en-US')} bytes`;
+  $('#pm-pt').textContent=fb(per);$('#pm-one').textContent=fb(one);$('#pm-all').textContent=fb(all);$('#pm-x').textContent=H===32?'same':(32/H)+'× smaller';
+  $('#pm-say').innerHTML=`Every decode step must read the whole cache, ${fb(one)} for one conversation, from GPU memory. With ${H===32?'one KV head per query head':H===8?'GQA sharing each KV head between 4 query heads':'MQA sharing one KV head between all query heads'}, the bill is ${H===32?'at its largest':(32/H)+' times smaller than with 32 KV heads'}.`}
+ ['#pm-l','#pm-d','#pm-t','#pm-u'].forEach(s=>$(s).oninput=up);up()})();
+
+/* ---------- your turn, bugs, quiz ---------- */
+const REF06=$('#py-ref').textContent.replace(/^\n/,'');
+yourTurn($('#py-starter').textContent.replace(/^\n/,''),REF06,[
+ ['def forward_step(self, token_id, cache):\n    x = self.emb[token_id]','Looks up the one new token\'s embedding: a vector of d numbers.'],
+ ['    q = x @ self.w_q','The new token\'s query. It is needed only for this step, so it is never stored.'],
+ ['    cache["k"].append(x @ self.w_k)\n    cache["v"].append(x @ self.w_v)','Computes the new key and value once and stores them. They are appended before scoring, so the token attends to itself.'],
+ ['    k = np.stack(cache["k"])\n    v = np.stack(cache["v"])','Turns the lists into matrices with one row per processed token.'],
+ ['    self.score_dots += k.shape[0]','Counts one dot product per cached key: T for this step.'],
+ ['    scores = k @ q / np.sqrt(self.d_model)','The new query against every cached key, scaled by sqrt(d), exactly as in the full pass. There is no mask.'],
+ ['    h = x + softmax(scores) @ v @ self.w_o\n    return h @ self.w_u','Weights mix the cached values, Wo is applied, the residual adds x, and the unembedding gives one logit per vocabulary token.'],
+ ['def generate_no_cache(model, prompt_ids, n_new):\n    ids = list(prompt_ids)\n    for _ in range(n_new):\n        logits = model.forward_full(ids)','Copies the prompt, then re-runs the full pass over all ids at every step.'],
+ ['        ids.append(int(np.argmax(logits[-1])))','Takes the last row, the newest position, and appends its argmax.'],
+ ['def generate_with_cache(model, prompt_ids, n_new):\n    cache = {"k": [], "v": []}\n    for tok in prompt_ids:\n        logits = model.forward_step(tok, cache)','Prefill: every prompt token goes through forward_step, filling the cache. The last call\'s logits predict the first new token.'],
+ ['    for _ in range(n_new):\n        nxt = int(np.argmax(logits))\n        ids.append(nxt)\n        logits = model.forward_step(nxt, cache)','Decode: pick the argmax, append it, and process only that token to get the next logits.']]);
+const B06=[
+ {title:'Bug A',fn:'generate_no_cache',a:'        ids.append(int(np.argmax(logits[-1])))',b:'        ids.append(int(np.argmax(logits[0])))',desc:'This decoder without a cache runs the full pass correctly. Which line picks the wrong row?',why:'logits[0] is the prediction after the first token. The next token must come from the last row, logits[-1].',caught:'"both decoders produce the same tokens", plus "the generation is not stuck on one token"'},
+ {title:'Bug B',fn:'forward_step',a:'        scores = k @ q / np.sqrt(self.d_model)                   # (T_past+1,)',b:'        scores = k @ q / np.sqrt(self.d_model)                   # (T_past+1,)\n        t = len(scores)\n        scores = np.where(np.tril(np.ones((t, t), dtype=bool))[0], scores, -np.inf)',desc:'Someone copied the causal mask into the cached path. Which line breaks it?',why:'Row 0 of the lower-triangle mask keeps only key 0. The cache already holds only the past, so the mask hides valid past positions.',caught:'"both decoders produce the same tokens" and "per-step logits match the full pass"'},
+ {title:'Bug C',fn:'generate_with_cache',a:'        ids.append(nxt)\n        logits = model.forward_step(nxt, cache)',b:'        ids.append(nxt)\n        cache = {"k": [], "v": []}\n        for tok in ids:\n            logits = model.forward_step(tok, cache)',desc:'This version gives the right tokens. Why is it still wrong?',why:'It empties the cache and recomputes every key and value each step. A cache exists, but it saves nothing.',caught:'"the cached path does sum of T work" and "the cache saves more than 10 times the work"'},
+ {title:'Bug D',fn:'forward_step',a:'        scores = k @ q / np.sqrt(self.d_model)                   # (T_past+1,)',b:'        scores = k @ q                                           # (T_past+1,)',desc:'This forward_step looks almost right. What is missing?',why:'The scores are not divided by sqrt(d), so the softmax weights differ from the full pass, which does divide.',caught:'"both decoders produce the same tokens" and "per-step logits match the full pass"'},
+ {title:'Bug E',fn:'generate_with_cache',a:'    for tok in prompt_ids:                        # prefill (token by token here)',b:'    for tok in prompt_ids[:-1]:                   # prefill (token by token here)',desc:'This prefill loop looks tidy. Which line is off by one?',why:'The last prompt token never enters the cache, so the first new token is predicted from the wrong position.',caught:'"both decoders produce the same tokens" and "the cached path does sum of T work"'}];
+bugGame(REF06,B06);
+quiz([
+ ['Why do the cached and uncached decoders give exactly the same tokens?',['The cache stores the final answers','With causal attention, past keys and values never change when a token is appended, and only the new query is needed','The cached version is an approximation that happens to be close','Both use the same random seed for sampling'],1,'Token j never looks forward, so its key and value depend only on its own embedding.'],
+ ['In the file\'s test (prompt of 3 tokens, 20 new), how many score dot products does each path do?',['3,790 without a cache, 276 with one','276 without a cache, 3,790 with one','400 and 23','529 and 23'],0,'3² + 4² + … + 22² = 3,790, and 1 + 2 + … + 23 = 276.'],
+ ['Should the cached path apply a causal mask to its single row of scores?',['Yes, always','No: the cache holds only past positions, and a copied mask can hide valid ones','Only for the first token','Only during prefill'],1,'Bug B shows a copied mask keeping only key 0.'],
+ ['The new query in forward_step is scored against:',['Only the earlier keys','All cached keys, including its own key','Only its own key','The keys of the next tokens'],1,'Its own key is appended before scoring, matching the diagonal of the full pass.'],
+ ['A model has 32 layers, 8 KV heads, head size 128 and stores float16 (2 bytes). How big is the cache per token?',['2 × 32 × 8 × 128 × 2 = 131,072 bytes (128 KiB)','32 × 8 × 128 = 32,768 bytes','8 × 128 × 2 = 2,048 bytes','2 × 32 × 32 × 128 × 2 = 524,288 bytes'],0,'The 2 counts a key and a value. 524,288 bytes would be the cost with 32 KV heads.'],
+ ['Your cached decoder gives the right tokens but is no faster. What is the most likely cause?',['The softmax is not stable','It recomputes keys and values for the whole prefix each step','It forgot the residual','The unembedding is transposed'],1,'That is Bug C: the cache exists but saves nothing, which the dot-product count test catches.']]);
+
+</script>
+</body>
+</html>

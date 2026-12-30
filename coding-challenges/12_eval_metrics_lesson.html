@@ -1,0 +1,1221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eval Metrics: pass@k, QA F1 and a Pairwise LLM Judge</title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:28px 24px 80px}
+  .text{max-width:830px}
+  .crumb{font-size:13px;color:#777;margin-bottom:6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:40px 0 10px}
+  h3.sub{font-size:17px;margin:24px 0 8px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  blockquote{margin:12px 0;padding:10px 16px;background:#f7f7fb;border-left:4px solid #9fa0e8;font-size:16px;line-height:1.6;font-style:italic}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8;overflow-x:auto}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .callout b{color:#8a5a00}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  table.plain td.num{text-align:right;font-variant-numeric:tabular-nums}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin-bottom:10px;line-height:1.9}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:14px;white-space:nowrap}
+  ol.algo{padding-left:24px}
+  ol.algo li{margin-bottom:8px}
+  ol.algo ol{list-style:lower-alpha;margin-top:6px}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage2{display:grid;grid-template-columns:390px minmax(0,1fr);gap:16px;padding:14px 18px 4px}
+  .srcbox{background:#1e1e2e;border-radius:8px;max-height:560px;overflow:auto;position:relative}
+  .srcbox .fn{font-size:11px;color:#aab;padding:6px 10px 0;font-family:Menlo,Consolas,monospace}
+  .srcbox pre{margin:0;padding:6px 0 10px;font-family:Menlo,Consolas,monospace;font-size:11.3px;line-height:1.55;color:#e4e4ef}
+  .srcbox pre .l{display:block;padding:0 8px 0 34px;text-indent:-34px;white-space:pre-wrap;overflow-wrap:anywhere;transition:background .35s}
+  .srcbox pre .l i{display:inline-block;width:26px;text-indent:0;text-align:right;margin-right:8px;color:#667;font-style:normal;user-select:none}
+  .srcbox pre .l.hl{background:#ff4f93;color:#fff}
+  .srcbox pre .l.hl i{color:#fff}
+  .srcbox pre .cm{color:#8b9}
+  .right{min-width:0}
+  .chart svg{display:block;width:100%;height:auto}
+  .work{font-size:13.5px;line-height:1.55;margin-top:8px}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work td.num{text-align:right}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.55;overflow-x:auto}
+  .f.hot{background:#ffc9de;border-color:#f48fb1}
+  .hot,tr.hot td{background:#ffc9de !important;transition:background .4s}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:48px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 20px;border-top:1px solid #eee;flex-wrap:wrap}
+  .wrap footer .grp{display:flex;align-items:center;gap:6px}
+  .wrap footer select{font-size:14px;padding:5px 6px;border-radius:6px;border:1px solid #ccc}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer;font-family:inherit}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444;min-width:60px;text-align:center}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .enter{animation:pp .55s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  svg .pulse{animation:pu 1s ease}
+  @keyframes pu{0%{opacity:.3}50%{opacity:1}75%{opacity:.6}100%{opacity:1}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555;gap:8px;flex-wrap:wrap}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code button{font-size:13px;padding:4px 12px}
+  .results{padding:10px 14px;background:#fafafa;border-top:1px solid #ddd;font-size:14.5px;line-height:1.55;min-height:30px}
+  .results .tr{border-radius:6px;padding:7px 10px;margin:6px 0;border:1px solid #e3e3ea}
+  .results .tr.ok{background:#eef7ee;border-color:#a5d6a7}
+  .results .tr.bad{background:#fdf1f1;border-color:#ef9a9a}
+  .results .tr .d{font-size:13.5px;color:#333;margin-top:4px}
+  .results .tr code{font-size:12px;white-space:pre-wrap}
+  .results .sum{font-weight:700;margin-top:6px}
+  .hints{margin:10px 0;display:flex;gap:8px;flex-wrap:wrap}
+  .hint-text{display:none;background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:8px 12px;margin:6px 0;font-size:15px;line-height:1.6}
+  .hint-text.on{display:block;animation:fi .3s ease}
+  .solx{display:none;margin-top:10px}
+  .solx.on{display:block;animation:fi .3s ease}
+  .solx table{border-collapse:collapse;width:100%}
+  .solx td{border:1px solid #e3e3ea;vertical-align:top;padding:6px 10px;font-size:14px;line-height:1.55}
+  .solx td pre{margin:0;font-family:Menlo,Consolas,monospace;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;background:#1e1e2e;color:#e4e4ef;padding:6px 8px;border-radius:4px;max-width:470px}
+  .solx td:first-child{width:56%}
+  /* bug game */
+  .bugsnip{background:#1e1e2e;border-radius:8px;padding:8px 0;margin:8px 0;max-height:420px;overflow:auto}
+  .bugsnip .bl{display:block;font-family:Menlo,Consolas,monospace;font-size:12.5px;line-height:1.6;color:#e4e4ef;white-space:pre;padding:0 10px;cursor:pointer;border-left:3px solid transparent}
+  .bugsnip .bl:hover{background:#34344c;border-left-color:#9fa0e8}
+  .bugsnip .bl i{display:inline-block;width:26px;text-align:right;margin-right:10px;color:#667;font-style:normal}
+  .bugsnip .bl.picked-ok{background:#2e7d32;color:#fff}
+  .bugsnip .bl.picked-bad{background:#c62828;color:#fff}
+  .bugfb{font-size:15px;line-height:1.6;margin:6px 0}
+  /* interactive pieces */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.four{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:120px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:26px}
+  .flip .t{font-weight:700;font-size:16px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px;line-height:1.5}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px}
+  .row label{flex:0 0 290px}
+  .row input[type=range]{flex:1}
+  .row input[type=text],.row input[type=number]{flex:1;font-family:Menlo,Consolas,monospace;font-size:14px;padding:6px 8px;border:1px solid #bbb;border-radius:6px}
+  .row .val{flex:0 0 100px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .stat.good{background:#e8f5e9}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .score{font-weight:700;color:#3730a3}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane ul{margin:6px 0;padding-left:20px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .seg{display:inline-flex;margin:4px 0}
+  .seg button{border-radius:0;border-right:none;font-size:13.5px;padding:6px 10px}
+  .seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0;border-right:1px solid #ccc}
+  .seg button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none;line-height:1.55}
+  .mcq.done .fb{display:block}
+  .chip{display:inline-block;font-family:Menlo,Consolas,monospace;font-size:13px;padding:2px 8px;margin:2px;border-radius:12px;background:#ece9fb;border:1px solid #c9cdf6;transition:background .3s}
+  .chip.match{background:#c8e6c9;border-color:#66bb6a}
+  .chip.miss{background:#f5f5f5;color:#999;border-color:#ddd}
+  .chip.hot{background:#ffc9de;border-color:#e91e63}
+  .progress{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eee;padding:6px 0;margin:0 -24px 8px;padding-left:24px;font-size:13px;color:#555;display:flex;gap:14px;align-items:center}
+  .progress .pbar{flex:0 0 220px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .progress .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="progress"><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI coding challenges · Challenge 12 · Medium</div>
+  <h1 class="title">Eval Metrics: pass@k, QA F1 and a Pairwise LLM Judge</h1>
+  <p class="lede">To say one model is better than another you need numbers you can trust. You will build three of them: pass@k for generated code, exact match and F1 for short answers, and a harness that asks an LLM judge to compare two answers fairly.</p>
+  <p class="source">Adapted from <a href="https://github.com/ombharatiya/AI-Engineer-Interview-Questions/blob/main/12-coding-challenges/12_eval_metrics.py">12-coding-challenges/12_eval_metrics.py</a> in the AI Engineer Interview Questions repository. The problem, the reference solution, the tests and the interview notes all come from that file. The worked numbers on this page come from running that reference solution.</p>
+  <div class="toc"><a href="#why">1. Why you need it</a><a href="#problem">2. The problem</a><a href="#concepts">3. Concepts</a><a href="#algo">4. The algorithm</a><a href="#walk">5. Step by step</a><a href="#try">6. Try it</a><a href="#yours">7. Your turn</a><a href="#bugs">8. Spot the bug</a><a href="#cost">9. Complexity</a><a href="#follow">10. Follow-ups</a><a href="#quiz">11. Quiz</a></div>
+
+  <h2 id="why">1. Why you need this</h2>
+  <p>An <b>LLM</b> (large language model) is an AI model that reads and writes text. An <b>eval</b>, short for evaluation, is a test that gives a model a score. Teams compare these scores to pick a model and to check that a change made things better. If the score is computed the wrong way, the team makes the wrong choice. Click each card.</p>
+  <div class="cards" data-activity>
+    <div class="flip"><div class="front"><div class="icon">🧪</div><div class="t">pass@k</div>How good is a model at writing code?</div>
+      <div class="back">Let the model write a solution several times and run the tests on each one. <b>pass@k</b> is the chance that at least one of k tries passes.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">⚖️</div><div class="t">Unbiased</div>Why not just use the share that passed?</div>
+      <div class="back">The simple formula 1 − (1 − c/n)<sup>k</sup> comes out too low on average. That error has a name: the estimate is <b>biased</b>. The formula in this file is <b>unbiased</b>, so its average equals the true value.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔢</div><div class="t">Huge numbers</div>Why compute pass@k as a product?</div>
+      <div class="back">The direct formula needs numbers like C(2000, 1000), which has 601 digits. A normal decimal number in Python tops out near 1.8 × 10<sup>308</sup>. The product form multiplies numbers between 0 and 1, which never overflow.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🎯</div><div class="t">Exact match</div>Is "The Eiffel Tower." the same answer as "eiffel tower"?</div>
+      <div class="back">Yes, after <b>normalizing</b>: lowercase, remove punctuation, drop "a", "an" and "the", and squeeze the spaces. Then the two texts are equal, so exact match is 1.0.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🧩</div><div class="t">Token F1</div>What about an answer that is partly right?</div>
+      <div class="back">Split both answers into words and count the shared words. F1 combines "how much of my answer is right" with "how much of the right answer I gave". "cat sat" against "cat sat down" scores 0.8.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔁</div><div class="t">Position bias</div>Can an LLM judge be fooled by the order of the answers?</div>
+      <div class="back">Yes. The notes call position bias "the best-documented failure mode of pairwise LLM judges". So the harness asks twice, with the answers swapped, and only counts a winner that wins both times.</div><span class="hint">click to flip</span></div>
+  </div>
+
+  <h2 id="problem">2. The problem in plain English</h2>
+  <table class="plain">
+    <tr><th>Function</th><th>What goes in</th><th>What comes out</th></tr>
+    <tr><td><code>pass_at_k(n, c, k)</code></td><td>n = how many solutions the model wrote for one task, c = how many of them passed the tests, k = how many tries we imagine giving the model.</td><td>A number from 0 to 1: the chance that k solutions picked at random include at least one that passes.</td></tr>
+    <tr><td><code>normalize_answer(s)</code></td><td>Any text.</td><td>The text lowercased, without punctuation, without "a", "an" and "the", with single spaces.</td></tr>
+    <tr><td><code>exact_match(pred, gold)</code></td><td>The model's answer (the <b>prediction</b>) and the correct answer (the <b>gold</b> answer).</td><td>1.0 if the two normalized texts are equal, otherwise 0.0.</td></tr>
+    <tr><td><code>token_f1(pred, gold)</code></td><td>The same two texts.</td><td>A number from 0 to 1 that gives partial credit for shared words.</td></tr>
+    <tr><td><code>pairwise_eval(judge, examples, rubric)</code></td><td>A <b>judge</b> function that takes a prompt and returns the judge's reply, a list of questions each with answer A and answer B, and a <b>rubric</b> (the rule for what makes an answer better).</td><td>An <code>EvalReport</code> with counts of A wins, B wins, ties and inconsistent verdicts, plus A's win rate.</td></tr>
+  </table>
+  <p>A <b>token</b> here means one word after normalizing. The file splits text on spaces, so "cat sat down" has 3 tokens.</p>
+  <h3 class="sub">A tiny example you can check by hand</h3>
+  <ul>
+    <li><b>pass@k.</b> A model wrote n = 5 solutions and c = 2 passed. Pick k = 2 of the 5 at random. There are 10 possible pairs, and 3 of them contain only failing solutions. So pass@2 = 1 − 3/10 = <b>0.7</b>.</li>
+    <li><b>F1.</b> The prediction "The cat sat" becomes "cat sat" (2 tokens). The gold "cat sat down" has 3 tokens. They share 2. Precision = 2/2 = 1.0, recall = 2/3, and F1 = <b>0.8</b>.</li>
+    <li><b>Judge.</b> Three questions, judged twice each with the answers swapped. Result: A wins 1, B wins 1, 1 tie. A's win rate = (1 + 0.5 × 1) / 3 = <b>0.5</b>.</li>
+  </ul>
+
+  <h2 id="concepts">3. The concepts, one at a time</h2>
+  <h3 class="sub">3.1 What pass@k measures</h3>
+  <p>Picture the model's n solutions to one task as cards on a table, some marked pass and some marked fail. You pick k cards without looking. pass@k is the chance that your hand holds at least one pass. Click the samples below to mark them pass or fail, and pick k. The widget lists every possible hand and counts.</p>
+  <div class="box" data-activity id="c-hands">
+    <h4>Count the hands that contain a pass</h4>
+    <p class="sub">Click a sample to switch it between pass ✓ and fail ✗. These are example values.</p>
+    <div id="ch-samples" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"></div>
+    <div class="row"><label>Number of samples, n</label><input type="range" id="ch-n" min="2" max="8" step="1" value="5"><span class="val" id="ch-n-v"></span></div>
+    <div class="row"><label>Hand size, k</label><input type="range" id="ch-k" min="1" max="5" step="1" value="2"><span class="val" id="ch-k-v"></span></div>
+    <div id="ch-list" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:8px"></div>
+    <div class="say" id="ch-say"></div>
+  </div>
+
+  <h3 class="sub">3.2 Counting hands: "n choose k"</h3>
+  <p><b>C(n, k)</b>, read "n choose k", is the number of different hands of k cards you can pick from n cards when the order does not matter. Multiply k numbers counting down from n, then divide by k × (k − 1) × … × 1. For C(5, 2): (5 × 4) ÷ (2 × 1) = 10.</p>
+  <p>The hands with no pass are made only from the n − c failing samples, so there are C(n − c, k) of them. That gives the formula in the problem statement:</p>
+  <div class="eq">pass@k = 1 − C(n − c, k) / C(n, k)</div>
+  <div class="box" data-activity id="c-comb">
+    <h4>Compute C(n, k) by hand</h4>
+    <div class="row"><label>n</label><input type="range" id="cm-n" min="1" max="30" step="1" value="5"><span class="val" id="cm-n-v"></span></div>
+    <div class="row"><label>k</label><input type="range" id="cm-k" min="0" max="30" step="1" value="2"><span class="val" id="cm-k-v"></span></div>
+    <div class="eq" id="cm-eq"></div>
+  </div>
+
+  <h3 class="sub">3.3 The product form, so nothing overflows</h3>
+  <p>A <b>float</b> is the kind of decimal number a computer stores in 64 bits. The largest float is about 1.8 × 10<sup>308</sup>. Anything bigger becomes <b>inf</b> (infinity), and inf ÷ inf gives <b>nan</b> ("not a number"). C(2000, 1000) is about 2 × 10<sup>600</sup>, so a float version of the formula breaks.</p>
+  <p>The fraction C(n − c, k) / C(n, k) can be rewritten as c small factors, one for each i from n − c + 1 up to n:</p>
+  <div class="eq">C(n − c, k) / C(n, k) = (1 − k/(n − c + 1)) × … × (1 − k/n)<br>For n = 5, c = 2, k = 2:  (1 − 2/4) × (1 − 2/5) = 0.5 × 0.6 = 0.3</div>
+  <p>Every factor is between 0 and 1, so the running product stays between 0 and 1. Try a big n:</p>
+  <div class="box" data-activity id="c-over">
+    <h4>Direct formula against product form</h4>
+    <div class="row"><label>n (samples)</label><input type="range" id="co-n" min="10" max="3000" step="10" value="2000"><span class="val" id="co-n-v"></span></div>
+    <div class="row"><label>c (passed)</label><input type="range" id="co-c" min="0" max="50" step="1" value="10"><span class="val" id="co-c-v"></span></div>
+    <div class="row"><label>k</label><input type="range" id="co-k" min="1" max="3000" step="1" value="1000"><span class="val" id="co-k-v"></span></div>
+    <table class="plain" id="co-table"></table>
+    <div class="say" id="co-say"></div>
+  </div>
+
+  <h3 class="sub">3.4 Why not the simpler formulas?</h3>
+  <p>The interview notes compare three ways to estimate pass@k:</p>
+  <ul>
+    <li><b>Draw exactly k samples and check.</b> The result is 0 or 1 for each task, so it jumps around a lot from run to run. The notes call it "high-variance", and it ignores the other n − k samples.</li>
+    <li><b>The plug-in formula 1 − (1 − c/n)<sup>k</sup>.</b> It uses c/n as if it were the true pass rate. The notes say it "systematically UNDERESTIMATES pass@k". For n = 5, c = 2, k = 2 it gives 1 − 0.6<sup>2</sup> = 1 − 0.36 = 0.64, against the exact 0.70.</li>
+    <li><b>The combinatorial formula</b> 1 − C(n − c, k) / C(n, k). It uses every sample and is unbiased.</li>
+  </ul>
+  <p>Playground 6.2 below lets you watch the plug-in formula come out low on average.</p>
+
+  <h3 class="sub">3.5 Normalizing an answer</h3>
+  <p>The official <b>SQuAD</b> scoring script, from a well-known question-answering test set, cleans both texts in four steps before comparing them. The notes say a homegrown version that skips a step scores differently, so its numbers "cannot be compared with published baselines". Type any text:</p>
+  <div class="box" data-activity id="c-norm">
+    <h4>The four normalizing steps</h4>
+    <div class="row"><label>Text</label><input type="text" id="cn-in" value="The  Eiffel Tower, in Paris!"></div>
+    <table class="plain" id="cn-steps"></table>
+  </div>
+
+  <h3 class="sub">3.6 Precision, recall and F1</h3>
+  <p>Count the <b>overlap</b>: the tokens the two answers share, each counted as many times as it appears in both. Then:</p>
+  <ul>
+    <li><b>Precision</b> = overlap ÷ tokens in the prediction. It answers "how much of what the model said is right?"</li>
+    <li><b>Recall</b> = overlap ÷ tokens in the gold answer. It answers "how much of the right answer did the model say?"</li>
+    <li><b>F1</b> = 2 × precision × recall ÷ (precision + recall). This kind of average is low when either part is low.</li>
+  </ul>
+  <div class="box" data-activity id="c-prf">
+    <h4>F1 from three counts</h4>
+    <div class="row"><label>Tokens in the prediction</label><input type="range" id="cp-p" min="1" max="12" step="1" value="2"><span class="val" id="cp-p-v"></span></div>
+    <div class="row"><label>Tokens in the gold answer</label><input type="range" id="cp-g" min="1" max="12" step="1" value="3"><span class="val" id="cp-g-v"></span></div>
+    <div class="row"><label>Shared tokens (overlap)</label><input type="range" id="cp-o" min="0" max="12" step="1" value="2"><span class="val" id="cp-o-v"></span></div>
+    <div class="eq" id="cp-eq"></div>
+    <div class="say" id="cp-say"></div>
+  </div>
+
+  <h3 class="sub">3.7 An LLM as a judge, asked twice</h3>
+  <p>For open-ended answers there is no single correct text, so a second LLM, the <b>judge</b>, reads the question and two answers and says which is better. In a <b>pairwise</b> eval the judge always compares two answers. The harness asks once with answer A shown first, and once with answer B shown first. The judge replies FIRST, SECOND or TIE each time. Pick the two replies:</p>
+  <div class="box" data-activity id="c-judge">
+    <h4>Turn two replies into one verdict</h4>
+    <div class="row"><label>Order 1 (A shown first): judge says</label><span class="seg" id="cj-1"><button class="on">FIRST</button><button>SECOND</button><button>TIE</button></span></div>
+    <div class="row"><label>Order 2 (B shown first): judge says</label><span class="seg" id="cj-2"><button>FIRST</button><button class="on">SECOND</button><button>TIE</button></span></div>
+    <div class="eq" id="cj-eq"></div>
+    <div class="say" id="cj-say"></div>
+  </div>
+
+  <h2 id="algo">4. The algorithm</h2>
+  <p><b>pass_at_k(n, c, k)</b></p>
+  <ol class="algo">
+    <li>If c is outside 0…n or k is outside 1…n, raise <code>ValueError</code>.</li>
+    <li>If n − c &lt; k, return 1.0. There are fewer failing samples than cards in a hand, so every hand must hold a pass.</li>
+    <li>Set prob_all_fail = 1.0. For each i from n − c + 1 to n, multiply it by (1 − k/i).</li>
+    <li>Return 1 − prob_all_fail.</li>
+  </ol>
+  <p><b>exact_match and token_f1</b></p>
+  <ol class="algo">
+    <li>Normalize both texts: lowercase, remove punctuation, replace each whole word "a", "an" or "the" with a space, then join the words with single spaces.</li>
+    <li>Exact match: return 1.0 if the normalized texts are equal, else 0.0.</li>
+    <li>F1: split both into tokens. If either list is empty, return 1.0 when both are empty and 0.0 otherwise.</li>
+    <li>Count each token on both sides and take the smaller count for each shared token. Their sum is the overlap. If it is 0, return 0.0.</li>
+    <li>Precision = overlap ÷ prediction tokens. Recall = overlap ÷ gold tokens. Return 2PR ÷ (P + R).</li>
+  </ol>
+  <p><b>pairwise_eval(judge, examples, rubric)</b></p>
+  <ol class="algo">
+    <li>For each example, fill the judge template with A as FIRST and B as SECOND, call the judge, and parse the reply.</li>
+    <li>Fill it again with B as FIRST and A as SECOND, call the judge, and parse that reply.</li>
+    <li>Parsing: take the first word, uppercase it, strip "." "," "!". FIRST, SECOND or TIE are accepted. Anything else raises <code>ValueError</code>.</li>
+    <li>Turn each reply into "A", "B" or "tie". In the second order, FIRST means B.</li>
+    <li>Both "A": A wins. Both "B": B wins. Both "tie": a tie. Anything else: inconsistent.</li>
+    <li>win_rate_a = (A wins + 0.5 × (ties + inconsistent)) ÷ number of examples.</li>
+  </ol>
+
+  <h2 id="walk">5. Step by step</h2>
+  <p>Each illustration runs the file's own test inputs through the reference solution. The numbers come from running that code.</p>
+  <h3 class="sub">5.1 pass@k for n = 5, c = 2, k = 2 (test 1)</h3>
+</div>
+<div id="w-pass"></div>
+<div class="text">
+  <h3 class="sub">5.2 Exact match and token F1 (tests 5, 6 and 7)</h3>
+</div>
+<div id="w-f1"></div>
+<div class="text">
+  <h3 class="sub">5.3 The pairwise judge harness (tests 8, 9 and 10)</h3>
+  <p>The tests use a <b>mock judge</b>: a small Python function that pretends to be an LLM. It prefers whichever answer contains "42". If both or neither contain "42" it says TIE. It writes SECOND as "second." on purpose, to check that the parser copes with lowercase and a full stop.</p>
+</div>
+<div id="w-judge"></div>
+
+<div class="text">
+  <h2 id="try">6. Try it</h2>
+  <h3 class="sub">6.1 pass@k explorer</h3>
+  <p>Move the sliders. The chart shows pass@k for every k from 1 to n, from the reference formula (purple) and from the plug-in formula (grey).</p>
+  <div class="box" data-activity id="pk">
+    <div class="row"><label>n: solutions the model wrote</label><input type="range" id="pk-n" min="1" max="40" step="1" value="10"><span class="val" id="pk-n-v"></span></div>
+    <div class="row"><label>c: solutions that passed</label><input type="range" id="pk-c" min="0" max="40" step="1" value="3"><span class="val" id="pk-c-v"></span></div>
+    <div class="row"><label>k: tries we imagine</label><input type="range" id="pk-k" min="1" max="40" step="1" value="3"><span class="val" id="pk-k-v"></span></div>
+    <div id="pk-svg"></div>
+    <div class="eq" id="pk-eq"></div>
+    <div class="say" id="pk-say"></div>
+  </div>
+  <h3 class="sub">6.2 Watch the plug-in formula come out low</h3>
+  <p>Here we invent a model whose true chance of passing is p for each sample, so we know the true pass@k = 1 − (1 − p)<sup>k</sup>. Each trial draws n samples at random, counts c, and computes both estimates. After many trials, compare the averages with the truth. The random draws happen in your browser.</p>
+  <div class="box" data-activity id="bias">
+    <div class="row"><label>True pass chance per sample, p</label><input type="range" id="bs-p" min="0.02" max="0.9" step="0.01" value="0.2"><span class="val" id="bs-p-v"></span></div>
+    <div class="row"><label>n samples per task</label><input type="range" id="bs-n" min="2" max="50" step="1" value="10"><span class="val" id="bs-n-v"></span></div>
+    <div class="row"><label>k</label><input type="range" id="bs-k" min="1" max="10" step="1" value="5"><span class="val" id="bs-k-v"></span></div>
+    <p><button class="primary" id="bs-run">Run 20,000 trials</button></p>
+    <div class="bars" id="bs-bars"></div>
+    <div class="say" id="bs-say">Press the button to run the trials.</div>
+  </div>
+  <h3 class="sub">6.3 F1 playground</h3>
+  <p>Type a prediction and a gold answer. Every step of the reference arithmetic appears below. Switch on the bug to see the double-counting mistake from the notes.</p>
+  <div class="box" data-activity id="f1p">
+    <div class="row"><label>Prediction</label><input type="text" id="fp-p" value="The cat sat"></div>
+    <div class="row"><label>Gold answer</label><input type="text" id="fp-g" value="cat sat down"></div>
+    <div class="row"><label>Count every repeated word as a match (the bug)</label><input type="checkbox" id="fp-set"><span class="val"></span></div>
+    <div id="fp-out"></div>
+  </div>
+
+  <h2 id="yours">7. Your turn</h2>
+  <p>The editor holds the starter: the signatures and docstrings with empty bodies. A <b>docstring</b> is the text in triple quotes under a <code>def</code> that says what it must do. The starter already contains the judge template and the two data classes. Fill in the bodies, then press <b>Run tests</b>. The page runs the challenge file's own 10 tests with real Python inside your browser, using Pyodide.</p>
+  <div id="editor" data-activity></div>
+  <div class="hints" data-activity><button data-h="1">Show hint 1</button><button data-h="2">Show hint 2</button><button data-h="3">Show hint 3</button><button class="primary" id="show-sol">Show the solution</button></div>
+  <div class="hint-text" id="hint-1"><b>Hint 1.</b> For pass@k, check the ranges first, then return 1.0 when <code>n - c &lt; k</code>. Otherwise start with <code>prob_all_fail = 1.0</code> and loop <code>for i in range(n - c + 1, n + 1)</code>, multiplying by <code>1.0 - k / i</code>.</div>
+  <div class="hint-text" id="hint-2"><b>Hint 2.</b> For normalizing, use <code>string.punctuation</code> for the punctuation and <code>re.compile(r"\b(a|an|the)\b")</code> for the articles. The <code>\b</code> marks a word edge, so the "a" inside "cat" is kept. For the overlap, <code>Counter(p_tokens) &amp; Counter(g_tokens)</code> keeps the smaller count of each shared token.</div>
+  <div class="hint-text" id="hint-3"><b>Hint 3.</b> For the judge, write a helper that parses one reply and raises <code>ValueError</code> on anything that is not FIRST, SECOND or TIE. Map the first order with <code>{"first": "A", "second": "B", "tie": "tie"}</code> and the swapped order with <code>{"first": "B", "second": "A", "tie": "tie"}</code>.</div>
+  <div class="solx" id="solution"></div>
+
+  <h2 id="bugs">8. Spot the bug <span class="score" id="bug-score"></span></h2>
+  <p>Each version below has one wrong line, taken from the interview notes' list of common mistakes. Click the line you think is wrong. Then run the tests on that version to see which tests catch it.</p>
+  <div id="buggame" data-activity></div>
+
+  <h2 id="cost">9. Complexity analysis</h2>
+  <p><b>Big-O</b> notation describes how the work grows as the input grows. O(c) means the work grows in step with c.</p>
+  <h3 class="sub">pass@k</h3>
+  <p>The loop runs once for each i from n − c + 1 to n, which is c times. So the time is <b>O(c)</b>, and the memory is <b>O(1)</b>: one running product. For n = 2,000, c = 10 and k = 1,000 that is 10 multiplications. The direct formula with Python's exact whole numbers would build C(2000, 1000), a number with 601 digits, and C(1990, 1000), before dividing.</p>
+  <h3 class="sub">Exact match and F1</h3>
+  <p>Normalizing reads each character a fixed number of times, so it is <b>O(L)</b> for a text of L characters. F1 builds two counters and intersects them, which is <b>O(p + g)</b> for p prediction tokens and g gold tokens. For "The cat sat" against "cat sat down" that is 2 + 3 = 5 tokens.</p>
+  <h3 class="sub">The judge harness</h3>
+  <p>Each example costs <b>2 judge calls</b>, one per order. The 3 test examples make 3 × 2 = 6 calls. An eval of 500 examples makes 1,000 calls. In practice each call is an LLM request, so the calls dominate the time and the cost. The counting itself is O(number of examples).</p>
+
+  <h2 id="follow">10. Follow-up questions</h2>
+  <p>Interviewers often ask for these next. Click a tab.</p>
+  <div class="box tabs" data-activity>
+    <div class="tabbar"><button class="on">Confidence intervals</button><button>Length bias</button><button>Other judge biases</button><button>Bradley-Terry</button><button>Cohen's kappa</button><button>Safer verdicts</button></div>
+    <div class="tabpane on">pass@k for one benchmark is an average over many tasks. A <b>confidence interval</b> is a range that probably contains the true value. The notes suggest the <b>bootstrap</b>: pick tasks at random, with repeats allowed, until you have as many as the benchmark; recompute the average; do this many times; and report the spread of those averages, for example from the 2.5th to the 97.5th percentile.</div>
+    <div class="tabpane">Judges often prefer longer answers. The notes list "length-bias controls for judges" as a follow-up. One control is to compare answers of similar length, or to report the win rate separately for each length band, so a model cannot win only by writing more.</div>
+    <div class="tabpane">The notes name two more biases that the position swap does not fix. <b>Verbosity bias</b> is a preference for wordy answers. <b>Self-preference</b> is a judge favouring answers from its own model family. Each needs its own control, for example a judge from a different model family.</div>
+    <div class="tabpane">To rank many models from many pairwise games, the notes suggest <b>Bradley-Terry</b> instead of online <b>Elo</b>. Bradley-Terry gives each model a strength s and says model i beats model j with chance s<sub>i</sub> ÷ (s<sub>i</sub> + s<sub>j</sub>). It fits all games at once, so the order of the games does not matter. Online Elo updates the ratings after each game, so replaying the same games in a different order can give different ratings.</div>
+    <div class="tabpane">To trust a judge, compare it with human ratings on the same pairs. <b>Cohen's kappa</b> measures how often two raters agree, after removing the agreement you would get by chance: κ = (observed agreement − chance agreement) ÷ (1 − chance agreement). Example values: if the judge and a human agree on 80 of 100 pairs and chance agreement is 50%, κ = (0.8 − 0.5) ÷ (1 − 0.5) = 0.6.</div>
+    <div class="tabpane">The parser here accepts "FIRST", "first" and "second." because it uppercases and strips punctuation. The notes say tolerant matching helps, and "a schema-constrained verdict field removes the problem". That means asking the LLM for a structured reply, such as JSON with a <code>verdict</code> field that can only be one of the three words.</div>
+  </div>
+
+  <h2 id="quiz">11. Check yourself <span class="score" id="quiz-score"></span></h2>
+  <div id="quizbox" data-activity></div>
+
+  <h2>Summary</h2>
+  <ul>
+    <li>pass@k is the chance that k random solutions out of n include a pass: 1 − C(n − c, k) / C(n, k).</li>
+    <li>Compute it as 1 − ∏(1 − k/i) for i = n − c + 1 … n, so no huge numbers appear. When n − c &lt; k the answer is 1.0.</li>
+    <li>The plug-in 1 − (1 − c/n)<sup>k</sup> is biased low: 0.64 against 0.70 for n = 5, c = 2, k = 2.</li>
+    <li>Normalize the SQuAD way before exact match or F1. Count overlap as a multiset, so repeated words are not counted twice.</li>
+    <li>Ask the judge twice with the answers swapped, count disagreement as inconsistent, and raise an error on a reply the parser cannot read.</li>
+  </ul>
+</div>
+
+</div>
+<script id="py-solution" type="text/plain">
+import math
+import re
+import string
+from collections import Counter
+from dataclasses import dataclass
+from typing import Callable
+
+# ------------------------------------------------------------------ pass@k
+
+
+def pass_at_k(n: int, c: int, k: int) -> float:
+    """Unbiased pass@k estimate from n samples with c successes."""
+    if not 0 <= c <= n or not 1 <= k <= n:
+        raise ValueError("require 0 <= c <= n and 1 <= k <= n")
+    if n - c < k:
+        return 1.0  # every size-k draw must contain a passing sample
+    prob_all_fail = 1.0
+    for i in range(n - c + 1, n + 1):  # stable: product of factors in (0, 1)
+        prob_all_fail *= 1.0 - k / i
+    return 1.0 - prob_all_fail
+
+
+# ------------------------------------------------------------------ QA metrics
+
+_ARTICLES = re.compile(r"\b(a|an|the)\b")
+_PUNCT = set(string.punctuation)
+
+
+def normalize_answer(s: str) -> str:
+    s = s.lower()
+    s = "".join(ch for ch in s if ch not in _PUNCT)
+    s = _ARTICLES.sub(" ", s)
+    return " ".join(s.split())
+
+
+def exact_match(pred: str, gold: str) -> float:
+    return float(normalize_answer(pred) == normalize_answer(gold))
+
+
+def token_f1(pred: str, gold: str) -> float:
+    p_tokens = normalize_answer(pred).split()
+    g_tokens = normalize_answer(gold).split()
+    if not p_tokens or not g_tokens:
+        return float(p_tokens == g_tokens)  # SQuAD convention for empty sides
+    overlap = sum((Counter(p_tokens) & Counter(g_tokens)).values())  # multiset
+    if overlap == 0:
+        return 0.0
+    precision = overlap / len(p_tokens)
+    recall = overlap / len(g_tokens)
+    return 2 * precision * recall / (precision + recall)
+
+
+# ------------------------------------------------------------------ judge harness
+
+JUDGE_TEMPLATE = """You are an impartial grader. Rubric: {rubric}
+
+Question: {question}
+
+FIRST answer: {first}
+
+SECOND answer: {second}
+
+Which answer better satisfies the rubric? Reply with exactly one word:
+FIRST, SECOND, or TIE."""
+
+
+@dataclass
+class Example:
+    question: str
+    answer_a: str
+    answer_b: str
+
+
+@dataclass
+class EvalReport:
+    wins_a: int
+    wins_b: int
+    ties: int
+    inconsistent: int
+    verdicts: list[str]
+
+    @property
+    def win_rate_a(self) -> float:
+        n = len(self.verdicts)
+        return (self.wins_a + 0.5 * (self.ties + self.inconsistent)) / n if n else 0.0
+
+
+def _parse_verdict(raw: str) -> str:
+    word = raw.strip().upper().split()[0].strip(".,!") if raw.strip() else ""
+    if word in ("FIRST", "SECOND", "TIE"):
+        return word.lower()
+    raise ValueError(f"unparseable judge output: {raw!r}")
+
+
+def pairwise_eval(judge: Callable[[str], str], examples: list[Example],
+                  rubric: str) -> EvalReport:
+    wins_a = wins_b = ties = inconsistent = 0
+    verdicts: list[str] = []
+    for ex in examples:
+        # Run both orderings to control for position bias.
+        v_ab = _parse_verdict(judge(JUDGE_TEMPLATE.format(
+            rubric=rubric, question=ex.question, first=ex.answer_a, second=ex.answer_b)))
+        v_ba = _parse_verdict(judge(JUDGE_TEMPLATE.format(
+            rubric=rubric, question=ex.question, first=ex.answer_b, second=ex.answer_a)))
+        pick_1 = {"first": "A", "second": "B", "tie": "tie"}[v_ab]
+        pick_2 = {"first": "B", "second": "A", "tie": "tie"}[v_ba]  # swapped order
+        if pick_1 == pick_2 == "A":
+            wins_a += 1; verdicts.append("A")
+        elif pick_1 == pick_2 == "B":
+            wins_b += 1; verdicts.append("B")
+        elif pick_1 == pick_2 == "tie":
+            ties += 1; verdicts.append("tie")
+        else:  # orderings disagree -> judge is position-sensitive here
+            inconsistent += 1; verdicts.append("inconsistent")
+    return EvalReport(wins_a, wins_b, ties, inconsistent, verdicts)
+
+
+</script>
+<script id="py-starter" type="text/plain">
+import math
+import re
+import string
+from collections import Counter
+from dataclasses import dataclass
+from typing import Callable
+
+# ------------------------------------------------------------------ pass@k
+
+
+def pass_at_k(n: int, c: int, k: int) -> float:
+    """Unbiased pass@k estimate from n samples with c successes.
+
+    pass@k = 1 - C(n-c, k) / C(n, k), computed in the stable product form
+        1 - prod over i = n-c+1 .. n of (1 - k/i)
+    Raise ValueError unless 0 <= c <= n and 1 <= k <= n.
+    """
+    pass
+
+
+# ------------------------------------------------------------------ QA metrics
+
+
+def normalize_answer(s: str) -> str:
+    """Lowercase, strip punctuation, drop the articles a/an/the, collapse whitespace."""
+    pass
+
+
+def exact_match(pred: str, gold: str) -> float:
+    """1.0 if the normalized texts are equal, else 0.0."""
+    pass
+
+
+def token_f1(pred: str, gold: str) -> float:
+    """F1 of the multiset token overlap of the normalized texts.
+
+    If either normalized side has no tokens, return 1.0 when both are empty, else 0.0.
+    """
+    pass
+
+
+# ------------------------------------------------------------------ judge harness
+
+JUDGE_TEMPLATE = """You are an impartial grader. Rubric: {rubric}
+
+Question: {question}
+
+FIRST answer: {first}
+
+SECOND answer: {second}
+
+Which answer better satisfies the rubric? Reply with exactly one word:
+FIRST, SECOND, or TIE."""
+
+
+@dataclass
+class Example:
+    question: str
+    answer_a: str
+    answer_b: str
+
+
+@dataclass
+class EvalReport:
+    wins_a: int
+    wins_b: int
+    ties: int
+    inconsistent: int
+    verdicts: list[str]
+
+    @property
+    def win_rate_a(self) -> float:
+        """(wins_a + 0.5 * (ties + inconsistent)) / number of examples, or 0.0 if none."""
+        pass
+
+
+def pairwise_eval(judge: Callable[[str], str], examples: list[Example],
+                  rubric: str) -> EvalReport:
+    """Ask the judge about every example twice: A first, then B first.
+
+    Parse each reply into FIRST, SECOND or TIE, tolerating case and trailing
+    punctuation, and raise ValueError for anything else. Map both replies to
+    "A", "B" or "tie". The same winner twice is a win, TIE twice is a tie,
+    and any disagreement is "inconsistent".
+    """
+    pass
+</script>
+<script id="py-tests" type="text/plain">
+import math
+import re
+
+TESTS = []
+
+
+def test(desc):
+    def deco(fn):
+        TESTS.append((desc, fn))
+        return fn
+    return deco
+
+
+@test("Test 1: pass@k matches hand-worked values: (n=5, c=2, k=2) gives 0.7, no passes gives 0.0, all passes gives 1.0, (5, 4, 2) gives 1.0 and (4, 1, 1) gives 0.25")
+def t1():
+    assert abs(pass_at_k(5, 2, 2) - 0.7) < 1e-12
+    assert pass_at_k(10, 0, 5) == 0.0
+    assert pass_at_k(10, 10, 1) == 1.0
+    assert pass_at_k(5, 4, 2) == 1.0
+    assert abs(pass_at_k(4, 1, 1) - 0.25) < 1e-12
+
+
+@test("Test 2: pass@k equals 1 − C(n−c, k) / C(n, k) for four more cases, such as n=20, c=7, k=5")
+def t2():
+    for n, c, k in [(20, 7, 5), (100, 13, 10), (50, 50, 25), (30, 1, 30)]:
+        exact = 1.0 - math.comb(n - c, k) / math.comb(n, k)
+        assert abs(pass_at_k(n, c, k) - exact) < 1e-12
+
+
+@test("Test 3: pass@k stays exact at n = 2,000, where C(2000, 1000) is too big for a float")
+def t3():
+    for n, c, k in [(2000, 3, 100), (2000, 10, 1000)]:
+        exact = 1.0 - math.comb(n - c, k) / math.comb(n, k)
+        assert abs(pass_at_k(n, c, k) - exact) < 1e-12
+    try:
+        float(math.comb(2000, 1000))
+        assert False, "C(2000, 1000) should not fit in float64"
+    except OverflowError:
+        pass
+
+
+@test("Test 4: the plug-in estimate 0.64 is lower than pass@k 0.70, and c = 6 with n = 5 raises ValueError")
+def t4():
+    assert 1.0 - (1.0 - 2 / 5) ** 2 < pass_at_k(5, 2, 2)
+    try:
+        pass_at_k(5, 6, 1)
+        assert False, "c > n must raise ValueError"
+    except ValueError:
+        pass
+
+
+@test("Test 5: exact match ignores case, punctuation and articles: 'The Eiffel Tower.' equals 'eiffel tower', and 'Paris' does not equal 'London'")
+def t5():
+    assert exact_match("The Eiffel Tower.", "eiffel tower") == 1.0
+    assert exact_match("Paris", "London") == 0.0
+
+
+@test("Test 6: token F1 edge cases: identical answers give 1.0, one empty side gives 0.0, both empty give 1.0, and 'the a an' counts as empty")
+def t6():
+    assert token_f1("same answer", "same answer") == 1.0
+    assert token_f1("", "nonempty") == 0.0
+    assert token_f1("nonempty", "") == 0.0
+    assert token_f1("", "") == 1.0
+    assert token_f1("the a an", "") == 1.0
+
+
+@test("Test 7: token F1 counts overlap: 'The cat sat' against 'cat sat down' gives 0.8, no shared words give 0.0, and 'cat cat cat' against 'cat' gives 0.5")
+def t7():
+    assert abs(token_f1("The cat sat", "cat sat down") - 0.8) < 1e-12
+    assert token_f1("completely wrong", "right answer") == 0.0
+    assert abs(token_f1("cat cat cat", "cat") - 0.5) < 1e-12
+
+
+def mock_judge(prompt):
+    """Prefers whichever answer contains '42' - position-consistent."""
+    first = re.search(r"FIRST answer: (.*)\n", prompt).group(1)
+    second = re.search(r"SECOND answer: (.*)\n", prompt).group(1)
+    if ("42" in first) == ("42" in second):
+        return "TIE"
+    return "FIRST" if "42" in first else "second."
+
+
+EXAMPLES = lambda: [
+    Example("Meaning of life?", "It is 42.", "Unknowable."),
+    Example("Meaning of life?", "No idea.", "Clearly 42."),
+    Example("Meaning of life?", "42", "It is 42."),
+]
+
+
+@test("Test 8: with a fair mock judge the three examples score A wins, B wins and a tie, so win_rate_a = (1 + 0.5) / 3 = 0.5")
+def t8():
+    report = pairwise_eval(mock_judge, EXAMPLES(), rubric="Factual accuracy.")
+    assert (report.wins_a, report.wins_b, report.ties, report.inconsistent) == (1, 1, 1, 0)
+    assert abs(report.win_rate_a - (1 + 0.5) / 3) < 1e-12
+    assert report.verdicts == ["A", "B", "tie"]
+
+
+@test("Test 9: a judge that always answers FIRST is flagged inconsistent on all 3 examples, and A's win rate stays 0.5")
+def t9():
+    biased = pairwise_eval(lambda prompt: "FIRST", EXAMPLES(), rubric="anything")
+    assert biased.inconsistent == 3 and biased.wins_a == 0
+    assert abs(biased.win_rate_a - 0.5) < 1e-12
+
+
+@test("Test 10: a free-text verdict such as 'Both answers have merit.' raises ValueError instead of being scored")
+def t10():
+    try:
+        pairwise_eval(lambda prompt: "Both answers have merit.", EXAMPLES()[:1], "x")
+        assert False, "free-text verdict must not be silently scored"
+    except ValueError:
+        pass
+</script>
+<script id="py-driver" type="text/plain">
+import json, linecache, traceback
+
+def run_suite(cand_src, tests_src):
+    for name, src in (("your_code.py", cand_src), ("tests.py", tests_src)):
+        linecache.cache[name] = (len(src), None, src.splitlines(True), name)
+    g = {"__name__": "your_code"}
+    try:
+        exec(compile(cand_src, "your_code.py", "exec"), g)
+    except BaseException as e:
+        fr = [f for f in traceback.extract_tb(e.__traceback__) if f.filename == "your_code.py"]
+        ln = getattr(e, "lineno", None) or (fr[-1].lineno if fr else None)
+        return json.dumps({"load_error": type(e).__name__ + ": " + str(e), "line": ln})
+    exec(compile(tests_src, "tests.py", "exec"), g)
+    out = []
+    for desc, fn in g["TESTS"]:
+        try:
+            fn()
+            out.append({"ok": True, "desc": desc})
+        except BaseException as e:
+            frames = traceback.extract_tb(e.__traceback__)
+            t = [f for f in frames if f.filename == "tests.py"]
+            y = [f for f in frames if f.filename == "your_code.py"]
+            out.append({"ok": False, "desc": desc, "err": type(e).__name__, "msg": str(e),
+                        "check": t[-1].line if t else "",
+                        "yours": [y[-1].lineno, y[-1].line] if y else None})
+    return json.dumps(out)
+</script>
+<script>
+/* ================= shared helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const SRC=id=>document.getElementById(id).textContent.replace(/^\n/,'');
+// cut a region out of a source text: from the first line containing `a` up to (not including) the first later line containing `b`
+function region(src,a,b){const L=src.split('\n');let i=L.findIndex(l=>l.includes(a));if(i<0)throw new Error('region start '+a);let j=b?L.findIndex((l,k)=>k>i&&l.includes(b)):L.length;if(j<0)j=L.length;while(j>i&&L[j-1].trim()==='')j--;return L.slice(i,j).join('\n')}
+// 1-based line number of the first line containing `needle` (after line `after`)
+function lineOf(text,needle,after=0){const L=text.split('\n');const i=L.findIndex((l,k)=>k>=after&&l.includes(needle));if(i<0)throw new Error('line not found: '+needle);return i+1}
+
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+const ANIM=['x','y','width','height','cx','cy','r','x1','y1','x2','y2','opacity'];
+function readGeom(el){const o={};ANIM.forEach(a=>{if(el.hasAttribute(a)){const v=parseFloat(el.getAttribute(a));if(!isNaN(v))o[a]=v}});
+  const m=(el.getAttribute('transform')||'').match(/translate\(\s*([-\d.]+)[\s,]+([-\d.]+)\s*\)/);if(m){o.tx=+m[1];o.ty=+m[2]}return o}
+function setGeom(el,a,v){if(a==='tx'||a==='ty'){const g=readGeom(el);const tx=a==='tx'?v:(g.tx||0),ty=a==='ty'?v:(g.ty||0);el.setAttribute('transform',`translate(${tx},${ty})`)}else el.setAttribute(a,v)}
+function makeWidget(id,title,opt,slides){
+  const root=document.getElementById(id); root.className='wrap';
+  const code=opt.code||'';const codeLines=code.split('\n');
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next, press Play, or use the arrow keys while the pointer is over this illustration. The code line that runs is pink on the left. Whatever just changed in the picture turns pink.</p></header>
+   <div class="stage2"><div class="srcbox"><div class="fn">${esc(opt.file||'solution.py')}</div><pre>${codeLines.map((l,i)=>`<span class="l"><i>${i+1}</i>${esc(l)||' '}</span>`).join('')}</pre></div>
+   <div class="right"><div class="chart"></div><div class="work"></div></div></div><div class="caption"></div>
+   <footer><span class="grp"><button class="restart">&#8635; Start again</button><button class="play">&#9654; Play</button><select class="speed" title="Autoplay speed"><option value="0.5">Slow</option><option value="1" selected>Normal</option><option value="2">Fast</option><option value="4">Very fast</option></select></span><span class="counter"></span><span class="grp"><button class="prev">&#8249; Back</button><button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0, raf=0, timer=null;
+  const W=opt.W||600,H=opt.H||300;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  function tween(svg,old){cancelAnimationFrame(raf);const jobs=[];
+    svg.querySelectorAll('[data-k]').forEach(el=>{const o=old[el.dataset.k];const n=readGeom(el);const pairs=[];
+      if(o){for(const a in n){if(o[a]!=null&&Math.abs(o[a]-n[a])>1e-6)pairs.push([a,o[a],n[a]])}}
+      else{el.classList.add('enter');const dy=parseFloat(el.dataset.dy||'0'),dx=parseFloat(el.dataset.dx||'0');
+        if(dy||dx){if('ty' in n){pairs.push(['ty',n.ty+dy,n.ty]);if(dx)pairs.push(['tx',n.tx+dx,n.tx])}else{for(const a of ['y','cy','y1','y2'])if(a in n&&dy)pairs.push([a,n[a]+dy,n[a]]);for(const a of ['x','cx','x1','x2'])if(a in n&&dx)pairs.push([a,n[a]+dx,n[a]])}}
+        if(el.dataset.grow&&'width' in n)pairs.push(['width',0,n.width]);if(el.dataset.growh&&'height' in n){pairs.push(['height',0,n.height]);if('y' in n)pairs.push(['y',n.y+n.height,n.y])}}
+      if(pairs.length){pairs.forEach(([a,f])=>setGeom(el,a,f));jobs.push([el,pairs])}});
+    if(!jobs.length)return;const t0=performance.now(),D=opt.dur||650;
+    const step=t=>{let p=Math.min(1,(t-t0)/D);const e=p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
+      jobs.forEach(([el,pairs])=>pairs.forEach(([a,f,to])=>setGeom(el,a,f+(to-f)*e)));if(p<1)raf=requestAnimationFrame(step)};raf=requestAnimationFrame(step)}
+  function show(i){const prev=cur;cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    const oldSvg=q('.chart svg');const old={};if(oldSvg&&Math.abs(prev-cur)===1)oldSvg.querySelectorAll('[data-k]').forEach(el=>old[el.dataset.k]=readGeom(el));
+    q('.chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${s.svg.replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`;
+    if(oldSvg)tween(q('.chart svg'),old);
+    q('.work').innerHTML=s.panel||'';
+    const ls=$$('.srcbox .l',root);ls.forEach(l=>l.classList.remove('hl'));const hl=[].concat(s.line||[]).map(x=>typeof x==='number'?x:lineOf(code,x,s.after||0));
+    hl.forEach(n=>ls[n-1]&&ls[n-1].classList.add('hl'));
+    if(hl.length){const box=q('.srcbox'),el=ls[hl[0]-1];if(el){const top=el.offsetTop-box.clientHeight/2+20;box.scrollTo({top:Math.max(0,top),behavior:'smooth'})}}
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1;
+    if(cur===slides.length-1)stop()}
+  function stop(){clearInterval(timer);timer=null;q('.play').innerHTML='&#9654; Play'}
+  function play(){if(timer){stop();return}if(cur===slides.length-1)show(0);q('.play').innerHTML='&#10074;&#10074; Pause';
+    const sp=+q('.speed').value;timer=setInterval(()=>{if(cur>=slides.length-1){stop();return}show(cur+1)},2600/sp)}
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1),show,get cur(){return cur},n:slides.length,playing:()=>!!timer};root.__api=api;
+  q('.next').onclick=()=>{ACTIVE.w=api;show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;show(cur-1)};q('.restart').onclick=()=>{stop();show(0)};
+  q('.play').onclick=()=>{ACTIVE.w=api;play()};q('.speed').onchange=()=>{if(timer){stop();play()}};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0);return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+// slide builder: keeps a mutable state S; snap() freezes a copy
+function builder(){const S={};const out=[];return {S,out,snap(o){out.push(Object.assign({S:JSON.parse(JSON.stringify(S))},o,{hot:new Set(o.hot||[])}))}}}
+// svg primitives (k = animation key; the same key on two slides makes the element move between them)
+const PINK='#e91e63',PINKF='#ffc9de';
+function R(k,x,y,w,h,fill,stroke,extra=''){return `<rect ${k?`data-k="${k}"`:''} x="${x}" y="${y}" width="${w}" height="${h}" ${extra.includes('rx=')?'':'rx="5"'} fill="${fill}" stroke="${stroke||'none'}" ${extra}/>`}
+function T(x,y,s,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.a||'middle'}" font-size="${o.fs||12}" font-weight="${o.fw||400}" fill="${o.c||'#222'}" ${o.k?`data-k="${o.k}"`:''} ${o.mono?'font-family="Menlo,Consolas,monospace"':''}>${esc(s)}</text>`}
+function Lk(k,x1,y1,x2,y2,c='#999',w=1.4,extra=''){return `<line ${k?`data-k="${k}"`:''} x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}" ${extra}/>`}
+function arrow(x1,y1,x2,y2,hot,dash){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?PINK:'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+const F=(s,hot)=>`<div class="f${hot?' hot':''}">${s}</div>`;
+const fx=(v,d=4)=>{const s=(+v).toFixed(d);return s.replace(/\.?0+$/,'')||'0'};
+
+/* ================= progress, flips, tabs, quiz ================= */
+function initPage(){
+  const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+  window.markDone=function(el){const a=el.closest&&el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}};
+  document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,.bl'))markDone(e.target)});
+  document.addEventListener('input',e=>markDone(e.target));
+  $$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+  $$('.tabs').forEach(root=>{const bs=$$(':scope > .tabbar button',root),ps=$$(':scope > .tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})});
+}
+function buildQuiz(rootId,scoreId,QS){let right=0,done=0;const root=document.getElementById(rootId);
+  QS.forEach(([q,opts,ans,why],qi)=>{const d=document.createElement('div');d.className='mcq';d.innerHTML=`<div class="q">${qi+1}. ${q}</div>${opts.map(o=>`<button class="opt">${o}</button>`).join('')}<div class="fb"></div>`;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');done++;const ok=i===ans;if(ok)right++;b.classList.add(ok?'right':'wrong');$$('.opt',d)[ans].classList.add('right');
+      d.querySelector('.fb').innerHTML=(ok?'✅ Right. ':'❌ Not quite. ')+why;document.getElementById(scoreId).textContent=`${right} of ${done} right`});root.appendChild(d)})}
+
+/* ================= Python in the browser (Pyodide) ================= */
+let PY=null,PYP=null;
+function loadPy(status){if(PY)return Promise.resolve(PY);if(PYP)return PYP;status('Loading Python in your browser. The first time takes about 10 seconds…');
+  PYP=new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)})
+    .then(()=>loadPyodide()).then(async p=>{if(window.PY_PACKAGES)await p.loadPackage(window.PY_PACKAGES);p.runPython(SRC('py-driver'));PY=p;return p}).catch(e=>{PYP=null;throw e});return PYP}
+function explainErr(r){const m=r.msg||'';
+  if(r.err==='AssertionError')return m?`The test expected a different result. The test's own note says: "${esc(m)}".`:'The test expected a different result from the one your code gave.';
+  if(r.err==='TypeError'&&/NoneType' object is not callable/.test(m))return 'Something your code returned was <b>None</b> (nothing), but the test needed to call it. A function whose body is only <code>pass</code> returns None.';
+  if(r.err==='TypeError'&&/NoneType/.test(m))return `Your code gave <b>None</b> (nothing) where the test needed a value. Python said: ${esc(m)}.`;
+  if(r.err==='AttributeError'&&/NoneType/.test(m))return `Your function returned <b>None</b> (nothing), so the test could not read a value from it. Python said: ${esc(m)}.`;
+  if(r.err==='AttributeError')return `The test looked for something your object does not have. Python said: ${esc(m)}.`;
+  if(r.err==='NameError')return `The test used a name your code does not define. Python said: ${esc(m)}.`;
+  return `Python stopped with an error that nothing caught: <b>${esc(r.err)}</b>${m?': '+esc(m):''}.`}
+async function runTests(cand,testsId,box){const status=t=>box.innerHTML=`<div>${esc(t)}</div>`;
+  let p;try{p=await loadPy(status)}catch(e){status(String(e.message||e));return null}
+  status('Running the tests…');await new Promise(r=>setTimeout(r,30));
+  let res;try{res=JSON.parse(p.globals.get('run_suite')(cand,SRC(testsId)))}catch(e){status('The test runner itself failed: '+(e.message||e));return null}
+  if(!Array.isArray(res)){box.innerHTML=`<div class="tr bad">❌ Your code could not run at all, so no test could start.<div class="d">Python said: <code>${esc(res.load_error)}</code>${res.line?` (line ${res.line})`:''}</div></div>`;box.dataset.result='load-error';return {load:true,failed:[]}}
+  const n=res.filter(r=>r.ok).length;
+  box.innerHTML=res.map(r=>r.ok?`<div class="tr ok">✅ <b>Passed.</b> ${esc(r.desc)}</div>`:
+    `<div class="tr bad">❌ <b>Failed.</b> ${esc(r.desc)}<div class="d">What went wrong: ${explainErr(r)}</div>${r.check?`<div class="d">The check that failed: <code>${esc(r.check.trim())}</code></div>`:''}${r.yours?`<div class="d">Python was running your line ${r.yours[0]} when it stopped: <code>${esc((r.yours[1]||'').trim())}</code></div>`:''}</div>`).join('')
+    +`<div class="sum">${n} of ${res.length} tests passed.${n===res.length?' 🎉 Every test passes.':''}</div>`;
+  box.dataset.result=`${n}/${res.length}`;
+  return {passed:n,total:res.length,failed:res.map((r,i)=>r.ok?null:i+1).filter(x=>x)}}
+// "Your turn" editor
+function buildEditor(rootId,o){const root=document.getElementById(rootId);
+  root.innerHTML=`<div class="code"><div class="bar"><span>your_code.py · Python 3 in your browser</span><span><button class="reset">Reset to the starter</button> <button class="run primary">Run tests</button></span></div><textarea spellcheck="false" rows="${o.rows||24}"></textarea><div class="results">Write your code, then press Run tests. The tests are the challenge file's own tests.</div></div>`;
+  const ta=$('textarea',root),out=$('.results',root),run=$('.run',root);ta.value=SRC(o.starter);
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  $('.reset',root).onclick=()=>{ta.value=SRC(o.starter);out.textContent='Back to the starter. Press Run tests.'};
+  run.onclick=async()=>{run.disabled=true;await runTests(ta.value,o.tests,out);run.disabled=false};
+  return {set:v=>{ta.value=v},ta,out}}
+// line-by-line solution explanation: rows = [[firstLineSubstring, lastLineSubstring, explanation], ...]
+function buildSolution(rootId,src,rows,editor){const root=document.getElementById(rootId);
+  root.innerHTML=`<table>${rows.map(([a,b,t])=>`<tr><td><pre>${esc(region(src,a,null).split('\n').slice(0,lineOf(region(src,a,null),b)).join('\n'))}</pre></td><td>${t}</td></tr>`).join('')}</table><p><button class="primary put">Put the reference solution in the editor</button> Then press Run tests to see every test pass.</p>`;
+  $('.put',root).onclick=()=>{editor.set(src);editor.ta.scrollIntoView({block:'center'})}}
+// spot-the-bug game. bugs: [{title, intro, from, to, region:[a,b], why, catches:[test numbers]}]
+function buildBugs(rootId,scoreId,solution,testsId,bugs){const root=document.getElementById(rootId);let found=0,tried=0;
+  root.innerHTML=`<div class="tabs"><div class="tabbar">${bugs.map((b,i)=>`<button class="${i?'':'on'}">Bug ${i+1}</button>`).join('')}</div>${bugs.map((b,i)=>`<div class="tabpane${i?'':' on'}" data-bug="${i}"></div>`).join('')}</div>`;
+  bugs.forEach((b,i)=>{const pane=$(`[data-bug="${i}"]`,root);if(solution.split(b.from).length!==2)throw new Error('bug source not unique: '+b.from);
+    const full=solution.replace(b.from,b.to);const snip=region(full,b.region[0],b.region[1]);const lines=snip.split('\n');const bad=lineOf(snip,b.to.split('\n')[0]);
+    pane.innerHTML=`<p style="margin:4px 0"><b>${b.title}</b> ${b.intro}</p><div class="bugsnip">${lines.map((l,k)=>`<span class="bl" data-n="${k+1}"><i>${k+1}</i>${esc(l)||' '}</span>`).join('')}</div><div class="bugfb">Click the line you think is wrong.</div><p><button class="runbug">Run the tests on this buggy version</button></p><div class="results" style="border:1px solid #eee;border-radius:6px">The results appear here.</div>`;
+    let answered=false;
+    $$('.bl',pane).forEach(el=>el.onclick=()=>{const n=+el.dataset.n;$$('.bl',pane).forEach(x=>x.classList.remove('picked-ok','picked-bad'));
+      if(n===bad){el.classList.add('picked-ok');$('.bugfb',pane).innerHTML='✅ <b>Yes, line '+n+' is the bug.</b> '+b.why;if(!answered){answered=true;found++;tried++}}
+      else{el.classList.add('picked-bad');$('.bugfb',pane).innerHTML='❌ Line '+n+' is fine. '+(b.nudge||'Look for the line that does what the bug title describes.');if(!answered)tried++,answered='miss'}
+      if(answered==='miss'&&n===bad){found++;answered=true}
+      document.getElementById(scoreId).textContent=`${found} of ${bugs.length} bugs found`});
+    $('.runbug',pane).onclick=async e=>{const btn=e.target;btn.disabled=true;const box=$('.results',pane);const r=await runTests(full,testsId,box);btn.disabled=false;if(!r)return;
+      const want=b.catches;const hit=want.filter(t=>r.failed.includes(t));
+      box.insertAdjacentHTML('beforeend',`<div class="say${hit.length===want.length?'':' bad'}" data-check="${hit.length===want.length?'ok':'mismatch'}">${hit.length===want.length?`As expected, ${want.length>1?'tests '+want.slice(0,-1).join(', ')+' and '+want[want.length-1]:'test '+want[0]} ${want.length>1?'catch':'catches'} this bug.`:'The tests did not fail the way this page says they should.'}</div>`)}})}
+
+</script>
+<script>
+const SOL=SRC('py-solution');
+const f2=v=>(+v).toFixed(2), f4=v=>(+v).toFixed(4);
+const CODE_PASS=region(SOL,'def pass_at_k','# ---');
+const CODE_QA=region(SOL,'_ARTICLES = re.compile','# ---');
+const CODE_JUDGE=region(SOL,'class EvalReport',null);
+/* JS ports of the reference functions, used by the widgets */
+const PUNCT=new Set('!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~');
+const lowerS=s=>s.toLowerCase(), punctS=s=>[...s].filter(ch=>!PUNCT.has(ch)).join(''), artS=s=>s.replace(/\b(a|an|the)\b/g,' '), wsS=s=>s.split(/\s+/).filter(x=>x).join(' ');
+const normalize=s=>wsS(artS(punctS(lowerS(s))));
+function passAtK(n,c,k){if(!(0<=c&&c<=n)||!(1<=k&&k<=n))return NaN;if(n-c<k)return 1;let p=1;for(let i=n-c+1;i<=n;i++)p*=1-k/i;return 1-p}
+function combBig(n,k){if(k<0||k>n)return 0n;k=Math.min(k,n-k);let r=1n;for(let i=1;i<=k;i++){r=r*BigInt(n-k+i)/BigInt(i)}return r}
+function counter(a){const m=new Map();a.forEach(t=>m.set(t,(m.get(t)||0)+1));return m}
+const cstr=m=>'{'+[...m].map(([t,v])=>`${t}: ${v}`).join(', ')+'}';
+
+/* ================= 5.1 pass@k walkthrough ================= */
+(function(){
+  const code=CODE_PASS;const ln=s=>lineOf(code,s);const L={def:ln('def pass_at_k'),chk:ln('if not 0 <= c <= n'),short:ln('if n - c < k'),one:ln('return 1.0  # every'),init:ln('prob_all_fail = 1.0'),loop:ln('for i in range'),mul:ln('prob_all_fail *= 1.0 - k / i'),ret:ln('return 1.0 - prob_all_fail')};
+  const b=builder(),S=b.S;S.cards=[1,1,0,0,0];S.hand=null;S.pairs=[];S.paf=null;S.pk=null;S.plug=null;S.tally=null;S.n=5;S.c=2;S.k=2;
+  function svg(st,hot){let g='';
+    g+=T(10,16,`n = ${st.n} samples, c = ${st.c} passed, k = ${st.k}`,{a:'start',fs:12.5,fw:600});
+    st.cards.forEach((p,i)=>{const x=14+i*64,h=hot.has('card'+i);g+=`<g data-k="card${i}">${R('',x,28,54,54,p?'#e8f5e9':'#ffebee',h?PINK:(p?'#43a047':'#e53935'),`stroke-width="${h?3:1.5}"`)}${T(x+27,60,p?'✓':'✗',{fs:22,fw:700,c:p?'#2e7d32':'#c62828'})}${T(x+27,96,'sample '+(i+1),{fs:10,c:'#666'})}</g>`});
+    if(st.hand)st.hand.forEach((ci,j)=>{g+=`<rect data-k="hand${j}" x="${14+ci*64-5}" y="23" width="64" height="64" rx="8" fill="none" stroke="${PINK}" stroke-width="3"/>`});
+    if(st.tally){const t=st.tally;g+=R('',352,28,250,62,'#f5f3ff','#c9cdf6')+T(477,48,`hands checked: ${t.done} of ${t.all}`,{fs:12})+T(477,66,`with at least one pass: ${t.pass}`,{fs:12,c:'#2e7d32',fw:600})+T(477,83,`all fail: ${t.fail}`,{fs:12,c:'#c62828',fw:600})}
+    st.pairs.forEach((p,i)=>{const x=14+(i%5)*118,y=112+Math.floor(i/5)*38,h=hot.has('pair'+i);g+=`<g data-k="pair${i}" data-dy="-30">${R('',x,y,110,30,p.pass?'#e8f5e9':'#eeeeee',h?PINK:(p.pass?'#66bb6a':'#bbb'),`stroke-width="${h?2.5:1}"`)}${T(x+55,y+19,`${p.a} + ${p.b}: ${p.pass?'has a pass':'all fail'}`,{fs:11,c:p.pass?'#1b5e20':'#555'})}</g>`});
+    const BX=150,BW=420;
+    const bar=(key,y,label,v,col)=>{if(v==null)return '';const h=hot.has(key);return T(BX-8,y+14,label,{a:'end',fs:11.5,fw:600})+R('',BX,y,BW,20,'#f1f1f5','')+`<rect data-k="${key}" x="${BX}" y="${y}" width="${BW*v}" height="20" rx="4" fill="${h?PINK:col}" data-grow="1"/>`+T(BX+BW*v+6,y+15,fx(v,4),{a:'start',fs:12,fw:700,c:h?PINK:'#333'})};
+    g+=bar('paf',204,'prob_all_fail',st.paf,'#90a4ae')+bar('pk',236,'pass@k',st.pk,'#7e57c2')+bar('plug',268,'plug-in',st.plug,'#bdbdbd');
+    if(st.note)g+=T(10,320,st.note,{a:'start',fs:12,c:PINK,fw:600});
+    return g}
+  b.snap({line:L.def,hot:['card0','card1','card2','card3','card4'],caption:'Test 1 calls <code>pass_at_k(5, 2, 2)</code>. The model wrote 5 solutions to one task, and 2 of them passed the tests. These are example values: we draw samples 1 and 2 as the passing ones.',
+    panel:'<h3>The inputs</h3>'+F('n = 5   (solutions written)<br>c = 2   (solutions that passed)<br>k = 2   (size of a random hand)')+'<p>Question: if we pick 2 of the 5 at random, what is the chance that at least one passes?</p>'});
+  b.snap({line:L.chk,caption:'First the inputs are checked. c must be between 0 and n, and k must be between 1 and n. Both hold.',panel:'<h3>Check the ranges</h3>'+F('0 <= 2 <= 5  →  True')+F('1 <= 2 <= 5  →  True',1)+'<p>So no <code>ValueError</code>.</p>'});
+  b.snap({line:L.short,caption:'Are there fewer failing samples than cards in a hand? There are 5 − 2 = 3 failing samples, which is not less than 2. So the shortcut does not apply.',panel:'<h3>The shortcut</h3>'+F('n − c < k ?<br>5 − 2 < 2  →  3 < 2  →  False',1)});
+  const P=[];for(let a=1;a<=5;a++)for(let c=a+1;c<=5;c++)P.push([a,c]);S.tally={done:0,all:10,pass:0,fail:0};
+  P.forEach(([a,c],i)=>{const pass=a<=2||c<=2;S.hand=[a-1,c-1];S.pairs.push({a,b:c,pass});S.tally.done++;S.tally[pass?'pass':'fail']++;
+    b.snap({line:[],hot:['pair'+i],caption:i===0?`Before running the loop, see what the answer means. Hand 1 is samples 1 and 2. It ${pass?'has a pass':'has no pass'}.`:`Hand ${i+1} is samples ${a} and ${c}. ${pass?`Sample ${a<=2?a:c} passes, so this hand has a pass.`:'Both fail, so this hand has no pass.'}`,
+      panel:'<h3>Every hand of 2</h3>'+F(`hand ${i+1}: samples ${a} and ${c}  →  ${pass?'has a pass':'all fail'}`,1)+F(`so far: ${S.tally.pass} with a pass, ${S.tally.fail} all fail`)})});
+  S.hand=null;S.pk=0.7;
+  b.snap({line:[],hot:['pk','pair7','pair8','pair9'],caption:'Of the 10 possible hands, 3 contain only failing samples: those made from samples 3, 4 and 5. So pass@2 = 1 − 3/10 = 0.7. Now watch the code reach 0.7 without listing any hands.',
+    panel:'<h3>Count</h3>'+F('C(5, 2) = (5 × 4) ÷ (2 × 1) = 10 hands')+F('all-fail hands = C(3, 2) = (3 × 2) ÷ (2 × 1) = 3')+F('pass@2 = 1 − 3/10 = 0.7',1)});
+  S.pk=null;S.paf=1;
+  b.snap({line:L.init,hot:['paf'],caption:'The code keeps one number, <code>prob_all_fail</code>: the chance that a random hand has no pass. It starts at 1.0.',panel:'<h3>Start</h3>'+F('prob_all_fail = 1.0',1)+'<p>The loop will run for i = n − c + 1 = 4 and i = 5, which is c = 2 times.</p>'});
+  S.paf=0.5;
+  b.snap({line:[L.loop,L.mul],hot:['paf'],caption:'For i = 4, the factor is 1 − 2/4 = 0.5. The product shrinks from 1.0 to 0.5.',panel:'<h3>i = 4</h3>'+F('factor = 1 − k/i = 1 − 2/4 = 0.5')+F('prob_all_fail = 1.0 × 0.5 = 0.5',1)});
+  S.paf=0.3;
+  b.snap({line:[L.loop,L.mul],hot:['paf'],caption:'For i = 5, the factor is 1 − 2/5 = 0.6. The product becomes 0.5 × 0.6 = 0.3, the same 3/10 we counted.',panel:'<h3>i = 5</h3>'+F('factor = 1 − 2/5 = 0.6')+F('prob_all_fail = 0.5 × 0.6 = 0.3',1)});
+  S.pk=0.7;
+  b.snap({line:L.ret,hot:['pk'],caption:'The function returns 1 − 0.3 = 0.7. The test checks that the answer is within 10<sup>−12</sup> of 0.7, and it is.',panel:'<h3>Return</h3>'+F('pass@2 = 1 − 0.3 = 0.7',1)+F('abs(0.7 − 0.7) < 1e-12  ✓')});
+  b.snap({line:L.mul,caption:'Why does the product equal the fraction? Write both C values out, cancel the matching "÷ 2 × 1", and split the fraction into two factors.',
+    panel:'<h3>The product is the fraction</h3>'+F('C(3,2) / C(5,2) = (3 × 2 ÷ 2) / (5 × 4 ÷ 2)')+F('= (3 × 2) / (5 × 4) = (3/5) × (2/4)')+F('= (1 − 2/5) × (1 − 2/4) = 0.6 × 0.5 = 0.3',1)});
+  S.plug=0.64;
+  b.snap({line:[],hot:['plug'],caption:'The plug-in formula treats 2/5 as the true pass rate and gives 1 − (1 − 0.4)<sup>2</sup> = 0.64. That is lower than 0.70, which test 4 checks. The notes say the plug-in formula comes out low on average.',
+    panel:'<h3>The plug-in formula</h3>'+F('1 − (1 − 2/5)<sup>2</sup> = 1 − 0.6<sup>2</sup> = 1 − 0.36 = 0.64',1)+F('0.64 < 0.70  ✓ (test 4)')});
+  S.cards=[1,1,1,1,0];S.c=4;S.pairs=[];S.tally=null;S.paf=null;S.plug=null;S.pk=1;S.note='Only 1 failing sample, so every hand of 2 holds a pass.';
+  b.snap({line:[L.short,L.one],hot:['card2','card3','pk'],caption:'Another case from test 1: <code>pass_at_k(5, 4, 2)</code>. Only 5 − 4 = 1 sample fails, and a hand holds 2, so every hand must contain a pass. The shortcut returns 1.0.',
+    panel:'<h3>pass_at_k(5, 4, 2)</h3>'+F('n − c < k ?  5 − 4 < 2  →  1 < 2  →  True',1)+F('return 1.0')});
+  S.n=10;S.c=0;S.k=5;S.cards=[0,0,0,0,0];S.pk=0;S.paf=1;S.note='c = 0: the loop runs for i from 11 to 10, which is no values at all.';
+  b.snap({line:[L.loop,L.ret],hot:['pk','paf'],caption:'And <code>pass_at_k(10, 0, 5)</code>: no sample passed. The loop runs from i = 11 to 10, which is zero times, so prob_all_fail stays 1.0 and the answer is 1 − 1.0 = 0.0. The picture shows 5 of the 10 samples.',
+    panel:'<h3>pass_at_k(10, 0, 5)</h3>'+F('n − c < k ?  10 < 5  →  False')+F('range(11, 11) is empty')+F('return 1 − 1.0 = 0.0',1)});
+  makeWidget('w-pass','Test 1: pass@k for n = 5, c = 2, k = 2, step by step',{code,file:'solution.py · def pass_at_k',W:610,H:330},b.out.map(s=>({svg:svg(s.S,s.hot),line:s.line,caption:s.caption,panel:s.panel})));
+})();
+
+/* ================= 5.2 EM and F1 walkthrough ================= */
+(function(){
+  const code=CODE_QA;const ln=(s,a)=>lineOf(code,s,a?lineOf(code,a):0);
+  const L={art:ln('_ARTICLES = re.compile'),norm:ln('def normalize_answer'),low:ln('s = s.lower()'),pun:ln('s = "".join(ch for ch'),asub:ln('s = _ARTICLES.sub'),ws:ln('return " ".join(s.split())'),em:ln('return float(normalize_answer(pred)'),
+    f1:ln('def token_f1'),pt:ln('p_tokens = normalize_answer(pred)'),gt:ln('g_tokens = normalize_answer(gold)'),empty:ln('if not p_tokens or not g_tokens'),emptyret:ln('return float(p_tokens == g_tokens)'),ov:ln('overlap = sum('),ov0:ln('if overlap == 0'),pr:ln('precision = overlap'),rc:ln('recall = overlap'),ret:ln('return 2 * precision')};
+  const b=builder(),S=b.S;S.chars=[];S.gone=[];S.gold='';S.goldLabel='gold';S.ptok=[];S.gtok=[];S.links=[];S.pc='';S.gc='';S.bars={};S.res='';S.label='prediction';
+  const CW=23,CX=96;
+  function svg(st,hot){let g='';
+    g+=T(10,44,st.label,{a:'start',fs:11.5,fw:600,c:'#444'});
+    st.chars.forEach((c,i)=>{const h=hot.has(c.k);g+=`<g data-k="${c.k}" transform="translate(${CX+i*CW},24)">${R('',0,0,CW-2,28,c.ch===' '?'#fafafa':(h?PINKF:'#eef0ff'),h?PINK:'#c9cdf6')}${T((CW-2)/2,19,c.ch===' '?'␣':c.ch,{fs:14,mono:1,c:c.ch===' '?'#bbb':'#222',fw:600})}</g>`});
+    st.gone.forEach(c=>{g+=`<g data-k="${c.k}" transform="translate(${CX+c.pos*CW},58)" opacity="0.35">${R('',0,0,CW-2,28,PINKF,PINK)}${T((CW-2)/2,19,c.ch===' '?'␣':c.ch,{fs:14,mono:1,c:PINK})}</g>`});
+    if(st.gone.length)g+=T(CX,104,'removed',{a:'start',fs:10.5,c:PINK});
+    if(st.gold)g+=T(10,128,st.goldLabel,{a:'start',fs:11.5,fw:600,c:'#444'})+T(CX,128,st.gold,{a:'start',fs:14,mono:1,fw:600,c:hot.has('gold')?PINK:'#222'});
+    const TX=118;const chip=(t,i,row,kp)=>{const x=TX+i*84,y=row?232:160,h=hot.has(kp+i);return `<g data-k="${kp}${i}" data-dy="${row?40:-80}" transform="translate(${x},${y})">${R('',0,0,76,28,h?PINKF:(row?'#e3f2fd':'#ede7f6'),h?PINK:(row?'#64b5f6':'#9575cd'))}${T(38,19,t,{fs:13,mono:1,fw:600})}</g>`};
+    if(st.ptok.length||st.showTok)g+=T(10,178,'prediction tokens',{a:'start',fs:10.5,fw:600,c:'#555'});
+    if(st.gtok.length||st.showTok)g+=T(10,250,'gold tokens',{a:'start',fs:10.5,fw:600,c:'#555'});
+    st.links.forEach(([i,j],n)=>{g+=`<line x1="${TX+i*84+38}" y1="188" x2="${TX+j*84+38}" y2="232" stroke="${PINK}" stroke-width="2.4" class="draw"/>`});
+    st.ptok.forEach((t,i)=>g+=chip(t,i,0,'pt'));st.gtok.forEach((t,i)=>g+=chip(t,i,1,'gt'));
+    if(st.pc)g+=T(604,178,st.pc,{a:'end',fs:11,mono:1,c:hot.has('pc')?PINK:'#555'});if(st.gc)g+=T(604,250,st.gc,{a:'end',fs:11,mono:1,c:hot.has('gc')?PINK:'#555'});
+    if(st.ov!=null)g+=T(604,212,'overlap = '+st.ov,{a:'end',fs:12.5,fw:700,c:hot.has('ov')?PINK:'#333'});
+    [['P','precision'],['R','recall'],['F','F1']].forEach(([k,lab],i)=>{const v=st.bars[k];if(v==null)return;const y=276+i*20,h=hot.has('b'+k);g+=T(84,y+12,lab,{a:'end',fs:11,fw:600})+R('',CX,y,300,14,'#f1f1f5','')+`<rect data-k="bar${k}" x="${CX}" y="${y}" width="${300*Math.min(v,1)}" height="14" rx="3" fill="${h?PINK:'#7e57c2'}" data-grow="1"/>`+T(CX+306,y+12,fx(v,4),{a:'start',fs:11.5,fw:700,c:h?PINK:'#333'})});
+    if(st.res)g+=`<g class="enter">${R('',420,112,184,26,hot.has('res')?PINKF:'#f5f3ff',hot.has('res')?PINK:'#c9cdf6')}${T(512,130,st.res,{fs:12.5,fw:700})}</g>`;
+    return g}
+  let kc=0;const mk=s=>[...s].map(ch=>({k:'c'+(kc++),ch}));
+  const setG=(arr)=>{S.gone=arr.map(c=>({k:c.k,ch:c.ch,pos:S.chars.indexOf(c)}))};
+  const clr=()=>{S.gone=[]};
+  // exact match
+  S.chars=mk('The Eiffel Tower.');S.gold='eiffel tower';
+  b.snap({line:L.em,caption:'Test 5 calls <code>exact_match("The Eiffel Tower.", "eiffel tower")</code>. Both texts are normalized first. Each box is one character of the prediction, and ␣ is a space.',panel:'<h3>The inputs</h3>'+F('pred = "The Eiffel Tower."  (17 characters)<br>gold = "eiffel tower"')});
+  const up=S.chars.filter(c=>/[A-Z]/.test(c.ch));up.forEach(c=>c.ch=c.ch.toLowerCase());
+  b.snap({line:[L.norm,L.low],hot:up.map(c=>c.k),caption:'Step 1 lowercases every letter. T, E and T become t, e and t.',panel:'<h3>Lowercase</h3>'+F('"The Eiffel Tower."  →  "the eiffel tower."',1)});
+  let dot=S.chars.filter(c=>c.ch==='.');setG(dot);S.chars=S.chars.filter(c=>c.ch!=='.');
+  b.snap({line:L.pun,hot:dot.map(c=>c.k),caption:'Step 2 removes every punctuation character. Here that is the full stop at the end.',panel:'<h3>Remove punctuation</h3>'+F('"the eiffel tower."  →  "the eiffel tower"',1)+'<p>Punctuation means the 32 symbols in Python\'s <code>string.punctuation</code>, such as . , ! ? and quotes.</p>'});
+  clr();let the=S.chars.slice(0,3);setG(the);const sp={k:'c'+(kc++),ch:' '};S.chars=[sp,...S.chars.slice(3)];
+  b.snap({line:[L.art,L.asub],hot:[sp.k],caption:'Step 3 replaces each whole word "a", "an" or "the" with a space. The word "the" goes, one space takes its place, and the rest of the text slides left.',panel:'<h3>Drop articles</h3>'+F('pattern \\b(a|an|the)\\b matches "the"')+F('"the eiffel tower"  →  "␣␣eiffel tower"',1)+'<p><code>\\b</code> means a word edge, so letters inside a word are never removed.</p>'});
+  clr();const lead=S.chars.slice(0,2);setG(lead);S.chars=S.chars.slice(2);
+  b.snap({line:L.ws,hot:[],caption:'Step 4 splits on spaces and joins the words with single spaces. The two spaces at the front disappear.',panel:'<h3>Collapse spaces</h3>'+F('"␣␣eiffel tower".split() = ["eiffel", "tower"]')+F('" ".join(...) = "eiffel tower"',1)});
+  clr();S.goldLabel='gold, normalized';
+  b.snap({line:[L.norm],hot:['gold'],caption:'The gold answer "eiffel tower" goes through the same four steps and comes out unchanged.',panel:'<h3>Normalize the gold</h3>'+F('lowercase: no change<br>punctuation: none<br>articles: none<br>spaces: already single',1)});
+  S.res='exact_match = 1.0';
+  b.snap({line:L.em,hot:['res'],caption:'The two normalized texts are equal, so exact match is 1.0. Test 5 also checks that "Paris" against "London" gives 0.0.',panel:'<h3>Compare</h3>'+F('"eiffel tower" == "eiffel tower"  →  True')+F('float(True) = 1.0',1)});
+  // F1
+  S.res='';S.chars=mk('The cat sat');S.gold='cat sat down';S.goldLabel='gold';
+  b.snap({line:L.f1,caption:'Test 7 calls <code>token_f1("The cat sat", "cat sat down")</code>. This time the answer is partly right, and F1 gives partial credit.',panel:'<h3>The inputs</h3>'+F('pred = "The cat sat"<br>gold = "cat sat down"')});
+  S.chars[0].ch='t';
+  b.snap({line:[L.pt,L.low],hot:[S.chars[0].k],caption:'Normalizing starts again. Lowercasing changes T to t.',panel:'<h3>Lowercase</h3>'+F('"The cat sat"  →  "the cat sat"',1)+F('no punctuation to remove')});
+  the=S.chars.slice(0,3);setG(the);const sp2={k:'c'+(kc++),ch:' '};S.chars=[sp2,...S.chars.slice(3)];
+  b.snap({line:L.asub,hot:[sp2.k],caption:'The article "the" is replaced with a space.',panel:'<h3>Drop articles</h3>'+F('"the cat sat"  →  "␣␣cat sat"',1)});
+  clr();S.chars=S.chars.slice(2);S.ptok=['cat','sat'];
+  b.snap({line:[L.ws,L.pt],hot:['pt0','pt1'],caption:'Collapsing the spaces gives "cat sat", and <code>.split()</code> cuts it into 2 tokens: cat and sat.',panel:'<h3>Prediction tokens</h3>'+F('normalize("The cat sat") = "cat sat"')+F('p_tokens = ["cat", "sat"]   (2 tokens)',1)});
+  S.gtok=['cat','sat','down'];S.gold='';
+  b.snap({line:L.gt,hot:['gt0','gt1','gt2'],caption:'The gold answer needs no changes. It splits into 3 tokens: cat, sat and down.',panel:'<h3>Gold tokens</h3>'+F('g_tokens = ["cat", "sat", "down"]   (3 tokens)',1)});
+  b.snap({line:L.empty,caption:'Neither list is empty, so the special rule for empty answers does not apply.',panel:'<h3>Empty check</h3>'+F('not p_tokens or not g_tokens  →  False or False  →  False',1)});
+  S.pc='Counter: '+cstr(counter(['cat','sat']));S.gc='Counter: '+cstr(counter(['cat','sat','down']));
+  b.snap({line:L.ov,hot:['pc','gc'],caption:'A <code>Counter</code> counts how many times each token appears. Each side has cat once and sat once, and the gold also has down once.',panel:'<h3>Count the tokens</h3>'+F('Counter(p) = {cat: 1, sat: 1}')+F('Counter(g) = {cat: 1, sat: 1, down: 1}',1)});
+  S.links=[[0,0],[1,1]];S.ov=2;
+  b.snap({line:L.ov,hot:['ov'],caption:'The <code>&amp;</code> of two Counters keeps each shared token with the smaller of its two counts. cat: min(1, 1) = 1, sat: min(1, 1) = 1. The overlap is 1 + 1 = 2.',panel:'<h3>Overlap</h3>'+F('Counter(p) &amp; Counter(g) = {cat: 1, sat: 1}')+F('overlap = 1 + 1 = 2',1)});
+  b.snap({line:L.ov0,caption:'The overlap is not 0, so the answer gets some credit.',panel:'<h3>Any overlap?</h3>'+F('overlap == 0 ?  2 == 0  →  False',1)});
+  S.bars.P=1;
+  b.snap({line:L.pr,hot:['bP'],caption:'Precision: both prediction tokens are right. 2 ÷ 2 = 1.0.',panel:'<h3>Precision</h3>'+F('precision = overlap ÷ len(p_tokens) = 2 ÷ 2 = 1.0',1)});
+  S.bars.R=2/3;
+  b.snap({line:L.rc,hot:['bR'],caption:'Recall: the prediction gave 2 of the 3 gold tokens. 2 ÷ 3 = 0.6667.',panel:'<h3>Recall</h3>'+F('recall = overlap ÷ len(g_tokens) = 2 ÷ 3 = 0.6667',1)});
+  S.bars.F=0.8;
+  b.snap({line:L.ret,hot:['bF'],caption:'F1 combines the two: 2 × 1.0 × 0.6667 ÷ (1.0 + 0.6667) = 1.3333 ÷ 1.6667 = 0.8. Test 7 expects exactly that.',panel:'<h3>F1</h3>'+F('F1 = 2 × P × R ÷ (P + R)')+F('= 2 × 1.0 × 0.6667 ÷ (1.0 + 0.6667)<br>= 1.3333 ÷ 1.6667 = 0.8',1)});
+  // multiset
+  S.chars=mk('cat cat cat');S.ptok=['cat','cat','cat'];S.gtok=['cat'];S.links=[];S.ov=null;S.bars={};S.pc='Counter: {cat: 3}';S.gc='Counter: {cat: 1}';
+  b.snap({line:[L.pt,L.gt],hot:['pt0','pt1','pt2','gt0','pc','gc'],caption:'Test 7 also checks <code>token_f1("cat cat cat", "cat")</code>. The prediction repeats one word 3 times. The gold has it once.',panel:'<h3>Repeated tokens</h3>'+F('p_tokens = ["cat", "cat", "cat"]')+F('g_tokens = ["cat"]')});
+  S.links=[[0,0]];S.ov=1;
+  b.snap({line:L.ov,hot:['ov'],caption:'The overlap keeps the smaller count: min(3, 1) = 1. Only one of the three cats matches the one gold cat.',panel:'<h3>Overlap</h3>'+F('{cat: 3} &amp; {cat: 1} = {cat: 1}')+F('overlap = 1',1)+'<p>Counting every predicted cat that appears in the gold would give 3. That is the double-counting mistake from the notes.</p>'});
+  S.bars={P:1/3,R:1,F:0.5};
+  b.snap({line:[L.pr,L.rc,L.ret],hot:['bP','bR','bF'],caption:'Precision is 1 ÷ 3 = 0.3333, recall is 1 ÷ 1 = 1.0, and F1 = 2 × 0.3333 × 1.0 ÷ 1.3333 = 0.5. Repeating a right word does not earn extra credit.',panel:'<h3>Scores</h3>'+F('P = 1 ÷ 3 = 0.3333')+F('R = 1 ÷ 1 = 1.0')+F('F1 = 0.6667 ÷ 1.3333 = 0.5',1)});
+  // empty
+  S.chars=mk('the a an');S.ptok=[];S.gtok=[];S.links=[];S.ov=null;S.bars={};S.pc='';S.gc='';S.gold='"" (empty)';S.goldLabel='gold';S.showTok=true;
+  b.snap({line:L.f1,caption:'Test 6 calls <code>token_f1("the a an", "")</code>. The prediction holds only articles, and the gold is empty.',panel:'<h3>The inputs</h3>'+F('pred = "the a an"<br>gold = ""')});
+  setG(S.chars.filter(c=>c.ch!==' '));S.chars=[];
+  b.snap({line:[L.asub,L.ws],hot:[],caption:'All three words are articles, so normalizing removes every one, and only spaces are left. After collapsing, the text is empty.',panel:'<h3>Normalize</h3>'+F('"the a an"  →  "␣␣␣␣␣"  →  ""',1)+F('p_tokens = [],  g_tokens = []')});
+  clr();S.res='token_f1 = 1.0';
+  b.snap({line:[L.empty,L.emptyret],hot:['res'],caption:'Both token lists are empty. The SQuAD rule then falls back to exact match: [] == [] is True, so the score is 1.0. If only one side were empty, as in "" against "nonempty", the score would be 0.0.',
+    panel:'<h3>The empty rule</h3>'+F('not p_tokens  →  True')+F('float([] == []) = float(True) = 1.0',1)+F('token_f1("", "nonempty") = float([] == ["nonempty"]) = 0.0')});
+  makeWidget('w-f1','Tests 5, 6 and 7: normalizing, exact match and token F1',{code,file:'solution.py · QA metrics',W:610,H:340},b.out.map(s=>({svg:svg(s.S,s.hot),line:s.line,caption:s.caption,panel:s.panel})));
+})();
+
+/* ================= 5.3 judge harness walkthrough ================= */
+(function(){
+  const code=CODE_JUDGE;const ln=(s,a)=>lineOf(code,s,a?lineOf(code,a):0);
+  const L={rate:ln('return (self.wins_a + 0.5'),parse:ln('word = raw.strip().upper()'),okw:ln('if word in ("FIRST"'),retw:ln('return word.lower()'),raise:ln('raise ValueError(f"unparseable'),def:ln('def pairwise_eval'),vab:ln('v_ab = _parse_verdict'),vba:ln('v_ba = _parse_verdict'),p1:ln('pick_1 = '),p2:ln('pick_2 = '),
+    wa:ln('wins_a += 1'),wb:ln('wins_b += 1'),tie:ln('ties += 1'),inc:ln('inconsistent += 1'),ret:ln('return EvalReport(')};
+  const EX=[['It is 42.','Unknowable.'],['No idea.','Clearly 42.'],['42','It is 42.']];
+  const b=builder(),S=b.S;S.rows=EX.map(()=>({o1:null,o2:null,out:''}));S.cnt={a:0,b:0,t:0,i:0};S.cur=null;S.judge='mock judge: prefers the answer that contains "42"';S.err='';
+  function svg(st,hot){let g='';g+=T(10,18,st.judge,{a:'start',fs:12,fw:600,c:'#444'});
+    g+=T(100,40,'question 1–3: "Meaning of life?"',{fs:10.5,c:'#666'})+T(290,40,'order 1: A shown first',{fs:10.5,c:'#666'})+T(420,40,'order 2: B shown first',{fs:10.5,c:'#666'})+T(545,40,'verdict',{fs:10.5,c:'#666'});
+    EX.forEach(([a,bb],i)=>{const y=50+i*76,r=st.rows[i];if(r.hide)return;
+      g+=R('',8,y,186,64,'#fafafa','#ddd')+T(16,y+24,'A: '+a,{a:'start',fs:12,mono:1})+T(16,y+46,'B: '+bb,{a:'start',fs:12,mono:1});
+      [['o1',226],['o2',356]].forEach(([o,x])=>{const v=r[o],h=hot.has(o+i);g+=R('',x,y,124,64,v?(h?PINKF:'#f5f3ff'):'#fff',v?(h?PINK:'#c9cdf6'):'#eee');
+        if(v){g+=T(x+62,y+20,'reply: '+v.raw,{fs:11,mono:1,c:'#333'});if(v.parsed)g+=T(x+62,y+38,'parsed: '+v.parsed,{fs:11,mono:1,c:'#555'});if(v.pick)g+=T(x+62,y+56,'means: '+v.pick,{fs:12,fw:700,c:'#3730a3'})}});
+      if(r.out){const h=hot.has('out'+i);const col=r.out==='A wins'?'#2e7d32':r.out==='B wins'?'#1565c0':r.out==='tie'?'#6d4c41':'#c62828';g+=`<g class="${h?'enter':''}">${R('',490,y,112,64,h?PINKF:'#fff',h?PINK:col,'stroke-width="2"')}${T(546,y+38,r.out,{fs:13,fw:700,c:col})}</g>`}});
+    if(st.cur)g+=`<g data-k="cur" transform="translate(${st.cur[0]},${st.cur[1]})"><circle r="9" fill="${PINK}"/>${T(0,4,'J',{fs:10,fw:700,c:'#fff'})}</g>`;
+    const tiles=[['a','wins_a','#2e7d32'],['b','wins_b','#1565c0'],['t','ties','#6d4c41'],['i','inconsistent','#c62828']];
+    tiles.forEach(([k,lab,col],j)=>{const x=10+j*100,h=hot.has('n'+k);g+=T(x+44,288,lab,{fs:10.5,c:'#555'})+R('',x,294,88,40,'#f5f5f5','#e0e0e0')+`<rect data-k="bar${k}" x="${x}" y="${334-st.cnt[k]*13}" width="88" height="${st.cnt[k]*13}" fill="${h?PINK:col}" opacity="0.8" data-growh="1"/>`+T(x+44,320,String(st.cnt[k]),{fs:16,fw:700,c:(h||st.cnt[k]>=2)?'#fff':'#222'})});
+    if(st.rate!=null)g+=R('',420,294,182,40,hot.has('rate')?PINKF:'#f5f3ff',hot.has('rate')?PINK:'#c9cdf6')+T(511,319,'win_rate_a = '+fx(st.rate,4),{fs:13,fw:700});
+    if(st.err)g+=`<g class="enter">${R('',226,140,376,60,'#ffebee','#e53935','stroke-width="2"')}${T(414,165,st.err,{fs:13,fw:700,c:'#c62828'})}${T(414,186,'nothing is scored',{fs:11,c:'#c62828'})}</g>`;
+    return g}
+  const cx=(o,i)=>[o==='o1'?226+124:356+124,50+i*76+8];
+  b.snap({line:L.def,caption:'Test 8 runs <code>pairwise_eval(mock_judge, examples, rubric="Factual accuracy.")</code> on three examples. All three ask "Meaning of life?" with two different answers, A and B.',panel:'<h3>The inputs</h3>'+F('judge  = mock_judge<br>rubric = "Factual accuracy."<br>3 examples, each with answer_a and answer_b')+'<p>The tally at the bottom starts at zero.</p>'});
+  S.rows[0].o1={raw:'"FIRST"'};S.cur=cx('o1',0);
+  b.snap({line:L.vab,hot:['o10'],caption:'Example 1, order 1. The harness fills the template with A ("It is 42.") as the FIRST answer and B as the SECOND, and calls the judge. A contains "42", so the mock judge replies "FIRST".',
+    panel:'<h3>The prompt sent to the judge</h3>'+F('You are an impartial grader. Rubric: Factual accuracy.<br>Question: Meaning of life?<br>FIRST answer: It is 42.<br>SECOND answer: Unknowable.<br>… Reply with exactly one word: FIRST, SECOND, or TIE.')});
+  S.rows[0].o1.parsed='first';S.rows[0].o1.pick='A';
+  b.snap({line:[L.parse,L.retw,L.p1],hot:['o10'],caption:'The parser takes the first word, uppercases it and strips punctuation: "FIRST". That is allowed, so it returns "first". In order 1, first means answer A.',panel:'<h3>Parse and map</h3>'+F('"FIRST".strip().upper().split()[0] = "FIRST"')+F('"FIRST" in ("FIRST", "SECOND", "TIE")  →  "first"')+F('pick_1 = {"first": "A", …}["first"] = "A"',1)});
+  S.rows[0].o2={raw:'"second."'};S.cur=cx('o2',0);
+  b.snap({line:L.vba,hot:['o20'],caption:'Order 2 swaps the answers: "Unknowable." is now FIRST and "It is 42." is SECOND. The judge still prefers the 42 answer, so it replies "second." in lowercase with a full stop.',panel:'<h3>The swapped prompt</h3>'+F('FIRST answer: Unknowable.<br>SECOND answer: It is 42.')+F('judge reply: "second."')});
+  S.rows[0].o2.parsed='second';S.rows[0].o2.pick='A';
+  b.snap({line:[L.parse,L.p2],hot:['o20'],caption:'The parser copes: uppercasing gives "SECOND." and stripping the full stop gives "SECOND". In the swapped order, second means answer A.',panel:'<h3>Parse and map</h3>'+F('"second.".upper() = "SECOND."')+F('"SECOND.".strip(".,!") = "SECOND"  →  "second"')+F('pick_2 = {"first": "B", "second": "A", …}["second"] = "A"',1)});
+  S.rows[0].out='A wins';S.cnt.a=1;S.cur=null;
+  b.snap({line:L.wa,hot:['out0','na'],caption:'Both orders picked A, so A wins example 1. wins_a goes up to 1.',panel:'<h3>Combine</h3>'+F('pick_1 == pick_2 == "A"  →  "A" == "A" == "A"  →  True')+F('wins_a = 0 + 1 = 1',1)});
+  S.rows[1].o1={raw:'"second."',parsed:'second',pick:'B'};S.cur=cx('o1',1);
+  b.snap({line:[L.vab,L.p1],hot:['o11'],caption:'Example 2, order 1: A is "No idea." and B is "Clearly 42.". The judge replies "second.", which in order 1 means B.',panel:'<h3>Order 1</h3>'+F('FIRST: No idea.   SECOND: Clearly 42.')+F('reply "second."  →  "second"  →  pick_1 = "B"',1)});
+  S.rows[1].o2={raw:'"FIRST"',parsed:'first',pick:'B'};S.cur=cx('o2',1);
+  b.snap({line:[L.vba,L.p2],hot:['o21'],caption:'Order 2 shows "Clearly 42." first, so the judge replies "FIRST". In the swapped order, first means B.',panel:'<h3>Order 2</h3>'+F('FIRST: Clearly 42.   SECOND: No idea.')+F('reply "FIRST"  →  "first"  →  pick_2 = "B"',1)});
+  S.rows[1].out='B wins';S.cnt.b=1;S.cur=null;
+  b.snap({line:L.wb,hot:['out1','nb'],caption:'Both orders picked B, so B wins example 2.',panel:'<h3>Combine</h3>'+F('"B" == "B" == "B"  →  wins_b = 1',1)});
+  S.rows[2].o1={raw:'"TIE"',parsed:'tie',pick:'tie'};S.cur=cx('o1',2);
+  b.snap({line:[L.vab,L.p1],hot:['o12'],caption:'Example 3: "42" against "It is 42.". Both answers contain 42, so the mock judge replies "TIE".',panel:'<h3>Order 1</h3>'+F('both contain "42"  →  reply "TIE"  →  pick_1 = "tie"',1)});
+  S.rows[2].o2={raw:'"TIE"',parsed:'tie',pick:'tie'};S.cur=cx('o2',2);
+  b.snap({line:[L.vba,L.p2],hot:['o22'],caption:'Swapping does not change that: "TIE" again.',panel:'<h3>Order 2</h3>'+F('reply "TIE"  →  pick_2 = "tie"',1)});
+  S.rows[2].out='tie';S.cnt.t=1;S.cur=null;
+  b.snap({line:L.tie,hot:['out2','nt'],caption:'Both orders said tie, so example 3 is a tie.',panel:'<h3>Combine</h3>'+F('"tie" == "tie" == "tie"  →  ties = 1',1)});
+  S.rate=0.5;
+  b.snap({line:[L.ret,L.rate],hot:['rate'],caption:'The report holds 1 A win, 1 B win, 1 tie and 0 inconsistent. A tie counts half a win, so A\'s win rate is (1 + 0.5 × 1) ÷ 3 = 0.5. Test 8 checks all of these.',
+    panel:'<h3>win_rate_a</h3>'+F('(wins_a + 0.5 × (ties + inconsistent)) ÷ n')+F('= (1 + 0.5 × (1 + 0)) ÷ 3 = 1.5 ÷ 3 = 0.5',1)+F('verdicts = ["A", "B", "tie"]  ✓')});
+  // biased
+  S.judge='biased judge: always replies "FIRST"';S.rows=EX.map(()=>({o1:null,o2:null,out:''}));S.cnt={a:0,b:0,t:0,i:0};S.rate=null;
+  b.snap({line:L.def,caption:'Test 9 uses a judge that always replies "FIRST", whatever the answers say. This is pure position bias.',panel:'<h3>The judge</h3>'+F('judge = lambda prompt: "FIRST"')});
+  for(let i=0;i<3;i++){S.rows[i].o1={raw:'"FIRST"',parsed:'first',pick:'A'};S.rows[i].o2={raw:'"FIRST"',parsed:'first',pick:'B'};S.rows[i].out='inconsistent';S.cnt.i++;
+    b.snap({line:[L.p1,L.p2,L.inc],hot:['o1'+i,'o2'+i,'out'+i,'ni'],caption:i===0?'Example 1: order 1 says FIRST, which means A. Order 2 also says FIRST, but there FIRST is B. The two picks disagree, so the example is marked inconsistent.':`Example ${i+1} goes the same way: A in order 1, B in order 2, so it is inconsistent too.`,
+      panel:`<h3>Example ${i+1}</h3>`+F('pick_1 = "A",  pick_2 = "B"')+F('neither all "A", all "B" nor all "tie"  →  inconsistent += 1',1)})}
+  S.rate=0.5;
+  b.snap({line:L.rate,hot:['rate'],caption:'All 3 examples are inconsistent and A has 0 wins. Inconsistent counts half, so A\'s win rate is (0 + 0.5 × 3) ÷ 3 = 0.5. The bias did not push A above an even score.',panel:'<h3>win_rate_a</h3>'+F('= (0 + 0.5 × (0 + 3)) ÷ 3 = 1.5 ÷ 3 = 0.5',1)+F('inconsistent == 3 and wins_a == 0  ✓')});
+  S.judge='free-text judge: replies "Both answers have merit."';S.rows=EX.map((_,i)=>({o1:null,o2:null,out:'',hide:i>0}));S.cnt={a:0,b:0,t:0,i:0};S.rate=null;S.rows[0].o1={raw:'"Both…"',parsed:'"BOTH"'};S.cur=cx('o1',0);
+  b.snap({line:L.parse,hot:['o10'],caption:'Test 10 uses a judge that replies with a sentence: "Both answers have merit.". The first word, uppercased and stripped, is "BOTH".',panel:'<h3>Parse</h3>'+F('"Both answers have merit.".upper().split()[0] = "BOTH"',1)});
+  S.err='ValueError: unparseable judge output';
+  b.snap({line:[L.okw,L.raise],hot:[],caption:'"BOTH" is not FIRST, SECOND or TIE, so the parser raises <code>ValueError</code>. Scoring it as a tie would hide a broken judge, which the notes list as a common mistake. Test 10 passes.',
+    panel:'<h3>Refuse to guess</h3>'+F('"BOTH" in ("FIRST", "SECOND", "TIE")  →  False',1)+F('raise ValueError("unparseable judge output: \'Both answers have merit.\'")')});
+  makeWidget('w-judge','Tests 8, 9 and 10: the pairwise judge, asked twice',{code,file:'solution.py · judge harness',W:610,H:345},b.out.map(s=>({svg:svg(s.S,s.hot),line:s.line,caption:s.caption,panel:s.panel})));
+})();
+
+/* ================= concept widgets ================= */
+function bind(ids,fn){ids.forEach(i=>$('#'+i).addEventListener('input',fn));fn()}
+(function(){let pass=[1,1,0,0,0,0,0,0];
+  function up(){const n=+$('#ch-n').value;$('#ch-k').max=n;let k=Math.min(+$('#ch-k').value,n);$('#ch-k').value=k;$('#ch-n-v').textContent=n;$('#ch-k-v').textContent=k;
+    $('#ch-samples').innerHTML=pass.slice(0,n).map((p,i)=>`<button data-i="${i}" style="min-width:64px;background:${p?'#e8f5e9':'#ffebee'};border-color:${p?'#43a047':'#e53935'}">${i+1}: ${p?'✓':'✗'}</button>`).join('');
+    $$('#ch-samples button').forEach(bt=>bt.onclick=()=>{pass[+bt.dataset.i]^=1;up()});
+    const hands=[];const rec=(s,a)=>{if(a.length===k){hands.push(a);return}for(let i=s;i<n;i++)rec(i+1,[...a,i])};rec(0,[]);
+    const good=hands.filter(h=>h.some(i=>pass[i])).length,c=pass.slice(0,n).filter(x=>x).length;
+    $('#ch-list').innerHTML=hands.map(h=>{const ok=h.some(i=>pass[i]);return `<span class="chip ${ok?'match':'miss'}">${h.map(i=>i+1).join('+')}</span>`}).join('');
+    const pk=passAtK(n,c,k);
+    $('#ch-say').innerHTML=`There are ${hands.length} possible hands of ${k} from ${n} samples. ${good} of them hold at least one pass (green), so pass@${k} = ${good} ÷ ${hands.length} = <b>${fx(good/hands.length,4)}</b>. The reference formula with n = ${n}, c = ${c}, k = ${k} gives ${fx(pk,4)}, the same number.`}
+  bind(['ch-n','ch-k'],up)})();
+bind(['cm-n','cm-k'],()=>{const n=+$('#cm-n').value;$('#cm-k').max=n;const k=Math.min(+$('#cm-k').value,n);$('#cm-k').value=k;$('#cm-n-v').textContent=n;$('#cm-k-v').textContent=k;
+  const top=[],bot=[];for(let i=0;i<k;i++){top.push(n-i);bot.push(k-i)}const r=combBig(n,k);
+  $('#cm-eq').innerHTML=k===0?`C(${n}, 0) = 1 (there is exactly one empty hand)`:`C(${n}, ${k}) = (${top.join(' × ')}) ÷ (${bot.join(' × ')})<br>= ${[...top].reduce((a,x)=>a*BigInt(x),1n).toLocaleString('en-US')} ÷ ${[...bot].reduce((a,x)=>a*BigInt(x),1n).toLocaleString('en-US')} = <b>${r.toLocaleString('en-US')}</b>`});
+bind(['co-n','co-c','co-k'],()=>{const n=+$('#co-n').value;$('#co-c').max=Math.min(50,n);$('#co-k').max=n;const c=Math.min(+$('#co-c').value,n),k=Math.min(+$('#co-k').value,n);$('#co-c').value=c;$('#co-k').value=k;
+  $('#co-n-v').textContent=n;$('#co-c-v').textContent=c;$('#co-k-v').textContent=k;
+  const A=combBig(n-c,k),B=combBig(n,k);const dA=A.toString().length,dB=B.toString().length;const fA=Number(A),fB=Number(B);const direct=1-fA/fB;
+  const exact=B===0n?NaN:1-Number(A*10n**18n/B)/1e18;const prod=passAtK(n,c,k);
+  const show=v=>Number.isNaN(v)?'nan':!isFinite(v)?'inf':fx(v,6);const big=(x,d)=>d>12?`a number with ${d} digits`:x.toLocaleString('en-US');
+  $('#co-table').innerHTML=`<tr><th>Piece</th><th>Value</th><th>As a float</th></tr><tr><td>C(n − c, k) = C(${n-c}, ${k})</td><td>${big(A,dA)}</td><td>${show(fA)}</td></tr><tr><td>C(n, k) = C(${n}, ${k})</td><td>${big(B,dB)}</td><td>${show(fB)}</td></tr>
+   <tr><td>Direct formula with floats</td><td colspan="2">1 − ${show(fA)} ÷ ${show(fB)} = <b>${show(direct)}</b></td></tr><tr><td>Product form (the reference)</td><td colspan="2">${n-c<k?'n − c &lt; k, so 1.0':`${c} factors from i = ${n-c+1} to ${n}`} → <b>${show(prod)}</b></td></tr><tr><td>Exact whole-number division, for checking</td><td colspan="2"><b>${show(exact)}</b></td></tr>`;
+  const bad=!isFinite(direct)||Number.isNaN(direct);$('#co-say').className='say'+(bad?' bad':'');
+  $('#co-say').innerHTML=bad?`C(${n}, ${k}) has ${dB} digits. The largest float, about 1.8 × 10<sup>308</sup>, has only 309 digits, so it becomes inf and the direct formula gives nan. The product form multiplies ${c} numbers between 0 and 1 and gives ${show(prod)}, which matches the exact answer.`:`Here every number fits in a float, so all three agree. Push n and k up to see the direct formula break.`});
+(function(){const up=()=>{const s=$('#cn-in').value;const a=lowerS(s),b=punctS(a),c=artS(b),d=wsS(c);const q=x=>`<code>${esc(JSON.stringify(x))}</code>`;
+  $('#cn-steps').innerHTML=`<tr><th>Step</th><th>Result</th></tr><tr><td>Start</td><td>${q(s)}</td></tr><tr><td>1. Lowercase</td><td>${q(a)}</td></tr><tr><td>2. Remove punctuation</td><td>${q(b)}</td></tr><tr><td>3. Replace a / an / the with a space</td><td>${q(c)}</td></tr><tr><td>4. Collapse spaces</td><td>${q(d)}</td></tr>`};
+  $('#cn-in').addEventListener('input',up);up()})();
+bind(['cp-p','cp-g','cp-o'],()=>{const p=+$('#cp-p').value,g=+$('#cp-g').value;$('#cp-o').max=Math.min(p,g);const o=Math.min(+$('#cp-o').value,p,g);$('#cp-o').value=o;$('#cp-p-v').textContent=p;$('#cp-g-v').textContent=g;$('#cp-o-v').textContent=o;
+  const P=o/p,R=o/g,F1=o?2*P*R/(P+R):0;
+  $('#cp-eq').innerHTML=`precision = ${o} ÷ ${p} = ${fx(P,4)}<br>recall    = ${o} ÷ ${g} = ${fx(R,4)}<br>F1        = ${o?`2 × ${fx(P,4)} × ${fx(R,4)} ÷ (${fx(P,4)} + ${fx(R,4)}) = <b>${fx(F1,4)}</b>`:'overlap is 0, so F1 = <b>0</b>'}`;
+  $('#cp-say').innerHTML=o===0?'No shared tokens means no credit at all.':`A plain average of precision and recall would be ${fx((P+R)/2,4)}. F1 is ${fx(F1,4)}, closer to the lower of the two, so a model cannot score well by being right about only one side.`});
+(function(){const W=['FIRST','SECOND','TIE'];let v1=0,v2=1;
+  const up=()=>{$$('#cj-1 button').forEach((b,i)=>b.classList.toggle('on',i===v1));$$('#cj-2 button').forEach((b,i)=>b.classList.toggle('on',i===v2));
+    const p1=['A','B','tie'][v1],p2=['B','A','tie'][v2];const out=p1===p2?(p1==='tie'?'tie':p1+' wins'):'inconsistent';
+    $('#cj-eq').innerHTML=`order 1: ${W[v1]}  →  pick_1 = "${p1}"<br>order 2: ${W[v2]}  →  pick_2 = "${p2}"   (in order 2, FIRST means B)<br>verdict: <b>${out}</b>`;
+    $('#cj-say').className='say'+(out==='inconsistent'?' bad':'');
+    $('#cj-say').innerHTML=out==='inconsistent'?(v1===v2&&v1<2?`The judge said ${W[v1]} both times, so it picked whatever was in that position. That is position bias, and the harness refuses to count it as a win.`:'The two orders picked different winners, so the harness records the example as inconsistent. It counts as half a win for A.'):out==='tie'?'Both orders said TIE, so the example is a tie. It counts as half a win for A.':`Both orders chose answer ${p1}, wherever it was shown. That is a trustworthy win for ${p1}.`};
+  $$('#cj-1 button').forEach((b,i)=>b.onclick=()=>{v1=i;up()});$$('#cj-2 button').forEach((b,i)=>b.onclick=()=>{v2=i;up()});up()})();
+
+/* ================= playgrounds ================= */
+bind(['pk-n','pk-c','pk-k'],()=>{const n=+$('#pk-n').value;$('#pk-c').max=n;$('#pk-k').max=n;const c=Math.min(+$('#pk-c').value,n),k=Math.min(+$('#pk-k').value,n);$('#pk-c').value=c;$('#pk-k').value=k;
+  $('#pk-n-v').textContent=n;$('#pk-c-v').textContent=c;$('#pk-k-v').textContent=k;
+  const X0=50,X1=820,Y0=12,YH=170,bw=(X1-X0)/n;let g=`<svg viewBox="0 0 840 220" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial" font-size="11"><rect x="${X0}" y="${Y0}" width="${X1-X0}" height="${YH}" fill="#fafaff" stroke="#ddd"/>`;
+  for(let v=0;v<=1;v+=0.25)g+=`<line x1="${X0}" x2="${X1}" y1="${Y0+YH-v*YH}" y2="${Y0+YH-v*YH}" stroke="#eee"/><text x="${X0-6}" y="${Y0+YH-v*YH+4}" text-anchor="end" fill="#666">${v}</text>`;
+  for(let kk=1;kk<=n;kk++){const u=passAtK(n,c,kk),pl=1-(1-c/n)**kk,x=X0+(kk-1)*bw;const w=Math.max(1,bw/2-2);
+    g+=`<rect x="${x+1}" y="${Y0+YH-u*YH}" width="${w}" height="${u*YH}" fill="${kk===k?PINK:'#7e57c2'}" style="transition:all .3s"/><rect x="${x+1+w+1}" y="${Y0+YH-pl*YH}" width="${w}" height="${pl*YH}" fill="#bdbdbd" style="transition:all .3s"/>`;
+    if(n<=20||kk%5===0||kk===1)g+=`<text x="${x+bw/2}" y="${Y0+YH+14}" text-anchor="middle" fill="${kk===k?PINK:'#666'}">${kk}</text>`}
+  g+=`<text x="${(X0+X1)/2}" y="${Y0+YH+30}" text-anchor="middle" fill="#555">k (purple: reference formula, grey: plug-in, pink: the k you chose)</text></svg>`;$('#pk-svg').innerHTML=g;
+  const u=passAtK(n,c,k),pl=1-(1-c/n)**k;let fac=[];if(n-c>=k){for(let i=n-c+1;i<=n;i++)fac.push(`(1 − ${k}/${i})`)}
+  const facTxt=fac.length>6?fac.slice(0,3).join(' × ')+' × … × '+fac.slice(-2).join(' × '):fac.join(' × ');
+  $('#pk-eq').innerHTML=(n-c<k?`n − c = ${n-c} &lt; k = ${k}, so pass@${k} = 1.0`:c===0?`c = 0, so the product has no factors: pass@${k} = 1 − 1 = 0.0`:`pass@${k} = 1 − ${facTxt}<br>= 1 − ${fx(1-u,6)} = <b>${fx(u,6)}</b>`)+`<br>plug-in = 1 − (1 − ${c}/${n})<sup>${k}</sup> = 1 − ${fx(1-c/n,4)}<sup>${k}</sup> = <b>${fx(pl,6)}</b>`;
+  $('#pk-say').innerHTML=Math.abs(u-pl)<1e-12?`Here both formulas agree (${fx(u,4)}). They match when k = 1, when c = 0 and when c = n.`:`The reference formula gives ${fx(u,4)} and the plug-in gives ${fx(pl,4)}, which is ${fx(u-pl,4)} lower. Over many tasks that gap makes a model look worse than it is.`});
+(function(){function rng(s){return function(){s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}let seed=11;
+  bind(['bs-p','bs-n','bs-k'],()=>{const n=+$('#bs-n').value;$('#bs-k').max=Math.min(10,n);if(+$('#bs-k').value>n)$('#bs-k').value=n;$('#bs-p-v').textContent=(+$('#bs-p').value).toFixed(2);$('#bs-n-v').textContent=n;$('#bs-k-v').textContent=$('#bs-k').value});
+  $('#bs-run').onclick=()=>{const p=+$('#bs-p').value,n=+$('#bs-n').value,k=Math.min(+$('#bs-k').value,n),r=rng(seed++),TR=20000;let su=0,sp=0;
+    for(let t=0;t<TR;t++){let c=0;for(let i=0;i<n;i++)if(r()<p)c++;su+=passAtK(n,c,k);sp+=1-(1-c/n)**k}
+    const truth=1-(1-p)**k,au=su/TR,ap=sp/TR;const row=(l,v,cls)=>`<div class="br" style="display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px"><span style="flex:0 0 230px;text-align:right">${l}</span><span style="flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden"><i style="display:block;height:100%;width:${100*v}%;background:${cls};transition:width .5s"></i></span><span style="flex:0 0 70px;font-weight:600">${v.toFixed(4)}</span></div>`;
+    $('#bs-bars').innerHTML=row('true pass@'+k+' = 1 − (1 − '+p.toFixed(2)+')^'+k,truth,'#43a047')+row('average of the reference formula',au,'#7e57c2')+row('average of the plug-in formula',ap,'#bdbdbd');
+    $('#bs-say').innerHTML=`Over ${TR.toLocaleString('en-US')} trials the reference formula averaged ${au.toFixed(4)}, against the truth ${truth.toFixed(4)}: a gap of ${(au-truth).toFixed(4)}, which is random noise. The plug-in formula averaged ${ap.toFixed(4)}, ${(truth-ap).toFixed(4)} below the truth. ${k===1?'With k = 1 the two formulas are the same, so both are unbiased.':'Run it again: the plug-in stays low every time.'}`}})();
+(function(){const up=()=>{const P=$('#fp-p').value,G=$('#fp-g').value,bug=$('#fp-set').checked;const pn=normalize(P),gn=normalize(G);const pt=pn?pn.split(' '):[],gt=gn?gn.split(' '):[];
+  const cp=counter(pt),cg=counter(gt);let out=`<table class="plain"><tr><th></th><th>Prediction</th><th>Gold</th></tr><tr><td>Normalized</td><td><code>${esc(JSON.stringify(pn))}</code></td><td><code>${esc(JSON.stringify(gn))}</code></td></tr><tr><td>Counter</td><td><code>${esc(cstr(cp))}</code></td><td><code>${esc(cstr(cg))}</code></td></tr></table>`;
+  const em=pn===gn?1:0;let f1,why;
+  if(!pt.length||!gt.length){f1=(pt.length===0&&gt.length===0)?1:0;why=`At least one side has no tokens, so the SQuAD rule applies: ${pt.length===0&&gt.length===0?'both are empty, so F1 = 1.0':'only one is empty, so F1 = 0.0'}.`}
+  else{let ov;const left=new Map(cg);const marks=pt.map(t=>{if(bug)return cg.has(t);if((left.get(t)||0)>0){left.set(t,left.get(t)-1);return true}return false});
+    if(bug)ov=pt.filter(t=>cg.has(t)).length;else ov=[...cp].reduce((a,[t,v])=>a+Math.min(v,cg.get(t)||0),0);
+    out+=`<p style="margin:8px 0 4px">Prediction tokens (green = counted as shared): ${pt.map((t,i)=>`<span class="chip ${marks[i]?'match':'miss'}">${esc(t)}</span>`).join('')}</p>`;
+    if(ov===0){f1=0;why='No tokens are shared, so F1 = 0.0.'}else{const Pp=ov/pt.length,Rr=ov/gt.length;f1=2*Pp*Rr/(Pp+Rr);
+      why=`overlap = ${bug?'number of prediction tokens found anywhere in the gold':'sum of min(count in prediction, count in gold)'} = ${ov}<br>precision = ${ov} ÷ ${pt.length} = ${fx(Pp,4)}, recall = ${ov} ÷ ${gt.length} = ${fx(Rr,4)}<br>F1 = 2 × ${fx(Pp,4)} × ${fx(Rr,4)} ÷ (${fx(Pp,4)} + ${fx(Rr,4)}) = <b>${fx(f1,4)}</b>`}}
+  out+=`<div class="eq">${why}</div><div class="stats"><div class="stat"><div class="v">${em.toFixed(1)}</div><div class="l">exact match</div></div><div class="stat ${f1>1?'warn':''}"><div class="v">${fx(f1,4)}</div><div class="l">token F1</div></div></div>`;
+  if(bug&&f1>1)out+=`<div class="say bad">With the bug, F1 is above 1, which should be impossible. Each repeated prediction token was counted as a match again.</div>`;
+  else if(bug)out+=`<div class="say bad">This is the buggy count. Try a prediction that repeats a gold word, such as "cat cat cat" against "cat".</div>`;
+  $('#fp-out').innerHTML=out};['fp-p','fp-g','fp-set'].forEach(i=>$('#'+i).addEventListener('input',up));up()})();
+
+/* ================= your turn, solution, bugs, quiz ================= */
+const ED=buildEditor('editor',{starter:'py-starter',tests:'py-tests',rows:30});
+$$('.hints [data-h]').forEach(bt=>bt.onclick=()=>$('#hint-'+bt.dataset.h).classList.add('on'));
+buildSolution('solution',SOL,[
+  ['import math','from typing import Callable','The file needs only the standard library. <code>Counter</code> counts tokens and <code>dataclass</code> writes the simple data classes.'],
+  ['def pass_at_k','raise ValueError','Refuse impossible inputs: c outside 0…n or k outside 1…n.'],
+  ['    if n - c < k','return 1.0','With fewer failing samples than cards in a hand, every hand holds a pass.'],
+  ['    prob_all_fail = 1.0','return 1.0 - prob_all_fail','The product form. c factors, each between 0 and 1, give the chance that a random hand has no pass. One minus that is pass@k.'],
+  ['_ARTICLES = re.compile','_PUNCT = set','Two helpers built once: a pattern for the whole words a, an and the, and the set of punctuation characters.'],
+  ['def normalize_answer','return " ".join','The four SQuAD steps in order: lowercase, remove punctuation, replace articles with a space, collapse spaces.'],
+  ['def exact_match','return float','Compare the normalized texts. <code>float(True)</code> is 1.0 and <code>float(False)</code> is 0.0.'],
+  ['def token_f1','return float(p_tokens == g_tokens)','Split into tokens. If a side is empty, the SQuAD rule scores 1.0 only when both are empty.'],
+  ['    overlap = sum','return 2 * precision','The multiset overlap with <code>Counter &amp;</code>, then precision, recall and F1. A zero overlap returns 0.0 early, which also avoids dividing by zero in F1.'],
+  ['JUDGE_TEMPLATE','FIRST, SECOND, or TIE.','The prompt for the judge. The harness fills in the rubric, the question and the two answers.'],
+  ['@dataclass','answer_b: str','One example: a question and the two answers to compare.'],
+  ['class EvalReport','return (self.wins_a','The report. <code>win_rate_a</code> counts a tie or an inconsistent example as half a win, and gives 0.0 for an empty list.'],
+  ['def _parse_verdict','raise ValueError','Tolerant but strict: first word, uppercased, with . , ! stripped. Anything other than FIRST, SECOND or TIE raises instead of being guessed.'],
+  ['def pairwise_eval','v_ba = _parse_verdict','Ask the judge twice per example, once with A first and once with B first.'],
+  ['        pick_1 =','pick_2 =','Turn both replies into "A", "B" or "tie". In the swapped order, first means B.'],
+  ['        if pick_1 == pick_2 == "A"','return EvalReport','The same winner twice is a win, TIE twice is a tie, and anything else is inconsistent.']],ED);
+$('#show-sol').onclick=()=>$('#solution').classList.add('on');
+const RP=['def pass_at_k','# ---'],RQ=['_ARTICLES = re.compile','# ---'],RJ=['def _parse_verdict',null];
+buildBugs('buggame','bug-score',SOL,'py-tests',[
+  {title:'Bug 1: the simple formula sneaks in.',intro:'This pass@k gives 0.64 where test 1 expects 0.7.',from:'    prob_all_fail = 1.0\n',to:'    return 1.0 - (1.0 - c / n) ** k\n    prob_all_fail = 1.0\n',region:RP,catches:[1,2,3,4],
+   why:'This line returns the plug-in estimate 1 − (1 − c/n)<sup>k</sup>, so the product below it never runs. The notes say the plug-in "systematically UNDERESTIMATES pass@k": 0.64 instead of 0.70.'},
+  {title:'Bug 2: the loop starts one step too early.',intro:'This pass@k is wrong for test 1 and crashes on some inputs.',from:'for i in range(n - c + 1, n + 1):',to:'for i in range(n - c, n + 1):',region:RP,catches:[1,2,3],
+   why:'The loop must have exactly c factors, from n − c + 1 to n. Starting at n − c adds an extra factor (1 − k/(n − c)). When c = n that factor divides by zero.'},
+  {title:'Bug 3: articles are removed from inside words.',intro:'This normalizer turns "cat" into "c t".',from:'_ARTICLES = re.compile(r"\\b(a|an|the)\\b")',to:'_ARTICLES = re.compile(r"(a|an|the)")',region:RQ,catches:[6,7],
+   why:'Without <code>\\b</code> word edges, the pattern removes every "a", "an" and "the" anywhere, even inside "cat" or "answer". The notes warn that a homegrown normalizer scores differently from the official script.'},
+  {title:'Bug 4: repeated words are counted again and again.',intro:'This F1 gives 1.5 for "cat cat cat" against "cat".',from:'overlap = sum((Counter(p_tokens) & Counter(g_tokens)).values())  # multiset',to:'overlap = sum(1 for t in p_tokens if t in g_tokens)',region:RQ,catches:[7],
+   why:'Every predicted "cat" is found in the gold, so the overlap becomes 3 even though the gold has only one cat. The notes call this double counting. The multiset <code>&amp;</code> keeps min(3, 1) = 1.'},
+  {title:'Bug 5: two empty answers score 0.',intro:'This F1 breaks one of the SQuAD rules.',from:'return float(p_tokens == g_tokens)  # SQuAD convention for empty sides',to:'return 0.0',region:RQ,catches:[6],
+   why:'When both sides normalize to nothing, the answers agree, so SQuAD scores 1.0. This line always returns 0.0, so <code>token_f1("", "")</code> fails.'},
+  {title:'Bug 6: the harness forgets the answers were swapped.',intro:'With this version, a fair judge looks inconsistent and a biased judge looks fair.',from:'pick_2 = {"first": "B", "second": "A", "tie": "tie"}[v_ba]  # swapped order',to:'pick_2 = {"first": "A", "second": "B", "tie": "tie"}[v_ba]',region:RJ,catches:[8,9],
+   why:'In the second order B is shown first, so FIRST means B. With the wrong map, a judge that always says FIRST gets A, A on every example and wins 3 times, and the position bias goes unseen.'},
+  {title:'Bug 7: an unreadable reply is quietly scored.',intro:'This parser never complains.',from:'raise ValueError(f"unparseable judge output: {raw!r}")',to:'return "tie"',region:RJ,catches:[10],
+   why:'The notes list "silently scoring an unparseable verdict as a tie or a loss instead of surfacing it" as a common mistake. A broken judge would then look like a run of ties.'}]);
+buildQuiz('quizbox','quiz-score',[
+  ['A model wrote n = 4 solutions and c = 1 passed. What is pass@1?',['0.75','0.25','1.0','0.5'],1,'One factor: i runs from 4 − 1 + 1 = 4 to 4. 1 − (1 − 1/4) = 1 − 0.75 = 0.25. Test 1 checks this value.'],
+  ['n = 6, c = 5, k = 2. What does pass_at_k return, and why?',['0.8333, from the product','1.0, because n − c = 1 is less than k = 2','0.0, because one sample failed','It raises ValueError'],1,'Only 1 sample fails, and a hand holds 2, so every hand holds a pass. The shortcut returns 1.0.'],
+  ['For n = 5, c = 2, k = 2, the plug-in formula gives 0.64 and the reference gives 0.70. What do the notes say about the plug-in?',['It is unbiased but slow','It overestimates pass@k','It systematically underestimates pass@k','It matches the reference for every k'],2,'The plug-in treats c/n as the true pass rate. On average it comes out too low, which playground 6.2 shows.'],
+  ['What is token_f1("the big red ball", "a red ball")?',['0.8','1.0','0.6667','0.5'],0,'Normalized: "big red ball" (3 tokens) and "red ball" (2 tokens). Overlap = 2. Precision = 2/3, recall = 2/2 = 1. F1 = 2 × 0.6667 × 1 ÷ 1.6667 = 0.8.'],
+  ['A judge says FIRST in order 1 and FIRST in order 2. What does the harness record?',['A wins','B wins','tie','inconsistent'],3,'Order 1 FIRST is A. Order 2 FIRST is B, because the answers were swapped. The picks differ, so it is inconsistent, and it counts as half a win for A.'],
+  ['Why compute pass@k as a product instead of with float binomial coefficients?',['The product is faster to read','C(2000, 1000) is about 2 × 10^600, which overflows a float, so inf ÷ inf gives nan','Floats cannot store 0.7','The product gives a different, better answer'],1,'The largest float is about 1.8 × 10^308. The product only multiplies numbers between 0 and 1, so it never overflows, and it gives the same answer as the exact formula.']]);
+initPage();
+
+</script>
+</body>
+</html>

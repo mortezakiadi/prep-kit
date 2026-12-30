@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bias, variance and noise: splitting test error into three parts</title>
+<style>
+
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#f4f5f7;color:#222}
+  .wrap{max-width:1080px;margin:18px auto;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  header{padding:14px 22px;border-bottom:1px solid #eee}
+  h1{font-size:19px;margin:0}
+  header p{margin:4px 0 0;color:#666;font-size:13px}
+  .stage{display:flex;gap:20px;padding:14px 22px 4px;min-height:440px}
+  .chart{flex:0 0 440px}
+  .work{flex:1;font-size:13px;min-width:0}
+  .work h3{font-size:13px;margin:0 0 6px;color:#555;font-weight:600}
+  table{border-collapse:collapse;margin-bottom:8px}
+  td,th{border:1px solid #c9c3e6;padding:3px 7px;text-align:right;font-variant-numeric:tabular-nums}
+  th{background:#ece9fb;font-weight:600}
+  td{background:#f7f5ff}
+  td.lab{text-align:left;background:#ece9fb;font-weight:600}
+  td.empty{background:#fff}
+  tr.sum td{font-weight:700;background:#efeaff}
+  .hot,tr.hot td{background:#ffc9de !important;transition:background .4s}
+  table.grid td,table.grid th{padding:3px 4px;font-size:11px}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12.5px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45}
+  .f.hot{border-color:#f48fb1}
+  .note{font-size:13.5px;line-height:1.55;color:#333}
+  .note li{margin-bottom:6px}
+  .results{display:flex;gap:8px;padding:6px 22px 4px}
+  .box{flex:1;border:1px solid #c9c3e6;border-radius:6px;padding:6px 6px;text-align:center;background:#f7f5ff;min-width:0}
+  .box.wide{flex:2.2}
+  .box .l{font-size:11.5px;color:#555}
+  .box .v{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;min-height:22px;margin-top:2px}
+  .box.wide .v{font-size:13.5px}
+  .caption{padding:12px 22px 14px;font-size:15px;line-height:1.55;min-height:72px}
+  footer{display:flex;align-items:center;justify-content:space-between;padding:10px 22px;border-top:1px solid #eee}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:15px;cursor:pointer}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .hotdot{fill:#ff4f93 !important;stroke:#c2185b !important}
+  svg .draw{stroke-dasharray:1200;stroke-dashoffset:1200;animation:dr 1s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+
+  body{background:#fff}
+  .page{max-width:1080px;margin:0 auto;padding:28px 24px 80px}
+  .text{max-width:820px}
+  .crumb{font-size:13px;color:#777;margin-bottom:6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 26px}
+  h2{font-size:22px;margin:38px 0 10px}
+  h3.sub{font-size:17px;margin:24px 0 8px}
+  p,li{font-size:16px;line-height:1.7}
+  ol li,ul li{margin-bottom:6px}
+  .eq{font-family:"Cambria Math","Times New Roman",serif;font-size:18px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8}
+  .eq .note{font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;font-size:13.5px;color:#666}
+  i.v{font-family:"Cambria Math","Times New Roman",serif;font-size:17px}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .callout b{color:#8a5a00}
+  table.plain{border-collapse:collapse;margin:12px 0}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:6px 10px;text-align:right;font-size:14.5px;background:#fff}
+  table.plain th{background:#f3f2fb}
+  table.plain td:first-child,table.plain th:first-child{text-align:left}
+  .widget-title{font-size:15px;color:#555;margin:18px 0 0}
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;min-height:520px;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  details.q{border:1px solid #e3e3ea;border-radius:6px;padding:10px 14px;margin:10px 0}
+  details.q summary{cursor:pointer;font-weight:600;font-size:15.5px}
+  details.q p{margin:8px 0 0}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin-bottom:10px}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:14px}
+</style>
+</head>
+<body>
+<div class="page">
+<div class="text">
+  <div class="crumb">Machine learning foundations · Model error</div>
+  <h1 class="title">Bias, Variance and Noise: Splitting Test Error into Three Parts</h1>
+  <p class="lede">Learn where a model's mistakes on new data come from. You will see that, when error is measured as a squared distance, the expected test error splits exactly into three parts: bias squared, variance and noise. Then you will work out all three by hand on a small example of 10 data points and check that they add up.</p>
+
+  <div class="toc"><a href="#why">Why this matters</a><a href="#setup">The setup</a><a href="#parts">The three parts</a><a href="#proof">Why they add up</a><a href="#steps">How to measure them</a><a href="#illustration">Illustration</a><a href="#code">Code</a><a href="#meaning">What the numbers mean</a><a href="#limits">Other kinds of error</a><a href="#check">Check yourself</a></div>
+
+  <h2 id="why">Why this matters</h2>
+  <p>A model is trained on some data and then makes predictions on new data it has never seen. Its error on that new data is called the <b>test error</b>. When the test error is too high, you need to know what to change, and the answer depends on where the error comes from.</p>
+  <p>There are three possible sources. The model may be too simple to follow the real pattern, so it is wrong in the same way every time. The model may be so sensitive that small changes in the training data produce very different predictions. Or the real answers may contain randomness that no model can predict. Each source needs a different fix, so it helps to measure how much of the error comes from each one.</p>
+
+  <h2 id="setup">The setup</h2>
+  <p>To measure the three sources, we need a situation where we know the right answer. So we make one up. We choose a true curve <i class="v">f</i>(<i class="v">x</i>) ourselves. Here it is a smooth wave:</p>
+  <div class="eq"><i class="v">f</i>(<i class="v">x</i>) = sin(2π<i class="v">x</i>)</div>
+  <p>In real life we never see clean values of the true curve. Every answer we observe has some random noise added to it:</p>
+  <div class="eq"><i class="v">y</i> = <i class="v">f</i>(<i class="v">x</i>) + <i class="v">ε</i><br><span class="note">ε (the Greek letter epsilon) is the random noise. On average it is 0, and its average squared size is σ². In our example σ² = 0.09.</span></div>
+  <p>A <b>training set</b> is 10 points (<i class="v">x</i>, <i class="v">y</i>) drawn this way. The <b>model</b> is a straight line fitted to those 10 points. We then ask the line for its prediction at one test spot, <i class="v">x</i> = 0.25, where the truth is sin(2π × 0.25) = sin(π/2) = <b>1.000</b>.</p>
+  <p>The training set is random, so the line and its prediction are random too. If we drew a different 10 points, we would get a different line and a different prediction. The <b>expected test error</b> is the average of (prediction − answer)² over every training set we could have drawn and every noisy answer we could see at the test spot.</p>
+
+  <h2 id="parts">The three parts</h2>
+  <p>Write <i class="v">ŷ</i> for the model's prediction at the test spot, and <i class="v">ŷ̄</i> for the average prediction over many training sets. Each of the three parts compares two of these three things: the prediction, the average prediction and the truth.</p>
+  <h3 class="sub">Bias squared</h3>
+  <p><b>Bias</b> is how far the average prediction is from the truth. It is the error the model makes every time, whatever data it gets.</p>
+  <div class="eq">bias = <i class="v">ŷ̄</i> − <i class="v">f</i>(<i class="v">x</i>)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;bias² = (<i class="v">ŷ̄</i> − <i class="v">f</i>(<i class="v">x</i>))²</div>
+  <h3 class="sub">Variance</h3>
+  <p><b>Variance</b> is how much the predictions move around their own average from one training set to the next. It does not look at the truth at all.</p>
+  <div class="eq">variance = average of (<i class="v">ŷ</i> − <i class="v">ŷ̄</i>)²</div>
+  <h3 class="sub">Noise</h3>
+  <p><b>Noise</b> is how far the real answers are from the truth. It does not look at the model at all, so no model can reduce it. That is why it is also called <b>irreducible</b> noise.</p>
+  <div class="eq">noise = average of (<i class="v">y</i> − <i class="v">f</i>(<i class="v">x</i>))² = σ²</div>
+  <p>The claim of this lesson is that, under squared error, the three parts add up to the expected test error exactly:</p>
+  <div class="eq">expected test error = bias² + variance + noise</div>
+
+  <h2 id="proof">Why the parts add up exactly</h2>
+  <p>Take any one prediction <i class="v">ŷ</i> and any one answer <i class="v">y</i>. Their difference can be split into three pieces by adding and subtracting the average prediction and the truth. Nothing is changed by this, because each added term is also subtracted.</p>
+  <div class="eq"><i class="v">ŷ</i> − <i class="v">y</i> = (<i class="v">ŷ</i> − <i class="v">ŷ̄</i>) + (<i class="v">ŷ̄</i> − <i class="v">f</i>) − (<i class="v">y</i> − <i class="v">f</i>)<br><span class="note">Call the three pieces A (spread piece), B (bias piece) and C (noise piece). So the error is A + B − C.</span></div>
+  <p>Now square it. Squaring a sum of three pieces gives the three squares plus three products of two pieces:</p>
+  <div class="eq">(A + B − C)² = A² + B² + C² + 2AB − 2AC − 2BC</div>
+  <p>Finally, average over all training sets and all answers. Each term is handled separately:</p>
+  <ol>
+    <li>The average of A² is the <b>variance</b>, by definition.</li>
+    <li>B is the same number every time, so the average of B² is <b>bias²</b>.</li>
+    <li>The average of C² is the <b>noise</b>, by definition.</li>
+    <li>2AB averages to zero. B is fixed, and A averages to zero, because predictions sit above and below their own average by equal amounts.</li>
+    <li>2AC averages to zero. The noise in a new answer has nothing to do with which training set the model got, and C averages to zero.</li>
+    <li>2BC averages to zero. B is fixed, and C averages to zero, because the noise averages to zero.</li>
+  </ol>
+  <p>Only the three squares are left, which is the claim. This argument works because squaring a sum breaks it into squares and products. Other ways of scoring error, such as taking the absolute value, do not break apart like this. We come back to that point at the end of the lesson.</p>
+  <div class="callout"><b>Watch for this in the example.</b> Steps 4 to 6 say "averages to zero". That is true when we average over every possible training set and answer. In a small example we average over only a few, so the noise pieces will not average to exactly zero. You will see one small leftover term, and you will see exactly where it comes from.</div>
+
+  <h2 id="steps">How to measure the three parts</h2>
+  <p>Here is the procedure the illustration and the code below both follow:</p>
+  <ol>
+    <li>Pick the test spot <i class="v">x</i> = 0.25 and work out the truth there: <i class="v">f</i>(0.25) = 1.000.</li>
+    <li>Draw a training set of 10 noisy points and fit a straight line to it. Record the line's prediction at the test spot.</li>
+    <li>Repeat step 2 for five different training sets, which gives five predictions.</li>
+    <li>Average the five predictions. Subtract the truth and square the result. This is <b>bias²</b>.</li>
+    <li>For each prediction, subtract the average prediction and square the result. Average these five squares. This is the <b>variance</b>.</li>
+    <li>Draw 10 new noisy answers at the test spot. For each one, subtract the truth and square the result. Average these 10 squares. This is the <b>noise</b>.</li>
+    <li>Score every prediction against every answer as (prediction − answer)², which gives 5 × 10 = 50 squared errors. Their average is the <b>measured test error</b>.</li>
+    <li>Compare bias² + variance + noise with the measured error.</li>
+  </ol>
+  <h3 class="sub">How a straight line is fitted</h3>
+  <p>Step 2 uses <b>least squares</b>. Least squares picks the straight line <i class="v">y</i> = slope · <i class="v">x</i> + intercept that has the smallest total squared distance to the 10 points. For 10 points it has a direct formula, where Σ means "add up over all 10 points":</p>
+  <div class="eq">slope = (10·Σ<i class="v">xy</i> − Σ<i class="v">x</i> · Σ<i class="v">y</i>) ÷ (10·Σ<i class="v">x</i>² − (Σ<i class="v">x</i>)²)<br>intercept = (average <i class="v">y</i>) − slope × (average <i class="v">x</i>)</div>
+  <p>So for each training set we need four totals: Σ<i class="v">x</i>, Σ<i class="v">y</i>, Σ<i class="v">xy</i> and Σ<i class="v">x</i>². The illustration builds these totals point by point for the first training set.</p>
+
+  <h2 id="illustration">Illustration</h2>
+  <p>Let's look at the following illustration to see every calculation. The chart on the left shows the data, the lines and the predictions. The panel on the right shows the arithmetic. The boxes underneath keep a running record of the results. Whatever changes on a slide turns pink.</p>
+</div>
+
+<div class="wrap">
+  <header>
+    <h1>Bias, variance and noise on 10 data points</h1>
+    <p>Click Next, or press the right arrow key. Whatever just changed turns pink.</p>
+  </header>
+  <div class="stage">
+    <div class="chart" id="chart"></div>
+    <div class="work" id="work"></div>
+  </div>
+  <div class="results" id="results"></div>
+  <div class="caption" id="caption"></div>
+  <footer>
+    <button id="restart" title="Start again">&#8635; Start again</button>
+    <span class="counter" id="counter"></span>
+    <span><button id="prev">&#8249; Back</button> <button id="next" class="primary">Next &#8250;</button></span>
+  </footer>
+</div>
+
+<div class="text">
+  <h2 id="code">Code</h2>
+  <p>Let's look at the code for this procedure. It uses the same five training sets and the same 10 test answers as the illustration, so it prints the same numbers. Press <b>Run</b> to run it in your browser. The first run takes a few seconds while Python loads.</p>
+  <div class="code">
+    <div class="bar"><span>main.py · Python 3</span><span><button id="reset">Reset</button> <button id="run" class="primary">Run</button></span></div>
+    <textarea id="src" spellcheck="false"></textarea>
+    <pre class="out" id="out">Press Run to see the output.</pre>
+  </div>
+  <div class="callout"><b>Try this.</b> Change the last test answer from 1.53 to 0.91. The 10 answers then add up to exactly 10.00, so they average exactly 1.000 and the average noise piece is zero. Run the code again. The extra term becomes 0.0000, and bias² + variance + noise equals the measured error with nothing left over. The noise also changes, because one answer changed.</div>
+
+  <h2 id="meaning">What the numbers mean</h2>
+  <p>In our example, bias² is 0.1759, variance is 0.0169 and noise is 0.0859. Bias is by far the biggest part. The straight line comes out too low at <i class="v">x</i> = 0.25 every time, because a straight line cannot bend to follow the wave. More training data would not fix that. A more flexible model would.</p>
+  <p>Flexibility has a cost, though. A more flexible model follows its own 10 points more closely, including their noise, so its predictions move around more from one training set to the next. That raises the variance. This pull between the two parts is called the <b>bias–variance trade-off</b>.</p>
+  <p>To show it, I ran a larger version of the same experiment with three models: a straight line, a gentle curve (a polynomial of degree 3) and a very bendy curve (a polynomial of degree 8). Each model was trained 5,000 times on 30 noisy points, and the parts were averaged over 50 test spots:</p>
+  <table class="plain">
+    <tr><th>Model</th><th>Bias²</th><th>Variance</th><th>Noise</th><th>Parts added</th><th>Measured error</th></tr>
+    <tr><td>Straight line (too simple)</td><td>0.155</td><td>0.020</td><td>0.090</td><td>0.265</td><td>0.266</td></tr>
+    <tr><td>Gentle curve (about right)</td><td>0.003</td><td>0.013</td><td>0.090</td><td>0.106</td><td>0.106</td></tr>
+    <tr><td>Very bendy curve (too flexible)</td><td>0.000</td><td>1.702</td><td>0.090</td><td>1.792</td><td>1.793</td></tr>
+  </table>
+  <p>The straight line has mostly bias. The very bendy curve is right on average, so its bias is zero, but its variance is huge. The gentle curve keeps both small, so it has the lowest error. The noise is 0.090 for every model, because no model can predict it. With 5,000 runs the noise pieces average very close to zero, so the parts match the measured error to within 0.001.</p>
+
+  <h2 id="limits">Other kinds of error</h2>
+  <p>The exact split depends on squaring. Suppose we score error with the <b>absolute error</b> instead, which is how far off a prediction is without squaring. Absolute values do not break into squares and products, so there is no matching set of three parts that must add up.</p>
+  <p>I checked this on the straight-line model from the table above. I built the closest matching "bias", "spread" and "noise" parts for absolute error. They add up to 0.70, while the measured absolute error is 0.42. People still use the words "bias" and "variance" for other kinds of error, but only as a rough description, not as an exact sum.</p>
+
+  <h2 id="check">Check yourself</h2>
+  <details class="q"><summary>1. You give the straight-line model 1,000 training points instead of 10. Which part shrinks the most?</summary><p>The variance. With more points, each fitted line comes out almost the same, so the predictions stop moving around. The bias stays, because even the best straight line still cannot follow the wave. The noise stays, because it belongs to the answers and not to the model.</p></details>
+  <details class="q"><summary>2. Why does variance never use the truth 1.000?</summary><p>Variance only measures how much the predictions disagree with each other. Five predictions that all equal 0.40 have zero variance, even though every one of them is wrong. That error shows up as bias instead.</p></details>
+  <details class="q"><summary>3. In the example, where did the extra 0.0520 come from, and would it appear with 10,000 test answers?</summary><p>It came from the 10 test answers averaging 1.062 instead of exactly 1.000. The extra term is −2 × bias × average noise piece = −2 × (−0.4194) × 0.062 = 0.0520. With 10,000 answers the average noise piece would be very close to zero, so the extra term would almost vanish.</p></details>
+
+  <h2>Summary</h2>
+  <ul>
+    <li>Bias² is the error a model makes every time, because it is too simple for the real pattern.</li>
+    <li>Variance is how much a model's predictions change when it is trained on different data.</li>
+    <li>Noise is the randomness in the real answers, and no model can remove it.</li>
+    <li>Under squared error, the expected test error equals bias² + variance + noise exactly. In a small sample there is a small extra term that shrinks as the sample grows.</li>
+    <li>For other ways of scoring error, the split is only a rough description.</li>
+  </ul>
+</div>
+</div>
+
+<script id="pysrc" type="text/plain">
+import math
+
+# Five training sets. Each has 10 points (x, y), where y = sin(2*pi*x) + noise.
+X = [
+    [0.51, 0.95, 0.14, 0.95, 0.31, 0.42, 0.83, 0.41, 0.55, 0.03],
+    [0.75, 0.28, 0.49, 0.98, 0.96, 0.72, 0.54, 0.28, 0.16, 0.97],
+    [0.64, 0.85, 0.59, 0.26, 0.84, 0.51, 0.51, 0.75, 0.15, 0.82],
+    [0.27, 0.01, 0.65, 0.72, 0.84, 0.28, 0.22, 0.64, 0.81, 0.96],
+    [0.66, 0.25, 0.77, 0.21, 0.83, 0.06, 0.83, 0.16, 0.38, 0.32],
+]
+Y = [
+    [-0.05, -0.15, 0.55, -0.36, 0.79, 0.66, -0.86, 0.45, -0.54, 0.11],
+    [-1.04, 1.62, -0.27, -0.24, 0.36, -0.79, -0.05, 0.83, 0.35, -0.14],
+    [-0.50, -0.71, -0.78, 1.22, -0.99, 0.20, -0.38, -0.73, 0.80, -1.28],
+    [1.07, 0.43, -0.90, -1.23, -0.62, 1.06, 1.25, -0.87, -1.37, -0.28],
+    [-0.70, 1.26, -0.92, 0.94, -0.95, 0.68, -1.55, 0.80, 0.69, 0.48],
+]
+# Ten fresh noisy answers at the test spot x = 0.25.
+answers = [1.10, 0.80, 1.26, 0.96, 1.20, 1.37, 1.11, 0.74, 0.55, 1.53]
+
+x0 = 0.25
+truth = math.sin(2 * math.pi * x0)  # = 1.0
+
+
+def fit_line(x, y):
+    """Least-squares straight line through the points: returns (slope, intercept)."""
+    n = len(x)
+    sum_x, sum_y = sum(x), sum(y)
+    sum_xy = sum(a * b for a, b in zip(x, y))
+    sum_xx = sum(a * a for a in x)
+    slope = (n * sum_xy - sum_x * sum_y) / (n * sum_xx - sum_x ** 2)
+    intercept = sum_y / n - slope * sum_x / n
+    return slope, intercept
+
+
+# Step 1: fit one line per training set and record its prediction at x0.
+predictions = []
+for k in range(len(X)):
+    slope, intercept = fit_line(X[k], Y[k])
+    p = slope * x0 + intercept
+    predictions.append(p)
+    print(f"set {k + 1}: slope = {slope:.4f}, intercept = {intercept:.4f}, prediction = {p:.4f}")
+
+# Step 2: the three parts.
+avg = sum(predictions) / len(predictions)
+bias2 = (avg - truth) ** 2
+variance = sum((p - avg) ** 2 for p in predictions) / len(predictions)
+noise = sum((a - truth) ** 2 for a in answers) / len(answers)
+
+# Step 3: the measured error over every (prediction, answer) pair.
+pairs = [(p - a) ** 2 for p in predictions for a in answers]
+measured = sum(pairs) / len(pairs)
+
+# Step 4: the small-sample extra term.
+avg_noise = sum(answers) / len(answers) - truth
+extra = -2 * (avg - truth) * avg_noise
+
+print()
+print(f"average prediction        = {avg:.4f}")
+print(f"bias^2                    = {bias2:.4f}")
+print(f"variance                  = {variance:.4f}")
+print(f"noise                     = {noise:.4f}")
+print(f"bias^2 + variance + noise = {bias2 + variance + noise:.4f}")
+print(f"measured error            = {measured:.4f}")
+print(f"extra term                = {extra:.4f}")
+print(f"parts + extra term        = {bias2 + variance + noise + extra:.4f}")
+</script>
+<script>
+
+// ---------- The data (same numbers as the worked example in chat) ----------
+const X = [
+  [0.51,0.95,0.14,0.95,0.31,0.42,0.83,0.41,0.55,0.03],
+  [0.75,0.28,0.49,0.98,0.96,0.72,0.54,0.28,0.16,0.97],
+  [0.64,0.85,0.59,0.26,0.84,0.51,0.51,0.75,0.15,0.82],
+  [0.27,0.01,0.65,0.72,0.84,0.28,0.22,0.64,0.81,0.96],
+  [0.66,0.25,0.77,0.21,0.83,0.06,0.83,0.16,0.38,0.32]];
+const Y = [
+  [-0.05,-0.15,0.55,-0.36,0.79,0.66,-0.86,0.45,-0.54,0.11],
+  [-1.04,1.62,-0.27,-0.24,0.36,-0.79,-0.05,0.83,0.35,-0.14],
+  [-0.50,-0.71,-0.78,1.22,-0.99,0.20,-0.38,-0.73,0.80,-1.28],
+  [1.07,0.43,-0.90,-1.23,-0.62,1.06,1.25,-0.87,-1.37,-0.28],
+  [-0.70,1.26,-0.92,0.94,-0.95,0.68,-1.55,0.80,0.69,0.48]];
+const ANS = [1.10,0.80,1.26,0.96,1.20,1.37,1.11,0.74,0.55,1.53];
+const X0 = 0.25, TRUTH = 1.0;
+
+const F = X.map((x,s)=>{
+  const y=Y[s], n=10;
+  const xy=x.map((v,i)=>v*y[i]), xx=x.map(v=>v*v);
+  const Sx=sum(x), Sy=sum(y), Sxy=sum(xy), Sxx=sum(xx);
+  const num=n*Sxy-Sx*Sy, den=n*Sxx-Sx*Sx, a=num/den, xb=Sx/n, yb=Sy/n, b=yb-a*xb, p=a*X0+b;
+  return {xy,xx,Sx,Sy,Sxy,Sxx,num,den,a,xb,yb,b,p};
+});
+const P = F.map(f=>f.p);
+const AVG = sum(P)/5, BIAS = AVG-TRUTH, BIAS2 = BIAS*BIAS;
+const DEV = P.map(p=>p-AVG), DEV2 = DEV.map(d=>d*d), VAR = sum(DEV2)/5;
+const NOFF = ANS.map(a=>a-TRUTH), NSQ = NOFF.map(e=>e*e), NOISE = sum(NSQ)/10;
+const GRID = P.map(p=>ANS.map(a=>(p-a)*(p-a)));
+const ROWSUM = GRID.map(sum), TOTAL = sum(ROWSUM), MEAS = TOTAL/50;
+const EBAR = sum(ANS)/10 - TRUTH, CROSS = -2*BIAS*EBAR, PARTS = BIAS2+VAR+NOISE;
+
+function sum(a){return a.reduce((s,v)=>s+v,0)}
+function n(v,d=4){const t=Math.abs(v).toFixed(d);return (v<0 && Number(t)!==0?'−':'')+t}
+function np(v,d=4){return v<0?'('+n(v,d)+')':n(v,d)}   // wrap negatives in brackets inside sums
+const COLORS=['#7e57c2','#26a69a','#ef6c00','#1e88e5','#8d6e63'];
+
+// ---------- Build the slides ----------
+const slides=[];
+const S={mode:'intro',curve:false,spot:false,set:null,pts:false,rows:0,sums:false,f:[],lines:[],preds:[],
+  avg:false,biasBar:false,varRows:0,varSum:false,varSeg:null,ans:false,noiseCols:0,noiseSum:false,noiseSeg:null,
+  gridEx:false,gridRows:0,gridTotal:false,res:{}};
+function push(caption,hl){slides.push({...JSON.parse(JSON.stringify(S)),caption,hl:hl||[]})}
+function addF(text){S.f.push(text);return 'f-'+(S.f.length-1)}
+
+push(`We will run a small experiment. A known true curve gives the right answers, and every answer we observe has random noise added. We fit a straight line to <b>10 noisy points</b>, five separate times, and check each line's prediction at one spot.`);
+S.curve=true;
+push(`The dashed curve is the truth: <b>y = sin(2π·x)</b>. The model never sees this curve. We only use it to grade the model.`,['curve']);
+S.spot=true;
+push(`We test every model at <b>x = 0.25</b>. The truth there is sin(2π × 0.25) = sin(π/2) = <b>1.000</b>, shown by the star.`,['spot']);
+
+// Set 1 in full detail
+S.mode='fit'; S.set=0; S.pts=true;
+push(`<b>Training set 1</b> arrives: 10 random x values, each with a noisy y value. These 10 purple dots are all the model gets to learn from.`,['pts']);
+for(let k=0;k<10;k++){
+  S.rows=k+1;
+  const x=X[0][k], y=Y[0][k];
+  push(`Point ${k+1}: x = ${n(x,2)}, y = ${n(y,2)}. Multiply them: x·y = ${n(x,2)} × ${np(y,2)} = <b>${n(F[0].xy[k])}</b>. Square x: x² = ${n(x,2)} × ${n(x,2)} = <b>${n(F[0].xx[k])}</b>.${k===0?' We need x·y and x² for every point because the slope formula uses their totals.':''}`,['row-'+k,'pt-'+k]);
+}
+S.sums=true;
+push(`Add up each column: Σx = <b>${n(F[0].Sx,2)}</b>, Σy = <b>${n(F[0].Sy,2)}</b>, Σxy = <b>${n(F[0].Sxy)}</b>, Σx² = <b>${n(F[0].Sxx)}</b>. (Σ means "add up all 10 values".)`,['sum']);
+let id=addF(`slope = (10·Σxy − Σx·Σy) ÷ (10·Σx² − (Σx)²)<br>intercept = (average y) − slope × (average x)`);
+push(`These two formulas give the <b>least-squares line</b>: the straight line with the smallest total squared distance to the 10 dots.`,[id]);
+const f0=F[0];
+id=addF(`top = 10 × ${np(f0.Sxy)} − ${n(f0.Sx,2)} × ${n(f0.Sy,2)} = ${n(10*f0.Sxy,3)} − ${n(f0.Sx*f0.Sy,3)} = ${n(f0.num,3)}`);
+push(`Top of the slope formula: 10 × Σxy − Σx × Σy = 10 × ${np(f0.Sxy)} − ${n(f0.Sx,2)} × ${n(f0.Sy,2)} = <b>${n(f0.num,3)}</b>. This number measures how x and y move together. It is negative, so y tends to fall as x grows.`,[id]);
+id=addF(`bottom = 10 × ${n(f0.Sxx)} − ${n(f0.Sx,2)}² = ${n(10*f0.Sxx,3)} − ${n(f0.Sx*f0.Sx,3)} = ${n(f0.den,3)}`);
+push(`Bottom of the slope formula: 10 × Σx² − (Σx)² = 10 × ${n(f0.Sxx)} − ${n(f0.Sx,2)}² = <b>${n(f0.den,3)}</b>. This number measures how spread out the x values are.`,[id]);
+id=addF(`slope = ${n(f0.num,3)} ÷ ${n(f0.den,3)} = ${n(f0.a)}`);
+push(`Slope = top ÷ bottom = ${n(f0.num,3)} ÷ ${n(f0.den,3)} = <b>${n(f0.a)}</b>. The line goes down as x grows.`,[id]);
+id=addF(`average x = ${n(f0.Sx,2)} ÷ 10 = ${n(f0.xb,3)}&nbsp;&nbsp;&nbsp;average y = ${n(f0.Sy,2)} ÷ 10 = ${n(f0.yb,3)}`);
+push(`Average x = Σx ÷ 10 = ${n(f0.Sx,2)} ÷ 10 = <b>${n(f0.xb,3)}</b>. Average y = Σy ÷ 10 = ${n(f0.Sy,2)} ÷ 10 = <b>${n(f0.yb,3)}</b>. The least-squares line always passes through the point (average x, average y), which is how we find the intercept next.`,[id]);
+id=addF(`intercept = ${n(f0.yb,3)} − (${n(f0.a)} × ${n(f0.xb,3)}) = ${n(f0.yb,3)} + ${n(-f0.a*f0.xb)} = ${n(f0.b)}`);
+S.lines.push(0);
+push(`Intercept = average y − slope × average x = ${n(f0.yb,3)} − (${n(f0.a)} × ${n(f0.xb,3)}) = <b>${n(f0.b)}</b>. The line <b>y = ${n(f0.a)}·x + ${n(f0.b)}</b> is now drawn.`,[id,'line-0']);
+id=addF(`prediction at 0.25 = ${n(f0.a)} × 0.25 + ${n(f0.b)} = ${n(f0.a*0.25)} + ${n(f0.b)} = ${n(f0.p)}`);
+S.preds.push(0);
+push(`Line 1's prediction at x = 0.25 is ${n(f0.a)} × 0.25 + ${n(f0.b)} = <b>${n(f0.p)}</b>. The truth is 1.000, so this line guesses too low.`,[id,'pred-0','box-preds']);
+
+// Sets 2-5, same steps, three slides each
+for(let s=1;s<5;s++){
+  const f=F[s];
+  S.mode='fit2'; S.set=s; S.f=[]; S.sums=true;
+  push(`<b>Training set ${s+1}</b>: 10 new random points. The points are different, so the line will come out different too. Same steps as before. Multiply and square each point, then add up: Σx = ${n(f.Sx,2)}, Σy = ${n(f.Sy,2)}, Σxy = ${n(f.Sxy)}, Σx² = ${n(f.Sxx)}.`,['pts','sum']);
+  const a=addF(`top = 10 × ${np(f.Sxy)} − ${n(f.Sx,2)} × ${np(f.Sy,2)} = ${n(10*f.Sxy,3)} − ${np(f.Sx*f.Sy,3)} = ${n(f.num,3)}`);
+  const b=addF(`bottom = 10 × ${n(f.Sxx)} − ${n(f.Sx,2)}² = ${n(10*f.Sxx,3)} − ${n(f.Sx*f.Sx,3)} = ${n(f.den,3)}`);
+  const c=addF(`slope = ${n(f.num,3)} ÷ ${n(f.den,3)} = ${n(f.a)}`);
+  push(`Slope = (10 × ${np(f.Sxy)} − ${n(f.Sx,2)} × ${np(f.Sy,2)}) ÷ (10 × ${n(f.Sxx)} − ${n(f.Sx,2)}²) = ${n(f.num,3)} ÷ ${n(f.den,3)} = <b>${n(f.a)}</b>.`,[a,b,c]);
+  const d=addF(`intercept = ${n(f.yb,3)} − (${n(f.a)} × ${n(f.xb,3)}) = ${n(f.b)}`);
+  const e=addF(`prediction at 0.25 = ${n(f.a)} × 0.25 + ${n(f.b)} = ${n(f.p)}`);
+  S.lines.push(s); S.preds.push(s);
+  push(`Intercept = ${n(f.yb,3)} − (${n(f.a)} × ${n(f.xb,3)}) = ${n(f.b)}. Line ${s+1}'s prediction at x = 0.25 is ${n(f.a)} × 0.25 + ${n(f.b)} = <b>${n(f.p)}</b>. Earlier lines are shown in grey.`,[d,e,'line-'+s,'pred-'+s,'box-preds']);
+}
+
+// Average and bias
+S.mode='var'; S.set=null; S.pts=false; S.f=[]; S.avg=true; S.res.avg=true;
+id=addF(`average prediction = (${P.map(p=>n(p)).join(' + ')}) ÷ 5 = ${n(sum(P))} ÷ 5 = ${n(AVG)}`);
+push(`We have five predictions from five training sets. Their average is (${P.map(p=>n(p)).join(' + ')}) ÷ 5 = <b>${n(AVG)}</b>, shown by the short black bar. This is what the model predicts at x = 0.25 on average, over all the training sets it could have been given.`,[id,'avg','box-avg']);
+S.biasBar=true; S.res.bias2=true;
+id=addF(`bias = ${n(AVG)} − 1.000 = ${n(BIAS)}&nbsp;&nbsp;&nbsp;bias² = ${np(BIAS)}² = ${n(BIAS2)}`);
+push(`<b>Bias</b> is how far the average prediction is from the truth: ${n(AVG)} − 1.000 = ${n(BIAS)}. Squared, that is <b>${n(BIAS2)}</b>. A straight line can't bend to follow the wave, so it lands too low every time.`,[id,'bias','box-bias2']);
+S.biasBar=false;
+for(let s=0;s<5;s++){
+  S.varRows=s+1; S.varSeg=s;
+  push(`Set ${s+1}'s prediction ${n(P[s])} sits ${n(DEV[s])} from the average ${n(AVG)}. Squared: ${np(DEV[s])}² = <b>${n(DEV2[s])}</b>.${s===0?' Variance asks how much the predictions disagree with each other. It ignores the truth completely.':''}`,['vrow-'+s,'pred-'+s,'vseg']);
+}
+S.varSeg=null; S.varSum=true; S.res.var=true;
+id=addF(`variance = (${DEV2.map(v=>n(v)).join(' + ')}) ÷ 5 = ${n(sum(DEV2))} ÷ 5 = ${n(VAR)}`);
+push(`<b>Variance</b> is the average of those squared distances: ${n(sum(DEV2))} ÷ 5 = <b>${n(VAR)}</b>. It is small, so the five lines mostly agree with each other.`,['vsum',id,'box-var']);
+
+// Noise
+S.mode='noise'; S.f=[]; S.ans=true;
+push(`Now we draw <b>10 fresh noisy answers</b> at x = 0.25, shown as orange squares. Each one is the truth 1.000 plus random noise. No model could predict that noise.`,['ans','anrow']);
+for(let j=0;j<10;j++){
+  S.noiseCols=j+1; S.noiseSeg=j;
+  push(`Answer ${j+1} is ${n(ANS[j],2)}. Its noise is ${n(ANS[j],2)} − 1.000 = ${n(NOFF[j],2)}. Squared: ${np(NOFF[j],2)}² = <b>${n(NSQ[j])}</b>.${j===0?' Noise compares the real answers with the truth. It ignores the model completely.':''}`,['ncol-'+j,'ans-'+j]);
+}
+S.noiseSeg=null; S.noiseSum=true; S.res.noise=true;
+id=addF(`noise = (${NSQ.map(v=>n(v)).join(' + ')}) ÷ 10 = ${n(sum(NSQ))} ÷ 10 = ${n(NOISE)}`);
+push(`<b>Noise</b> is the average squared noise: ${n(sum(NSQ))} ÷ 10 = <b>${n(NOISE)}</b>. The noise was set up so this would be 0.09 on average. With only 10 answers we got ${n(NOISE)}.`,[id,'box-noise']);
+
+// Measured error grid
+S.mode='grid'; S.f=[]; S.gridEx=true;
+push(`Now we measure the real test error directly. We score each of the 5 predictions against each of the 10 answers, which gives 50 squared errors. First one: set 1 against answer 1 is (${n(P[0])} − 1.10)² = ${np(P[0]-1.10)}² = <b>${n(GRID[0][0])}</b>.`,['g-0-0']);
+S.gridEx=false;
+for(let s=0;s<5;s++){
+  S.gridRows=s+1;
+  push(`Set ${s+1}'s prediction ${n(P[s])} against all 10 answers. For example, against 1.53 it is (${n(P[s])} − 1.53)² = ${n(GRID[s][9])}. This row adds up to <b>${n(ROWSUM[s])}</b>.`,['grow-'+s,'pred-'+s]);
+}
+S.gridTotal=true; S.res.meas=true;
+id=addF(`measured error = (${ROWSUM.map(v=>n(v)).join(' + ')}) ÷ 50 = ${n(TOTAL)} ÷ 50 = ${n(MEAS)}`);
+push(`All 50 squared errors add up to ${n(TOTAL)}. The <b>measured test error</b> is ${n(TOTAL)} ÷ 50 = <b>${n(MEAS)}</b>.`,['gtotal',id,'box-meas']);
+
+// Compare and explain the gap
+S.mode='final'; S.f=[]; S.res.sum=true;
+id=addF(`bias² + variance + noise = ${n(BIAS2)} + ${n(VAR)} + ${n(NOISE)} = ${n(PARTS)}<br>measured error = ${n(MEAS)}<br>gap = ${n(MEAS)} − ${n(PARTS)} = ${n(MEAS-PARTS)}`);
+push(`Add the three parts: ${n(BIAS2)} + ${n(VAR)} + ${n(NOISE)} = <b>${n(PARTS)}</b>. The measured error is ${n(MEAS)}, so <b>${n(MEAS-PARTS)}</b> is still unaccounted for.`,[id,'box-sum']);
+id=addF(`(prediction − answer) = (prediction − ${n(AVG)}) + (${n(AVG)} − 1.000) − (answer − 1.000)<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;= spread piece + bias piece − noise piece`);
+push(`To find the gap, split every error into three pieces. The spread piece is how far that prediction is from the average prediction. The bias piece is ${n(BIAS)} every time. The noise piece is how far that answer is from the truth.`,[id]);
+id=addF(`average of (spread)² = variance = ${n(VAR)}<br>average of (bias)² = bias² = ${n(BIAS2)}<br>average of (noise)² = noise = ${n(NOISE)}`);
+push(`Square that sum and average it over all 50 pairs. The three squared pieces give exactly the variance, the bias² and the noise that we already computed.`,[id]);
+id=addF(`spread pieces add to exactly 0: ${DEV.map(d=>np(d)).join(' + ')} = 0.0000<br>so spread × bias and spread × noise both average to 0`);
+push(`Squaring also creates products of two pieces. Every product that includes the spread piece averages to <b>exactly zero</b>, because the five spread pieces add up to zero.`,[id]);
+id=addF(`average answer = ${n(sum(ANS),2)} ÷ 10 = ${n(sum(ANS)/10,3)}&nbsp;&nbsp;→ average noise piece = ${n(EBAR,3)}<br>extra term = −2 × bias × average noise = −2 × ${np(BIAS)} × ${n(EBAR,3)} = ${n(CROSS)}`);
+push(`One product is left: −2 × bias × noise. It would be zero if the answers averaged exactly 1.000. These 10 answers average ${n(sum(ANS),2)} ÷ 10 = ${n(sum(ANS)/10,3)}, so the extra term is −2 × ${np(BIAS)} × ${n(EBAR,3)} = <b>${n(CROSS)}</b>.`,[id]);
+id=addF(`${n(PARTS)} + ${n(CROSS)} = ${n(PARTS+CROSS)}&nbsp;&nbsp;=&nbsp;&nbsp;measured ${n(MEAS)}&nbsp;&nbsp;✓`);
+push(`Check: ${n(PARTS)} + ${n(CROSS)} = <b>${n(PARTS+CROSS)}</b>, which matches the measured error exactly. The extra term is small-sample luck. With thousands of test answers their average gets close to 1.000, the extra term shrinks to zero, and <b>bias² + variance + noise</b> alone equals the error.`,[id]);
+
+// ---------- Drawing ----------
+const W=440,H=420,L=44,R=16,T=16,B=36;
+const sx=x=>L+x*(W-L-R), sy=y=>T+(1.8-y)/3.6*(H-T-B);
+function chart(s,hl){
+  const has=k=>hl.has(k);
+  let g=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial" font-size="11">`;
+  g+=`<rect x="${L}" y="${T}" width="${W-L-R}" height="${H-T-B}" fill="#fcfcff" stroke="#ddd"/>`;
+  for(const yv of [-1.5,-1,-0.5,0,0.5,1,1.5]){g+=`<line x1="${L}" x2="${W-R}" y1="${sy(yv)}" y2="${sy(yv)}" stroke="${yv===0?'#bbb':'#eee'}"/><text x="${L-6}" y="${sy(yv)+4}" text-anchor="end" fill="#777">${n(yv,1)}</text>`}
+  for(const xv of [0,0.25,0.5,0.75,1]){g+=`<text x="${sx(xv)}" y="${H-B+15}" text-anchor="middle" fill="#777">${xv}</text>`}
+  g+=`<text x="${(L+W-R)/2}" y="${H-4}" text-anchor="middle" fill="#555">x</text><text x="12" y="${(T+H-B)/2}" fill="#555" transform="rotate(-90 12 ${(T+H-B)/2})" text-anchor="middle">y</text>`;
+  if(s.curve){let d='';for(let i=0;i<=100;i++){const x=i/100;d+=(i?'L':'M')+sx(x).toFixed(1)+' '+sy(Math.sin(2*Math.PI*x)).toFixed(1)}
+    g+=`<path d="${d}" fill="none" stroke="${has('curve')?'#ff4f93':'#999'}" stroke-width="2" stroke-dasharray="6 4" class="${has('curve')?'pop':''}"/>`;
+    g+=`<text x="${sx(0.62)}" y="${sy(-1.25)}" fill="#888">true curve</text>`}
+  if(s.spot){g+=`<line x1="${sx(X0)}" x2="${sx(X0)}" y1="${T}" y2="${H-B}" stroke="${has('spot')?'#ff4f93':'#c5c5c5'}" stroke-dasharray="2 3"/>`;
+    g+=star(sx(X0),sy(TRUTH),has('spot'));g+=`<text x="${sx(X0)-10}" y="${sy(TRUTH)-12}" text-anchor="end" fill="#444">truth 1.000</text>`}
+  for(const li of s.lines){const f=F[li],cur=li===s.set;
+    g+=`<line x1="${sx(0)}" y1="${sy(f.b)}" x2="${sx(1)}" y2="${sy(f.a+f.b)}" stroke="${cur?COLORS[li]:'#cfcfcf'}" stroke-width="${cur?2.4:1.4}" class="${has('line-'+li)?'draw':''}"/>`}
+  if(s.set!==null&&s.pts){X[s.set].forEach((x,k)=>{const hot=has('pt-'+k)||has('pts');
+    g+=`<circle cx="${sx(x)}" cy="${sy(Y[s.set][k])}" r="${hot&&!has('pts')?6.5:4.5}" fill="#b39ddb" stroke="#5e35b1" class="${hot?'hotdot pop':''}"/>`})}
+  if(s.biasBar){g+=`<line x1="${sx(X0)-26}" x2="${sx(X0)-26}" y1="${sy(AVG)}" y2="${sy(TRUTH)}" stroke="#e53935" stroke-width="3" class="draw"/><text x="${sx(X0)-31}" y="${(sy(AVG)+sy(TRUTH))/2+4}" text-anchor="end" fill="#e53935" font-weight="600">bias ${n(BIAS)}</text>`}
+  if(s.avg){g+=`<line x1="${sx(X0)-16}" x2="${sx(X0)+16}" y1="${sy(AVG)}" y2="${sy(AVG)}" stroke="${has('avg')?'#ff4f93':'#222'}" stroke-width="3"/><text x="${sx(X0)+20}" y="${sy(AVG)+4}" fill="#222">average ${n(AVG)}</text>`}
+  if(s.varSeg!==null){const p=P[s.varSeg];g+=`<line x1="${sx(X0)+40}" x2="${sx(X0)+40}" y1="${sy(AVG)}" y2="${sy(p)}" stroke="#ff4f93" stroke-width="3" class="draw"/><text x="${sx(X0)+46}" y="${(sy(AVG)+sy(p))/2+4}" fill="#c2185b">${n(DEV[s.varSeg])}</text>`}
+  s.preds.forEach(pi=>{g+=`<circle cx="${sx(X0)}" cy="${sy(P[pi])}" r="5" fill="${COLORS[pi]}" stroke="#fff" stroke-width="1" class="${has('pred-'+pi)?'hotdot pop':''}"/>`});
+  if(s.preds.length&&!s.avg){const last=s.preds[s.preds.length-1];g+=`<text x="${sx(X0)+9}" y="${sy(P[last])+14}" fill="#444">prediction ${n(P[last])}</text>`}
+  if(s.ans){ANS.forEach((a,j)=>{const hot=has('ans')||has('ans-'+j);const x=sx(X0)+70+j*9;
+    g+=`<rect x="${x-4}" y="${sy(a)-4}" width="8" height="8" fill="#ffb74d" stroke="#e65100" class="${hot?'hotdot pop':''}"/>`;});
+    g+=`<text x="${sx(X0)+70}" y="${sy(1.75)}" fill="#e65100">10 test answers</text>`;
+    g+=`<line x1="${sx(X0)+64}" x2="${sx(X0)+160}" y1="${sy(TRUTH)}" y2="${sy(TRUTH)}" stroke="#999" stroke-dasharray="3 3"/>`;
+    if(s.noiseSeg!==null){const j=s.noiseSeg,x=sx(X0)+70+j*9;g+=`<line x1="${x}" x2="${x}" y1="${sy(TRUTH)}" y2="${sy(ANS[j])}" stroke="#ff4f93" stroke-width="3" class="draw"/>`}}
+  return g+'</svg>';
+}
+function star(cx,cy,hot){let d='';for(let i=0;i<10;i++){const r=i%2?4:9,a=-Math.PI/2+i*Math.PI/5;d+=(i?'L':'M')+(cx+r*Math.cos(a)).toFixed(1)+' '+(cy+r*Math.sin(a)).toFixed(1)}
+  return `<path d="${d}Z" fill="${hot?'#ff4f93':'#ffd54f'}" stroke="#f57f17"/>`}
+
+function work(s,hl){
+  const c=k=>hl.has(k)?' class="hot fade-in"':'';
+  const fl=()=>s.f.map((t,i)=>`<div class="f${hl.has('f-'+i)?' hot fade-in':''}">${t}</div>`).join('');
+  if(s.mode==='intro') return `<h3>What we will work out</h3><ul class="note">
+    <li><b>Bias²</b>: how far the average prediction is from the truth, squared. This is the error the model makes every time.</li>
+    <li><b>Variance</b>: how much the predictions move around from one training set to the next.</li>
+    <li><b>Noise</b>: randomness in the real answers that no model can predict.</li>
+    <li><b>Measured error</b>: the real average squared error on new test answers.</li></ul>
+    <p class="note">The claim we are checking: under squared error, <b>bias² + variance + noise = expected test error</b>.</p>`;
+  if(s.mode==='fit'){const f=F[0];let h=`<h3>Training set 1: every point</h3><table><tr><th>#</th><th>x</th><th>y</th><th>x·y</th><th>x²</th></tr>`;
+    for(let k=0;k<10;k++){const show=k<s.rows;h+=`<tr${c('row-'+k)}><td>${k+1}</td>`+(show?`<td>${n(X[0][k],2)}</td><td>${n(Y[0][k],2)}</td><td>${n(f.xy[k])}</td><td>${n(f.xx[k])}</td>`:`<td class="empty"></td><td class="empty"></td><td class="empty"></td><td class="empty"></td>`)+`</tr>`}
+    h+=`<tr class="sum"${c('sum')}><td>Σ</td>`+(s.sums?`<td>${n(f.Sx,2)}</td><td>${n(f.Sy,2)}</td><td>${n(f.Sxy)}</td><td>${n(f.Sxx)}</td>`:`<td></td><td></td><td></td><td></td>`)+`</tr></table>`;
+    return h+fl()}
+  if(s.mode==='fit2'){const f=F[s.set];let h=`<h3>Training set ${s.set+1}</h3><table><tr${c('pts')}><td class="lab">x</td>${X[s.set].map(v=>`<td>${n(v,2)}</td>`).join('')}</tr><tr${c('pts')}><td class="lab">y</td>${Y[s.set].map(v=>`<td>${n(v,2)}</td>`).join('')}</tr></table>`;
+    h+=`<table><tr><th>Σx</th><th>Σy</th><th>Σxy</th><th>Σx²</th></tr><tr class="sum"${c('sum')}><td>${n(f.Sx,2)}</td><td>${n(f.Sy,2)}</td><td>${n(f.Sxy)}</td><td>${n(f.Sxx)}</td></tr></table>`;
+    return h+fl()}
+  if(s.mode==='var'){let h=`<h3>Variance: how far each prediction is from the average ${s.avg?n(AVG):''}</h3><table><tr><th>Set</th><th>Prediction</th><th>Minus average</th><th>Squared</th></tr>`;
+    for(let i=0;i<5;i++){const show=i<s.varRows;h+=`<tr${c('vrow-'+i)}><td>${i+1}</td><td>${n(P[i])}</td>`+(show?`<td>${n(DEV[i])}</td><td>${n(DEV2[i])}</td>`:`<td class="empty"></td><td class="empty"></td>`)+`</tr>`}
+    h+=`<tr class="sum"${c('vsum')}><td>Σ</td><td>${n(sum(P))}</td><td></td><td>${s.varSum?n(sum(DEV2)):''}</td></tr></table>`;
+    return h+fl()}
+  if(s.mode==='noise'){let h=`<h3>Noise: how far each test answer is from the truth 1.000</h3><table><tr${c('anrow')}><td class="lab">Answer</td>${ANS.map((a,j)=>`<td${c('ncol-'+j)}>${n(a,2)}</td>`).join('')}</tr>`;
+    h+=`<tr><td class="lab">Minus 1.000</td>${NOFF.map((e,j)=>j<s.noiseCols?`<td${c('ncol-'+j)}>${n(e,2)}</td>`:`<td class="empty"></td>`).join('')}</tr>`;
+    h+=`<tr><td class="lab">Squared</td>${NSQ.map((q,j)=>j<s.noiseCols?`<td${c('ncol-'+j)}>${n(q)}</td>`:`<td class="empty"></td>`).join('')}</tr></table>`;
+    return h+fl()}
+  if(s.mode==='grid'){let h=`<h3>Measured error: (prediction − answer)² for all 50 pairs</h3><table class="grid"><tr><th>Set \\ answer</th>${ANS.map(a=>`<th>${n(a,2)}</th>`).join('')}<th>Row sum</th></tr>`;
+    for(let i=0;i<5;i++){const show=i<s.gridRows;h+=`<tr${c('grow-'+i)}><td class="lab">${i+1}: ${n(P[i])}</td>`;
+      for(let j=0;j<10;j++){const ex=s.gridEx&&i===0&&j===0;h+=(show||ex)?`<td${ex?' class="hot fade-in"':''}>${n(GRID[i][j])}</td>`:`<td class="empty"></td>`}
+      h+=show?`<td><b>${n(ROWSUM[i])}</b></td>`:`<td class="empty"></td>`;h+=`</tr>`}
+    h+=`<tr class="sum"${c('gtotal')}><td class="lab">Total</td><td colspan="10"></td><td>${s.gridTotal?n(TOTAL):''}</td></tr></table>`;
+    return h+fl()}
+  if(s.mode==='final') return `<h3>Do the three parts add up to the measured error?</h3>`+fl();
+  return '';
+}
+function results(s,hl){
+  const c=k=>hl.has(k)?' hot fade-in':'';
+  const box=(k,l,v,wide)=>`<div class="box${wide?' wide':''}${c(k)}"><div class="l">${l}</div><div class="v">${v}</div></div>`;
+  return box('box-preds','Five predictions at x = 0.25',s.preds.length?s.preds.map(i=>n(P[i])).join(', '):'—',true)
+    +box('box-avg','Average prediction',s.res.avg?n(AVG):'—')
+    +box('box-bias2','Bias²',s.res.bias2?n(BIAS2):'—')
+    +box('box-var','Variance',s.res.var?n(VAR):'—')
+    +box('box-noise','Noise',s.res.noise?n(NOISE):'—')
+    +box('box-sum','Bias² + variance + noise',s.res.sum?n(PARTS):'—')
+    +box('box-meas','Measured error',s.res.meas?n(MEAS):'—');
+}
+
+let cur=0;
+function show(i){
+  cur=Math.max(0,Math.min(slides.length-1,i));
+  const s=slides[cur],hl=new Set(s.hl);
+  document.getElementById('chart').innerHTML=chart(s,hl);
+  document.getElementById('work').innerHTML=work(s,hl);
+  document.getElementById('results').innerHTML=results(s,hl);
+  const cap=document.getElementById('caption');cap.innerHTML=s.caption;cap.classList.remove('fade-in');void cap.offsetWidth;cap.classList.add('fade-in');
+  document.getElementById('counter').textContent=(cur+1)+' / '+slides.length;
+  document.getElementById('prev').disabled=cur===0;
+  document.getElementById('next').disabled=cur===slides.length-1;
+  history.replaceState(null,'','#s'+(cur+1));
+}
+document.getElementById('next').onclick=()=>show(cur+1);
+document.getElementById('prev').onclick=()=>show(cur-1);
+document.getElementById('restart').onclick=()=>show(0);
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT/.test(e.target.tagName))return;if(e.key==='ArrowRight')show(cur+1);if(e.key==='ArrowLeft')show(cur-1)});
+show(((location.hash.match(/^#s(\d+)$/)||[])[1]|0||1)-1);
+
+</script>
+<script>
+const SRC=document.getElementById('pysrc').textContent.replace(/^\n/,'');
+const ta=document.getElementById('src'), out=document.getElementById('out');
+ta.value=SRC;
+ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();const s=ta.selectionStart;ta.setRangeText('    ',s,ta.selectionEnd,'end')}});
+document.getElementById('reset').onclick=()=>{ta.value=SRC;out.textContent='Press Run to see the output.'};
+let py=null;
+async function loadPy(){
+  if(py) return py;
+  out.textContent='Loading Python in your browser…';
+  await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+  py=await loadPyodide();
+  return py;
+}
+document.getElementById('run').onclick=async()=>{
+  const btn=document.getElementById('run');btn.disabled=true;
+  try{
+    const p=await loadPy(); let buf='';
+    p.setStdout({batched:t=>{buf+=t+'\n'}}); p.setStderr({batched:t=>{buf+=t+'\n'}});
+    out.textContent='Running…';
+    try{await p.runPythonAsync(ta.value)}catch(err){buf+=String(err.message||err)}
+    out.textContent=buf||'(no output)';
+  }catch(err){out.textContent=String(err.message||err)}
+  btn.disabled=false;
+};
+</script>
+</body>
+</html>

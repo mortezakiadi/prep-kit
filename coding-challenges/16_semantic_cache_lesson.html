@@ -1,0 +1,1370 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Semantic Cache with TTL, LRU and Tag Invalidation</title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:28px 24px 80px}
+  .text{max-width:830px}
+  .crumb{font-size:13px;color:#777;margin-bottom:6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:40px 0 10px}
+  h3.sub{font-size:17px;margin:24px 0 8px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  blockquote{margin:12px 0;padding:10px 16px;background:#f7f7fb;border-left:4px solid #9fa0e8;font-size:16px;line-height:1.6;font-style:italic}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .callout b{color:#8a5a00}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  table.plain td.num{text-align:right;font-variant-numeric:tabular-nums}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin-bottom:10px;line-height:1.9}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:14px;white-space:nowrap}
+  ol.algo li{margin-bottom:8px}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:18px;padding:14px 20px 4px;min-height:400px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work td.num{text-align:right}
+  .work pre{font-family:Menlo,Consolas,monospace;font-size:11.5px;background:#1e1e2e;color:#e4e4ef;padding:8px 10px;border-radius:6px;white-space:pre-wrap;margin:0 0 8px;line-height:1.45}
+  .work pre .tag{color:#ffb86c}.work pre .hl{background:#ff4f93;color:#fff}
+  .src{position:relative;font-family:Menlo,Consolas,monospace;font-size:10.2px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;border-radius:6px;padding:6px 0;margin:0 0 10px;max-height:236px;overflow:auto;scroll-behavior:smooth}
+  .src .cl{white-space:pre;padding:0 8px 0 0;transition:background .35s}
+  .src .lnum{display:inline-block;width:26px;text-align:right;margin-right:10px;color:#667;user-select:none}
+  .src .cl.hl{background:#ff4f93;color:#fff}.src .cl.hl .lnum{color:#fff}
+  .calc{font-size:13.5px}
+  .calc .ar{font-family:Menlo,Consolas,monospace;font-size:12px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:5px;padding:5px 8px;margin:4px 0;line-height:1.6;white-space:pre-wrap}
+  .calc .ar b{color:#c2185b}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45}
+  .hot,tr.hot td{background:#ffc9de !important;transition:background .4s}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:48px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee;gap:10px;flex-wrap:wrap}
+  .wrap footer select{font-size:13.5px;padding:5px 6px;border-radius:6px;border:1px solid #ccc}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  button.play.on{background:#43a047;color:#fff;border-color:#43a047}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555;gap:8px;flex-wrap:wrap}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  .tests{border-top:1px solid #ddd;padding:8px 12px;background:#fbfbfd}
+  .tests .t{display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:1.5;margin:5px 0}
+  .tests .t .mk{flex:0 0 22px;font-weight:700}
+  .tests .t.pass .mk{color:#2e7d32}.tests .t.fail .mk{color:#c62828}
+  .tests .t .why{display:block;font-family:Menlo,Consolas,monospace;font-size:12px;color:#8b1a1a;white-space:pre-wrap;word-break:break-word}
+  .tests .sum{font-weight:700;font-size:14.5px;margin-bottom:4px}
+  .hintbox{display:none;background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:8px 12px;margin:8px 0;font-size:15px;line-height:1.6}
+  .hintbox.on{display:block;animation:fi .3s ease}
+  pre.solsrc{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#1e1e2e;color:#e4e4ef;padding:10px 12px;border-radius:6px;white-space:pre;overflow:auto;line-height:1.5;margin:8px 0}
+  details.q{border:1px solid #e3e3ea;border-radius:6px;padding:10px 14px;margin:10px 0}
+  details.q summary{cursor:pointer;font-weight:600;font-size:15.5px;line-height:1.5}
+  details.q p{margin:8px 0 0}
+  /* interactive pieces */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.four{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:120px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:26px}
+  .flip .t{font-weight:700;font-size:16px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px}
+  .row label{flex:0 0 290px}
+  .row input[type=range]{flex:1}
+  .row .val{flex:0 0 110px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stats.three{grid-template-columns:repeat(3,1fr)}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;word-break:break-all}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .stat.good{background:#e8f5e9}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:9px 12px;margin:7px 0;font-size:15px}
+  .score{font-weight:700;color:#3730a3}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 190px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .4s}
+  .bars .br .track i.pink{background:#ff4f93}
+  .bars .br .track i.grey{background:#bdbdbd}
+  .bars .br span:last-child{flex:0 0 150px;font-variant-numeric:tabular-nums;font-weight:600}
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none}
+  .mcq.done .fb{display:block}
+  details.show-code{margin:10px 0}
+  details.show-code summary{cursor:pointer;color:#4f46e5;font-weight:600;font-size:15px}
+  .progress{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eee;padding:6px 0;margin:0 -24px 8px;padding-left:24px;font-size:13px;color:#555;display:flex;gap:14px;align-items:center}
+  .progress .pbar{flex:0 0 220px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .progress .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  /* grids, editable tables */
+  table.grid{border-collapse:collapse;margin:8px 0}
+  table.grid td,table.grid th{border:1px solid #d7d3ee;padding:4px 8px;font-size:13.5px;text-align:center;font-variant-numeric:tabular-nums}
+  table.grid th{background:#ece9fb;font-weight:600}
+  table.grid input{width:58px;font-size:13.5px;padding:3px 4px;border:1px solid #bbb;border-radius:4px;text-align:right}
+  table.grid td.hot{background:#ffc9de}
+  table.grid td.dim{color:#aaa}
+  .ctl{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin:8px 0;font-size:14.5px}
+  .ctl label{display:flex;gap:6px;align-items:center}
+  .ctl input[type=number]{width:62px;font-size:14px;padding:3px 4px}
+  .mono{font-family:Menlo,Consolas,monospace;font-size:13px}
+  /* bug game */
+  .bugcode{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#1e1e2e;color:#e4e4ef;border-radius:6px;padding:6px 0;margin:8px 0;max-height:680px;overflow:auto}
+  .bugcode .bl{white-space:pre;padding:0 10px 0 0;cursor:pointer;line-height:1.55}
+  .bugcode .bl:hover{background:#34345a}
+  .bugcode .bl .lnum{display:inline-block;width:28px;text-align:right;margin-right:10px;color:#667}
+  .bugcode .bl.right{background:#2e7d32;color:#fff}
+  .bugcode .bl.wrong{background:#8b1a1a;color:#fff}
+</style>
+<style>
+  .txt{width:100%;box-sizing:border-box;font-family:Menlo,Consolas,monospace;font-size:13.5px;padding:8px 10px;border:1px solid #bbb;border-radius:6px}
+  .pg-row{margin:8px 0}
+  .p2cards{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;min-height:40px}
+  .p2c{flex:0 0 220px;border:1px solid #9c8fe0;background:#f5f3ff;border-radius:8px;padding:8px;font-size:12.5px;line-height:1.5;word-break:break-word;animation:fi .35s ease}
+  .p2c.front{border-color:#e91e63}
+  .p2c .pos{color:#777;font-size:11.5px}
+  .pg-log{white-space:pre-wrap;font-size:12.5px;font-family:Menlo,Consolas,monospace;background:#f7f7fb;border-radius:6px;padding:6px 10px;min-height:60px;margin-top:8px;line-height:1.6}
+</style>
+
+</head>
+<body>
+<div class="page">
+  <div class="progress"><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI coding challenges · Challenge 16 · Medium</div>
+  <h1 class="title">Semantic Cache with TTL, LRU and Tag Invalidation</h1>
+  <p class="lede">A cache stores answers the model already gave, so a repeated question can be answered without calling the model again. A semantic cache also answers questions that are worded slightly differently, and this page builds one with expiry, a size limit and a way to delete answers when their source document changes.</p>
+  <p class="source">Source: <a href="https://github.com/ombharatiya/AI-Engineer-Interview-Questions/blob/main/12-coding-challenges/16_semantic_cache.py">12-coding-challenges/16_semantic_cache.py</a> in <a href="https://github.com/ombharatiya/AI-Engineer-Interview-Questions/tree/main/12-coding-challenges">AI-Engineer-Interview-Questions</a>. The problem, interview notes, reference solution and the 7 tests on this page all come from that file. Anything marked "example values" was made up for this page.</p>
+  <div class="toc"><a href="#why">1. Why it matters</a><a href="#problem">2. The problem</a><a href="#concepts">3. Concepts</a><a href="#algo">4. The algorithm</a><a href="#w1">5. Exact, semantic, miss</a><a href="#w2">6. Expiry</a><a href="#w3">7. LRU eviction</a><a href="#w4">8. Tag invalidation</a><a href="#try">9. Try it</a><a href="#yours">10. Your turn</a><a href="#bugs">11. Spot the bug</a><a href="#cx">12. Complexity</a><a href="#follow">13. Follow-ups</a><a href="#quiz">14. Quiz</a></div>
+
+  <h2 id="why">1. Why this matters</h2>
+  <p>Calling a model is slow and every call costs money. On support and FAQ products many users ask nearly the same question, so a cache in front of the model is one of the cheapest savings available. The file's interview notes stress four ideas. Click each card.</p>
+  <div class="cards four" data-activity>
+    <div class="flip"><div class="front"><div class="icon">🎚️</div><div class="t">The threshold is a business decision</div>How similar must two questions be before they share an answer?</div>
+      <div class="back">A miss costs one model call. A <b>false hit</b> serves a confident wrong answer. Support questions with a feedback button can use a loose threshold. Billing or legal answers need a tight one, or no semantic cache at all.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🗄️</div><div class="t">Both tiers share one store</div>Why keep the vectors and the answers together?</div>
+      <div class="back">If an answer is deleted from the exact lookup but its vector stays in the search index, the expired or invalidated answer keeps being served. The notes call this <b>the classic bug in naive semantic caches</b> for RAG.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">♻️</div><div class="t">Evict by use</div>Which entry goes when the cache is full?</div>
+      <div class="back">The one <b>least recently used</b>. Every hit and every write moves an entry to the back of an <code>OrderedDict</code>, and the front entry is removed. That is the whole trick.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔑</div><div class="t">What goes into the key</div>Can two customers share a cached answer?</div>
+      <div class="back">Never across tenants, models or prompt versions. The notes' key is a hash of model id, decoding settings, prompt template version, tool schema version, tenant and the cleaned-up question. Anything that can change the answer goes in.</div><span class="hint">click to flip</span></div>
+  </div>
+
+  <h2 id="problem">2. The problem in plain English</h2>
+  <p>You build a class <code>SemanticCache(embedder, threshold=0.92, capacity=128, ttl=None, clock=time.monotonic)</code> with these parts:</p>
+  <table class="plain">
+    <tr><th>Part</th><th>What it does</th></tr>
+    <tr><td><code>put(query, response, tags=())</code></td><td>Store an answer for a question, or replace the stored one. Tags are labels such as <code>"doc:42"</code> that say which document the answer came from.</td></tr>
+    <tr><td><code>get(query)</code></td><td>Return a stored answer or <code>None</code>. First try an <b>exact</b> match on a cleaned-up version of the question. If that fails, find the stored question that is most <b>similar</b>, and return its answer only if the similarity is at least <code>threshold</code>.</td></tr>
+    <tr><td><code>capacity</code></td><td>The most entries the cache may hold. When a write goes over it, the least recently used entry is removed.</td></tr>
+    <tr><td><code>ttl</code></td><td>"Time to live": an entry dies this many seconds after the write that created or refreshed it.</td></tr>
+    <tr><td><code>invalidate(tag)</code></td><td>Delete every entry with that tag and return how many were deleted.</td></tr>
+    <tr><td><code>stats</code>, <code>len(cache)</code></td><td>Counts of exact hits, semantic hits and misses with the hit rate, and the number of entries still alive.</td></tr>
+  </table>
+  <p><b>A tiny example from the file's tests.</b> Store one answer:</p>
+  <div class="eq">put("What is the retention period for audit logs on the enterprise plan?",<br>&nbsp;&nbsp;&nbsp;&nbsp;"Audit logs are retained for 400 days on the enterprise plan.", tags=("doc:42",))</div>
+  <p>Now ask with one word changed, "<b>in</b> the enterprise plan" instead of "<b>on</b> the enterprise plan". The two questions score a similarity of 0.9619. That is at least 0.92, so <code>get</code> returns the stored answer without calling the model. "What is the boiling point of water at sea level?" scores only 0.3069 against it, so <code>get</code> returns <code>None</code>.</p>
+
+  <h2 id="concepts">3. Concepts, one at a time</h2>
+  <h3 class="sub">3.1 Hits, misses and the hit rate</h3>
+  <p>A <b>hit</b> means the cache had an answer, so no model call was needed. A <b>miss</b> means it did not, so the program has to call the model. This cache has two kinds of hit: an <b>exact hit</b> and a <b>semantic hit</b>. The <b>hit rate</b> is hits divided by all lookups.</p>
+  <div class="box" data-activity id="cw-hr">
+    <div class="row"><label>Exact hits</label><input type="range" id="hr-e" min="0" max="50" step="1" value="1"><span class="val" id="hr-e-v"></span></div>
+    <div class="row"><label>Semantic hits</label><input type="range" id="hr-s" min="0" max="50" step="1" value="1"><span class="val" id="hr-s-v"></span></div>
+    <div class="row"><label>Misses</label><input type="range" id="hr-m" min="0" max="50" step="1" value="1"><span class="val" id="hr-m-v"></span></div>
+    <div class="eq" id="hr-out"></div>
+  </div>
+
+  <h3 class="sub">3.2 The canonical key</h3>
+  <p>The exact tier compares a cleaned-up form of the question called the <b>canonical key</b>. The file makes it in three steps: lowercase every letter, delete punctuation, and squeeze every run of spaces into one space. Type a question below.</p>
+  <div class="box" data-activity id="cw-key">
+    <div class="pg-row"><input id="ck-in" class="txt" value="  how do i RESET my password " spellcheck="false"></div>
+    <div class="eq" id="ck-out"></div>
+  </div>
+
+  <h3 class="sub">3.3 Turning text into a vector</h3>
+  <p>A <b>vector</b> is a list of numbers. An <b>embedder</b> turns a piece of text into a vector, so that similar texts get similar vectors. The file uses a simple fake embedder with 256 numbers. It pads the key with a space at each end and cuts it into overlapping 3-letter pieces called <b>trigrams</b>. Each trigram is turned into a fixed number by CRC-32, a standard checksum. That number picks one of the 256 slots, and one bit of it decides whether to add +1 or −1 there. Finally the vector is divided by its length so its length is 1, which is called <b>normalizing</b>.</p>
+  <p>The file says this embedder scores letters in common, not meaning. That is why the test questions are near-twins in spelling.</p>
+  <div class="box" data-activity id="cw-emb">
+    <div class="pg-row"><input id="em-in" class="txt" value="How do I reset my password?" spellcheck="false"></div>
+    <div id="em-out"></div>
+  </div>
+
+  <h3 class="sub">3.4 Cosine similarity</h3>
+  <p>The <b>dot product</b> of two vectors multiplies them slot by slot and adds the results. For vectors of length 1 the dot product is the <b>cosine similarity</b>: 1 means the same direction, 0 means nothing in common, and negative means opposite. The widget shows the arithmetic on the vectors before normalizing: cosine = dot ÷ √(length² of a × length² of b).</p>
+  <div class="box" data-activity id="cw-cos">
+    <div class="pg-row"><input id="cs-a" class="txt" value="What is the retention period for audit logs on the enterprise plan?" spellcheck="false"></div>
+    <div class="pg-row"><input id="cs-b" class="txt" value="What is the retention period for audit logs in the enterprise plan?" spellcheck="false"></div>
+    <div class="eq" id="cs-out"></div>
+    <div class="say" id="cs-say"></div>
+  </div>
+
+  <h3 class="sub">3.5 Choosing the threshold</h3>
+  <p>The notes say to set the threshold by measuring false hits on labelled question pairs. A <b>labelled pair</b> is two questions plus a person's judgement of whether one answer fits both. The pairs below were labelled for this page (example values), and their similarities were computed with the file's embedder. Move the threshold and count the outcomes.</p>
+  <div class="box" data-activity id="cw-th">
+    <div class="row"><label>Threshold</label><input type="range" id="th-t" min="0.5" max="1" step="0.01" value="0.92"><span class="val" id="th-t-v"></span></div>
+    <table class="grid" style="width:100%" id="th-table"></table>
+    <div class="stats three"><div class="stat good"><div class="v" id="th-ok"></div><div class="l">correct hits (a model call saved)</div></div><div class="stat warn"><div class="v" id="th-bad"></div><div class="l">false hits (a wrong answer served)</div></div><div class="stat"><div class="v" id="th-miss"></div><div class="l">missed (an extra model call)</div></div></div>
+    <div class="say" id="th-say"></div>
+  </div>
+
+  <h3 class="sub">3.6 Expiry and least-recently-used order</h3>
+  <p>With a <code>ttl</code> of 60, an entry written when the clock reads 10 gets <code>expires_at = 10 + 60 = 70</code>. A function <code>_expire</code> runs at the start of every <code>get</code>, <code>put</code> and <code>len</code>, and deletes every entry whose <code>expires_at</code> is at or before the current time. The tests pass in a <b>fake clock</b>, an object whose time only moves when the test calls <code>advance</code>, so they never wait.</p>
+  <p>An <code>OrderedDict</code> is a Python dictionary that remembers order. <code>move_to_end(key)</code> moves an entry to the back, and <code>popitem(last=False)</code> removes the front one. If every use moves its entry to the back, the front entry is always the one used longest ago.</p>
+
+  <h2 id="algo">4. The algorithm</h2>
+  <ol class="algo">
+    <li><b>Set up.</b> Reject a capacity below 1 with <code>ValueError</code>. Keep one <code>OrderedDict</code> from canonical key to an entry holding the answer, the key's vector, the tags and <code>expires_at</code>.</li>
+    <li><b>put(query, response, tags).</b> Delete expired entries. Make the canonical key. Compute <code>expires_at</code> = now + ttl, or <code>None</code> without a ttl. Store the entry with the key's vector and move it to the back. While there are more entries than <code>capacity</code>, remove the front one.</li>
+    <li><b>get(query).</b> Delete expired entries. Make the canonical key.
+      <ol type="a"><li>Exact tier: if the key is stored, move it to the back, count an exact hit and return its answer. No vector is computed.</li>
+      <li>Semantic tier: stack every stored vector into a table, multiply by the query's vector to get one cosine per entry, and take the largest. If it is at least <code>threshold</code>, move that entry to the back, count a semantic hit and return its answer.</li>
+      <li>Otherwise count a miss and return <code>None</code>.</li></ol></li>
+    <li><b>invalidate(tag).</b> Collect every key whose entry has the tag, delete them, and return how many. Because there is one store, this removes them from both tiers at once.</li>
+  </ol>
+
+  <h2 id="w1">5. Walkthrough 1: an exact hit, a semantic hit and a miss</h2>
+  <p>This runs the file's tests 1 to 3 on one cache with the default threshold of 0.92. The code on the right is the reference solution, shortened to fit: type hints are left out and the setup lines in <code>__init__</code> are summarized on line 4.</p>
+</div>
+<div id="w-get"></div>
+
+<div class="text">
+  <h2 id="w2">6. Walkthrough 2: expiry on a fake clock</h2>
+  <p>This runs the file's test 5, with <code>ttl=60</code>. The bars show each entry's life from its write to its <code>expires_at</code>, and the pink triangle is the fake clock.</p>
+</div>
+<div id="w-ttl"></div>
+
+<div class="text">
+  <h2 id="w3">7. Walkthrough 3: least-recently-used eviction</h2>
+  <p>This runs the file's test 6 with <code>capacity=3</code>. The leftmost card is the front of the <code>OrderedDict</code>, which is the next one to go. Answers are single letters, as in the test.</p>
+</div>
+<div id="w-lru"></div>
+
+<div class="text">
+  <h2 id="w4">8. Walkthrough 4: tag invalidation</h2>
+  <p>This runs the file's test 7. Two answers come from document 42. When that document is re-indexed, every answer built from it must go, and a paraphrase must not find it either.</p>
+</div>
+<div id="w-tag"></div>
+
+<div class="text">
+  <h2 id="try">9. Try it</h2>
+  <h3 class="sub">9.1 Ask the cache a question</h3>
+  <p>The cache below holds six entries. Type any question, or click one of the examples, and move the threshold. The widget runs the same two tiers as the file in your browser and scores your question against every stored one.</p>
+  <div class="box" data-activity id="pg1">
+    <div class="ctl" id="pg1-presets"></div>
+    <div class="pg-row"><input id="pg1-q" class="txt" value="What is the retention period for audit logs in the enterprise plan?" spellcheck="false"></div>
+    <div class="row"><label>Threshold</label><input type="range" id="pg1-t" min="0.5" max="1" step="0.01" value="0.92"><span class="val" id="pg1-t-v"></span></div>
+    <div class="eq" id="pg1-key"></div>
+    <div class="bars" id="pg1-bars"></div>
+    <div class="say" id="pg1-say"></div>
+  </div>
+
+  <h3 class="sub">9.2 Run a cache yourself</h3>
+  <p>Pick a capacity and a ttl, then store answers, look questions up, move the fake clock and invalidate tags. The cards show the <code>OrderedDict</code> from front (next to go) to back, and the log explains each call.</p>
+  <div class="box" data-activity id="pg2">
+    <div class="ctl"><label>capacity <input type="number" id="p2-cap" min="1" max="6" value="3"></label><label>ttl (seconds, 0 = none) <input type="number" id="p2-ttl" min="0" max="300" value="60"></label><label>threshold <input type="number" id="p2-th" min="0" max="1" step="0.01" value="0.92"></label><button id="p2-new">Start a new cache</button></div>
+    <div class="ctl"><select id="p2-put"></select><button id="p2-putb" class="primary">put</button></div>
+    <div class="ctl"><input id="p2-get" class="txt" style="flex:1" value="What is the retention period for audit logs in the enterprise plan?" spellcheck="false"><button id="p2-getb" class="primary">get</button></div>
+    <div class="ctl"><button id="p2-a10">Advance clock 10 s</button><button id="p2-a30">Advance clock 30 s</button><label>tag <input id="p2-tag" value="doc:42" style="width:90px"></label><button id="p2-inv">invalidate</button><span id="p2-clock" class="mono"></span></div>
+    <div id="p2-cards" class="p2cards"></div>
+    <div class="stats"><div class="stat"><div class="v" id="p2-e">0</div><div class="l">exact hits</div></div><div class="stat"><div class="v" id="p2-s">0</div><div class="l">semantic hits</div></div><div class="stat"><div class="v" id="p2-m">0</div><div class="l">misses</div></div><div class="stat"><div class="v" id="p2-hr">0.0000</div><div class="l">hit rate</div></div></div>
+    <div class="pg-log" id="p2-log"></div>
+  </div>
+
+  <h3 class="sub">9.3 Run the real code</h3>
+  <p>This box holds the file's reference code followed by a few lines that replay walkthrough 1. Press Run. Python runs inside your browser, so the first run takes a few seconds to load.</p>
+  <div class="code" data-src="py-ref,py-demo" data-rows="20"></div>
+
+  <h2 id="yours">10. Your turn</h2>
+  <p>Write the methods of <code>SemanticCache</code>. The embedder, <code>canonical_key</code>, <code>CacheStats</code>, the <code>_Entry</code> record, <code>FakeClock</code>, <code>__init__</code> and <code>stats</code> are already written, because the tests rely on them. "Run tests" runs the file's own 7 tests on your code.</p>
+  <div id="yt" data-activity></div>
+  <details class="show-code"><summary>Show the 7 tests from the file</summary><pre class="solsrc" id="tests-view"></pre></details>
+
+  <h2 id="bugs">11. Spot the bug <span class="score" id="bug-score"></span></h2>
+  <p>Bugs 1, 2 and 4 are mistakes named in the file's interview notes. Bug 3 is a related slip with the same <code>OrderedDict</code>. Find the wrong line, then run the tests to see which test catches it.</p>
+  <div class="box" data-activity id="bug"></div>
+  <p>The notes list more mistakes that these tests do not check. Click each card.</p>
+  <div class="cards" data-activity>
+    <div class="flip"><div class="front"><div class="t">📡 Caching a stream too early</div></div><div class="back">If a streamed answer is stored before the stream completes, the cache keeps a cut-off answer and serves it to everyone.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">⚠️ Caching errors and refusals</div></div><div class="back">One failed or refused call would then be repeated to every user who asks a similar question.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🔄 A regenerate button</div></div><div class="back">When the product promises a different answer each time, a cache that returns the same one breaks that promise.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">👤 Per-user or live answers</div></div><div class="back">Answers that depend on one user's data or on live tool results must not be shared through the cache.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">💸 Embedding before the exact tier</div></div><div class="back">Computing the vector before checking for an exact match pays for an embedding on every request, even the exact repeats.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">📋 A copied threshold</div></div><div class="back">A threshold from a blog post was tuned for someone else's embedder. Cosine scales differ between embedding models, so re-tune whenever the encoder changes.</div><span class="hint">click</span></div>
+  </div>
+
+  <h2 id="cx">12. Complexity analysis</h2>
+  <p>Use N for the number of stored entries, d = 256 for the vector size and L for the length of the question in characters.</p>
+  <table class="plain"><tr><th>Call</th><th>Time</th><th>Why</th></tr>
+    <tr><td><code>get</code>, exact hit</td><td>O(N + L)</td><td>The expiry sweep looks at all N entries. The key takes O(L) to build, and a dictionary lookup takes about the same time whatever N is.</td></tr>
+    <tr><td><code>get</code>, semantic path</td><td>O(N × d + L)</td><td>Embedding the key is O(L). Stacking N vectors and multiplying by the query vector is N × d multiplications.</td></tr>
+    <tr><td><code>put</code></td><td>O(N + L + d)</td><td>The sweep, the key, the embedding, and moving or evicting in the <code>OrderedDict</code>, which takes about the same time whatever N is.</td></tr>
+    <tr><td><code>invalidate</code></td><td>O(N)</td><td>It checks every entry's tags.</td></tr></table>
+  <p>Worked numbers. At the default capacity of 128, one semantic lookup does 128 × 256 = 32,768 multiplications, and the stacked table takes 32,768 × 8 bytes = 262,144 bytes. With 100,000 entries (an example value) it would be 100,000 × 256 = 25,600,000 multiplications per lookup, which is why the notes' follow-ups mention an approximate nearest-neighbour (ANN) index. The vectors alone take N × 256 × 8 bytes, so 2,048 bytes per entry and 262,144 bytes at 128 entries. The file's own comment says the linear expiry sweep is a simplification, and a real cache leans on the store's own key expiry.</p>
+
+  <h2 id="follow">13. Follow-up questions</h2>
+  <p>The file lists these follow-ups and design points. Click a card for a plain explanation.</p>
+  <div class="cards four" data-activity>
+    <div class="flip"><div class="front"><div class="t">🧠 Prompt caching is different</div>Isn't the provider's prompt cache the same thing?</div><div class="back">Provider prompt caching reuses the model's stored work on a repeated start of a prompt. It cuts input cost and the time to the first token, but the model still writes a fresh answer. A response cache skips the model entirely, so it can be wrong. The notes say most systems want both.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🏢 Local tier plus shared Redis</div>What if the cache runs on many servers?</div><div class="back">Each server can keep a fast in-process tier, with a shared Redis tier behind it. The hard part is coherence: when one server invalidates an answer, the other servers' local copies must go too.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🔗 Store the new wording as an alias</div>Should a semantic hit add anything?</div><div class="back">The new question can be written in as another key for the entry that served it. The next identical question is then an exact hit, which needs no embedding.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🚫 Negative caching</div>Can you cache "no answer"?</div><div class="back">Negative caching stores the fact that a lookup found nothing, so the same failing lookup is not repeated at full cost.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🧭 An ANN index per namespace</div>What replaces the full scan at scale?</div><div class="back">An approximate nearest-neighbour index finds close vectors without comparing against all of them. Splitting it by namespace (model, prompt version, tenant) keeps tenants apart, and a version bump drops one namespace.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">💰 Report money and false hits</div>Is the hit rate enough?</div><div class="back">No. A high hit rate can hide many wrong answers. Report the money saved and the false hits alongside the hit rate.</div><span class="hint">click</span></div>
+  </div>
+
+  <h2 id="quiz">14. Check yourself <span class="score" id="quiz-score"></span></h2>
+  <div id="mcq" data-activity></div>
+
+  <h2>Summary</h2>
+  <ul>
+    <li>The exact tier matches a canonical key (lowercase, no punctuation, single spaces) and computes no vector.</li>
+    <li>The semantic tier returns the nearest stored answer only when its cosine similarity is at least the threshold.</li>
+    <li>The threshold trades saved model calls against wrong answers, and it must be measured on labelled pairs.</li>
+    <li>Expiry, eviction and invalidation all delete from one store, so both tiers forget an answer at the same moment.</li>
+    <li>LRU order comes from moving an entry to the back of an <code>OrderedDict</code> on every hit and every write.</li>
+  </ul>
+</div>
+</div>
+
+<script id="py-ref" type="text/plain">
+import string
+import time
+import zlib
+from collections import OrderedDict
+from dataclasses import dataclass
+from typing import Callable, Iterable
+
+import numpy as np
+
+
+class HashedNGramEmbedder:
+    """Deterministic mock embedding: hashed character n-grams, L2-normalized."""
+
+    def __init__(self, dim: int = 256, n: int = 3):
+        self.dim, self.n = dim, n
+
+    def embed(self, text: str) -> np.ndarray:
+        text = f" {' '.join(text.lower().split())} "   # mark word boundaries
+        vec = np.zeros(self.dim)
+        for i in range(max(len(text) - self.n + 1, 0)):
+            h = zlib.crc32(text[i:i + self.n].encode("utf-8"))  # stable across processes
+            vec[h % self.dim] += 1.0 if (h >> 31) & 1 else -1.0
+        norm = np.linalg.norm(vec)
+        return vec / norm if norm > 0 else vec
+
+
+_PUNCT = str.maketrans("", "", string.punctuation)
+
+
+def canonical_key(text: str) -> str:
+    """Lowercase, drop punctuation, collapse whitespace."""
+    return " ".join(text.lower().translate(_PUNCT).split())
+
+
+@dataclass
+class CacheStats:
+    exact_hits: int = 0
+    semantic_hits: int = 0
+    misses: int = 0
+
+    @property
+    def hit_rate(self) -> float:
+        total = self.exact_hits + self.semantic_hits + self.misses
+        return (self.exact_hits + self.semantic_hits) / total if total else 0.0
+
+
+@dataclass
+class _Entry:
+    response: str
+    vector: np.ndarray
+    tags: frozenset[str]
+    expires_at: float | None
+
+
+class SemanticCache:
+    """Two-tier cache: exact key first, cosine nearest neighbour second."""
+
+    def __init__(self, embedder: HashedNGramEmbedder, threshold: float = 0.92,
+                 capacity: int = 128, ttl: float | None = None,
+                 clock: Callable[[], float] = time.monotonic):
+        if capacity < 1:
+            raise ValueError("capacity must be >= 1")
+        self.embedder, self.threshold = embedder, threshold
+        self.capacity, self.ttl, self.clock = capacity, ttl, clock
+        # Key order is recency of use; the front of the dict is the next victim.
+        self._entries: OrderedDict[str, _Entry] = OrderedDict()
+        self._stats = CacheStats()
+
+    @property
+    def stats(self) -> CacheStats:
+        return self._stats
+
+    def __len__(self) -> int:
+        self._expire()
+        return len(self._entries)
+
+    def _expire(self) -> None:
+        # Linear sweep; a real cache leans on store-level key expiry instead.
+        if self.ttl is None:
+            return
+        now = self.clock()
+        for key in [k for k, e in self._entries.items()
+                    if e.expires_at is not None and e.expires_at <= now]:
+            del self._entries[key]
+
+    def put(self, query: str, response: str, tags: Iterable[str] = ()) -> None:
+        self._expire()
+        key = canonical_key(query)
+        expires_at = None if self.ttl is None else self.clock() + self.ttl
+        self._entries[key] = _Entry(response, self.embedder.embed(key),
+                                    frozenset(tags), expires_at)
+        self._entries.move_to_end(key)          # a write counts as a use
+        while len(self._entries) > self.capacity:
+            self._entries.popitem(last=False)   # evict least recently used
+
+    def get(self, query: str) -> str | None:
+        self._expire()
+        key = canonical_key(query)
+        entry = self._entries.get(key)          # L1: costs no embedding
+        if entry is not None:
+            self._entries.move_to_end(key)
+            self._stats.exact_hits += 1
+            return entry.response
+        if self._entries:                       # L2: cosine nearest neighbour
+            keys = list(self._entries)
+            matrix = np.stack([self._entries[k].vector for k in keys])
+            scores = matrix @ self.embedder.embed(key)   # rows are unit norm
+            best = int(np.argmax(scores))
+            if scores[best] >= self.threshold:
+                self._entries.move_to_end(keys[best])
+                self._stats.semantic_hits += 1
+                return self._entries[keys[best]].response
+        self._stats.misses += 1
+        return None
+
+    def invalidate(self, tag: str) -> int:
+        # Both tiers read one store, so a single delete removes the entry from
+        # the exact map and from the vector search space together.
+        doomed = [k for k, e in self._entries.items() if tag in e.tags]
+        for key in doomed:
+            del self._entries[key]
+        return len(doomed)
+
+
+class FakeClock:
+    """Injectable clock so TTL tests never sleep."""
+
+    def __init__(self, now: float = 0.0): self.now = now
+    def __call__(self) -> float: return self.now
+    def advance(self, seconds: float) -> None: self.now += seconds
+
+</script>
+<script id="py-demo" type="text/plain">
+
+# ---- Replay walkthrough 1 (the file's tests 1 to 3) ----
+embedder = HashedNGramEmbedder(dim=256, n=3)
+cache = SemanticCache(embedder)
+cache.put("How do I reset my password?", "Use the Forgot password link.")
+print("canonical key:", repr(canonical_key("  how do i RESET my password ")))
+print("exact:   ", cache.get("  how do i RESET my password "))
+cache.put("What is the retention period for audit logs on the enterprise plan?",
+          "Audit logs are retained for 400 days on the enterprise plan.", tags=("doc:42",))
+para = "What is the retention period for audit logs in the enterprise plan?"
+for k, e in cache._entries.items():
+    print(f"cosine {float(e.vector @ embedder.embed(canonical_key(para))):.4f}  with  {k!r}")
+print("semantic:", cache.get(para))
+print("miss:    ", cache.get("What is the boiling point of water at sea level?"))
+print(cache.stats, "hit rate", round(cache.stats.hit_rate, 4))
+</script>
+<script id="py-tests" type="text/plain">
+    embedder = HashedNGramEmbedder(dim=256, n=3)
+
+    def sim(a: str, b: str) -> float:
+        return float(embedder.embed(canonical_key(a)) @ embedder.embed(canonical_key(b)))
+
+    AUDIT_Q = "What is the retention period for audit logs on the enterprise plan?"
+    AUDIT_A = "Audit logs are retained for 400 days on the enterprise plan."
+    AUDIT_PARA = "What is the retention period for audit logs in the enterprise plan?"
+    PASSWORD_Q, PASSWORD_A = "How do I reset my password?", "Use the Forgot password link."
+
+    # 1. Exact tier: casing, punctuation and spacing are canonicalised away.
+    cache = SemanticCache(embedder)
+    cache.put(PASSWORD_Q, PASSWORD_A)
+    assert cache.get("  how do i RESET my password ") == PASSWORD_A
+    assert (cache.stats.exact_hits, cache.stats.semantic_hits) == (1, 0)
+
+    # 2. A paraphrase above the threshold hits the semantic tier.
+    cache.put(AUDIT_Q, AUDIT_A, tags=("doc:42",))
+    assert sim(AUDIT_Q, AUDIT_PARA) > 0.92          # the pair really is that close
+    assert cache.get(AUDIT_PARA) == AUDIT_A and cache.stats.semantic_hits == 1
+
+    # 3. A distant query misses instead of serving the nearest thing available.
+    assert cache.get("What is the boiling point of water at sea level?") is None
+    assert cache.stats.misses == 1 and abs(cache.stats.hit_rate - 2 / 3) < 1e-12
+
+    # 4. The threshold is the precision/recall knob. One crafted pair, two
+    #    settings: the strings barely move, one word flips the answer.
+    FREE_Q = "Does the free plan include API access?"
+    PAID_Q = "Does the paid plan include API access?"
+    FREE_A = "No, API access starts on the Pro plan."
+    assert 0.80 < sim(FREE_Q, PAID_Q) < 0.92
+    strict = SemanticCache(embedder, threshold=0.92)
+    strict.put(FREE_Q, FREE_A)
+    assert strict.get(PAID_Q) is None and strict.stats.misses == 1   # refuses it
+    lenient = SemanticCache(embedder, threshold=0.80)                # serves it: recall
+    lenient.put(FREE_Q, FREE_A)                                      # bought with a
+    assert lenient.get(PAID_Q) == FREE_A and lenient.stats.semantic_hits == 1  # wrong answer
+
+    # 5. TTL expiry on an advanced fake clock, in BOTH tiers.
+    clock = FakeClock()
+    ttl_cache = SemanticCache(embedder, ttl=60.0, clock=clock)
+    ttl_cache.put(AUDIT_Q, AUDIT_A)
+    ttl_cache.put(PASSWORD_Q, PASSWORD_A)
+    clock.advance(59.0)
+    assert ttl_cache.get(AUDIT_Q) == AUDIT_A        # still inside the window
+    clock.advance(2.0)
+    assert ttl_cache.get(PASSWORD_Q) is None        # the exact path honours expiry
+    assert ttl_cache.get(AUDIT_PARA) is None        # and so does the vector search
+    assert len(ttl_cache) == 0
+    ttl_cache.put(AUDIT_Q, AUDIT_A)
+    clock.advance(40.0)
+    ttl_cache.put(AUDIT_Q, AUDIT_A)                 # a rewrite re-arms the TTL
+    clock.advance(40.0)
+    assert ttl_cache.get(AUDIT_Q) == AUDIT_A        # would be dead on the old one
+
+    # 6. LRU evicts the least recently USED, not the least recently inserted.
+    #    Exact hit, semantic hit and rewrite all count as uses.
+    WATER_Q = "What is the boiling point of water?"
+    REGIONS_Q = "Which regions support GPU inference?"
+    COST_Q = "How much does the enterprise plan cost?"
+    lru = SemanticCache(embedder, capacity=3)
+    lru.put(PASSWORD_Q, "A")
+    lru.put(WATER_Q, "B")
+    lru.put(AUDIT_Q, "C")
+    assert lru.get(PASSWORD_Q) == "A"               # exact hit on the oldest write
+    lru.put(COST_Q, "D")                            # evicts WATER, not PASSWORD
+    assert len(lru) == 3 and lru.get(WATER_Q) is None
+    assert lru.get(PASSWORD_Q) == "A"               # survives: recently used
+    assert lru.get(AUDIT_PARA) == "C"               # a semantic hit is a use too,
+    lru.put(REGIONS_Q, "E")                         # so this evicts COST, not AUDIT
+    assert lru.get(AUDIT_Q) == "C" and lru.get(COST_Q) is None
+    lru.put(PASSWORD_Q, "A2")                       # and so is a rewrite,
+    lru.put("Where can I download the SDK?", "F")   # so this evicts REGIONS
+    assert lru.get(PASSWORD_Q) == "A2" and lru.get(REGIONS_Q) is None
+
+    # 7. Tag invalidation drops exactly the tagged entries. The paraphrase probe is
+    #    the point: forget the vector store and the cache keeps answering from a
+    #    document version that no longer says that.
+    rag = SemanticCache(embedder)
+    rag.put(AUDIT_Q, AUDIT_A, tags=("doc:42", "tenant:acme"))
+    rag.put("Who signs off on audit log retention changes?", "The security lead.",
+            tags=("doc:42",))
+    rag.put(WATER_Q, "100 C at sea level.", tags=("doc:7",))
+    rag.put(PASSWORD_Q, PASSWORD_A)                 # untagged, must survive
+    assert rag.invalidate("doc:42") == 2 and len(rag) == 2
+    assert rag.get(AUDIT_Q) is None and rag.get(AUDIT_PARA) is None
+    assert rag.get(WATER_Q) == "100 C at sea level." and rag.get(PASSWORD_Q) == PASSWORD_A
+    assert rag.invalidate("doc:42") == 0 and rag.invalidate("doc:7") == 1  # idempotent
+
+</script>
+<script id="py-starter" type="text/plain">
+import string
+import time
+import zlib
+from collections import OrderedDict
+from dataclasses import dataclass
+from typing import Callable, Iterable
+
+import numpy as np
+
+
+class HashedNGramEmbedder:
+    """Deterministic mock embedding: hashed character n-grams, L2-normalized."""
+
+    def __init__(self, dim: int = 256, n: int = 3):
+        self.dim, self.n = dim, n
+
+    def embed(self, text: str) -> np.ndarray:
+        text = f" {' '.join(text.lower().split())} "   # mark word boundaries
+        vec = np.zeros(self.dim)
+        for i in range(max(len(text) - self.n + 1, 0)):
+            h = zlib.crc32(text[i:i + self.n].encode("utf-8"))  # stable across processes
+            vec[h % self.dim] += 1.0 if (h >> 31) & 1 else -1.0
+        norm = np.linalg.norm(vec)
+        return vec / norm if norm > 0 else vec
+
+
+_PUNCT = str.maketrans("", "", string.punctuation)
+
+
+def canonical_key(text: str) -> str:
+    """Lowercase, drop punctuation, collapse whitespace."""
+    return " ".join(text.lower().translate(_PUNCT).split())
+
+
+@dataclass
+class CacheStats:
+    exact_hits: int = 0
+    semantic_hits: int = 0
+    misses: int = 0
+
+    @property
+    def hit_rate(self) -> float:
+        total = self.exact_hits + self.semantic_hits + self.misses
+        return (self.exact_hits + self.semantic_hits) / total if total else 0.0
+
+
+@dataclass
+class _Entry:
+    response: str
+    vector: np.ndarray
+    tags: frozenset[str]
+    expires_at: float | None
+
+
+class SemanticCache:
+    """Two-tier cache: exact key first, cosine nearest neighbour second."""
+
+    def __init__(self, embedder: HashedNGramEmbedder, threshold: float = 0.92,
+                 capacity: int = 128, ttl: float | None = None,
+                 clock: Callable[[], float] = time.monotonic):
+        if capacity < 1:
+            raise ValueError("capacity must be >= 1")
+        self.embedder, self.threshold = embedder, threshold
+        self.capacity, self.ttl, self.clock = capacity, ttl, clock
+        # Key order is recency of use; the front of the dict is the next victim.
+        self._entries: OrderedDict[str, _Entry] = OrderedDict()
+        self._stats = CacheStats()
+
+    @property
+    def stats(self) -> CacheStats:
+        return self._stats
+
+    def __len__(self) -> int:
+        """Number of live (unexpired) entries."""
+        # your code here
+        pass
+
+    def _expire(self) -> None:
+        """With ttl set, drop every entry whose expires_at <= clock()."""
+        # your code here
+        pass
+
+    def put(self, query: str, response: str, tags: Iterable[str] = ()) -> None:
+        """Insert or refresh. Over capacity, evict the least recently USED
+        entry. With ttl set, an entry dies ttl seconds after the write that
+        created or refreshed it, measured with clock()."""
+        # your code here
+        pass
+
+    def get(self, query: str) -> str | None:
+        """L1 exact hit on the canonical key, then L2 cosine nearest neighbour
+        over the stored query vectors, which hits only when the best score
+        >= threshold. Records exactly one exact_hit, semantic_hit or miss per
+        call and marks whichever entry it served as most recently used."""
+        # your code here
+        pass
+
+    def invalidate(self, tag: str) -> int:
+        """Drop every entry carrying that tag, from both tiers, and return
+        how many went."""
+        # your code here
+        pass
+
+
+class FakeClock:
+    """Injectable clock so TTL tests never sleep."""
+
+    def __init__(self, now: float = 0.0): self.now = now
+    def __call__(self) -> float: return self.now
+    def advance(self, seconds: float) -> None: self.now += seconds
+
+</script>
+<script>
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const MINUS='\u2212';
+function f4(x){if(!isFinite(x))return x<0?MINUS+'inf':'inf';const s=Math.abs(x).toFixed(4);return (x<0&&+s!==0?MINUS:'')+s}
+function fN(x,n){const s=Math.abs(x).toFixed(n);return (x<0&&+s!==0?MINUS:'')+s}
+function par(x){return x<0?'('+f4(x)+')':f4(x)}
+/* Each slide: {items:[{k,x,y,svg,from,bar}], line:[n], panel, caption}.
+   An item that existed on the slide shown before moves from its old place to its new one.
+   A new item with "from" flies in from there. Bars grow or shrink to their new width. */
+function renderScene(items,prevItems){const pm=new Map((prevItems||[]).map(i=>[i.k,i]));let g='';
+  for(const it of items){const p=pm.get(it.k);let a='',cls='';
+    const fx=p?p.x:(it.from?it.from[0]:null),fy=p?p.y:(it.from?it.from[1]:null);
+    if(fx!==null&&(fx!==it.x||fy!==it.y))a=`<animateTransform attributeName="transform" type="translate" from="${fx} ${fy}" to="${it.x} ${it.y}" dur="0.75s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines="0.4 0 0.2 1"/>`;
+    else if(!p)cls='pop';
+    let body='';
+    if(it.bar){const b=it.bar,pb=p&&p.bar;const w0=pb?pb.w:0;
+      body+=`<rect x="${b.x||0}" y="${b.y||0}" height="${b.h}" width="${b.w}" fill="${b.fill}" rx="2">${w0!==b.w?`<animate attributeName="width" from="${w0}" to="${b.w}" dur="0.75s" fill="freeze"/>`:''}</rect>`}
+    if(it.vbar){const b=it.vbar,pb=p&&p.vbar;const h0=pb?pb.h:0;
+      body+=`<rect x="0" y="${b.base-b.h}" height="${b.h}" width="${b.w}" fill="${b.fill}" rx="2">${h0!==b.h?`<animate attributeName="height" from="${h0}" to="${b.h}" dur="0.75s" fill="freeze"/><animate attributeName="y" from="${b.base-h0}" to="${b.base-b.h}" dur="0.75s" fill="freeze"/>`:''}</rect>`}
+    body+=it.svg||'';
+    g+=`<g transform="translate(${it.x},${it.y})" class="${cls}">${a}${body}</g>`}
+  return g}
+function makeWidget(id,title,W,H,slides,code){
+  const root=document.getElementById(id); root.className='wrap';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next, press Play, or use the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work">${code?'<pre class="src"></pre>':''}<div class="calc"></div></div></div><div class="caption"></div>
+   <footer><span><button class="restart">&#8635; Start again</button> <button class="play">&#9654; Play</button> <select class="speed" aria-label="Play speed"><option value="0.5">0.5&times; speed</option><option value="1" selected>1&times; speed</option><option value="2">2&times; speed</option><option value="4">4&times; speed</option></select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=-1,timer=null;
+  const src=q('.src'); if(code)src.innerHTML=code.map((l,i)=>`<div class="cl" data-n="${i+1}"><span class="lnum">${i+1}</span>${esc(l)||' '}</div>`).join('');
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  function show(i){const old=cur;cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    const prevItems=old>=0?slides[old].items:null;
+    q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${renderScene(s.items,prevItems).replace(/url\(#AHH\)/g,'url(#ahh-'+id+')').replace(/url\(#AH\)/g,'url(#ah-'+id+')')}</svg>`;
+    q('.calc').innerHTML=s.panel||'';
+    if(src){const L=new Set(s.line||[]);let first=null;src.querySelectorAll('.cl').forEach(d=>{const on=L.has(+d.dataset.n);d.classList.toggle('hl',on);if(on&&!first)first=d});
+      if(first)src.scrollTop=Math.max(0,first.offsetTop-src.clientHeight/2+20)}
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  function stop(){clearTimeout(timer);timer=null;q('.play').classList.remove('on');q('.play').innerHTML='&#9654; Play'}
+  function tick(){if(cur>=slides.length-1){stop();return}show(cur+1);if(cur>=slides.length-1){stop();return}timer=setTimeout(tick,2600/(+q('.speed').value))}
+  q('.play').onclick=()=>{if(timer){stop();return}if(cur>=slides.length-1)show(0);q('.play').classList.add('on');q('.play').innerHTML='&#10074;&#10074; Pause';timer=setTimeout(tick,2600/(+q('.speed').value))};
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1),get cur(){return cur},get n(){return slides.length},playing:()=>!!timer};
+  root._api=api;
+  q('.next').onclick=()=>{ACTIVE.w=api;stop();show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;stop();show(cur-1)};q('.restart').onclick=()=>{stop();show(0)};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0);
+  return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+function builder(){const S={};const out=[];return {S,out,snap(caption,line,panel,hot){out.push({S:JSON.parse(JSON.stringify(S)),caption,line:line||[],panel,hot:new Set(hot||[])})}}}
+/* svg helpers that draw at (0,0); the item supplies the position */
+function cellSvg(w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  let t=`<rect x="0" y="0" width="${w}" height="${h}" rx="${o.rx==null?5:o.rx}" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.1}"/>`;
+  const lh=o.lh||13,y0=h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${o.left?8:w/2}" y="${y0+i*lh}" text-anchor="${o.left?'start':'middle'}" font-size="${i===0?(o.fs||12):(o.fs2||10)}" font-weight="${i===0&&!o.thin?600:400}" fill="${i===0?(o.color||'#222'):'#666'}" xml:space="preserve" ${o.mono?'font-family="Menlo,monospace"':''}>${esc(l)}</text>`});
+  return t}
+function textSvg(s,o={}){return `<text x="0" y="0" font-size="${o.fs||12}" font-weight="${o.bold?700:400}" fill="${o.color||'#444'}" text-anchor="${o.anchor||'start'}" ${o.mono?'font-family="Menlo,monospace"':''}>${esc(s)}</text>`}
+</script>
+<script>
+/* ================= Python in the browser ================= */
+let PY=null,PYLOADING=null;
+async function loadPy(out,pkgs){if(!PYLOADING)PYLOADING=(async()=>{
+    await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+    const p=await loadPyodide();return p})();
+  if(out)out.textContent='Loading Python in your browser (the first time takes a few seconds)…';
+  PY=await PYLOADING;if(pkgs&&pkgs.length){if(out)out.textContent='Loading numpy…';await PY.loadPackage(pkgs)}return PY}
+function srcOf(ids){return ids.split(',').map(i=>document.getElementById(i.trim()).textContent.replace(/^\n/,'')).join('\n')}
+/* plain code runner: <div class="code" data-src="id,id" data-rows="n"> */
+function setupRunners(pkgs){document.querySelectorAll('.code[data-src]').forEach(el=>{
+  const src=srcOf(el.dataset.src);
+  el.innerHTML=`<div class="bar"><span>main.py · Python 3</span><span><button class="reset">Reset</button> <button class="run primary">Run</button></span></div><textarea spellcheck="false" rows="${el.dataset.rows}"></textarea><pre class="out">Press Run to see the output.</pre>`;
+  const ta=el.querySelector('textarea'),out=el.querySelector('.out'),run=el.querySelector('.run');ta.value=src;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  el.querySelector('.reset').onclick=()=>{ta.value=src;out.textContent='Press Run to see the output.'};
+  run.onclick=async()=>{run.disabled=true;try{const p=await loadPy(out,pkgs);let buf='';p.setStdout({batched:t=>{buf+=t+'\n'}});p.setStderr({batched:t=>{buf+=t+'\n'}});out.textContent='Running…';
+    try{await p.runPythonAsync(ta.value)}catch(err){buf+=String(err.message||err)}out.textContent=buf||'(no output)'}catch(err){out.textContent=String(err.message||err)}run.disabled=false};
+})}
+/* test runner: runs the challenge's own tests, one numbered block at a time, in one shared namespace */
+const HARNESS=`
+import json, re, textwrap, traceback, warnings
+warnings.filterwarnings("ignore")
+def _lesson_run(user_code, tests_text, setup):
+    out = []
+    ns = {"__name__": "lesson"}
+    try:
+        exec(compile(setup, "setup", "exec"), ns)
+        exec(compile(user_code, "main.py", "exec"), ns)
+    except Exception as e:
+        return json.dumps({"crash": f"{type(e).__name__}: {e}"})
+    body = textwrap.dedent(tests_text)
+    parts = re.split(r"(?m)^(?=# \\d+\\. )", body)
+    try:
+        exec(compile(parts[0], "test", "exec"), ns)
+    except Exception as e:
+        return json.dumps({"crash": f"{type(e).__name__}: {e}"})
+    for src in parts[1:]:
+        try:
+            exec(compile(src, "test", "exec"), ns)
+            out.append([True, ""])
+        except BaseException as e:
+            line = ""
+            for fr in traceback.extract_tb(e.__traceback__):
+                if fr.filename == "test":
+                    line = src.splitlines()[fr.lineno - 1].strip()
+            msg = f"{type(e).__name__}: {e}" if str(e) else type(e).__name__
+            out.append([False, line, msg])
+    return json.dumps({"results": out})
+`;
+function plainWhy(msg){if(/NoneType/.test(msg))return 'Your function returned nothing (None), so the test could not use its result.';
+  if(/^AssertionError/.test(msg))return 'A check in this test did not hold, so the answer is wrong.';
+  if(/NotImplementedError/.test(msg))return 'This function is not written yet.';
+  if(/ValueError/.test(msg))return 'Your code raised ValueError where the test did not expect one.';
+  return 'Your code raised an error while this test ran.'}
+async function runTests(code,out,testNames,pkgs,setup){out.innerHTML='<div class="sum">Starting Python…</div>';
+  const p=await loadPy(null,pkgs);out.innerHTML='<div class="sum">Running the tests…</div>';
+  if(!p._harness){await p.runPythonAsync(HARNESS);p._harness=true}
+  const fn=p.globals.get('_lesson_run');let res;
+  try{res=JSON.parse(fn(code,document.getElementById('py-tests').textContent,setup||''))}catch(err){out.innerHTML=`<div class="sum">Python stopped: ${esc(err.message||err)}</div>`;return null}
+  if(res.crash){out.innerHTML=`<div class="t fail"><span class="mk">✗</span><span>Your code did not even load, so no test could run. Python said: <span class="why">${esc(res.crash)}</span></span></div>`;return {passed:0,total:testNames.length,list:[]}}
+  const n=res.results.filter(r=>r[0]).length;
+  let h=`<div class="sum">${n} of ${res.results.length} tests passed.${n===res.results.length?' Well done: this matches the reference solution on every test.':''}</div>`;
+  res.results.forEach((r,i)=>{h+=r[0]?`<div class="t pass"><span class="mk">✓</span><span><b>Test ${i+1} passed.</b> ${testNames[i]}</span></div>`
+    :`<div class="t fail"><span class="mk">✗</span><span><b>Test ${i+1} failed.</b> ${testNames[i]} ${plainWhy(r[2])}<span class="why">${r[1]?'Failed check: '+esc(r[1])+'\n':''}Python said: ${esc(r[2])}</span></span></div>`});
+  out.innerHTML=h;return {passed:n,total:res.results.length,list:res.results.map(r=>r[0])}}
+</script>
+
+<script>
+/* ================= shared interactive pieces ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+function markDone(el){const a=el.closest&&el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}}
+document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,.bl,select'))markDone(e.target)});
+document.addEventListener('input',e=>markDone(e.target));
+$$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+function tabs(root){const bs=$$('.tabbar button',root),ps=$$('.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})}
+$$('.tabs').forEach(tabs);
+/* quiz */
+function buildQuiz(rootSel,scoreSel,qs){let right=0,done=0;const root=$(rootSel);
+  qs.forEach(([q,opts,ans,why],qi)=>{const d=document.createElement('div');d.className='mcq';
+    d.innerHTML=`<div class="q">${qi+1}. ${q}</div>`+opts.map((o,i)=>`<button class="opt" data-i="${i}">${o}</button>`).join('')+`<div class="fb"></div>`;
+    $$('.opt',d).forEach(b=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');const i=+b.dataset.i;
+      $$('.opt',d)[ans].classList.add('right');if(i!==ans)b.classList.add('wrong');else right++;done++;
+      $('.fb',d).innerHTML=(i===ans?'<b>Correct.</b> ':'<b>Not quite.</b> ')+why;$(scoreSel).textContent=`${right} of ${done} right`});
+    root.appendChild(d)})}
+/* "Your turn" editor + hints + solution */
+function setupYourTurn(o){const root=$(o.root);
+  root.innerHTML=`<div class="code"><div class="bar"><span>main.py · your solution</span><span><button class="yt-reset">Reset to the starter</button> <button class="yt-run primary">Run tests</button></span></div><textarea spellcheck="false" rows="${o.rows||26}"></textarea><div class="tests"><div class="sum">Press "Run tests" to run the challenge's ${o.names.length} tests on your code.</div></div></div>
+   <p>${o.hints.map((h,i)=>`<button class="yt-hint" data-i="${i}">Show hint ${i+1}</button> `).join('')}<button class="yt-sol">Show solution</button></p>
+   ${o.hints.map((h,i)=>`<div class="hintbox" data-h="${i}"><b>Hint ${i+1}.</b> ${h}</div>`).join('')}
+   <div class="yt-solution" style="display:none"><p>This is the reference solution from the source file. Read the explanation table under it, then press the button to load it into the editor and run the tests yourself.</p><pre class="solsrc"></pre>
+   <table class="plain">${o.explain.map(([c,e])=>`<tr><td style="width:44%"><code>${esc(c)}</code></td><td>${e}</td></tr>`).join('')}</table>
+   <p><button class="yt-load primary">Put the solution in the editor</button></p></div>`;
+  const ta=$('textarea',root),out=$('.tests',root);ta.value=o.starter;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  $('.yt-reset',root).onclick=()=>{ta.value=o.starter};
+  $('.yt-run',root).onclick=async e=>{e.target.disabled=true;try{await runTests(ta.value,out,o.names,o.pkgs,o.setup)}catch(err){out.innerHTML='<div class="sum">'+esc(err.message||err)+'</div>'}e.target.disabled=false};
+  $$('.yt-hint',root).forEach(b=>b.onclick=()=>{const i=+b.dataset.i;if(i>0&&!$(`.hintbox[data-h="${i-1}"]`,root).classList.contains('on')){$(`.hintbox[data-h="${i-1}"]`,root).classList.add('on')}$(`.hintbox[data-h="${i}"]`,root).classList.add('on')});
+  $('.yt-sol',root).onclick=()=>{const s=$('.yt-solution',root);s.style.display='block';$('.solsrc',s).textContent=o.reference};
+  $('.yt-load',root).onclick=()=>{ta.value=o.reference;ta.scrollIntoView({block:'center'})};
+}
+/* spot-the-bug game */
+function setupBugGame(o){const root=$(o.root);let cur=0;const solved=new Set();
+  root.innerHTML=`<div class="tabbar">${o.bugs.map((b,i)=>`<button data-b="${i}" class="${i===0?'on':''}">${b.name}</button>`).join('')}</div><div class="bg-body"></div>`;
+  function draw(){const b=o.bugs[cur];const body=$('.bg-body',root);
+    body.innerHTML=`<p style="font-size:15px;margin:4px 0">${b.story} <b>Click the line you think is wrong.</b></p>
+      <div class="bugcode">${b.lines.map((l,i)=>`<div class="bl" data-n="${i+1}"><span class="lnum">${i+1}</span>${esc(l)||' '}</div>`).join('')}</div>
+      <div class="say" style="display:none"></div>
+      <p><button class="bg-run">Run the ${o.names.length} tests on this buggy version</button></p><div class="tests" style="border:1px solid #eee;border-radius:6px;display:none"></div>`;
+    $$('.bl',body).forEach(d=>d.onclick=()=>{const n=+d.dataset.n,say=$('.say',body);say.style.display='block';
+      if(b.wrong.includes(n)){$$('.bl',body).forEach(x=>x.classList.remove('wrong'));d.classList.add('right');say.className='say';say.innerHTML='<b>Yes, line '+n+' is the bug.</b> '+b.why+' '+b.catches;solved.add(cur);$(o.score).textContent=`${solved.size} of ${o.bugs.length} bugs found`}
+      else{d.classList.add('wrong');say.className='say bad';say.innerHTML='<b>Line '+n+' is fine.</b> '+(b.nudge||'Look again at the part this mistake is about.')}});
+    $('.bg-run',body).onclick=async e=>{e.target.disabled=true;const t=$('.tests',body);t.style.display='block';
+      let code=o.reference;for(const [a,c] of b.patch){if(!code.includes(a)){t.textContent='Patch failed';e.target.disabled=false;return}code=code.split(a).join(c)}
+      try{const r=await runTests(code,t,o.names,o.pkgs,o.setup);if(r){const failed=r.list.map((ok,i)=>ok?null:i+1).filter(Boolean);
+        t.insertAdjacentHTML('afterbegin',`<div class="say ${failed.length?'bad':''}" style="margin:0 0 8px">${failed.length?`The buggy version fails test${failed.length>1?'s':''} ${failed.join(', ')}. ${b.catches}`:'Every test passed, so these tests do not catch this bug.'}</div>`)}}catch(err){t.textContent=String(err.message||err)}
+      e.target.disabled=false}}
+  $$('.tabbar button',root).forEach(bt=>bt.onclick=()=>{$$('.tabbar button',root).forEach(x=>x.classList.remove('on'));bt.classList.add('on');cur=+bt.dataset.b;draw()});
+  draw()}
+</script>
+
+<script>
+/* ================= the file's embedder and key, in JavaScript ================= */
+const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?(0xEDB88320^(c>>>1)):(c>>>1);t[n]=c>>>0}return t})();
+function crc32(bytes){let c=0xFFFFFFFF;for(const b of bytes)c=CRC_T[(c^b)&0xFF]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+const ENC=new TextEncoder();
+function words(s){return s.trim().split(/\s+/).filter(Boolean)}
+function embedRaw(text){const t=' '+words(text.toLowerCase()).join(' ')+' ';const v=new Float64Array(256);const grams=[];
+  for(let i=0;i<=t.length-3;i++){const g=t.slice(i,i+3);const h=crc32(ENC.encode(g));const s=((h>>>31)&1)?1:-1;v[h%256]+=s;grams.push({g,h,b:h%256,s})}return {v,grams,t}}
+function norm2(v){let s=0;for(const x of v)s+=x*x;return s}
+function dot(a,b){let s=0;for(let i=0;i<a.length;i++)s+=a[i]*b[i];return s}
+function embed(text){const {v}=embedRaw(text);const n=Math.sqrt(norm2(v));return n>0?v.map(x=>x/n):v}
+const PUNCT=/[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/g;
+function canon(t){return words(t.toLowerCase().replace(PUNCT,'')).join(' ')}
+function cosRaw(a,b){const A=embedRaw(canon(a)).v,B=embedRaw(canon(b)).v;const d=dot(A,B),na=norm2(A),nb=norm2(B);return {d,na,nb,c:(na>0&&nb>0)?d/Math.sqrt(na*nb):0}}
+/* the file's SemanticCache, in JavaScript, reporting what each call did */
+class JSCache{constructor(th=0.92,cap=128,ttl=null,clock=()=>0){this.th=th;this.cap=cap;this.ttl=ttl;this.clock=clock;this.m=new Map();this.st={e:0,s:0,m:0}}
+  expire(){if(this.ttl==null)return [];const now=this.clock(),gone=[];for(const [k,e] of this.m)if(e.exp!=null&&e.exp<=now)gone.push(k);gone.forEach(k=>this.m.delete(k));return gone}
+  put(q,r,tags=[]){const expired=this.expire();const key=canon(q);const exp=this.ttl==null?null:this.clock()+this.ttl;const had=this.m.has(key);this.m.delete(key);this.m.set(key,{key,q,r,v:embed(key),tags:[...tags],exp});const evicted=[];
+    while(this.m.size>this.cap){const k=this.m.keys().next().value;evicted.push({...this.m.get(k)});this.m.delete(k)}return {op:'put',expired,key,exp,evicted,had}}
+  get(q){const expired=this.expire();const key=canon(q);if(this.m.has(key)){const e=this.m.get(key);this.m.delete(key);this.m.set(key,e);this.st.e++;return {op:'get',kind:'exact',key,expired,hit:key,r:e.r}}
+    let scores=null;if(this.m.size){const qv=embed(key);scores=[...this.m.values()].map(e=>({key:e.key,s:dot(e.v,qv)}));let b=0;scores.forEach((x,i)=>{if(x.s>scores[b].s)b=i});
+      if(scores[b].s>=this.th){const e=this.m.get(scores[b].key);this.m.delete(e.key);this.m.set(e.key,e);this.st.s++;return {op:'get',kind:'semantic',key,expired,scores,best:b,hit:e.key,r:e.r}}
+      this.st.m++;return {op:'get',kind:'miss',key,expired,scores,best:b,r:null}}
+    this.st.m++;return {op:'get',kind:'miss',key,expired,scores:null,r:null}}
+  invalidate(tag){const doomed=[...this.m.values()].filter(e=>e.tags.includes(tag)).map(e=>({...e}));doomed.forEach(e=>this.m.delete(e.key));return {op:'inv',doomed}}
+  get size(){this.expire();return this.m.size}
+  entries(){return [...this.m.values()].map(e=>({key:e.key,r:e.r,tags:e.tags,exp:e.exp}))}
+  hitRate(){const t=this.st.e+this.st.s+this.st.m;return t?(this.st.e+this.st.s)/t:0}}
+
+const Q={PW:'How do I reset my password?',AU:'What is the retention period for audit logs on the enterprise plan?',AP:'What is the retention period for audit logs in the enterprise plan?',
+  BO:'What is the boiling point of water at sea level?',WA:'What is the boiling point of water?',RE:'Which regions support GPU inference?',CO:'How much does the enterprise plan cost?',
+  SDK:'Where can I download the SDK?',SIGN:'Who signs off on audit log retention changes?',FREE:'Does the free plan include API access?',PAID:'Does the paid plan include API access?'};
+const A={PW:'Use the Forgot password link.',AU:'Audit logs are retained for 400 days on the enterprise plan.',FREE:'No, API access starts on the Pro plan.'};
+const CODE=[
+'class SemanticCache:',
+'    def __init__(self, embedder, threshold=0.92, capacity=128,',
+'                 ttl=None, clock=time.monotonic):',
+'        ...                             # argument check, settings',
+'        self._entries = OrderedDict()   # front = next victim',
+'        self._stats = CacheStats()',
+'',
+'    def _expire(self):',
+'        if self.ttl is None:',
+'            return',
+'        now = self.clock()',
+'        for key in [k for k, e in self._entries.items()',
+'                    if e.expires_at is not None',
+'                    and e.expires_at <= now]:',
+'            del self._entries[key]',
+'',
+'    def put(self, query, response, tags=()):',
+'        self._expire()',
+'        key = canonical_key(query)',
+'        expires_at = (None if self.ttl is None',
+'                      else self.clock() + self.ttl)',
+'        self._entries[key] = _Entry(response,',
+'        self.embedder.embed(key), frozenset(tags), expires_at)',
+'        self._entries.move_to_end(key)      # a write is a use',
+'        while len(self._entries) > self.capacity:',
+'            self._entries.popitem(last=False)   # evict LRU',
+'',
+'    def get(self, query):',
+'        self._expire()',
+'        key = canonical_key(query)',
+'        entry = self._entries.get(key)      # L1: no embedding',
+'        if entry is not None:',
+'            self._entries.move_to_end(key)',
+'            self._stats.exact_hits += 1',
+'            return entry.response',
+'        if self._entries:            # L2: nearest neighbour',
+'            keys = list(self._entries)',
+'            matrix = np.stack([self._entries[k].vector',
+'                               for k in keys])',
+'            scores = matrix @ self.embedder.embed(key)',
+'            best = int(np.argmax(scores))',
+'            if scores[best] >= self.threshold:',
+'                self._entries.move_to_end(keys[best])',
+'                self._stats.semantic_hits += 1',
+'                return self._entries[keys[best]].response',
+'        self._stats.misses += 1',
+'        return None',
+'',
+'    def invalidate(self, tag):',
+'        doomed = [k for k, e in self._entries.items()',
+'                  if tag in e.tags]',
+'        for key in doomed:',
+'            del self._entries[key]',
+'        return len(doomed)',
+'',
+'    def __len__(self):',
+'        self._expire()',
+'        return len(self._entries)'];
+const LN={put:[18,19,20,21,22,23,24,25,26],getStart:[29,30],l1:[31,32],exact:[31,32,33,34,35],l2:[36,37,38,39,40],pick:[41,42],semHit:[41,42,43,44,45],miss:[46,47],expire:[11,12,13,14,15],inv:[50,51],invDel:[52,53,54],len:[57,58]};
+const f4p=x=>f4(x);
+function wrap(s,n){const out=[];let cur='';for(const w of s.split(' ')){if((cur+' '+w).trim().length>n){if(cur)out.push(cur);cur=w}else cur=(cur+' '+w).trim()}if(cur)out.push(cur);return out}
+const short=(s,n)=>s.length>n?s.slice(0,n-1)+'…':s;
+/* an entry card drawn at (0,0) */
+function card(e,w,h,hot,o={}){const fill=o.gone?'#eceff1':hot?'#ffc9de':'#f5f3ff',stroke=o.gone?'#9e9e9e':hot?'#e91e63':'#9c8fe0';
+  const kl=wrap('"'+e.key+'"',Math.floor((w-12)/6.1)).slice(0,o.keyLines||2);
+  let t=`<rect width="${w}" height="${h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"/>`;
+  kl.forEach((l,i)=>t+=`<text x="7" y="${15+i*12}" font-size="10" font-family="Menlo,monospace" fill="#333">${esc(l)}</text>`);
+  let y=15+kl.length*12+3;
+  t+=`<text x="7" y="${y}" font-size="10.5" fill="#1b5e20" font-weight="600">→ ${esc(short(e.r,Math.floor((w-24)/5.6)))}</text>`;y+=13;
+  if(e.tags&&e.tags.length){t+=`<text x="7" y="${y}" font-size="10" fill="#6a1b9a">${esc(short('tags: '+e.tags.join(', '),Math.floor((w-12)/5.4)))}</text>`;y+=12}
+  if(e.exp!=null){t+=`<text x="7" y="${y}" font-size="10" fill="#555">expires_at ${e.exp}</text>`}
+  if(o.label)t+=`<text x="${w/2}" y="${h+13}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#c62828">${esc(o.label)}</text>`;
+  if(o.gone)t+=`<line x1="4" y1="4" x2="${w-4}" y2="${h-4}" stroke="#c62828" stroke-width="2" opacity=".6"/>`;
+  return t}
+function statItems(st,y,hot){const L=[['exact hits',st.e,'se'],['semantic hits',st.s,'ss'],['misses',st.m,'sm']];const it=[];
+  L.forEach(([l,v,k],i)=>it.push({k:k+v,x:10+i*120,y,svg:cellSvg(112,40,[String(v),l],hot.has(k),{fs:15,fs2:10,lh:15})}));
+  const t=st.e+st.s+st.m;it.push({k:'shr'+t+'-'+(st.e+st.s),x:370,y,svg:cellSvg(180,40,[t?((st.e+st.s)/t).toFixed(4):'0.0',`hit rate = ${st.e+st.s} / ${t||0}`],hot.has('shr'),{fs:15,fs2:10,lh:15,fill:'#e8f5e9',stroke:'#66bb6a'})});return it}
+function opItems(op,res,y,hot){const it=[];if(op)it.push({k:'op:'+op,x:10,y,svg:cellSvg(540,24,[op],false,{left:true,mono:true,fs:10.5,fill:'#1e1e2e',stroke:'#1e1e2e',color:'#e4e4ef'})});
+  if(res)it.push({k:'res:'+res,x:10,y:y+44,svg:textSvg(res,{fs:12,bold:true,color:hot.has('res')?'#c2185b':'#333'})});return it}
+</script>
+<script>
+/* ================= Walkthrough 1: exact hit, semantic hit, miss ================= */
+(function(){
+  const b=builder();const S=b.S;S.entries=[];S.q=null;S.key=null;S.scores=null;S.l1=null;S.st={e:0,s:0,m:0};S.res=null;S.from={};S.hotKeys=[];
+  const CW=265,CX=i=>10+i*275;
+  function scene(st,hot){const it=[];
+    it.push({k:'t1',x:10,y:14,svg:textSvg('The store: one OrderedDict (left = front, next to be evicted)',{fs:11.5,bold:true,color:'#333'})});
+    st.entries.forEach((e,i)=>it.push({k:'E:'+e.key,x:CX(i),y:22,from:st.from['E:'+e.key],svg:card(e,CW,72,st.hotKeys.includes(e.key))}));
+    if(!st.entries.length)it.push({k:'empty',x:10,y:50,svg:textSvg('(empty)',{fs:11,color:'#999'})});
+    it.push({k:'t2',x:10,y:116,svg:textSvg('Query and its canonical key',{fs:11.5,bold:true,color:'#333'})});
+    if(st.q!==null)it.push({k:'q:'+st.q,x:10,y:124,svg:cellSvg(540,22,['query: "'+st.q+'"'],false,{left:true,mono:true,fs:10.5,fill:'#fafafa',stroke:'#ddd'})});
+    if(st.key!==null)it.push({k:'k:'+st.key,x:10,y:150,from:[10,124],svg:cellSvg(540,22,['key:   "'+st.key+'"'],hot.has('key'),{left:true,mono:true,fs:10.5,fill:'#fffde7',stroke:'#d4b106'})});
+    if(st.l1)it.push({k:'l1:'+st.l1,x:10,y:192,svg:textSvg(st.l1,{fs:12,bold:true,color:hot.has('l1')?'#c2185b':'#333'})});
+    it.push({k:'t3',x:10,y:216,svg:textSvg('Semantic tier: cosine similarity with each stored key',{fs:11.5,bold:true,color:'#333'})});
+    const X0=200,SC=300;
+    it.push({k:'thl',x:X0+0.92*SC,y:224,svg:`<line x1="0" y1="0" x2="0" y2="74" stroke="#c62828" stroke-dasharray="4 3"/><text x="-4" y="84" text-anchor="middle" font-size="10" fill="#c62828">threshold 0.92</text>`});
+    if(st.scores)st.scores.forEach((s,i)=>{const h=hot.has('sc'+i);
+      it.push({k:'sl'+i,x:10,y:240+i*30,svg:textSvg(short(s.key,30),{fs:10,mono:true,color:'#333'})});
+      it.push({k:'sb'+i,x:X0,y:228+i*30,bar:{w:Math.max(2,Math.max(0,s.s)*SC),h:18,fill:h?'#ff4f93':'#7e57c2'}});
+      it.push({k:'sv'+i+f4(s.s),x:X0+Math.max(2,Math.max(0,s.s)*SC)+6,y:241+i*30,svg:textSvg(f4(s.s),{fs:11.5,bold:true,color:h?'#c2185b':'#333'})})});
+    it.push(...statItems(st.st,322,hot));
+    if(st.res)it.push({k:'res:'+st.res,x:10,y:390,svg:textSvg(st.res,{fs:12.5,bold:true,color:'#1b5e20'})});
+    return it}
+  const c=new JSCache(0.92,128,null);
+  b.snap(`The cache starts empty, with threshold 0.92, capacity 128 and no ttl.`,[2,3,4,5,6],
+    `<h3>The file's test 1 begins</h3><div class="ar">embedder = HashedNGramEmbedder(dim=256, n=3)
+cache = SemanticCache(embedder)</div><p>Without a ttl, <code>_expire</code> returns at once and nothing ever expires.</p>`,[]);
+  // put password
+  S.q=Q.PW;S.key=canon(Q.PW);
+  b.snap(`<code>put</code> first turns the question into its canonical key: lowercase, no question mark, single spaces.`,[17,18,19],
+    `<h3>canonical_key</h3><div class="ar">"${Q.PW}"
+lowercase:   "${Q.PW.toLowerCase()}"
+no punctuation: "${Q.PW.toLowerCase().replace(PUNCT,'')}"
+single spaces:  "${S.key}"</div>`,['key']);
+  const er=embedRaw(S.key);
+  b.snap(`The key is embedded: ${er.grams.length} trigrams each add +1 or −1 to one of 256 slots, and the vector is scaled to length 1.`,[22,23],
+    `<h3>embed("${S.key}")</h3><div class="ar">padded: "${er.t}"   ${er.grams.length} trigrams
+${er.grams.slice(0,5).map(g=>`"${g.g}"  crc32 ${g.h}  slot ${g.b}  ${g.s>0?'+1':'−1'}`).join('\n')}
+…</div><div class="ar">slots in use: ${er.v.filter(x=>x!==0).length}
+length² = ${norm2(er.v)}, so each slot is divided by √${norm2(er.v)} = ${Math.sqrt(norm2(er.v)).toFixed(4)}</div><p>Two trigrams can land in the same slot, and +1 and −1 can cancel, so the length² is not always the number of trigrams.</p>`,['key']);
+  c.put(Q.PW,A.PW);S.entries=c.entries();S.from['E:'+S.key]=[10,150];S.hotKeys=[S.key];
+  b.snap(`The entry is stored under its key and moved to the back. One entry is not over the capacity of 128, so nothing is evicted.`,[22,23,24,25],
+    `<h3>Stored</h3><div class="ar">_entries = {"${S.key}": _Entry(...)}
+len 1 > capacity 128?  no</div>`,[]);
+  // exact get
+  const g1q='  how do i RESET my password ';S.q=g1q;S.key=canon(g1q);S.hotKeys=[];
+  b.snap(`<code>get</code> is called with odd capitals and extra spaces. Its canonical key comes out exactly the same as the stored one.`,LN.getStart,
+    `<h3>canonical_key</h3><div class="ar">"${g1q}"
+→ "${S.key}"</div>`,['key']);
+  const r1=c.get(g1q);S.l1='Exact tier: the key is in the store, so this is an exact hit.';S.st={...c.st};S.hotKeys=[r1.hit];S.res='returned: "'+r1.r+'"';S.entries=c.entries();
+  b.snap(`The exact tier finds the key. The entry moves to the back, exact_hits becomes 1, and the stored answer is returned with no embedding computed.`,LN.exact,
+    `<h3>L1 hit</h3><div class="ar">self._entries.get(key)   → found
+move_to_end(key)
+exact_hits = 0 + 1 = <b>1</b>
+return "${r1.r}"</div>`,['l1','se','res']);
+  // put audit
+  S.l1=null;S.res=null;S.q=Q.AU;S.key=canon(Q.AU);c.put(Q.AU,A.AU,['doc:42']);S.entries=c.entries();S.from['E:'+S.key]=[10,150];S.hotKeys=[S.key];
+  b.snap(`A second answer is stored, tagged <code>doc:42</code>. It goes to the back, so the password entry is now at the front.`,LN.put,
+    `<h3>put(AUDIT_Q, AUDIT_A, tags=("doc:42",))</h3><div class="ar">key = "${S.key}"
+order now: front "${short(c.entries()[0].key,24)}", back "${short(c.entries()[1].key,24)}"</div>`,[]);
+  // semantic get
+  S.hotKeys=[];S.q=Q.AP;S.key=canon(Q.AP);
+  b.snap(`Now the paraphrase with "in" instead of "on". Its key is not stored, so the exact tier misses.`,[29,30,31,32],
+    `<h3>L1 miss</h3><div class="ar">key = "${S.key}"
+self._entries.get(key)   → None</div><p>Only the semantic tier can help now.</p>`,['key']);
+  const r2=c.get(Q.AP);S.scores=r2.scores;
+  const rawP=cosRaw(Q.PW,Q.AP),rawA=cosRaw(Q.AU,Q.AP);
+  b.snap(`The stored vectors are stacked into a 2 × 256 table and multiplied by the query's vector. That gives one cosine per entry: ${f4(r2.scores[0].s)} and ${f4(r2.scores[1].s)}.`,LN.l2,
+    `<h3>scores = matrix @ embed(key)</h3><p>On the vectors before scaling, cosine = dot ÷ √(length² × length²):</p><div class="ar">password entry: ${rawP.d} / √(${rawP.na} × ${rawP.nb}) = ${rawP.d} / ${Math.sqrt(rawP.na*rawP.nb).toFixed(4)} = <b>${f4(rawP.c)}</b>
+audit entry:    ${rawA.d} / √(${rawA.na} × ${rawA.nb}) = ${rawA.d} / ${Math.sqrt(rawA.na*rawA.nb).toFixed(4)} = <b>${f4(rawA.c)}</b></div><p>The audit questions share most of their trigrams. Only the ones around "on" and "in" differ.</p>`,['sc0','sc1']);
+  S.st={...c.st};S.entries=c.entries();S.hotKeys=[r2.hit];S.l1='Semantic tier: best score '+f4(r2.scores[r2.best].s)+' ≥ 0.92, so this is a semantic hit.';S.res='returned: "'+r2.r+'"';
+  b.snap(`The best score is ${f4(r2.scores[r2.best].s)}, which is at least 0.92. The audit entry moves to the back, semantic_hits becomes 1, and its answer is returned.`,LN.semHit,
+    `<h3>L2 hit</h3><div class="ar">best = argmax([${r2.scores.map(s=>f4(s.s)).join(', ')}]) = ${r2.best}
+${f4(r2.scores[r2.best].s)} >= 0.92   → True
+semantic_hits = 0 + 1 = <b>1</b></div>`,['sc'+r2.best,'ss','res','l1']);
+  // miss
+  S.l1=null;S.res=null;S.scores=null;S.hotKeys=[];S.q=Q.BO;S.key=canon(Q.BO);
+  b.snap(`A question about water. Its key is not stored, so the exact tier misses again.`,[29,30,31,32],
+    `<h3>L1 miss</h3><div class="ar">key = "${S.key}"
+self._entries.get(key)   → None</div>`,['key']);
+  const r3=c.get(Q.BO);S.scores=r3.scores;const rp=cosRaw(Q.PW,Q.BO),ra=cosRaw(Q.AU,Q.BO);
+  b.snap(`The semantic tier scores it against both entries: ${f4(r3.scores[0].s)} and ${f4(r3.scores[1].s)}. Both are far below 0.92.`,LN.l2,
+    `<h3>scores</h3><div class="ar">password entry: ${rp.d} / √(${rp.na} × ${rp.nb}) = <b>${f4(rp.c)}</b>
+audit entry:    ${ra.d} / √(${ra.na} × ${ra.nb}) = <b>${f4(ra.c)}</b></div><p>Note that the order of the entries changed: the audit entry moved to the back after its hit.</p>`,['sc0','sc1']);
+  S.st={...c.st};S.l1='Best score '+f4(r3.scores[r3.best].s)+' < 0.92, so this is a miss.';S.res='returned: None (the caller now asks the model)';
+  b.snap(`The best score, ${f4(r3.scores[r3.best].s)}, is below the threshold. The cache counts a miss and returns <code>None</code> instead of the nearest unrelated answer.`,[41,42,46,47],
+    `<h3>Miss</h3><div class="ar">${f4(r3.scores[r3.best].s)} >= 0.92   → False
+misses = 0 + 1 = <b>1</b>
+return None</div>`,['sm','res','l1']);
+  b.snap(`Three lookups gave one exact hit, one semantic hit and one miss, so the hit rate is 2 ÷ 3 = ${c.hitRate().toFixed(4)}. That is what test 3 checks.`,[46,47],
+    `<h3>stats.hit_rate</h3><div class="ar">(exact_hits + semantic_hits) / total
+= (1 + 1) / (1 + 1 + 1)
+= 2 / 3 = <b>${c.hitRate().toFixed(4)}</b></div>`,['shr']);
+  makeWidget('w-get','One cache, three lookups (the file\u2019s tests 1 to 3)',560,400,b.out.map(s=>({items:scene(s.S,s.hot),caption:s.caption,panel:s.panel,line:s.line})),CODE);
+})();
+
+/* ================= Walkthrough 2: TTL on a fake clock ================= */
+(function(){
+  const b=builder();const S=b.S;S.now=0;S.bars=[];S.entries=[];S.op=null;S.res=null;S.len=null;S.hotKeys=[];
+  const X=t=>40+t*2.9;const LANE={[canon(Q.AU)]:96,[canon(Q.PW)]:126};
+  function scene(st,hot){const it=[];
+    it.push({k:'tt',x:10,y:14,svg:textSvg('Fake clock (seconds) and each entry\u2019s life, from its write to expires_at',{fs:11.5,bold:true,color:'#333'})});
+    it.push({k:'axis',x:0,y:0,svg:`<line x1="40" y1="60" x2="${X(170)}" y2="60" stroke="#999"/>`+[0,20,40,60,80,100,120,140,160].map(t=>`<line x1="${X(t)}" y1="56" x2="${X(t)}" y2="64" stroke="#999"/><text x="${X(t)}" y="50" text-anchor="middle" font-size="10" fill="#777">${t}</text>`).join('')});
+    it.push({k:'now',x:X(st.now),y:66,svg:`<path d="M0,0 L-7,12 L7,12 z" fill="#e91e63"/><line x1="0" y1="12" x2="0" y2="${150-66}" stroke="#e91e63" stroke-dasharray="3 3"/><text x="0" y="${162-66}" text-anchor="middle" font-size="11" font-weight="700" fill="#c2185b">now = ${st.now}</text>`});
+    it.push({k:'la',x:10,y:100,svg:textSvg('audit',{fs:10.5,color:'#555'})});it.push({k:'lp',x:10,y:130,svg:textSvg('pwd',{fs:10.5,color:'#555'})});
+    st.bars.forEach(bb=>{const y=LANE[bb.key];it.push({k:'bar:'+bb.key,x:X(bb.from),y:y-4,bar:{w:(bb.to-bb.from)*2.9,h:14,fill:bb.dead?'#bdbdbd':(st.hotKeys.includes(bb.key)?'#ff4f93':'#7e57c2')},svg:`<text x="${(bb.to-bb.from)*2.9+4}" y="11" font-size="10" fill="#555">expires_at ${bb.to}${bb.dead?' (expired)':''}</text>`})});
+    it.push({k:'t2',x:10,y:184,svg:textSvg('The store',{fs:11.5,bold:true,color:'#333'})});
+    st.entries.forEach((e,i)=>it.push({k:'E:'+e.key,x:10+i*275,y:192,svg:card(e,265,72,st.hotKeys.includes(e.key))}));
+    if(!st.entries.length)it.push({k:'empty',x:10,y:214,svg:textSvg('(empty)',{fs:11,color:'#999'})});
+    it.push(...opItems(st.op,st.res,282,hot));
+    if(st.len!==null)it.push({k:'len'+st.len,x:10,y:356,svg:textSvg('len(ttl_cache) = '+st.len,{fs:12.5,bold:true,color:'#c2185b'})});
+    return it}
+  let now=0;const c=new JSCache(0.92,128,60,()=>now);
+  const sync=()=>{S.now=now;S.entries=c.entries()};
+  b.snap(`The cache gets <code>ttl=60</code> and a fake clock that reads 0. Time moves only when the test calls <code>advance</code>.`,[2,3,4],
+    `<h3>Setup from test 5</h3><div class="ar">clock = FakeClock()            # now = 0
+ttl_cache = SemanticCache(embedder, ttl=60.0, clock=clock)</div>`,[]);
+  c.put(Q.AU,A.AU);sync();S.bars=[{key:canon(Q.AU),from:0,to:60}];S.op='ttl_cache.put(AUDIT_Q, AUDIT_A)';S.hotKeys=[canon(Q.AU)];
+  b.snap(`The audit answer is written at time 0, so it expires at 0 + 60 = 60.`,[18,19,20,21,22,23,24],
+    `<h3>put at now = 0</h3><div class="ar">expires_at = clock() + ttl = 0 + 60 = <b>60</b></div>`,['op']);
+  c.put(Q.PW,A.PW);sync();S.bars.push({key:canon(Q.PW),from:0,to:60});S.op='ttl_cache.put(PASSWORD_Q, PASSWORD_A)';S.hotKeys=[canon(Q.PW)];
+  b.snap(`The password answer is also written at time 0 and also expires at 60.`,[18,19,20,21,22,23,24],
+    `<h3>put at now = 0</h3><div class="ar">expires_at = 0 + 60 = <b>60</b></div>`,['op']);
+  now=59;sync();S.op='clock.advance(59.0)';S.hotKeys=[];
+  b.snap(`The clock moves forward 59 seconds.`,[],`<h3>advance</h3><div class="ar">now = 0 + 59 = <b>59</b></div>`,['op']);
+  const g1=c.get(Q.AU);sync();S.op='ttl_cache.get(AUDIT_Q)';S.res='returned: "'+g1.r+'"';S.hotKeys=[canon(Q.AU)];
+  b.snap(`<code>get</code> first runs the expiry sweep. 60 ≤ 59 is false for both entries, so nothing is deleted and the exact tier finds the audit answer.`,[29,11,12,13,14,31,32,33,34,35],
+    `<h3>_expire at now = 59</h3><div class="ar">audit:    60 <= 59  → False, keep
+password: 60 <= 59  → False, keep</div><div class="ar">exact hit → "${g1.r}"</div>`,['res']);
+  now=61;sync();S.op='clock.advance(2.0)';S.res=null;S.hotKeys=[];
+  b.snap(`The clock moves forward 2 more seconds, to 61. Both entries are now past their expiry time, but nothing has deleted them yet.`,[],
+    `<h3>advance</h3><div class="ar">now = 59 + 2 = <b>61</b></div><p>Entries are deleted only when the next call runs <code>_expire</code>.</p>`,['op']);
+  const g2=c.get(Q.PW);S.bars=S.bars.map(x=>({...x,dead:true}));sync();S.op='ttl_cache.get(PASSWORD_Q)';S.res='returned: None';
+  b.snap(`The sweep inside <code>get</code> finds 60 ≤ 61 for both entries and deletes them. The exact tier then finds nothing, the store is empty, and the call is a miss.`,[29,11,12,13,14,15,31,32,36,46,47],
+    `<h3>_expire at now = 61</h3><div class="ar">audit:    60 <= 61  → True, delete
+password: 60 <= 61  → True, delete</div><div class="ar">entry = None, self._entries is empty
+misses += 1, return None</div>`,['res']);
+  S.bars=[];const g3=c.get(Q.AP);sync();S.op='ttl_cache.get(AUDIT_PARA)';S.res='returned: None';
+  b.snap(`The paraphrase also misses. The test asks it on purpose: the expired vector was deleted with its entry, so the semantic tier has nothing to find.`,[29,36,46,47],
+    `<h3>The paraphrase probe</h3><div class="ar">if self._entries:   → False (empty)
+misses += 1, return None</div><p>A cache that kept vectors in a separate index would still find the audit vector here and serve the expired answer. Bug 4 in section 11 does exactly that.</p>`,['res']);
+  S.op='len(ttl_cache)';S.res=null;S.len=c.size;
+  b.snap(`<code>len</code> also runs the sweep, then counts the entries: 0.`,LN.len,`<h3>__len__</h3><div class="ar">len(ttl_cache) = <b>0</b></div>`,[]);
+  S.len=null;c.put(Q.AU,A.AU);sync();S.bars=[{key:canon(Q.AU),from:61,to:121}];S.op='ttl_cache.put(AUDIT_Q, AUDIT_A)';S.hotKeys=[canon(Q.AU)];
+  b.snap(`The audit answer is written again at time 61, so it now expires at 61 + 60 = 121.`,[18,19,20,21,22,23,24],
+    `<h3>put at now = 61</h3><div class="ar">expires_at = 61 + 60 = <b>121</b></div>`,['op']);
+  now=101;sync();S.op='clock.advance(40.0)';S.hotKeys=[];
+  b.snap(`The clock moves forward 40 seconds, to 101.`,[],`<h3>advance</h3><div class="ar">now = 61 + 40 = <b>101</b></div>`,['op']);
+  c.put(Q.AU,A.AU);sync();S.bars=[{key:canon(Q.AU),from:101,to:161}];S.op='ttl_cache.put(AUDIT_Q, AUDIT_A)   # rewrite';S.hotKeys=[canon(Q.AU)];
+  b.snap(`The same answer is written again. A rewrite replaces the entry, so the 60 seconds start over: it now expires at 101 + 60 = 161.`,[18,20,21,22,23,24],
+    `<h3>A rewrite re-arms the ttl</h3><div class="ar">_expire: 121 <= 101  → False, keep
+expires_at = 101 + 60 = <b>161</b>   (was 121)</div>`,['op']);
+  now=141;sync();S.op='clock.advance(40.0)';S.hotKeys=[];
+  b.snap(`The clock moves forward 40 more seconds, to 141. That is past the old expiry time of 121.`,[],`<h3>advance</h3><div class="ar">now = 101 + 40 = <b>141</b>
+141 > 121, the old expires_at</div>`,['op']);
+  const g4=c.get(Q.AU);sync();S.op='ttl_cache.get(AUDIT_Q)';S.res='returned: "'+g4.r+'"';S.hotKeys=[canon(Q.AU)];
+  b.snap(`The lookup still hits, because 161 ≤ 141 is false. Under the old expiry of 121 the answer would already be gone.`,[29,11,12,13,14,31,32,33,34,35],
+    `<h3>_expire at now = 141</h3><div class="ar">audit: 161 <= 141  → False, keep
+exact hit → "${g4.r}"</div><p>This last check is the end of test 5.</p>`,['res']);
+  makeWidget('w-ttl','Expiry with a fake clock (the file\u2019s test 5)',560,370,b.out.map(s=>({items:scene(s.S,s.hot),caption:s.caption,panel:s.panel,line:s.line})),CODE);
+})();
+
+/* ================= Walkthroughs 3 and 4 share one card picture ================= */
+function cardWalk(id,title,cap,slotW,ops,intro){
+  const b=builder();const S=b.S;S.entries=[];S.gone=[];S.op=null;S.res=null;S.st={e:0,s:0,m:0};S.hotKeys=[];
+  const CX=i=>10+i*(slotW+8),H=86;
+  function scene(st,hot){const it=[];
+    it.push({k:'t1',x:10,y:14,svg:textSvg(`The store, capacity ${cap}: front (next to be evicted) on the left, most recently used on the right`,{fs:11.5,bold:true,color:'#333'})});
+    st.entries.forEach((e,i)=>it.push({k:'E:'+e.key,x:CX(i),y:24,from:e.from,svg:card(e,slotW,H,st.hotKeys.includes(e.key),{keyLines:3})}));
+    if(!st.entries.length)it.push({k:'empty',x:10,y:60,svg:textSvg('(empty)',{fs:11,color:'#999'})});
+    it.push(...opItems(st.op,st.res,128,hot));
+    it.push({k:'t3',x:10,y:202,svg:textSvg('Removed by this call',{fs:11.5,bold:true,color:'#333'})});
+    st.gone.forEach((e,i)=>it.push({k:'E:'+e.key,x:CX(i),y:210,svg:card(e,slotW,H,false,{gone:true,keyLines:3,label:e.why})}));
+    it.push(...statItems(st.st,326,hot));
+    return it}
+  let now=0;const c=new JSCache(0.92,cap,null,()=>now);
+  b.snap(intro[0],[2,3,4,5,6],intro[1],[]);
+  ops.forEach(o=>{let r;const prevKeys=c.entries().map(e=>e.key);S.gone=[];S.hotKeys=[];
+    if(o[0]==='put'){r=c.put(o[1],o[2],o[3]||[]);S.op=`put(${o.label||JSON.stringify(o[1])}, ${JSON.stringify(o[2])}${o[3]?', tags='+JSON.stringify(o[3]):''})`;S.res=r.evicted.length?'evicted: "'+short(r.evicted[0].key,50)+'"':(r.had?'rewritten and moved to the back':'stored at the back');
+      S.gone=r.evicted.map(e=>({...e,why:'evicted (least recently used)'}));S.hotKeys=[r.key]}
+    else if(o[0]==='get'){r=c.get(o[1]);S.op=`get(${o.label||JSON.stringify(o[1])})`;
+      S.res=r.kind==='miss'?'miss → None':(r.kind+' hit → '+JSON.stringify(r.r)+(r.kind==='semantic'?' (cosine '+f4(r.scores[r.best].s)+')':''));S.hotKeys=r.hit?[r.hit]:[]}
+    else{r=c.invalidate(o[1]);S.op=`invalidate(${JSON.stringify(o[1])})`;S.res='returned '+r.doomed.length;S.gone=r.doomed.map(e=>({...e,why:'invalidated'}))}
+    const ents=c.entries();ents.forEach(e=>{if(!prevKeys.includes(e.key))e.from=[10,128]});S.entries=ents;S.st={...c.st};
+    if(o.len!==undefined)S.res+=`;  len = ${c.size}`;
+    const hot=['op','res'];if(r.kind==='exact')hot.push('se');if(r.kind==='semantic')hot.push('ss');if(r.kind==='miss')hot.push('sm');
+    let lines;if(o[0]==='put')lines=LN.put;else if(o[0]==='inv')lines=[...LN.inv,...LN.invDel];else lines=r.kind==='exact'?[...LN.getStart,...LN.exact]:r.kind==='semantic'?[...LN.getStart,...LN.l1,...LN.l2,...LN.semHit]:[...LN.getStart,...LN.l1,...(r.scores?[...LN.l2,...LN.pick]:[36]),...LN.miss];
+    const order=ents.map((e,i)=>`${i===0?'front':i===ents.length-1?'back ':'     '}  "${short(e.key,40)}"`).join('\n');
+    const sc=r.scores?`<div class="ar">${r.scores.map(s=>`cosine ${f4(s.s)}  "${short(s.key,34)}"`).join('\n')}</div>`:'';
+    b.snap(o.cap,lines,`<h3>${esc(S.op)}</h3>${sc}<div class="ar">${esc(order)||'(empty)'}</div>${o.note?'<p>'+o.note+'</p>':''}`,hot)});
+  makeWidget(id,title,560,380,b.out.map(s=>({items:scene(s.S,s.hot),caption:s.caption,panel:s.panel,line:s.line})),CODE);
+}
+cardWalk('w-lru','Least-recently-used eviction (the file\u2019s test 6)',3,176,[
+  Object.assign(['put',Q.PW,'A'],{label:'PASSWORD_Q',cap:'The password question is stored first. It is at the front of the order.'}),
+  Object.assign(['put',Q.WA,'B'],{label:'WATER_Q',cap:'The water question goes behind it.'}),
+  Object.assign(['put',Q.AU,'C'],{label:'AUDIT_Q',cap:'The audit question fills the third and last place.'}),
+  Object.assign(['get',Q.PW],{label:'PASSWORD_Q',cap:'An exact hit on the oldest write. The password entry moves to the back, so water is now at the front.',note:'Without this move, password would be evicted next, because it was inserted first.'}),
+  Object.assign(['put',Q.CO,'D'],{label:'COST_Q',cap:'A fourth entry makes 4 > 3, so the front entry goes. That is water, not password, because password was used more recently.'}),
+  Object.assign(['get',Q.WA],{label:'WATER_Q',len:true,cap:'The water question now misses: its entry was evicted. The cache still holds 3 entries.',note:'The semantic tier also found nothing close enough among the 3 remaining entries.'}),
+  Object.assign(['get',Q.PW],{label:'PASSWORD_Q',cap:'Password is still there. Another exact hit moves it to the back again.'}),
+  Object.assign(['get',Q.AP],{label:'AUDIT_PARA',cap:'The paraphrase gets a semantic hit on the audit entry. A semantic hit is a use too, so the audit entry moves to the back.'}),
+  Object.assign(['put',Q.RE,'E'],{label:'REGIONS_Q',cap:'A new entry evicts the front one again. That is cost, because the semantic hit moved audit out of the way.'}),
+  Object.assign(['get',Q.AU],{label:'AUDIT_Q',cap:'Audit is still there: an exact hit.'}),
+  Object.assign(['get',Q.CO],{label:'COST_Q',cap:'Cost misses, because it was evicted two calls ago.'}),
+  Object.assign(['put',Q.PW,'A2'],{label:'PASSWORD_Q',cap:'Rewriting the password answer replaces it and moves it to the back. A rewrite is a use as well.'}),
+  Object.assign(['put',Q.SDK,'F'],{label:'"Where can I download the SDK?"',cap:'One more new entry evicts the front one, which is now regions.'}),
+  Object.assign(['get',Q.PW],{label:'PASSWORD_Q',cap:'The password lookup returns the rewritten answer, "A2".'}),
+  Object.assign(['get',Q.RE],{label:'REGIONS_Q',cap:'Regions misses. That is the last check of test 6.'})],
+  ['The cache can hold only 3 entries. Each put, exact hit and semantic hit moves an entry to the back.',`<h3>Setup from test 6</h3><div class="ar">lru = SemanticCache(embedder, capacity=3)</div><p>The front entry is the one used longest ago, so it is evicted first.</p>`]);
+cardWalk('w-tag','Tag invalidation (the file\u2019s test 7)',128,128,[
+  Object.assign(['put',Q.AU,A.AU,['doc:42','tenant:acme']],{label:'AUDIT_Q',cap:'The audit answer is stored with two tags: it came from document 42 and belongs to tenant acme.'}),
+  Object.assign(['put',Q.SIGN,'The security lead.',['doc:42']],{label:'"Who signs off on audit log retention changes?"',cap:'A second answer from document 42.'}),
+  Object.assign(['put',Q.WA,'100 C at sea level.',['doc:7']],{label:'WATER_Q',cap:'An answer from document 7.'}),
+  Object.assign(['put',Q.PW,A.PW],{label:'PASSWORD_Q',cap:'An answer with no tags. It must survive every invalidation.'}),
+  Object.assign(['inv','doc:42'],{len:true,cap:'Document 42 was re-indexed. Every entry tagged doc:42 is collected and deleted from the one store: 2 entries.',note:'Because there is only one store, the deleted keys and their vectors go together.'}),
+  Object.assign(['get',Q.AU],{label:'AUDIT_Q',cap:'The audit question now misses: no exact key, and no stored vector comes close.'}),
+  Object.assign(['get',Q.AP],{label:'AUDIT_PARA',cap:'The paraphrase misses too. This probe catches a cache that forgot to delete the vector.'}),
+  Object.assign(['get',Q.WA],{label:'WATER_Q',cap:'The doc:7 answer is untouched: an exact hit.'}),
+  Object.assign(['get',Q.PW],{label:'PASSWORD_Q',cap:'The untagged answer is untouched: an exact hit.'}),
+  Object.assign(['inv','doc:42'],{cap:'Invalidating doc:42 again removes nothing and returns 0. Repeating the call is safe.'}),
+  Object.assign(['inv','doc:7'],{cap:'Invalidating doc:7 removes the water answer and returns 1.'})],
+  ['A fresh cache with the default capacity. Answers carry tags that name their source document.',`<h3>Setup from test 7</h3><div class="ar">rag = SemanticCache(embedder)</div>`]);
+</script>
+<script>
+/* ================= concept widgets ================= */
+(function(){function up(){const e=+$('#hr-e').value,s=+$('#hr-s').value,m=+$('#hr-m').value;$('#hr-e-v').textContent=e;$('#hr-s-v').textContent=s;$('#hr-m-v').textContent=m;const t=e+s+m;
+  $('#hr-out').innerHTML=t?`hit_rate = (exact_hits + semantic_hits) / total<br>&nbsp;&nbsp;= (${e} + ${s}) / (${e} + ${s} + ${m}) = ${e+s} / ${t} = <b>${((e+s)/t).toFixed(4)}</b><br>model calls made: ${m} of ${t} lookups, so ${e+s} calls were saved.`:'No lookups yet, so the file returns a hit rate of 0.0.'}
+  ['e','s','m'].forEach(i=>$('#hr-'+i).addEventListener('input',up));up()})();
+(function(){function up(){const s=$('#ck-in').value;const a=s.toLowerCase(),b2=a.replace(PUNCT,''),c=canon(s);
+  $('#ck-out').innerHTML=`input:            "${esc(s)}"<br>1. lowercase:     "${esc(a)}"<br>2. no punctuation: "${esc(b2)}"<br>3. single spaces: "<b>${esc(c)}</b>"`}
+  $('#ck-in').addEventListener('input',up);up()})();
+(function(){function up(){const k=canon($('#em-in').value);const r=embedRaw(k);const n2=norm2(r.v);
+  let h=`<div class="eq">key: "${esc(k)}"<br>padded: "${esc(r.t)}"  →  ${r.grams.length} trigrams, ${r.v.filter(x=>x!==0).length} of 256 slots in use, length² = ${n2}</div><table class="grid" style="width:100%"><tr><th>trigram</th><th>crc32</th><th>slot = crc32 % 256</th><th>top bit</th><th>adds</th></tr>`;
+  r.grams.slice(0,10).forEach(g=>{h+=`<tr><td class="mono">"${esc(g.g)}"</td><td>${g.h.toLocaleString('en-US')}</td><td>${g.b}</td><td>${(g.h>>>31)&1}</td><td>${g.s>0?'+1':'−1'}</td></tr>`});
+  h+=`</table><p style="font-size:14px;margin:4px 0">${r.grams.length>10?`The table shows the first 10 of ${r.grams.length} trigrams. `:''}${n2>0?`The finished vector is each slot divided by √${n2} = ${Math.sqrt(n2).toFixed(4)}, so its length is 1.`:'This key has no trigrams, so the vector stays all zeros.'}</p>`;$('#em-out').innerHTML=h}
+  $('#em-in').addEventListener('input',up);up()})();
+(function(){function up(){const r=cosRaw($('#cs-a').value,$('#cs-b').value);
+  $('#cs-out').innerHTML=`dot of the unscaled vectors = ${r.d}<br>length² of a = ${r.na}, length² of b = ${r.nb}<br>cosine = ${r.d} / √(${r.na} × ${r.nb}) = ${r.d} / ${Math.sqrt(r.na*r.nb).toFixed(4)} = <b>${f4(r.c)}</b>`;
+  const ok=r.c>=0.92;$('#cs-say').className='say'+(ok?'':' bad');$('#cs-say').innerHTML=`At the default threshold of 0.92 this pair ${ok?'<b>shares an answer</b> (semantic hit)':'<b>does not share an answer</b> (miss)'}. ${canon($('#cs-a').value)===canon($('#cs-b').value)?'The canonical keys are identical, so the exact tier would catch it first.':''}`}
+  ['a','b'].forEach(i=>$('#cs-'+i).addEventListener('input',up));up()})();
+(function(){const P=[[Q.AU,Q.AP,true],[Q.RE,'Which regions support CPU inference?',false],['What is the refund policy?',"What's the refund policy?",true],[Q.WA,Q.BO,true],
+  ['How do I cancel my subscription?','How can I cancel my subscription?',true],['Where can I download the SDK?','Where do I download the SDK?',true],[Q.FREE,Q.PAID,false],
+  ['How do I reset my password?','How can I reset my password?',true],['Does the free plan include API access?','Does the free plan include SSO?',false],
+  ['Is SSO available on the team plan?','Is SSO available on the business plan?',false],['Can I change my billing email?','Can I change my login email?',false],['How do I reset my password?','How do I reset my username?',false]]
+  .map(([a,b2,same])=>({a,b:b2,same,s:cosRaw(a,b2).c})).sort((x,y)=>y.s-x.s);
+  function up(){const t=+$('#th-t').value;$('#th-t-v').textContent=t.toFixed(2);let ok=0,bad=0,miss=0;
+    let h='<tr><th>question stored</th><th>question asked</th><th>one answer fits both? (example label)</th><th>cosine</th><th>outcome</th></tr>';
+    P.forEach(p=>{const hit=p.s>=t;let o;if(hit&&p.same){ok++;o='correct hit'}else if(hit){bad++;o='<b style="color:#c62828">false hit</b>'}else if(p.same){miss++;o='missed'}else o='correct miss';
+      h+=`<tr${hit&&!p.same?' class="hot"':''}><td style="text-align:left">${esc(p.a)}</td><td style="text-align:left">${esc(p.b)}</td><td>${p.same?'yes':'no'}</td><td>${f4(p.s)}</td><td>${o}</td></tr>`});
+    $('#th-table').innerHTML=h;$('#th-ok').textContent=ok;$('#th-bad').textContent=bad;$('#th-miss').textContent=miss;
+    $('#th-say').className='say'+(bad?' bad':'');$('#th-say').innerHTML=`At ${t.toFixed(2)}: ${ok} correct hit${ok===1?'':'s'} save${ok===1?'s':''} ${ok} model call${ok===1?'':'s'}, ${bad} false hit${bad===1?'':'s'} serve${bad===1?'s':''} a wrong answer, and ${miss} pair${miss===1?' is':'s are'} missed and cost${miss===1?'s':''} an extra call. ${bad?'For billing or legal answers even one false hit may be too many.':'No false hits at this setting.'} The GPU and CPU pair scores ${f4(P.find(p=>/CPU/.test(p.b)).s)}, close to 0.92, although the answers differ.`}
+  $('#th-t').addEventListener('input',up);up()})();
+
+/* ================= playground 1: ask the cache ================= */
+(function(){const store=[[Q.PW,A.PW],[Q.AU,A.AU],[Q.WA,'100 C at sea level.'],[Q.FREE,A.FREE],[Q.RE,'GPU inference runs in two regions (example value).'],[Q.CO,'See the pricing page (example value).']].map(([q,r])=>({q,key:canon(q),r,v:embed(canon(q))}));
+  const pre=[Q.AP,'how do i reset my password',Q.PAID,'Which regions support CPU inference?',Q.BO,'How much does the enterprise plan cost per year?'];
+  $('#pg1-presets').innerHTML=pre.map((p,i)=>`<button data-p="${i}">${esc(short(p,34))}</button>`).join('');
+  $$('#pg1-presets button').forEach(b2=>b2.onclick=()=>{$('#pg1-q').value=pre[+b2.dataset.p];up()});
+  function up(){const q=$('#pg1-q').value,t=+$('#pg1-t').value;$('#pg1-t-v').textContent=t.toFixed(2);const key=canon(q);
+    $('#pg1-key').innerHTML=`canonical key: "${esc(key)}"`;const ex=store.find(e=>e.key===key);
+    const qv=embed(key);const sc=store.map(e=>({e,s:dot(e.v,qv)}));let best=0;sc.forEach((x,i)=>{if(x.s>sc[best].s)best=i});
+    $('#pg1-bars').innerHTML=sc.map((x,i)=>`<div class="br"><span>${esc(short(x.e.q,30))}</span><span class="track"><i class="${i===best&&x.s>=t?'pink':(x.s>=t?'':'grey')}" style="width:${Math.max(0,x.s*100).toFixed(1)}%"></i></span><span>${f4(x.s)}${x.s>=t?' ≥ ':' < '}${t.toFixed(2)}</span></div>`).join('');
+    const say=$('#pg1-say');
+    if(ex){say.className='say';say.innerHTML=`<b>Exact hit.</b> The canonical key is stored, so the cache returns "${esc(ex.r)}" without computing any vector. (The scores above are shown only for comparison.)`}
+    else if(sc[best].s>=t){const right=!(/paid|CPU/i.test(q));say.className='say'+(right?'':' bad');say.innerHTML=`<b>Semantic hit.</b> The best score is ${f4(sc[best].s)} against "${esc(sc[best].e.q)}", which is at least ${t.toFixed(2)}. The cache returns "${esc(sc[best].e.r)}". ${right?'':'That answer is about a different question: this is a false hit.'}`}
+    else{say.className='say bad';say.innerHTML=`<b>Miss.</b> The best score is ${f4(sc[best].s)} against "${esc(sc[best].e.q)}", which is below ${t.toFixed(2)}. The cache returns None, and the program would call the model.`}}
+  $('#pg1-q').addEventListener('input',up);$('#pg1-t').addEventListener('input',up);up()})();
+
+/* ================= playground 2: run a cache ================= */
+(function(){const choices=[[Q.PW,A.PW,[]],[Q.AU,A.AU,['doc:42']],[Q.SIGN,'The security lead.',['doc:42']],[Q.WA,'100 C at sea level.',['doc:7']],[Q.CO,'See the pricing page (example value).',[]],[Q.RE,'Two regions (example value).',[]]];
+  $('#p2-put').innerHTML=choices.map((c,i)=>`<option value="${i}">${esc(short(c[0],48))}${c[2].length?' ['+c[2].join(', ')+']':''}</option>`).join('');
+  let now=0,c,log=[];
+  function fresh(){const cap=Math.max(1,Math.min(6,Math.round(+$('#p2-cap').value)||1)),ttl=Math.max(0,+$('#p2-ttl').value||0),th=Math.min(1,Math.max(0,+$('#p2-th').value||0));now=0;c=new JSCache(th,cap,ttl>0?ttl:null,()=>now);log=[`New cache: capacity ${cap}, ttl ${ttl>0?ttl+' s':'none'}, threshold ${th}. The clock reads 0.`];draw()}
+  function draw(){const ents=[...c.m.values()];
+    $('#p2-cards').innerHTML=ents.length?ents.map((e,i)=>`<div class="p2c${i===0?' front':''}"><div class="mono" style="font-size:11.5px">"${esc(e.key)}"</div><div style="color:#1b5e20;font-weight:600">→ ${esc(e.r)}</div>${e.tags.length?`<div style="color:#6a1b9a">tags: ${esc(e.tags.join(', '))}</div>`:''}${e.exp!=null?`<div>expires_at ${e.exp}${e.exp<=now?' (past, deleted at the next call)':''}</div>`:''}<div class="pos">${i===0?'front: next to be evicted':i===ents.length-1?'back: most recently used':''}</div></div>`).join(''):'<div style="color:#999">(empty)</div>';
+    $('#p2-e').textContent=c.st.e;$('#p2-s').textContent=c.st.s;$('#p2-m').textContent=c.st.m;$('#p2-hr').textContent=c.hitRate().toFixed(4);$('#p2-clock').textContent='clock: '+now+' s';
+    $('#p2-log').textContent=log.slice(-8).join('\n')}
+  const ex=r=>r.expired&&r.expired.length?` First the sweep deleted ${r.expired.length} expired entr${r.expired.length===1?'y':'ies'}.`:'';
+  $('#p2-putb').onclick=()=>{const [q,a,t]=choices[+$('#p2-put').value];const r=c.put(q,a,t);log.push(`put "${short(r.key,40)}"${r.exp!=null?`, expires_at ${now} + ${c.ttl} = ${r.exp}`:''}.${ex(r)}${r.had?' It was already stored, so it was replaced and moved to the back.':''}${r.evicted.length?` Over capacity, so the front entry "${short(r.evicted[0].key,36)}" was evicted.`:''}`);draw()};
+  $('#p2-getb').onclick=()=>{const r=c.get($('#p2-get').value);log.push(`get "${short(r.key,40)}":${ex(r)} ${r.kind==='exact'?'exact hit, moved to the back.':r.kind==='semantic'?`semantic hit (cosine ${f4(r.scores[r.best].s)} ≥ ${c.th}), moved to the back.`:r.scores?`miss (best cosine ${f4(r.scores[r.best].s)} < ${c.th}).`:'miss (the store is empty).'}`);draw()};
+  $('#p2-a10').onclick=()=>{now+=10;log.push(`clock advanced to ${now} s.`);draw()};$('#p2-a30').onclick=()=>{now+=30;log.push(`clock advanced to ${now} s.`);draw()};
+  $('#p2-inv').onclick=()=>{const tag=$('#p2-tag').value.trim();const r=c.invalidate(tag);log.push(`invalidate("${tag}") returned ${r.doomed.length}.`);draw()};
+  $('#p2-new').onclick=fresh;fresh()})();
+
+/* ================= runners, your turn, bugs, quiz ================= */
+setupRunners(['numpy']);
+const TEST_NAMES=['An exact repeat with different capitals, punctuation and spaces is an exact hit.',
+ 'A close paraphrase, with similarity above 0.92, is a semantic hit.',
+ 'A distant question is a miss, and the hit rate is 2 of 3.',
+ 'At threshold 0.92 the "paid plan" question is refused; at 0.80 it is served the free plan\u2019s answer.',
+ 'Entries expire 60 seconds after their write on both the exact and the semantic path, and a rewrite restarts the 60 seconds.',
+ 'With capacity 3 the least recently used entry is evicted, and exact hits, semantic hits and rewrites all count as uses.',
+ 'Invalidating a tag removes exactly the tagged entries from both tiers, and repeating it removes nothing.'];
+$('#tests-view').textContent=$('#py-tests').textContent.replace(/^\n/,'');
+const REF=srcOf('py-ref');
+setupYourTurn({root:'#yt',starter:srcOf('py-starter'),reference:REF,names:TEST_NAMES,pkgs:['numpy'],setup:'',rows:30,
+  hints:['Keep everything in the one <code>OrderedDict</code> called <code>self._entries</code>, from canonical key to <code>_Entry(response, vector, tags, expires_at)</code>. Write <code>_expire</code> first: when <code>ttl</code> is set, delete every entry with <code>expires_at &lt;= self.clock()</code>. Call it at the start of <code>get</code>, <code>put</code> and <code>__len__</code>.',
+   '<code>put</code>: store the entry under <code>canonical_key(query)</code> with <code>self.embedder.embed(key)</code>, call <code>move_to_end(key)</code>, and while the length is over <code>capacity</code> call <code>popitem(last=False)</code>. <code>expires_at</code> is <code>self.clock() + self.ttl</code>, or <code>None</code> without a ttl.',
+   '<code>get</code>: an exact key match moves the entry to the back and counts an exact hit. Otherwise stack the stored vectors, multiply by the query\u2019s vector, take <code>np.argmax</code>, and accept it only if the score is <code>&gt;= self.threshold</code>. Count exactly one of exact hit, semantic hit or miss per call. <code>invalidate</code> collects the keys whose tags contain the tag, deletes them, and returns how many.'],
+  explain:[['class HashedNGramEmbedder ... embed(text)','The fake embedder: trigrams hashed by CRC-32 into 256 slots with +1 or −1, then scaled to length 1.'],
+   ['canonical_key(text)','Lowercase, delete punctuation, collapse spaces. This is the exact tier\u2019s key.'],
+   ['CacheStats.hit_rate','(exact hits + semantic hits) ÷ all lookups, or 0.0 when there were none.'],
+   ['self._entries = OrderedDict()','The one store for both tiers. Its order is recency of use, and the front is the next to be evicted.'],
+   ['_expire(): ... e.expires_at <= now: del','Delete every entry whose time is up. Every public call runs this first, so both tiers see the same entries.'],
+   ['put: expires_at = None if self.ttl is None else self.clock() + self.ttl','A write starts a fresh ttl, which is why a rewrite re-arms it.'],
+   ['put: self._entries[key] = _Entry(...); move_to_end(key)','Insert or replace, then mark it as just used.'],
+   ['while len(self._entries) > self.capacity: popitem(last=False)','Evict from the front, the least recently used entry.'],
+   ['get: entry = self._entries.get(key) ... move_to_end; exact_hits += 1','The exact tier. It needs no embedding, so it is cheap.'],
+   ['matrix = np.stack(...); scores = matrix @ self.embedder.embed(key)','The semantic tier: one cosine per stored entry, because every row has length 1.'],
+   ['if scores[best] >= self.threshold: move_to_end; semantic_hits += 1','Serve the nearest answer only if it is close enough, and count that as a use.'],
+   ['self._stats.misses += 1; return None','Anything else is a miss. The caller then calls the model.'],
+   ['invalidate: doomed = [...tag in e.tags]; del ...; return len(doomed)','Delete every tagged entry from the one store, so both tiers forget it at once.']]});
+const BUGPATCH={"expiry": [["        self._expire()\n        key = canonical_key(query)\n        entry = self._entries.get(key)          # L1: costs no embedding\n        if entry is not None:", "        key = canonical_key(query)\n        entry = self._entries.get(key)          # L1: costs no embedding\n        if entry is not None and (entry.expires_at is None or entry.expires_at > self.clock()):"]], "fifo": [["            self._entries.move_to_end(key)\n            self._stats.exact_hits += 1", "            self._stats.exact_hits += 1"], ["                self._entries.move_to_end(keys[best])\n                self._stats.semantic_hits += 1", "                self._stats.semantic_hits += 1"]], "popitem": [["            self._entries.popitem(last=False)   # evict least recently used", "            self._entries.popitem()             # evict"]], "twostores": [["        self._stats = CacheStats()\n", "        self._stats = CacheStats()\n        self._vectors = {}                      # a second store for the L2 search\n"], ["        self._entries.move_to_end(key)          # a write counts as a use\n", "        self._vectors[key] = (self._entries[key].vector, response)\n        self._entries.move_to_end(key)          # a write counts as a use\n"], ["        if self._entries:                       # L2: cosine nearest neighbour\n            keys = list(self._entries)\n            matrix = np.stack([self._entries[k].vector for k in keys])\n            scores = matrix @ self.embedder.embed(key)   # rows are unit norm\n            best = int(np.argmax(scores))\n            if scores[best] >= self.threshold:\n                self._entries.move_to_end(keys[best])\n                self._stats.semantic_hits += 1\n                return self._entries[keys[best]].response\n", "        if self._vectors:                       # L2 searches its own store\n            keys = list(self._vectors)\n            matrix = np.stack([self._vectors[k][0] for k in keys])\n            scores = matrix @ self.embedder.embed(key)\n            best = int(np.argmax(scores))\n            if scores[best] >= self.threshold:\n                if keys[best] in self._entries:\n                    self._entries.move_to_end(keys[best])\n                self._stats.semantic_hits += 1\n                return self._vectors[keys[best]][1]\n"]]};
+function patchDisplay(lines,at,remove,insert){const l=lines.slice();l.splice(at-1,remove,...insert);return l}
+const b4lines=(()=>{let l=patchDisplay(CODE,36,10,['        if self._vectors:            # L2 searches its own store','            keys = list(self._vectors)','            matrix = np.stack([self._vectors[k][0]','                               for k in keys])','            scores = matrix @ self.embedder.embed(key)','            best = int(np.argmax(scores))','            if scores[best] >= self.threshold:','                if keys[best] in self._entries:','                    self._entries.move_to_end(keys[best])','                self._stats.semantic_hits += 1','                return self._vectors[keys[best]][1]']);
+  l=patchDisplay(l,24,0,['        self._vectors[key] = (self._entries[key].vector, response)']);l=patchDisplay(l,7,0,['        self._vectors = {}                # a second store for L2']);return l})();
+setupBugGame({root:'#bug',score:'#bug-score',reference:REF,names:TEST_NAMES,pkgs:['numpy'],setup:'',bugs:[
+  {name:'Bug 1: expiry only on the exact path',story:'This version checks expiry when it finds an exact key, but get no longer sweeps expired entries first.',
+   lines:patchDisplay(CODE,29,4,['        key = canonical_key(query)','        entry = self._entries.get(key)      # L1: no embedding','        if entry is not None and (entry.expires_at is None','                or entry.expires_at > self.clock()):']),wrong:[29,31,32],
+   why:'Expiry is checked only on the exact path. An expired entry stays in the store, so the semantic tier can still find it and serve it.',
+   catches:'Test 5 catches it: at time 61 the password lookup skips the expired exact entry, then the semantic tier finds the same expired vector with cosine 1.0 and serves it.',
+   nudge:'Compare the start of get with the start of put.',patch:BUGPATCH.expiry},
+  {name:'Bug 2: evicting by insertion order',story:'Two lines are missing from this version, and hits no longer change the order. Click the line where the missing step should have come first.',
+   lines:patchDisplay(patchDisplay(CODE,43,1,[]),33,1,[]),wrong:[33,42],
+   why:'Hits do not call move_to_end, so the order is the order of insertion. The cache evicts the oldest write even when it was just used.',
+   catches:'Test 6 catches it: the password entry was just read, yet putting COST_Q evicts it instead of WATER_Q.',
+   nudge:'Look at what happens to the order after a hit.',patch:BUGPATCH.fifo},
+  {name:'Bug 3: popping the wrong end',story:'This version evicts with popitem() and no argument.',
+   lines:patchDisplay(CODE,26,1,['            self._entries.popitem()             # evict']),wrong:[26],
+   why:'OrderedDict.popitem() with no argument removes the last entry, which is the one just written. The least recently used entry is the first one, so it needs popitem(last=False).',
+   catches:'Test 6 catches it: the newest entry disappears the moment it is written.',
+   nudge:'Look at the eviction line.',patch:BUGPATCH.popitem},
+  {name:'Bug 4: a second store for vectors',story:'This version keeps the vectors in their own dictionary for the semantic tier.',
+   lines:b4lines,wrong:b4lines.map((l,i)=>/_vectors/.test(l)?i+1:0).filter(Boolean),
+   why:'The semantic tier searches self._vectors, but expiry, eviction and invalidation delete only from self._entries. Deleted answers stay findable through their vectors.',
+   catches:'Tests 5, 6 and 7 catch it. In test 7 the paraphrase still finds the invalidated doc:42 answer.',
+   nudge:'Which store does the semantic tier search, and which store do the deletes touch?',patch:BUGPATCH.twostores}]});
+buildQuiz('#mcq','#quiz-score',[
+ ['Why is the exact tier checked before the semantic tier?',['It is more accurate for paraphrases','It needs no embedding, so an exact repeat costs almost nothing','The semantic tier cannot see exact matches','The tests require it for TTL'],1,'The exact tier is a dictionary lookup on the canonical key. Embedding first would pay for a vector on every request, which the notes list as a common mistake.'],
+ ['What is the canonical key of "  How do I RESET my password? "?',['"How do I RESET my password?"','"how do i reset my password"','"howdoiresetmypassword"','"how do i reset my password?"'],1,'Lowercase, delete punctuation (the question mark), and collapse the spaces.'],
+ ['At threshold 0.80, "Does the paid plan include API access?" gets the free plan\u2019s answer. What is that called?',['A correct hit','An exact hit','A false hit: a confident wrong answer','A miss'],2,'The two questions score 0.8387, above 0.80, but their answers differ. Test 4 shows this trade.'],
+ ['An entry is written at time 0 with ttl 60 and rewritten at time 40. When does it expire?',['60','100','40','It never expires'],1,'A rewrite sets expires_at = 40 + 60 = 100. Test 5 checks this re-arming.'],
+ ['Capacity is 3, the order is [password, water, audit], and you call get(password). Which entry does the next new put evict?',['password','water','audit','the new one'],1,'The hit moves password to the back, giving [water, audit, password]. The front entry, water, is evicted.'],
+ ['Why must expiry and invalidation delete from the same store the semantic search reads?',['To save memory','Otherwise a paraphrase can still find the deleted vector and serve an expired or outdated answer','Because numpy cannot delete rows','Because tags are stored with the vector'],1,'That is the classic bug the notes describe, and it is why tests 5 and 7 probe with a paraphrase.']]);
+</script>
+</body>
+</html>

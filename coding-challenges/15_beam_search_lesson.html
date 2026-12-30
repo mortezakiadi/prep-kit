@@ -1,0 +1,1272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Beam Search with Length Normalization</title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:28px 24px 80px}
+  .text{max-width:830px}
+  .crumb{font-size:13px;color:#777;margin-bottom:6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:40px 0 10px}
+  h3.sub{font-size:17px;margin:24px 0 8px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  blockquote{margin:12px 0;padding:10px 16px;background:#f7f7fb;border-left:4px solid #9fa0e8;font-size:16px;line-height:1.6;font-style:italic}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .callout b{color:#8a5a00}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  table.plain td.num{text-align:right;font-variant-numeric:tabular-nums}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin-bottom:10px;line-height:1.9}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:14px;white-space:nowrap}
+  ol.algo li{margin-bottom:8px}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:18px;padding:14px 20px 4px;min-height:400px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work td.num{text-align:right}
+  .work pre{font-family:Menlo,Consolas,monospace;font-size:11.5px;background:#1e1e2e;color:#e4e4ef;padding:8px 10px;border-radius:6px;white-space:pre-wrap;margin:0 0 8px;line-height:1.45}
+  .work pre .tag{color:#ffb86c}.work pre .hl{background:#ff4f93;color:#fff}
+  .src{position:relative;font-family:Menlo,Consolas,monospace;font-size:10.2px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;border-radius:6px;padding:6px 0;margin:0 0 10px;max-height:236px;overflow:auto;scroll-behavior:smooth}
+  .src .cl{white-space:pre;padding:0 8px 0 0;transition:background .35s}
+  .src .lnum{display:inline-block;width:26px;text-align:right;margin-right:10px;color:#667;user-select:none}
+  .src .cl.hl{background:#ff4f93;color:#fff}.src .cl.hl .lnum{color:#fff}
+  .calc{font-size:13.5px}
+  .calc .ar{font-family:Menlo,Consolas,monospace;font-size:12px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:5px;padding:5px 8px;margin:4px 0;line-height:1.6;white-space:pre-wrap}
+  .calc .ar b{color:#c2185b}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45}
+  .hot,tr.hot td{background:#ffc9de !important;transition:background .4s}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:48px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee;gap:10px;flex-wrap:wrap}
+  .wrap footer select{font-size:13.5px;padding:5px 6px;border-radius:6px;border:1px solid #ccc}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  button.play.on{background:#43a047;color:#fff;border-color:#43a047}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555;gap:8px;flex-wrap:wrap}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  .tests{border-top:1px solid #ddd;padding:8px 12px;background:#fbfbfd}
+  .tests .t{display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:1.5;margin:5px 0}
+  .tests .t .mk{flex:0 0 22px;font-weight:700}
+  .tests .t.pass .mk{color:#2e7d32}.tests .t.fail .mk{color:#c62828}
+  .tests .t .why{display:block;font-family:Menlo,Consolas,monospace;font-size:12px;color:#8b1a1a;white-space:pre-wrap;word-break:break-word}
+  .tests .sum{font-weight:700;font-size:14.5px;margin-bottom:4px}
+  .hintbox{display:none;background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:8px 12px;margin:8px 0;font-size:15px;line-height:1.6}
+  .hintbox.on{display:block;animation:fi .3s ease}
+  pre.solsrc{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#1e1e2e;color:#e4e4ef;padding:10px 12px;border-radius:6px;white-space:pre;overflow:auto;line-height:1.5;margin:8px 0}
+  details.q{border:1px solid #e3e3ea;border-radius:6px;padding:10px 14px;margin:10px 0}
+  details.q summary{cursor:pointer;font-weight:600;font-size:15.5px;line-height:1.5}
+  details.q p{margin:8px 0 0}
+  /* interactive pieces */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.four{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:120px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:26px}
+  .flip .t{font-weight:700;font-size:16px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px}
+  .row label{flex:0 0 290px}
+  .row input[type=range]{flex:1}
+  .row .val{flex:0 0 110px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stats.three{grid-template-columns:repeat(3,1fr)}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;word-break:break-all}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .stat.good{background:#e8f5e9}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:9px 12px;margin:7px 0;font-size:15px}
+  .score{font-weight:700;color:#3730a3}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 190px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .4s}
+  .bars .br .track i.pink{background:#ff4f93}
+  .bars .br .track i.grey{background:#bdbdbd}
+  .bars .br span:last-child{flex:0 0 150px;font-variant-numeric:tabular-nums;font-weight:600}
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none}
+  .mcq.done .fb{display:block}
+  details.show-code{margin:10px 0}
+  details.show-code summary{cursor:pointer;color:#4f46e5;font-weight:600;font-size:15px}
+  .progress{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eee;padding:6px 0;margin:0 -24px 8px;padding-left:24px;font-size:13px;color:#555;display:flex;gap:14px;align-items:center}
+  .progress .pbar{flex:0 0 220px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .progress .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  /* grids, editable tables */
+  table.grid{border-collapse:collapse;margin:8px 0}
+  table.grid td,table.grid th{border:1px solid #d7d3ee;padding:4px 8px;font-size:13.5px;text-align:center;font-variant-numeric:tabular-nums}
+  table.grid th{background:#ece9fb;font-weight:600}
+  table.grid input{width:58px;font-size:13.5px;padding:3px 4px;border:1px solid #bbb;border-radius:4px;text-align:right}
+  table.grid td.hot{background:#ffc9de}
+  table.grid td.dim{color:#aaa}
+  .ctl{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin:8px 0;font-size:14.5px}
+  .ctl label{display:flex;gap:6px;align-items:center}
+  .ctl input[type=number]{width:62px;font-size:14px;padding:3px 4px}
+  .mono{font-family:Menlo,Consolas,monospace;font-size:13px}
+  /* bug game */
+  .bugcode{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#1e1e2e;color:#e4e4ef;border-radius:6px;padding:6px 0;margin:8px 0;max-height:680px;overflow:auto}
+  .bugcode .bl{white-space:pre;padding:0 10px 0 0;cursor:pointer;line-height:1.55}
+  .bugcode .bl:hover{background:#34345a}
+  .bugcode .bl .lnum{display:inline-block;width:28px;text-align:right;margin-right:10px;color:#667}
+  .bugcode .bl.right{background:#2e7d32;color:#fff}
+  .bugcode .bl.wrong{background:#8b1a1a;color:#fff}
+</style>
+<style>
+  .txt{width:100%;box-sizing:border-box;font-family:Menlo,Consolas,monospace;font-size:13.5px;padding:8px 10px;border:1px solid #bbb;border-radius:6px}
+  .pg-row{margin:8px 0}
+  .p2cards{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;min-height:40px}
+  .p2c{flex:0 0 220px;border:1px solid #9c8fe0;background:#f5f3ff;border-radius:8px;padding:8px;font-size:12.5px;line-height:1.5;word-break:break-word;animation:fi .35s ease}
+  .p2c.front{border-color:#e91e63}
+  .p2c .pos{color:#777;font-size:11.5px}
+  .pg-log{white-space:pre-wrap;font-size:12.5px;font-family:Menlo,Consolas,monospace;background:#f7f7fb;border-radius:6px;padding:6px 10px;min-height:60px;margin-top:8px;line-height:1.6}
+</style>
+
+</head>
+<body>
+<div class="page">
+  <div class="progress"><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI coding challenges · Challenge 15 · Medium</div>
+  <h1 class="title">Beam Search with Length Normalization</h1>
+  <p class="lede">A language model writes text one token at a time, and at every step it could pick any token. Beam search keeps the few best partial answers at each step instead of only one, and a length penalty stops it from always preferring short answers.</p>
+  <p class="source">Source: <a href="https://github.com/ombharatiya/AI-Engineer-Interview-Questions/blob/main/12-coding-challenges/15_beam_search.py">12-coding-challenges/15_beam_search.py</a> in <a href="https://github.com/ombharatiya/AI-Engineer-Interview-Questions/tree/main/12-coding-challenges">AI-Engineer-Interview-Questions</a>. The problem, interview notes, reference solution and the 7 tests on this page all come from that file. Example tables marked "example values" were made up for this page.</p>
+  <div class="toc"><a href="#why">1. Why it matters</a><a href="#problem">2. The problem</a><a href="#concepts">3. Concepts</a><a href="#algo">4. The algorithm</a><a href="#w1">5. Greedy, step by step</a><a href="#w2">6. Beam search, step by step</a><a href="#w3">7. The length penalty</a><a href="#try">8. Try it</a><a href="#yours">9. Your turn</a><a href="#bugs">10. Spot the bug</a><a href="#cx">11. Complexity</a><a href="#follow">12. Follow-ups</a><a href="#quiz">13. Quiz</a></div>
+
+  <h2 id="why">1. Why this matters</h2>
+  <p>When a model writes a sentence, each word choice changes which words make sense next. Picking the single most likely word every time can lead into a dead end. Beam search keeps several candidate sentences alive at once, so a slightly worse first word can still win if what follows it is much better.</p>
+  <p>Interviewers use this challenge to check four ideas. Click each card.</p>
+  <div class="cards four" data-activity>
+    <div class="flip"><div class="front"><div class="icon">➕</div><div class="t">Add log-probabilities</div>Why does the code never multiply probabilities?</div>
+      <div class="back">The chance of a whole answer is the product of its token chances. Over 800 tokens at 0.25 each that product is about 2 × 10<sup>−482</sup>, which a computer stores as exactly 0.0. The <b>sum of logarithms</b> is about −1,109, which it stores fine.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🎚️</div><div class="t">Beam width is one dial</div>What happens at the two ends of the dial?</div>
+      <div class="back">A width of 1 is <b>greedy decoding</b>: always take the single best token. A width big enough to keep every possible answer is an exhaustive search. Everything in between is a shortcut with no promise of finding the best answer.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">📏</div><div class="t">Short answers look better than they are</div>Why does a plain beam search stop early?</div>
+      <div class="back">Every extra token adds a negative number to the score, so a long answer always loses points. <b>Length normalization</b> divides the score by a factor that grows with length, and its strength alpha is a setting you tune.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🅿️</div><div class="t">Park finished answers</div>What happens to a beam that writes the end token?</div>
+      <div class="back">It goes into a <b>completed</b> list and is never extended again. Its slot in the live set is freed for answers that can still improve.</div><span class="hint">click to flip</span></div>
+  </div>
+
+  <h2 id="problem">2. The problem in plain English</h2>
+  <p>A <b>token</b> is a small piece of text, such as a word or part of a word, that the model reads and writes. Each token has an id number. The <b>vocabulary</b> is the list of all tokens the model knows, and <b>V</b> is how many there are.</p>
+  <p>You are given a function <code>step_fn(prefix)</code>. You pass it the tokens written so far (the <b>prefix</b>), and it returns V numbers: the log-probability of each token coming next. Section 3 explains log-probabilities from scratch. In this challenge <code>step_fn</code> is a fake model that looks numbers up in a fixed table, so every run gives the same answer and can be tested.</p>
+  <p>You write <code>beam_search(step_fn, start_token, beam_width, max_len, eos_id, length_penalty=0.0)</code>. It returns at most <code>beam_width</code> pairs of (tokens, score), best score first.</p>
+  <table class="plain">
+    <tr><th>Input</th><th>What it means</th></tr>
+    <tr><td><code>start_token</code></td><td>The token the text begins with. The prefix handed to <code>step_fn</code> is always <code>[start_token]</code> plus the tokens generated so far. The start token is not part of the answer.</td></tr>
+    <tr><td><code>beam_width</code></td><td>How many partial answers (called <b>beams</b>) to keep at each step. We call it B.</td></tr>
+    <tr><td><code>max_len</code></td><td>The most tokens an answer may have.</td></tr>
+    <tr><td><code>eos_id</code></td><td>The id of the <b>end token</b> (EOS means "end of sequence"). An answer that writes it is finished. An id outside the vocabulary, such as −1, means no answer can end early.</td></tr>
+    <tr><td><code>length_penalty</code></td><td>The strength alpha of the length normalization. With 0.0 the score is the plain total log-probability.</td></tr>
+  </table>
+  <p><b>The tiny example used on this page.</b> It is the table from the file's test 4. The vocabulary has four tokens: 0 = END, 1 = A, 2 = B, 3 = C. The text starts with C (token 3). Each row says how likely each next token is, given the last token.</p>
+  <table class="grid" id="tiny-table"></table>
+  <p>For example, after C the model gives A a probability of 0.51. Run with <code>beam_width=2</code>, <code>max_len=4</code> and <code>eos_id=0</code>, the answer is:</p>
+  <div class="eq">[([1, 0], −1.1514), ([2, 2, 2, 2], −2.7541)]   which reads   "A END" with score −1.1514, then "B B B B" with score −2.7541</div>
+  <p>The rest of the page shows where those two numbers come from.</p>
+
+  <h2 id="concepts">3. Concepts, one at a time</h2>
+  <h3 class="sub">3.1 A row of next-token probabilities</h3>
+  <p>A <b>probability</b> is a number from 0 to 1 that says how likely something is. A model gives one probability to every token in the vocabulary, and the numbers in one row add up to 1. Change the numbers for the row "after C" below. The widget divides each number by the row's total, the same way a model's output always adds up to 1.</p>
+  <div class="box" data-activity id="cw-row">
+    <h4>One row of the model's output</h4>
+    <p class="sub">Type any positive numbers. The widget rescales them so they add up to 1.</p>
+    <table class="grid"><tr><th>next token</th><th>END</th><th>A</th><th>B</th><th>C</th></tr><tr><th>your number</th><td><input id="cr-0" value="0.04"></td><td><input id="cr-1" value="0.51"></td><td><input id="cr-2" value="0.31"></td><td><input id="cr-3" value="0.14"></td></tr><tr><th>probability</th><td id="cr-p0"></td><td id="cr-p1"></td><td id="cr-p2"></td><td id="cr-p3"></td></tr></table>
+    <div class="bars" id="cr-bars"></div>
+    <div class="say" id="cr-say"></div>
+  </div>
+
+  <h3 class="sub">3.2 Log-probabilities turn multiplying into adding</h3>
+  <p>The chance of two tokens in a row is the first token's probability times the second's. For "A then END" in the tiny table that is 0.51 × 0.62 = 0.3162. The <b>natural logarithm</b>, written ln, is a function with one useful rule: ln(x × y) = ln(x) + ln(y). A <b>log-probability</b> is ln of a probability. Every probability below 1 has a negative log-probability, and a less likely token has a more negative one. Move the sliders to check the rule.</p>
+  <div class="box" data-activity id="cw-log">
+    <div class="row"><label>Probability of the first token, p1</label><input type="range" id="lg-a" min="0.01" max="1" step="0.01" value="0.51"><span class="val" id="lg-a-v"></span></div>
+    <div class="row"><label>Probability of the second token, p2</label><input type="range" id="lg-b" min="0.01" max="1" step="0.01" value="0.62"><span class="val" id="lg-b-v"></span></div>
+    <div class="eq" id="lg-out"></div>
+  </div>
+
+  <h3 class="sub">3.3 Why the sum, never the product</h3>
+  <p>A computer stores most numbers in a format called <b>float64</b>. The smallest positive number it can hold is about 5 × 10<sup>−324</sup>. Anything smaller becomes exactly 0.0, and this is called <b>underflow</b>. Multiplying many probabilities underflows quickly. Adding their logarithms does not. The widget below really multiplies in your browser, which also uses float64.</p>
+  <div class="box" data-activity id="cw-under">
+    <div class="row"><label>Number of tokens in the answer</label><input type="range" id="un-n" min="1" max="1200" step="1" value="800"><span class="val" id="un-n-v"></span></div>
+    <div class="row"><label>Probability of each token</label><input type="range" id="un-p" min="0.05" max="0.95" step="0.01" value="0.25"><span class="val" id="un-p-v"></span></div>
+    <div class="stats three"><div class="stat" id="un-prod-s"><div class="v" id="un-prod"></div><div class="l">product of probabilities</div></div><div class="stat good"><div class="v" id="un-sum"></div><div class="l">sum of log-probabilities</div></div><div class="stat"><div class="v" id="un-at"></div><div class="l">token where the product became 0.0</div></div></div>
+    <div class="say" id="un-say"></div>
+  </div>
+
+  <h3 class="sub">3.4 Greedy decoding, beams and the beam width</h3>
+  <p><b>Decoding</b> means turning the model's probabilities into actual text. <b>Greedy decoding</b> takes the single most likely token at every step. A <b>beam</b> is one partial answer together with its running total log-probability. <b>Beam search</b> keeps the B best beams at each step. To pick them, it extends every beam by every token, which gives B × V <b>candidates</b>, and keeps the best B. Checking every possible answer instead would mean V<sup>max_len</sup> answers. Move the sliders to compare the amounts of work.</p>
+  <div class="box" data-activity id="cw-width">
+    <div class="row"><label>Vocabulary size V</label><input type="range" id="bw-v" min="2" max="12" step="1" value="4"><span class="val" id="bw-v-v"></span></div>
+    <div class="row"><label>Maximum answer length max_len</label><input type="range" id="bw-l" min="1" max="10" step="1" value="5"><span class="val" id="bw-l-v"></span></div>
+    <div class="row"><label>Beam width B</label><input type="range" id="bw-b" min="1" max="12" step="1" value="2"><span class="val" id="bw-b-v"></span></div>
+    <div class="stats three"><div class="stat"><div class="v" id="bw-all"></div><div class="l">possible answers of full length</div></div><div class="stat"><div class="v" id="bw-step"></div><div class="l">candidates scored per step</div></div><div class="stat"><div class="v" id="bw-tot"></div><div class="l">candidates scored in total</div></div></div>
+    <div class="say" id="bw-say"></div>
+  </div>
+
+  <h3 class="sub">3.5 Length normalization</h3>
+  <p>Every token adds a negative log-probability, so a longer answer nearly always has a lower total. The file uses the formula from Google's GNMT translation paper (Wu et al., 2016). It divides the total by a factor that grows with the length:</p>
+  <div class="eq">score = total log-probability ÷ ((5 + length) ÷ 6) ** alpha<br>length = number of generated tokens (END counts, the start token does not)</div>
+  <p>The symbol ** means "to the power of". With alpha = 0 the factor is exactly 1, because any number to the power 0 is 1. With a length of 1 the factor is (6 ÷ 6) = 1 for every alpha. Dividing a negative number by a factor bigger than 1 moves it closer to 0, so a long answer is helped more.</p>
+  <div class="box" data-activity id="cw-lp">
+    <div class="row"><label>Total log-probability of the answer</label><input type="range" id="lp-r" min="-10" max="-0.1" step="0.01" value="-0.99"><span class="val" id="lp-r-v"></span></div>
+    <div class="row"><label>Length (generated tokens)</label><input type="range" id="lp-n" min="1" max="40" step="1" value="8"><span class="val" id="lp-n-v"></span></div>
+    <div class="row"><label>alpha (length_penalty)</label><input type="range" id="lp-a" min="0" max="2" step="0.05" value="1"><span class="val" id="lp-a-v"></span></div>
+    <div class="eq" id="lp-out"></div>
+  </div>
+
+  <h2 id="algo">4. The algorithm</h2>
+  <ol class="algo">
+    <li>Check the arguments. If <code>beam_width</code> or <code>max_len</code> is below 1, raise <code>ValueError</code>.</li>
+    <li>Start with one live beam: no tokens and a total of 0.0. Start with an empty <b>completed</b> list.</li>
+    <li>Repeat for each step from 0 to <code>max_len − 1</code>. Stop early if no live beams are left.
+      <ol type="a">
+        <li>For each live beam, call <code>step_fn([start_token] + tokens)</code> to get V log-probabilities. Stack them into a table with one row per beam.</li>
+        <li>Add each beam's running total to its row. Each cell is now the total of one candidate: that beam plus that token.</li>
+        <li>Flatten the table into one list of B × V numbers. Let k = min(beam_width, number of candidates). Find the k largest with <code>np.argpartition</code>, then sort only those k, best first.</li>
+        <li>For each kept candidate, <code>divmod(index, V)</code> gives the beam it came from and the token it adds.</li>
+        <li>If the new token is the end token, or this is the last step, put the beam in <b>completed</b>. Otherwise it becomes a live beam for the next step.</li>
+      </ol></li>
+    <li>Give every completed beam its score: total ÷ ((5 + length) ÷ 6) ** length_penalty.</li>
+    <li>Sort the completed beams by score, best first, and return the first <code>beam_width</code>.</li>
+  </ol>
+  <p><code>np.argpartition(values, k − 1)</code> is a numpy function that rearranges the positions so the k smallest values come first, without sorting the rest. The code passes the negated values, so the k largest come first. Finding them this way takes time in proportion to B × V. A full sort would take longer, as section 11 works out.</p>
+
+  <h2 id="w1">5. Walkthrough 1: greedy decoding on the tiny table</h2>
+  <p>Greedy decoding is the simplest decoder, and the file's test 1 checks that beam search with a width of 1 gives exactly the same answer. Step through the file's <code>greedy_decode</code> on the tiny table.</p>
+</div>
+<div id="w-greedy"></div>
+
+<div class="text">
+  <h2 id="w2">6. Walkthrough 2: beam search with a width of 2</h2>
+  <p>Now run the file's <code>beam_search</code> on the same table with <code>beam_width=2</code>, <code>max_len=4</code> and <code>eos_id=0</code>. Each step has the same pattern: read the rows, add the totals, keep the best two, and decide for each one whether it is finished. The code on the right is the reference solution with the argument checks and type hints left out so it fits.</p>
+</div>
+<div id="w-beam"></div>
+
+<div class="text">
+  <h2 id="w3">7. Walkthrough 3: the length penalty flips the winner</h2>
+  <p>This walkthrough runs the file's test 3. It uses two tokens: 0 = END and 1 = A, and the text starts with A. On the first step, ending now has probability 0.6. If the model writes A instead, writing more A tokens is almost free (probability 0.99 each), and on the eighth token END becomes almost certain (0.99). The beam width is 2 and <code>max_len</code> is 8.</p>
+</div>
+<div id="w-lp"></div>
+
+<div class="text">
+  <h2 id="try">8. Try it</h2>
+  <h3 class="sub">8.1 Beam search on your own table</h3>
+  <p>Edit any probability, change the beam width, the length limit or alpha, and the search runs again in your browser. The widget also checks every possible answer, so you can see whether beam search found the best one. Each row is rescaled to add up to 1.</p>
+  <div class="box" data-activity id="pg1">
+    <div class="ctl"><button id="pg1-src" class="primary">Load the source's test-4 table</button><button id="pg1-fool">Load a table where greedy is fooled (example values)</button></div>
+    <table class="grid" id="pg1-table"></table>
+    <div class="ctl"><label>Beam width B <input type="number" id="pg1-b" min="1" max="6" value="2"></label><label>max_len <input type="number" id="pg1-l" min="1" max="6" value="4"></label><label>alpha <input type="number" id="pg1-a" min="0" max="3" step="0.1" value="0"></label><span style="color:#777;font-size:13px">Start token: C. End token: END.</span></div>
+    <div id="pg1-steps"></div>
+    <div class="stats three"><div class="stat" id="pg1-g-s"><div class="v" id="pg1-g"></div><div class="l">greedy answer</div></div><div class="stat" id="pg1-r-s"><div class="v" id="pg1-r"></div><div class="l">beam search's best answer</div></div><div class="stat good"><div class="v" id="pg1-x"></div><div class="l">best of every possible answer</div></div></div>
+    <div class="say" id="pg1-say"></div>
+  </div>
+
+  <h3 class="sub">8.2 When does the long answer win?</h3>
+  <p>This is the setup of walkthrough 3 with the numbers on sliders. The widget builds that fake model, runs beam search with a width of 2, and shows the two answers it returns with their scores.</p>
+  <div class="box" data-activity id="pg2">
+    <div class="row"><label>Probability of END on the first step</label><input type="range" id="p2-p" min="0.05" max="0.95" step="0.01" value="0.6"><span class="val" id="p2-p-v"></span></div>
+    <div class="row"><label>Probability of continuing (and of the final END)</label><input type="range" id="p2-q" min="0.6" max="0.999" step="0.001" value="0.99"><span class="val" id="p2-q-v"></span></div>
+    <div class="row"><label>Length of the long answer (max_len)</label><input type="range" id="p2-n" min="2" max="30" step="1" value="8"><span class="val" id="p2-n-v"></span></div>
+    <div class="row"><label>alpha (length_penalty)</label><input type="range" id="p2-a" min="0" max="2" step="0.05" value="0"><span class="val" id="p2-a-v"></span></div>
+    <div class="bars" id="p2-bars"></div>
+    <div class="eq" id="p2-math"></div>
+    <div class="say" id="p2-say"></div>
+  </div>
+
+  <h3 class="sub">8.3 Run the real code on the tiny table</h3>
+  <p>This box holds the file's reference code followed by a few lines that run it on the tiny table. Press Run. Python runs inside your browser, so the first run takes a few seconds to load.</p>
+  <div class="code" data-src="py-ref,py-demo" data-rows="20"></div>
+
+  <h2 id="yours">9. Your turn</h2>
+  <p>Write <code>length_penalty_factor</code> and <code>beam_search</code>. The fake model <code>MockLM</code> and the reference <code>greedy_decode</code> are already written, because the tests use them to check your answer. "Run tests" runs the file's own 7 tests on your code.</p>
+  <div id="yt" data-activity></div>
+  <details class="show-code"><summary>Show the 7 tests from the file</summary><pre class="solsrc" id="tests-view"></pre></details>
+
+  <h2 id="bugs">10. Spot the bug <span class="score" id="bug-score"></span></h2>
+  <p>Each version below makes one of the mistakes listed in the file's interview notes. Find the wrong line, then run the tests to see which test catches it.</p>
+  <div class="box" data-activity id="bug"></div>
+
+  <h2 id="cx">11. Complexity analysis</h2>
+  <p>Use B for the beam width, V for the vocabulary size and L for <code>max_len</code>.</p>
+  <p><b>Time.</b> Each step builds a B × V table of candidates, finds the best B with <code>np.argpartition</code> in time proportional to B × V, and sorts only those B. Over L steps that is <b>O(L × B × V)</b>. The search also calls <code>step_fn</code> once per live beam per step, so at most L × B times. With a real model those calls cost far more than the arithmetic.</p>
+  <p>A worked example with example values: B = 4 and V = 32,000 give 4 × 32,000 = 128,000 candidates per step. Sorting all of them would take about 128,000 × log<sub>2</sub>(128,000) ≈ 128,000 × 17 ≈ 2.2 million comparisons. The partition looks at each of the 128,000 values only a few times on average, and sorting the 4 survivors takes about 4 × log<sub>2</sub>(4) = 8 comparisons. Over L = 100 steps, beam search scores 100 × 128,000 = 12,800,000 candidates and calls the model at most 100 × 4 = 400 times. Checking every possible answer of length 5 alone would mean 32,000<sup>5</sup> ≈ 3.4 × 10<sup>22</sup> answers.</p>
+  <p><b>Space.</b> The candidate table holds B × V numbers. For the example that is 128,000 × 8 bytes = 1,024,000 bytes, about 1 MB. The live beams hold at most B token lists of up to L tokens. The completed list gains at most B beams per step, so it holds at most B × L beams. Copying a beam's token list when it grows costs up to L tokens each time, which adds O(B × L²) in the worst case.</p>
+  <table class="plain"><tr><th>Decoder</th><th>Candidates scored per step</th><th>Model calls per step</th><th>Finds the true best answer?</th></tr>
+    <tr><td>Greedy (B = 1)</td><td class="num">V</td><td class="num">1</td><td>No promise</td></tr>
+    <tr><td>Beam search</td><td class="num">B × V</td><td class="num">up to B</td><td>No promise</td></tr>
+    <tr><td>Exhaustive (B ≥ V<sup>L</sup>)</td><td class="num">up to V<sup>L</sup></td><td class="num">up to V<sup>L−1</sup></td><td>Yes</td></tr></table>
+  <p>Test 2 in the file shows the middle row in action on a random table with V = 4 and L = 5. Greedy scores −4.5569, a beam of width 2 scores −4.5015, and the best of all 1,024 answers scores −3.9892. The wider search did better and still missed the best answer.</p>
+
+  <h2 id="follow">12. Follow-up questions</h2>
+  <p>The file lists these follow-ups. Click a card to see a plain explanation.</p>
+  <div class="cards four" data-activity>
+    <div class="flip"><div class="front"><div class="t">🗺️ The GNMT coverage penalty</div>What else did GNMT add to the score?</div><div class="back">The GNMT paper adds a second term for translation. It rewards translations that pay attention to every word of the source sentence, so a translation that skips part of the input scores lower. It has its own strength setting, called beta.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🌈 Diverse beam search</div>Why are the B answers often almost the same?</div><div class="back">Plain beam search tends to return answers that differ by a word or two. Diverse beam search (Vijayakumar et al., 2016) adds a diversity term to the objective so the returned answers differ more.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">⚡ One forward pass for all beams</div>How do you make it fast with a real model?</div><div class="back">Run all B prefixes through the model together as one batch. A <b>KV cache</b> stores the model's work on a prefix so it is not repeated. Beams that share a start can share that cache and copy it only when they start to differ, which is called <b>copy-on-write</b>.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">✋ A minimum length</div>How do you forbid answers shorter than min_len?</div><div class="back">Until the beam has min_len tokens, set the end token's log-probability to minus infinity. That candidate then can never be among the best, so no beam can end early.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🎲 Search or sampling?</div>Why do chatbots sample instead?</div><div class="back">Search suits tasks with one right kind of answer, such as translation and speech-to-text. For open-ended writing, the most likely text tends to repeat itself (Holtzman et al., 2020), so those systems pick tokens at random from the probabilities instead.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🖥️ Why chat servers rarely offer it</div>What does beam search cost a server?</div><div class="back">Each beam needs its own KV cache, so a width of B can use up to B times the memory. It also fits poorly with <b>continuous batching</b>, where a server mixes many users' requests in one batch and adds new ones as others finish.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🔁 Keeping B beams alive</div>The live set here shrinks as beams finish. Is that the only choice?</div><div class="back">Hugging Face transformers keeps the top 2 × B candidates per step, so B beams stay alive even when some finish. It spends more compute to miss fewer good answers.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🧮 Which length formula?</div>What should you say when you quote a length_penalty value?</div><div class="back">Say which formula it feeds. This file uses GNMT's ((5 + len) ÷ 6) ** alpha. The file notes that transformers divides by len ** alpha instead, so the same alpha means something different there.</div><span class="hint">click</span></div>
+  </div>
+
+  <h2 id="quiz">13. Check yourself <span class="score" id="quiz-score"></span></h2>
+  <div id="mcq" data-activity></div>
+
+  <h2>Summary</h2>
+  <ul>
+    <li>Beam search keeps the B best partial answers at each step, scoring all B × V one-token extensions.</li>
+    <li>Scores are sums of log-probabilities, because a product of hundreds of probabilities becomes 0.0.</li>
+    <li><code>np.argpartition</code> finds the best B in time proportional to B × V, and <code>divmod</code> turns a flat index back into (beam, token).</li>
+    <li>A beam that writes the end token is parked in the completed list and never extended.</li>
+    <li>The GNMT length penalty divides by ((5 + length) ÷ 6) ** alpha. It can flip the ranking toward longer answers.</li>
+  </ul>
+</div>
+</div>
+
+<script id="py-ref" type="text/plain">
+import itertools
+import math
+from typing import Callable
+
+import numpy as np
+
+
+# --------------------------------------------------------------------------- mock LM
+
+class MockLM:
+    """Stand-in for a forward pass: a seeded (V, V) table of bigram log-probs,
+    so every test below is reproducible without a model or a network call."""
+
+    def __init__(self, vocab_size: int, seed: int = 0, sharpness: float = 1.0):
+        rng = np.random.default_rng(seed)
+        logits = rng.normal(size=(vocab_size, vocab_size)) * sharpness
+        logits -= logits.max(axis=-1, keepdims=True)          # stable log_softmax
+        self.table = logits - np.log(np.exp(logits).sum(axis=-1, keepdims=True))
+        self.calls = 0
+
+    def __call__(self, prefix: list[int]) -> np.ndarray:
+        self.calls += 1
+        return self.table[prefix[-1]]
+
+    def logp(self, start_token: int, tokens: list[int]) -> float:
+        """Cumulative log-prob of `tokens`, used as an independent reference."""
+        total, last = 0.0, start_token
+        for token in tokens:
+            total += float(self.table[last][token])
+            last = token
+        return total
+
+
+# --------------------------------------------------------------------------- search
+
+def length_penalty_factor(length: int, alpha: float) -> float:
+    """GNMT normalizer ((5 + len) / 6) ** alpha; exactly 1.0 when alpha == 0."""
+    return ((5.0 + length) / 6.0) ** alpha
+
+
+def greedy_decode(step_fn: Callable[[list[int]], np.ndarray], start_token: int,
+                  max_len: int, eos_id: int) -> tuple[list[int], float]:
+    """Reference decoder: always take the argmax. Beam search at B=1 must match."""
+    prefix, tokens, total = [start_token], [], 0.0
+    for _ in range(max_len):
+        logprobs = np.asarray(step_fn(prefix), dtype=np.float64)
+        token = int(np.argmax(logprobs))
+        total += float(logprobs[token])
+        tokens.append(token)
+        prefix.append(token)
+        if token == eos_id:
+            break
+    return tokens, total
+
+
+def beam_search(step_fn: Callable[[list[int]], np.ndarray], start_token: int,
+                beam_width: int, max_len: int, eos_id: int,
+                length_penalty: float = 0.0) -> list[tuple[list[int], float]]:
+    if beam_width < 1:
+        raise ValueError("beam_width must be >= 1")
+    if max_len < 1:
+        raise ValueError("max_len must be >= 1")
+
+    live: list[tuple[list[int], float]] = [([], 0.0)]
+    completed: list[tuple[list[int], float]] = []
+
+    for step in range(max_len):
+        if not live:
+            break
+        rows = np.stack([np.asarray(step_fn([start_token] + toks), dtype=np.float64)
+                         for toks, _ in live])
+        running = np.array([logp for _, logp in live], dtype=np.float64)[:, None]
+        candidates = rows + running          # addition, never multiplication
+        flat = candidates.ravel()
+        vocab = candidates.shape[1]
+
+        # Partition the B*V candidates, then order only the k survivors.
+        k = min(beam_width, flat.size)
+        top = np.argpartition(-flat, k - 1)[:k]
+        top = top[np.argsort(-flat[top], kind="stable")]
+
+        survivors: list[tuple[list[int], float]] = []
+        for idx in top:
+            beam_index, token = divmod(int(idx), vocab)
+            tokens = live[beam_index][0] + [token]
+            logp = float(flat[idx])
+            if token == eos_id or step == max_len - 1:
+                completed.append((tokens, logp))   # parked, never expanded again
+            else:
+                survivors.append((tokens, logp))
+        live = survivors
+
+    scored = [(toks, logp / length_penalty_factor(len(toks), length_penalty))
+              for toks, logp in completed]
+    scored.sort(key=lambda pair: -pair[1])
+    return scored[:beam_width]
+
+</script>
+<script id="py-demo" type="text/plain">
+
+# ---- The tiny example from this page: 0 = END, 1 = A, 2 = B, 3 = C ----
+names = {0: "END", 1: "A", 2: "B", 3: "C"}
+probs = np.array([
+    [0.997, 0.001, 0.001, 0.001],   # after END (a correct search never reads it)
+    [0.62, 0.21, 0.13, 0.04],       # after A
+    [0.06, 0.23, 0.59, 0.12],       # after B
+    [0.04, 0.51, 0.31, 0.14],       # after C, the start token
+])
+table = np.log(probs)
+step_fn = lambda prefix: table[prefix[-1]]
+
+tokens, total = greedy_decode(step_fn, 3, max_len=4, eos_id=0)
+print("greedy:", " ".join(names[t] for t in tokens), round(total, 4))
+for width in (1, 2, 3):
+    print(f"beam width {width}:")
+    for tokens, score in beam_search(step_fn, 3, width, max_len=4, eos_id=0):
+        print("   ", " ".join(names[t] for t in tokens), round(score, 4))
+</script>
+<script id="py-tests" type="text/plain">
+    NO_EOS = -1  # an id outside the vocabulary, so nothing terminates early
+
+    # 1. beam_width=1 reproduces greedy decode exactly, token for token.
+    lm = MockLM(vocab_size=6, seed=3)
+    greedy_tokens, greedy_logp = greedy_decode(lm, 5, max_len=12, eos_id=0)
+    greedy_calls, lm.calls = lm.calls, 0
+    beams = beam_search(lm, 5, beam_width=1, max_len=12, eos_id=0)
+    assert len(beams) == 1 and beams[0][0] == greedy_tokens
+    assert abs(beams[0][1] - greedy_logp) < 1e-12
+    assert lm.calls == greedy_calls          # one forward pass per step, none wasted
+
+    # 2. Exhaustive check: V=4, max_len=5, brute-force all 4**5 sequences.
+    V, L, START = 4, 5, 0
+    lm = MockLM(vocab_size=V, seed=10)
+    brute = [(list(s), lm.logp(START, list(s)))
+             for s in itertools.product(range(V), repeat=L)]
+    brute.sort(key=lambda pair: -pair[1])
+    exhaustive = beam_search(lm, START, beam_width=V ** L, max_len=L, eos_id=NO_EOS)
+    assert len(brute) == len(exhaustive) == V ** L       # every sequence retained
+    assert brute[0][1] > brute[1][1]                     # the argmax is unique
+    assert exhaustive[0][0] == brute[0][0]               # and beam search finds it
+    # Permuted transition multisets tie under a bigram table: rank scores, set sequences.
+    for (_, got), (_, want) in zip(exhaustive, brute):
+        assert abs(got - want) < 1e-12
+    assert {tuple(t) for t, _ in exhaustive} == {tuple(t) for t, _ in brute}
+
+    # A narrow beam is a heuristic: it beats greedy here and still misses the argmax.
+    narrow = beam_search(lm, START, beam_width=2, max_len=L, eos_id=NO_EOS)
+    _, greedy_score = greedy_decode(lm, START, max_len=L, eos_id=NO_EOS)
+    assert greedy_score < narrow[0][1] < brute[0][1]
+
+    # 3. Length penalty flips the winner: EOS now (p=0.6) versus a long, nearly
+    #    free run of token 1 that ends with EOS at length 8.
+    first = np.log(np.array([0.6, 0.4]))
+    keep = np.log(np.array([0.01, 0.99]))
+    stop = np.log(np.array([0.99, 0.01]))
+
+    def length_bias_step(prefix: list[int]) -> np.ndarray:
+        generated = len(prefix) - 1
+        if generated == 0:
+            return first
+        return keep if generated < 7 else stop
+
+    short = beam_search(length_bias_step, 1, 2, 8, eos_id=0, length_penalty=0.0)
+    long = beam_search(length_bias_step, 1, 2, 8, eos_id=0, length_penalty=1.0)
+    assert short[0][0] == [0]                            # raw log-prob stops early
+    assert long[0][0] == [1, 1, 1, 1, 1, 1, 1, 0]        # normalized score does not
+    assert long[1][0] == [0]                             # the order actually swapped
+    # The flip comes from the divisor, not from a better raw log-prob.
+    long_raw = float(first[1] + 6 * keep[1] + stop[0])   # ln .4 + 6 ln .99 + ln .99
+    short_raw = float(first[0])                          # ln .6
+    assert long_raw < short_raw < 0.0
+    assert abs(short[0][1] - short_raw) < 1e-12          # alpha=0 divides by 1.0
+    assert abs(long[0][1] - long_raw / (13.0 / 6.0)) < 1e-12   # (5 + 8) / 6
+    assert abs(long[1][1] - short_raw) < 1e-12
+    assert abs(length_penalty_factor(4, 0.5) - math.sqrt(1.5)) < 1e-12
+    assert length_penalty_factor(8, 0.0) == 1.0 == length_penalty_factor(1, 1.0)
+
+    # 4. EOS parks one beam without truncating the others. Row 0 makes staying
+    #    in EOS almost free, so re-expanding a finished beam is impossible to miss.
+    eos_table = np.log(np.array([
+        [0.997, 0.001, 0.001, 0.001],   # after EOS (a correct search never reads this)
+        [0.62, 0.21, 0.13, 0.04],
+        [0.06, 0.23, 0.59, 0.12],
+        [0.04, 0.51, 0.31, 0.14],       # start row
+    ]))
+    results = beam_search(lambda p: eos_table[p[-1]], 3, 3, max_len=4, eos_id=0)
+    assert len(results) == 3 and results[0][0] == [1, 0]   # best beam stops at len 2
+    assert abs(results[0][1] - float(eos_table[3][1] + eos_table[1][0])) < 1e-12
+    for tokens, _ in results:
+        assert 0 not in tokens[:-1]                      # no EOS mid-sequence
+        assert tokens[-1] == 0 or len(tokens) == 4       # ended, or ran to max_len
+    assert any(len(tokens) == 4 for tokens, _ in results)  # others were not cut short
+
+    # 5. Beams come back sorted by normalized score, and it is the normalized
+    #    ordering: sorting on raw log-prob would put [0] first here.
+    ranked = beam_search(length_bias_step, 1, 5, 8, eos_id=0, length_penalty=0.9)
+    assert [s for _, s in ranked] == sorted((s for _, s in ranked), reverse=True)
+    raw = [s * length_penalty_factor(len(t), 0.9) for t, s in ranked]
+    assert raw != sorted(raw, reverse=True)
+
+    lm = MockLM(vocab_size=6, seed=11)
+    ranked = beam_search(lm, 2, 4, max_len=9, eos_id=1, length_penalty=0.6)
+    assert len(ranked) == 4
+    assert [s for _, s in ranked] == sorted((s for _, s in ranked), reverse=True)
+    for tokens, score in ranked:
+        want = lm.logp(2, tokens) / length_penalty_factor(len(tokens), 0.6)
+        assert abs(score - want) < 1e-12
+
+    # 6. Log space is not optional: 800 steps of ~1e-1 tokens is 0.0 as a product.
+    lm = MockLM(vocab_size=8, seed=5, sharpness=0.3)
+    deep = beam_search(lm, 0, beam_width=2, max_len=800, eos_id=NO_EOS)
+    total = deep[0][1]
+    assert math.isfinite(total) and total < -745.0   # below float64 exp underflow
+    assert float(np.exp(total)) == 0.0               # multiplying probs gives 0.0
+    assert abs(total - lm.logp(0, deep[0][0])) < 1e-9
+
+    # 7. Argument validation.
+    for bad in ({"beam_width": 0}, {"max_len": 0}):
+        try:
+            beam_search(lm, 0, eos_id=NO_EOS, **{"beam_width": 2, "max_len": 4, **bad})
+            assert False, f"should have rejected {bad}"
+        except ValueError:
+            pass
+
+</script>
+<script id="py-starter" type="text/plain">
+import itertools
+import math
+from typing import Callable
+
+import numpy as np
+
+
+# --------------------------------------------------------------------------- mock LM
+
+class MockLM:
+    """Stand-in for a forward pass: a seeded (V, V) table of bigram log-probs,
+    so every test below is reproducible without a model or a network call."""
+
+    def __init__(self, vocab_size: int, seed: int = 0, sharpness: float = 1.0):
+        rng = np.random.default_rng(seed)
+        logits = rng.normal(size=(vocab_size, vocab_size)) * sharpness
+        logits -= logits.max(axis=-1, keepdims=True)          # stable log_softmax
+        self.table = logits - np.log(np.exp(logits).sum(axis=-1, keepdims=True))
+        self.calls = 0
+
+    def __call__(self, prefix: list[int]) -> np.ndarray:
+        self.calls += 1
+        return self.table[prefix[-1]]
+
+    def logp(self, start_token: int, tokens: list[int]) -> float:
+        """Cumulative log-prob of `tokens`, used as an independent reference."""
+        total, last = 0.0, start_token
+        for token in tokens:
+            total += float(self.table[last][token])
+            last = token
+        return total
+
+
+# --------------------------------------------------------------------------- search
+
+def length_penalty_factor(length: int, alpha: float) -> float:
+    """GNMT normalizer ((5 + len) / 6) ** alpha; exactly 1.0 when alpha == 0."""
+    # your code here
+    pass
+
+
+def greedy_decode(step_fn: Callable[[list[int]], np.ndarray], start_token: int,
+                  max_len: int, eos_id: int) -> tuple[list[int], float]:
+    """Reference decoder: always take the argmax. Beam search at B=1 must match."""
+    prefix, tokens, total = [start_token], [], 0.0
+    for _ in range(max_len):
+        logprobs = np.asarray(step_fn(prefix), dtype=np.float64)
+        token = int(np.argmax(logprobs))
+        total += float(logprobs[token])
+        tokens.append(token)
+        prefix.append(token)
+        if token == eos_id:
+            break
+    return tokens, total
+
+
+def beam_search(step_fn: Callable[[list[int]], np.ndarray], start_token: int,
+                beam_width: int, max_len: int, eos_id: int,
+                length_penalty: float = 0.0) -> list[tuple[list[int], float]]:
+    """Return at most beam_width (tokens, score) pairs, best score first.
+
+    - a beam is the token list generated after start_token; the prefix handed
+      to step_fn is [start_token] + tokens
+    - carry a CUMULATIVE LOG-PROBABILITY per beam: add log-probs, never
+      multiply probabilities
+    - each step scores all B * V continuations at once and keeps the best B
+      via np.argpartition
+    - a beam whose new token is eos_id is parked in a `completed` list and
+      never expanded again; beams still alive at max_len are completed as
+      they stand
+    - score = logp / ((5 + len) / 6) ** length_penalty, len = generated tokens
+    - raise ValueError if beam_width < 1 or max_len < 1
+    """
+    # your code here
+    pass
+
+</script>
+<script>
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const MINUS='\u2212';
+function f4(x){if(!isFinite(x))return x<0?MINUS+'inf':'inf';const s=Math.abs(x).toFixed(4);return (x<0&&+s!==0?MINUS:'')+s}
+function fN(x,n){const s=Math.abs(x).toFixed(n);return (x<0&&+s!==0?MINUS:'')+s}
+function par(x){return x<0?'('+f4(x)+')':f4(x)}
+/* Each slide: {items:[{k,x,y,svg,from,bar}], line:[n], panel, caption}.
+   An item that existed on the slide shown before moves from its old place to its new one.
+   A new item with "from" flies in from there. Bars grow or shrink to their new width. */
+function renderScene(items,prevItems){const pm=new Map((prevItems||[]).map(i=>[i.k,i]));let g='';
+  for(const it of items){const p=pm.get(it.k);let a='',cls='';
+    const fx=p?p.x:(it.from?it.from[0]:null),fy=p?p.y:(it.from?it.from[1]:null);
+    if(fx!==null&&(fx!==it.x||fy!==it.y))a=`<animateTransform attributeName="transform" type="translate" from="${fx} ${fy}" to="${it.x} ${it.y}" dur="0.75s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines="0.4 0 0.2 1"/>`;
+    else if(!p)cls='pop';
+    let body='';
+    if(it.bar){const b=it.bar,pb=p&&p.bar;const w0=pb?pb.w:0;
+      body+=`<rect x="${b.x||0}" y="${b.y||0}" height="${b.h}" width="${b.w}" fill="${b.fill}" rx="2">${w0!==b.w?`<animate attributeName="width" from="${w0}" to="${b.w}" dur="0.75s" fill="freeze"/>`:''}</rect>`}
+    if(it.vbar){const b=it.vbar,pb=p&&p.vbar;const h0=pb?pb.h:0;
+      body+=`<rect x="0" y="${b.base-b.h}" height="${b.h}" width="${b.w}" fill="${b.fill}" rx="2">${h0!==b.h?`<animate attributeName="height" from="${h0}" to="${b.h}" dur="0.75s" fill="freeze"/><animate attributeName="y" from="${b.base-h0}" to="${b.base-b.h}" dur="0.75s" fill="freeze"/>`:''}</rect>`}
+    body+=it.svg||'';
+    g+=`<g transform="translate(${it.x},${it.y})" class="${cls}">${a}${body}</g>`}
+  return g}
+function makeWidget(id,title,W,H,slides,code){
+  const root=document.getElementById(id); root.className='wrap';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next, press Play, or use the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work">${code?'<pre class="src"></pre>':''}<div class="calc"></div></div></div><div class="caption"></div>
+   <footer><span><button class="restart">&#8635; Start again</button> <button class="play">&#9654; Play</button> <select class="speed" aria-label="Play speed"><option value="0.5">0.5&times; speed</option><option value="1" selected>1&times; speed</option><option value="2">2&times; speed</option><option value="4">4&times; speed</option></select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=-1,timer=null;
+  const src=q('.src'); if(code)src.innerHTML=code.map((l,i)=>`<div class="cl" data-n="${i+1}"><span class="lnum">${i+1}</span>${esc(l)||' '}</div>`).join('');
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  function show(i){const old=cur;cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    const prevItems=old>=0?slides[old].items:null;
+    q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${renderScene(s.items,prevItems).replace(/url\(#AHH\)/g,'url(#ahh-'+id+')').replace(/url\(#AH\)/g,'url(#ah-'+id+')')}</svg>`;
+    q('.calc').innerHTML=s.panel||'';
+    if(src){const L=new Set(s.line||[]);let first=null;src.querySelectorAll('.cl').forEach(d=>{const on=L.has(+d.dataset.n);d.classList.toggle('hl',on);if(on&&!first)first=d});
+      if(first)src.scrollTop=Math.max(0,first.offsetTop-src.clientHeight/2+20)}
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  function stop(){clearTimeout(timer);timer=null;q('.play').classList.remove('on');q('.play').innerHTML='&#9654; Play'}
+  function tick(){if(cur>=slides.length-1){stop();return}show(cur+1);if(cur>=slides.length-1){stop();return}timer=setTimeout(tick,2600/(+q('.speed').value))}
+  q('.play').onclick=()=>{if(timer){stop();return}if(cur>=slides.length-1)show(0);q('.play').classList.add('on');q('.play').innerHTML='&#10074;&#10074; Pause';timer=setTimeout(tick,2600/(+q('.speed').value))};
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1),get cur(){return cur},get n(){return slides.length},playing:()=>!!timer};
+  root._api=api;
+  q('.next').onclick=()=>{ACTIVE.w=api;stop();show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;stop();show(cur-1)};q('.restart').onclick=()=>{stop();show(0)};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0);
+  return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+function builder(){const S={};const out=[];return {S,out,snap(caption,line,panel,hot){out.push({S:JSON.parse(JSON.stringify(S)),caption,line:line||[],panel,hot:new Set(hot||[])})}}}
+/* svg helpers that draw at (0,0); the item supplies the position */
+function cellSvg(w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  let t=`<rect x="0" y="0" width="${w}" height="${h}" rx="${o.rx==null?5:o.rx}" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.1}"/>`;
+  const lh=o.lh||13,y0=h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${o.left?8:w/2}" y="${y0+i*lh}" text-anchor="${o.left?'start':'middle'}" font-size="${i===0?(o.fs||12):(o.fs2||10)}" font-weight="${i===0&&!o.thin?600:400}" fill="${i===0?(o.color||'#222'):'#666'}" xml:space="preserve" ${o.mono?'font-family="Menlo,monospace"':''}>${esc(l)}</text>`});
+  return t}
+function textSvg(s,o={}){return `<text x="0" y="0" font-size="${o.fs||12}" font-weight="${o.bold?700:400}" fill="${o.color||'#444'}" text-anchor="${o.anchor||'start'}" ${o.mono?'font-family="Menlo,monospace"':''}>${esc(s)}</text>`}
+</script>
+<script>
+/* ================= Python in the browser ================= */
+let PY=null,PYLOADING=null;
+async function loadPy(out,pkgs){if(!PYLOADING)PYLOADING=(async()=>{
+    await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+    const p=await loadPyodide();return p})();
+  if(out)out.textContent='Loading Python in your browser (the first time takes a few seconds)…';
+  PY=await PYLOADING;if(pkgs&&pkgs.length){if(out)out.textContent='Loading numpy…';await PY.loadPackage(pkgs)}return PY}
+function srcOf(ids){return ids.split(',').map(i=>document.getElementById(i.trim()).textContent.replace(/^\n/,'')).join('\n')}
+/* plain code runner: <div class="code" data-src="id,id" data-rows="n"> */
+function setupRunners(pkgs){document.querySelectorAll('.code[data-src]').forEach(el=>{
+  const src=srcOf(el.dataset.src);
+  el.innerHTML=`<div class="bar"><span>main.py · Python 3</span><span><button class="reset">Reset</button> <button class="run primary">Run</button></span></div><textarea spellcheck="false" rows="${el.dataset.rows}"></textarea><pre class="out">Press Run to see the output.</pre>`;
+  const ta=el.querySelector('textarea'),out=el.querySelector('.out'),run=el.querySelector('.run');ta.value=src;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  el.querySelector('.reset').onclick=()=>{ta.value=src;out.textContent='Press Run to see the output.'};
+  run.onclick=async()=>{run.disabled=true;try{const p=await loadPy(out,pkgs);let buf='';p.setStdout({batched:t=>{buf+=t+'\n'}});p.setStderr({batched:t=>{buf+=t+'\n'}});out.textContent='Running…';
+    try{await p.runPythonAsync(ta.value)}catch(err){buf+=String(err.message||err)}out.textContent=buf||'(no output)'}catch(err){out.textContent=String(err.message||err)}run.disabled=false};
+})}
+/* test runner: runs the challenge's own tests, one numbered block at a time, in one shared namespace */
+const HARNESS=`
+import json, re, textwrap, traceback, warnings
+warnings.filterwarnings("ignore")
+def _lesson_run(user_code, tests_text, setup):
+    out = []
+    ns = {"__name__": "lesson"}
+    try:
+        exec(compile(setup, "setup", "exec"), ns)
+        exec(compile(user_code, "main.py", "exec"), ns)
+    except Exception as e:
+        return json.dumps({"crash": f"{type(e).__name__}: {e}"})
+    body = textwrap.dedent(tests_text)
+    parts = re.split(r"(?m)^(?=# \\d+\\. )", body)
+    try:
+        exec(compile(parts[0], "test", "exec"), ns)
+    except Exception as e:
+        return json.dumps({"crash": f"{type(e).__name__}: {e}"})
+    for src in parts[1:]:
+        try:
+            exec(compile(src, "test", "exec"), ns)
+            out.append([True, ""])
+        except BaseException as e:
+            line = ""
+            for fr in traceback.extract_tb(e.__traceback__):
+                if fr.filename == "test":
+                    line = src.splitlines()[fr.lineno - 1].strip()
+            msg = f"{type(e).__name__}: {e}" if str(e) else type(e).__name__
+            out.append([False, line, msg])
+    return json.dumps({"results": out})
+`;
+function plainWhy(msg){if(/NoneType/.test(msg))return 'Your function returned nothing (None), so the test could not use its result.';
+  if(/^AssertionError/.test(msg))return 'A check in this test did not hold, so the answer is wrong.';
+  if(/NotImplementedError/.test(msg))return 'This function is not written yet.';
+  if(/ValueError/.test(msg))return 'Your code raised ValueError where the test did not expect one.';
+  return 'Your code raised an error while this test ran.'}
+async function runTests(code,out,testNames,pkgs,setup){out.innerHTML='<div class="sum">Starting Python…</div>';
+  const p=await loadPy(null,pkgs);out.innerHTML='<div class="sum">Running the tests…</div>';
+  if(!p._harness){await p.runPythonAsync(HARNESS);p._harness=true}
+  const fn=p.globals.get('_lesson_run');let res;
+  try{res=JSON.parse(fn(code,document.getElementById('py-tests').textContent,setup||''))}catch(err){out.innerHTML=`<div class="sum">Python stopped: ${esc(err.message||err)}</div>`;return null}
+  if(res.crash){out.innerHTML=`<div class="t fail"><span class="mk">✗</span><span>Your code did not even load, so no test could run. Python said: <span class="why">${esc(res.crash)}</span></span></div>`;return {passed:0,total:testNames.length,list:[]}}
+  const n=res.results.filter(r=>r[0]).length;
+  let h=`<div class="sum">${n} of ${res.results.length} tests passed.${n===res.results.length?' Well done: this matches the reference solution on every test.':''}</div>`;
+  res.results.forEach((r,i)=>{h+=r[0]?`<div class="t pass"><span class="mk">✓</span><span><b>Test ${i+1} passed.</b> ${testNames[i]}</span></div>`
+    :`<div class="t fail"><span class="mk">✗</span><span><b>Test ${i+1} failed.</b> ${testNames[i]} ${plainWhy(r[2])}<span class="why">${r[1]?'Failed check: '+esc(r[1])+'\n':''}Python said: ${esc(r[2])}</span></span></div>`});
+  out.innerHTML=h;return {passed:n,total:res.results.length,list:res.results.map(r=>r[0])}}
+</script>
+
+<script>
+/* ================= shared interactive pieces ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+function markDone(el){const a=el.closest&&el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}}
+document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,.bl,select'))markDone(e.target)});
+document.addEventListener('input',e=>markDone(e.target));
+$$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+function tabs(root){const bs=$$('.tabbar button',root),ps=$$('.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})}
+$$('.tabs').forEach(tabs);
+/* quiz */
+function buildQuiz(rootSel,scoreSel,qs){let right=0,done=0;const root=$(rootSel);
+  qs.forEach(([q,opts,ans,why],qi)=>{const d=document.createElement('div');d.className='mcq';
+    d.innerHTML=`<div class="q">${qi+1}. ${q}</div>`+opts.map((o,i)=>`<button class="opt" data-i="${i}">${o}</button>`).join('')+`<div class="fb"></div>`;
+    $$('.opt',d).forEach(b=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');const i=+b.dataset.i;
+      $$('.opt',d)[ans].classList.add('right');if(i!==ans)b.classList.add('wrong');else right++;done++;
+      $('.fb',d).innerHTML=(i===ans?'<b>Correct.</b> ':'<b>Not quite.</b> ')+why;$(scoreSel).textContent=`${right} of ${done} right`});
+    root.appendChild(d)})}
+/* "Your turn" editor + hints + solution */
+function setupYourTurn(o){const root=$(o.root);
+  root.innerHTML=`<div class="code"><div class="bar"><span>main.py · your solution</span><span><button class="yt-reset">Reset to the starter</button> <button class="yt-run primary">Run tests</button></span></div><textarea spellcheck="false" rows="${o.rows||26}"></textarea><div class="tests"><div class="sum">Press "Run tests" to run the challenge's ${o.names.length} tests on your code.</div></div></div>
+   <p>${o.hints.map((h,i)=>`<button class="yt-hint" data-i="${i}">Show hint ${i+1}</button> `).join('')}<button class="yt-sol">Show solution</button></p>
+   ${o.hints.map((h,i)=>`<div class="hintbox" data-h="${i}"><b>Hint ${i+1}.</b> ${h}</div>`).join('')}
+   <div class="yt-solution" style="display:none"><p>This is the reference solution from the source file. Read the explanation table under it, then press the button to load it into the editor and run the tests yourself.</p><pre class="solsrc"></pre>
+   <table class="plain">${o.explain.map(([c,e])=>`<tr><td style="width:44%"><code>${esc(c)}</code></td><td>${e}</td></tr>`).join('')}</table>
+   <p><button class="yt-load primary">Put the solution in the editor</button></p></div>`;
+  const ta=$('textarea',root),out=$('.tests',root);ta.value=o.starter;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  $('.yt-reset',root).onclick=()=>{ta.value=o.starter};
+  $('.yt-run',root).onclick=async e=>{e.target.disabled=true;try{await runTests(ta.value,out,o.names,o.pkgs,o.setup)}catch(err){out.innerHTML='<div class="sum">'+esc(err.message||err)+'</div>'}e.target.disabled=false};
+  $$('.yt-hint',root).forEach(b=>b.onclick=()=>{const i=+b.dataset.i;if(i>0&&!$(`.hintbox[data-h="${i-1}"]`,root).classList.contains('on')){$(`.hintbox[data-h="${i-1}"]`,root).classList.add('on')}$(`.hintbox[data-h="${i}"]`,root).classList.add('on')});
+  $('.yt-sol',root).onclick=()=>{const s=$('.yt-solution',root);s.style.display='block';$('.solsrc',s).textContent=o.reference};
+  $('.yt-load',root).onclick=()=>{ta.value=o.reference;ta.scrollIntoView({block:'center'})};
+}
+/* spot-the-bug game */
+function setupBugGame(o){const root=$(o.root);let cur=0;const solved=new Set();
+  root.innerHTML=`<div class="tabbar">${o.bugs.map((b,i)=>`<button data-b="${i}" class="${i===0?'on':''}">${b.name}</button>`).join('')}</div><div class="bg-body"></div>`;
+  function draw(){const b=o.bugs[cur];const body=$('.bg-body',root);
+    body.innerHTML=`<p style="font-size:15px;margin:4px 0">${b.story} <b>Click the line you think is wrong.</b></p>
+      <div class="bugcode">${b.lines.map((l,i)=>`<div class="bl" data-n="${i+1}"><span class="lnum">${i+1}</span>${esc(l)||' '}</div>`).join('')}</div>
+      <div class="say" style="display:none"></div>
+      <p><button class="bg-run">Run the ${o.names.length} tests on this buggy version</button></p><div class="tests" style="border:1px solid #eee;border-radius:6px;display:none"></div>`;
+    $$('.bl',body).forEach(d=>d.onclick=()=>{const n=+d.dataset.n,say=$('.say',body);say.style.display='block';
+      if(b.wrong.includes(n)){$$('.bl',body).forEach(x=>x.classList.remove('wrong'));d.classList.add('right');say.className='say';say.innerHTML='<b>Yes, line '+n+' is the bug.</b> '+b.why+' '+b.catches;solved.add(cur);$(o.score).textContent=`${solved.size} of ${o.bugs.length} bugs found`}
+      else{d.classList.add('wrong');say.className='say bad';say.innerHTML='<b>Line '+n+' is fine.</b> '+(b.nudge||'Look again at the part this mistake is about.')}});
+    $('.bg-run',body).onclick=async e=>{e.target.disabled=true;const t=$('.tests',body);t.style.display='block';
+      let code=o.reference;for(const [a,c] of b.patch){if(!code.includes(a)){t.textContent='Patch failed';e.target.disabled=false;return}code=code.split(a).join(c)}
+      try{const r=await runTests(code,t,o.names,o.pkgs,o.setup);if(r){const failed=r.list.map((ok,i)=>ok?null:i+1).filter(Boolean);
+        t.insertAdjacentHTML('afterbegin',`<div class="say ${failed.length?'bad':''}" style="margin:0 0 8px">${failed.length?`The buggy version fails test${failed.length>1?'s':''} ${failed.join(', ')}. ${b.catches}`:'Every test passed, so these tests do not catch this bug.'}</div>`)}}catch(err){t.textContent=String(err.message||err)}
+      e.target.disabled=false}}
+  $$('.tabbar button',root).forEach(bt=>bt.onclick=()=>{$$('.tabbar button',root).forEach(x=>x.classList.remove('on'));bt.classList.add('on');cur=+bt.dataset.b;draw()});
+  draw()}
+</script>
+
+<script>
+/* ================= data shared by the page ================= */
+const NAMES=['END','A','B','C'];
+const SRC_PROB=[[0.997,0.001,0.001,0.001],[0.62,0.21,0.13,0.04],[0.06,0.23,0.59,0.12],[0.04,0.51,0.31,0.14]];
+const FOOL_PROB=[[0.997,0.001,0.001,0.001],[0.25,0.25,0.25,0.25],[0.9,0.04,0.03,0.03],[0.05,0.5,0.4,0.05]];
+const LOGP=SRC_PROB.map(r=>r.map(Math.log));
+const tk=(t,nm=NAMES)=>t.length?t.map(i=>nm[i]).join(' '):'(empty)';
+function lpf(len,a){return Math.pow((5+len)/6,a)}
+/* the same search as the reference solution, recording every step */
+function beamTrace(stepFn,start,B,L,eos,alpha){
+  let live=[{t:[],lp:0}];const completed=[];const steps=[];
+  for(let step=0;step<L;step++){if(!live.length)break;
+    const rows=live.map(b=>stepFn([start,...b.t]));const V=rows[0].length;
+    const cand=rows.map((r,bi)=>r.map(v=>v+live[bi].lp));const flat=cand.flat();const k=Math.min(B,flat.length);
+    const order=flat.map((v,i)=>i).sort((a,b)=>(flat[b]-flat[a])||(a-b)).slice(0,k);
+    const picks=[],surv=[];
+    for(const idx of order){const bi=Math.floor(idx/V),tok=idx%V,t=[...live[bi].t,tok],lp=flat[idx];const park=tok===eos||step===L-1;
+      picks.push({idx,bi,tok,t,lp,park,eos:tok===eos});(park?completed:surv).push({t,lp})}
+    steps.push({step,live,rows,cand,flat,k,order,picks,V});live=surv}
+  const scored=completed.map(c=>({...c,factor:lpf(c.t.length,alpha),score:c.lp/lpf(c.t.length,alpha)}));
+  const ranked=scored.slice().sort((a,b)=>b.score-a.score);
+  return {steps,completed:scored,ranked,result:ranked.slice(0,B)}}
+function greedyJS(stepFn,start,L,eos){const prefix=[start],tokens=[];let total=0;
+  for(let i=0;i<L;i++){const r=stepFn(prefix);let best=0;r.forEach((v,j)=>{if(v>r[best])best=j});total+=r[best];tokens.push(best);prefix.push(best);if(best===eos)break}
+  return {t:tokens,lp:total}}
+/* the tiny table under section 2 */
+(function(){let h='<tr><th>last token ↓ / next token →</th>'+NAMES.map(n=>`<th>${n}</th>`).join('')+'</tr>';
+  SRC_PROB.forEach((r,i)=>{h+=`<tr><th>after ${NAMES[i]}${i===3?' (start)':''}</th>`+r.map(p=>`<td>${p}<br><span style="color:#777;font-size:12px">ln = ${f4(Math.log(p))}</span></td>`).join('')+'</tr>'});
+  $('#tiny-table').innerHTML=h})();
+
+const BEAM_CODE=[
+'def beam_search(step_fn, start_token, beam_width, max_len,',
+'                eos_id, length_penalty=0.0):',
+'    live = [([], 0.0)]        # (tokens, total log-prob)',
+'    completed = []',
+'    for step in range(max_len):',
+'        if not live:',
+'            break',
+'        rows = np.stack([step_fn([start_token] + toks)',
+'                         for toks, _ in live])',
+'        running = np.array([lp for _, lp in live])[:, None]',
+'        candidates = rows + running   # add, never multiply',
+'        flat = candidates.ravel()',
+'        vocab = candidates.shape[1]',
+'        k = min(beam_width, flat.size)',
+'        top = np.argpartition(-flat, k - 1)[:k]',
+'        top = top[np.argsort(-flat[top], kind="stable")]',
+'        survivors = []',
+'        for idx in top:',
+'            beam_index, token = divmod(int(idx), vocab)',
+'            tokens = live[beam_index][0] + [token]',
+'            logp = float(flat[idx])',
+'            if token == eos_id or step == max_len - 1:',
+'                completed.append((tokens, logp))  # parked',
+'            else:',
+'                survivors.append((tokens, logp))',
+'        live = survivors',
+'    scored = [(t, lp / length_penalty_factor(len(t),',
+'                                             length_penalty))',
+'              for t, lp in completed]',
+'    scored.sort(key=lambda pair: -pair[1])',
+'    return scored[:beam_width]'];
+const GREEDY_CODE=[
+'def greedy_decode(step_fn, start_token, max_len, eos_id):',
+'    prefix, tokens, total = [start_token], [], 0.0',
+'    for _ in range(max_len):',
+'        logprobs = np.asarray(step_fn(prefix), dtype=np.float64)',
+'        token = int(np.argmax(logprobs))',
+'        total += float(logprobs[token])',
+'        tokens.append(token)',
+'        prefix.append(token)',
+'        if token == eos_id:',
+'            break',
+'    return tokens, total'];
+const NOTE='<p style="color:#777;font-size:12px;margin-top:6px">Numbers are shown to 4 decimal places. The code keeps every digit, so a rounded sum can differ in the last place.</p>';
+
+/* the probability table drawn inside walkthroughs 1 and 2 */
+const TX=c=>60+c*62, TY=r=>40+r*32;
+function tableItems(hotRows,hotCells){const it=[];
+  it.push({k:'tt',x:10,y:14,svg:textSvg("The model's table (row = last token, column = next token)",{fs:11.5,bold:true,color:'#333'})});
+  NAMES.forEach((n,c)=>it.push({k:'th'+c,x:TX(c)+29,y:33,svg:textSvg(n,{anchor:'middle',fs:11,bold:true,color:'#555'})}));
+  NAMES.forEach((n,r)=>{it.push({k:'tr'+r,x:10,y:TY(r)+18,svg:textSvg('after '+n,{fs:11,color:hotRows.includes(r)?'#c2185b':'#555',bold:hotRows.includes(r)})});
+    SRC_PROB[r].forEach((p,c)=>{const hot=hotCells.includes(r*4+c);const rowHot=hotRows.includes(r);
+      it.push({k:'tc'+r+c,x:TX(c),y:TY(r),svg:cellSvg(58,28,[f4(LOGP[r][c]),'p = '+p],hot,{fill:rowHot?'#fff0f6':'#f7f7fb',stroke:rowHot?'#e91e63':'#d5d3e6',fs:11,fs2:9.5,lh:11})})})});
+  return it}
+
+/* ================= Walkthrough 1: greedy ================= */
+(function(){
+  const fn=p=>LOGP[p[p.length-1]];
+  const b=builder();const S=b.S;S.prefix=[3];S.tokens=[];S.total=0;S.row=null;S.pick=null;S.tableHot=[];S.cellHot=[];S.from={};
+  const BX=c=>350+c*50,BASE=176;
+  function scene(st,hot){const it=tableItems(st.tableHot,st.cellHot);
+    it.push({k:'rt',x:340,y:14,svg:textSvg('The row being read, as probabilities',{fs:11.5,bold:true,color:'#333'})});
+    for(let c=0;c<4;c++){const p=st.row===null?0:SRC_PROB[st.row][c];const h=Math.round(p*125);const isPick=st.pick===c;
+      it.push({k:'vb'+c,x:BX(c),y:0,vbar:{h:Math.max(h,1),base:BASE,w:36,fill:isPick?'#ff4f93':'#9c8fe0'},svg:`<text x="18" y="${BASE+16}" text-anchor="middle" font-size="11" font-weight="600" fill="#444">${NAMES[c]}</text>`});
+      it.push({k:'vl'+c+'-'+st.row,x:BX(c)+18,y:BASE-h-5,svg:st.row===null?'':textSvg(String(p),{anchor:'middle',fs:10.5,color:isPick?'#c2185b':'#555',bold:isPick})})}
+    it.push({k:'pt',x:10,y:214,svg:textSvg('prefix: what step_fn is given',{fs:11.5,bold:true,color:'#333'})});
+    st.prefix.forEach((t,i)=>it.push({k:'P'+i,x:10+i*54,y:222,from:st.from['P'+i],svg:cellSvg(50,28,[NAMES[t]],hot.has('P'+i),{fill:i===0?'#eceff1':undefined})}));
+    it.push({k:'tkt',x:10,y:274,svg:textSvg('tokens: the answer so far',{fs:11.5,bold:true,color:'#333'})});
+    if(!st.tokens.length)it.push({k:'tk-empty',x:10,y:298,svg:textSvg('(empty)',{fs:11,color:'#999'})});
+    st.tokens.forEach((t,i)=>it.push({k:'T'+i,x:10+i*54,y:282,from:st.from['T'+i],svg:cellSvg(50,28,[NAMES[t]],hot.has('T'+i))}));
+    it.push({k:'tot-t',x:10,y:334,svg:textSvg('total: running log-probability',{fs:11.5,bold:true,color:'#333'})});
+    const w=Math.max(2,Math.abs(st.total)*170);
+    it.push({k:'tot',x:10,y:344,bar:{w,h:24,fill:hot.has('tot')?'#ff4f93':'#7e57c2'}});
+    it.push({k:'tot-v'+fN(st.total,4),x:10+w+8,y:361,svg:textSvg(f4(st.total)+'   (probability '+Math.exp(st.total).toFixed(4)+')',{fs:12,bold:true,color:hot.has('tot')?'#c2185b':'#333'})});
+    return it}
+  b.snap(`The decoder starts with the prefix [C], no tokens and a total of 0.0.`,[2],
+    `<h3>Starting values</h3><div class="ar">prefix = [3]      # token 3 is C
+tokens = []
+total  = 0.0</div><p>The call is <code>greedy_decode(step_fn, 3, max_len=4, eos_id=0)</code>. Token 0 (END) is the end token.</p>`);
+  const g=greedyJS(fn,3,4,0);let total=0;
+  g.t.forEach((tok,i)=>{const last=S.prefix[S.prefix.length-1];const row=LOGP[last];
+    S.row=last;S.pick=null;S.tableHot=[last];S.cellHot=[];
+    b.snap(`Step ${i+1}: <code>step_fn</code> looks at the last token of the prefix, ${NAMES[last]}, and returns the table row "after ${NAMES[last]}".`,[3,4],
+      `<h3>Reading one row</h3><div class="ar">step_fn([${S.prefix.join(', ')}])   # last token ${NAMES[last]}
+= [${row.map(f4).join(', ')}]</div><p>Those are ln(${SRC_PROB[last].join('), ln(')}).</p>`,['vb0','vb1','vb2','vb3']);
+    S.pick=tok;S.cellHot=[last*4+tok];
+    b.snap(`<code>np.argmax</code> finds the position of the largest number. It is column ${tok}, token ${NAMES[tok]}, with probability ${SRC_PROB[last][tok]}.`,[5],
+      `<h3>argmax</h3><div class="ar">${row.map((v,j)=>(j===tok?'<b>':'')+NAMES[j]+': '+f4(v)+(j===tok?'   ← largest</b>':'')).join('\n')}</div><p>A larger log-probability always means a larger probability, so the argmax is the same in both.</p>`,['vb'+tok]);
+    const before=total;total+=row[tok];S.total=total;
+    b.snap(`The token's log-probability is added to the running total, which is now ${f4(total)}.`,[6],
+      `<h3>Add, never multiply</h3><div class="ar">total = ${f4(before)} + ${par(row[tok])}
+      = <b>${f4(total)}</b></div><p>In probabilities this is ${i===0?'1 × '+SRC_PROB[last][tok]:'0.51 × '+SRC_PROB[last][tok]} = ${Math.exp(total).toFixed(4)}.</p>`,['tot']);
+    S.from['T'+i]=[BX(tok),BASE-40];S.from['P'+S.prefix.length]=[BX(tok),BASE-40];
+    S.tokens.push(tok);S.prefix.push(tok);
+    b.snap(`Token ${NAMES[tok]} is added to the answer and to the prefix, so the next call to <code>step_fn</code> will see it.`,[7,8],
+      `<h3>Grow both lists</h3><div class="ar">tokens = [${S.tokens.join(', ')}]      # ${tk(S.tokens)}
+prefix = [${S.prefix.join(', ')}]   # ${tk(S.prefix)}</div>`,['T'+i,'P'+(S.prefix.length-1)]);
+    if(tok===0) b.snap(`The new token is END, the end token, so the loop stops after ${i+1} of the 4 allowed steps.`,[9,10],
+      `<h3>Stop check</h3><div class="ar">token == eos_id   →   0 == 0   →   True   →   break</div>`,['T'+i]);
+    else b.snap(`${NAMES[tok]} is not the end token, so the loop goes on to the next step.`,[9],
+      `<h3>Stop check</h3><div class="ar">token == eos_id   →   ${tok} == 0   →   False</div><p>The loop allows up to 4 steps, and 1 is used so far.</p>`,[]);
+  });
+  S.row=null;S.pick=null;S.tableHot=[];S.cellHot=[];
+  b.snap(`Greedy returns "A END" with a total of ${f4(g.lp)}.`,[11],
+    `<h3>Result</h3><div class="ar">return ([1, 0], ${f4(g.lp)})</div><p>The file's test 1 checks that <code>beam_search</code> with a width of 1 returns this same answer and makes the same number of <code>step_fn</code> calls.</p>`,['T0','T1','tot']);
+  b.snap(`Check the total another way: 0.51 × 0.62 = 0.3162, and ln(0.3162) = ${f4(Math.log(0.51*0.62))}, the same number.`,[11],
+    `<h3>Two ways, one answer</h3><div class="ar">product of probabilities: 0.51 × 0.62 = ${(0.51*0.62).toFixed(4)}
+sum of log-probabilities: ${f4(LOGP[3][1])} + ${par(LOGP[1][0])} = ${f4(g.lp)}
+ln(${(0.51*0.62).toFixed(4)}) = ${f4(Math.log(0.51*0.62))}</div><p>On this table greedy also finds the best answer. Section 8.1 has a table where it does not.</p>${NOTE}`,['tot']);
+  makeWidget('w-greedy','Greedy decoding on the tiny table',560,400,b.out.map(s=>({items:scene(s.S,s.hot),caption:s.caption,panel:s.panel,line:s.line})),GREEDY_CODE);
+})();
+
+/* ================= Walkthrough 2: beam search, width 2 ================= */
+(function(){
+  const fn=p=>LOGP[p[p.length-1]];
+  const T=beamTrace(fn,3,2,4,0,0);
+  const LX=330,LY=i=>32+i*34,SY=i=>130+i*34,CX=c=>130+c*66,CY=r=>216+r*38,DY=i=>320+i*30;
+  const b=builder();const S=b.S;S.live=[{t:[],lp:0}];S.surv=[];S.cand=null;S.done=[];S.rowsHot=[];S.from={};S.result=[];
+  const key=t=>'B:'+t.join(',');
+  function scene(st,hot){const it=tableItems(st.rowsHot,[]);
+    it.push({k:'lt',x:LX,y:16,svg:textSvg('Live beams: tokens so far and total',{fs:11.5,bold:true,color:'#333'})});
+    st.live.forEach((bm,i)=>it.push({k:key(bm.t),x:LX,y:LY(i),from:st.from[key(bm.t)],svg:cellSvg(220,28,[tk(bm.t)+'      total '+f4(bm.lp)],hot.has(key(bm.t)),{left:true,fs:11.5})}));
+    it.push({k:'st',x:LX,y:116,svg:textSvg('Survivors (next step\u2019s live beams)',{fs:11.5,bold:true,color:'#333'})});
+    st.surv.forEach((bm,i)=>it.push({k:key(bm.t),x:LX,y:SY(i),from:st.from[key(bm.t)],svg:cellSvg(220,28,[tk(bm.t)+'      total '+f4(bm.lp)],hot.has(key(bm.t)),{left:true,fs:11.5,fill:'#e8f5e9',stroke:'#66bb6a'})}));
+    it.push({k:'ct',x:10,y:206,svg:textSvg('Candidates = total so far + next token\u2019s log-probability',{fs:11.5,bold:true,color:'#333'})});
+    if(st.cand){st.cand.labels.forEach((bm,r)=>{it.push({k:'R:'+bm.t.join(','),x:10,y:CY(r),from:[LX,LY(r)],svg:cellSvg(112,32,[tk(bm.t),'total '+f4(bm.lp)],false,{fs:11,fs2:9.5,fill:'#eef0ff'})});
+        st.cand.vals[r].forEach((v,c)=>{const idx=r*4+c;const ch=st.cand.chosen.includes(idx);const kk='K'+r+c;
+          it.push({k:kk,x:CX(c),y:CY(r),from:[TX(c),TY(st.cand.rowOf[r])],svg:cellSvg(62,32,[f4(v),st.cand.showIdx?'#'+idx+' '+NAMES[c]:NAMES[c]],hot.has(kk)||ch,{fs:11.5,fs2:9.5,fill:ch?undefined:(st.cand.mode==='row'?'#f7f7fb':'#fffde7'),stroke:st.cand.mode==='row'?'#d5d3e6':'#d4b106'})})})})}
+    it.push({k:'dt',x:10,y:308,svg:textSvg('Completed beams (parked, never extended again)',{fs:11.5,bold:true,color:'#333'})});
+    st.done.forEach((bm,i)=>{const res=st.result.includes(key(bm.t));
+      it.push({k:key(bm.t),x:10,y:DY(i),from:st.from[key(bm.t)],svg:cellSvg(400,26,[tk(bm.t)+'      log-prob '+f4(bm.lp)+(bm.factor?'   ÷ '+bm.factor.toFixed(1)+'  =  score '+f4(bm.lp/bm.factor):'')+(res?'      ← returned':'')],hot.has(key(bm.t))||res,{left:true,fs:11.5,fill:'#fff3e0',stroke:'#ffb74d'})})});
+    return it}
+  b.snap(`The search starts with one live beam that has no tokens and a total of 0.0. The completed list is empty.`,[3,4],
+    `<h3>The call</h3><div class="ar">beam_search(step_fn, start_token=3, beam_width=2,
+            max_len=4, eos_id=0)</div><div class="ar">live      = [([], 0.0)]
+completed = []</div><p>Token 3 is C, the start token. Token 0 is END.</p>`,[key([])]);
+  T.steps.forEach((st,si)=>{
+    const rowOf=st.live.map(bm=>bm.t.length?bm.t[bm.t.length-1]:3);
+    S.rowsHot=rowOf;S.cand={labels:st.live,vals:st.rows,mode:'row',chosen:[],showIdx:false,rowOf};
+    b.snap(`Step ${si}: each of the ${st.live.length} live beam${st.live.length>1?'s':''} asks <code>step_fn</code> for the row of its last token. The rows are stacked into a ${st.live.length} × 4 table.`,[8,9],
+      `<h3>rows = np.stack(...)</h3>`+st.live.map((bm,r)=>`<div class="ar">step_fn([${[3,...bm.t].join(', ')}])   # ${tk([3,...bm.t])}, last token ${NAMES[rowOf[r]]}
+= [${st.rows[r].map(f4).join(', ')}]</div>`).join(''),st.rows.flatMap((_,r)=>[0,1,2,3].map(c=>'K'+r+c)));
+    S.cand={...S.cand,vals:st.cand,mode:'sum'};
+    b.snap(`Each beam's total is added to every number in its row. Each cell is now the total of one candidate: that beam followed by that token.`,[10,11],
+      `<h3>candidates = rows + running</h3><div class="ar">running = [${st.live.map(bm=>f4(bm.lp)).join(', ')}]   (one per row)</div><div class="ar">${st.live.map((bm,r)=>st.rows[r].map((v,c)=>`${tk(bm.t)} + ${NAMES[c]}: ${f4(bm.lp)} + ${par(v)} = <b>${f4(st.cand[r][c])}</b>`).join('\n')).join('\n')}</div>${NOTE}`,st.rows.flatMap((_,r)=>[0,1,2,3].map(c=>'K'+r+c)));
+    S.cand={...S.cand,chosen:st.order,showIdx:true};
+    b.snap(`The table is flattened into ${st.flat.length} numbers with positions #0 to #${st.flat.length-1}. <code>argpartition</code> finds the best k = ${st.k}, and <code>argsort</code> puts those ${st.k} in order, best first.`,[12,13,14,15,16],
+      `<h3>Keep the best k</h3><div class="ar">flat = [${st.flat.map(f4).join(', ')}]
+vocab = ${st.V}
+k = min(2, ${st.flat.length}) = ${st.k}</div><div class="ar">best first: ${st.order.map(i=>'#'+i+' ('+f4(st.flat[i])+')').join(', ')}</div><p>The other ${st.flat.length-st.k} candidate${st.flat.length-st.k===1?' is':'s are'} dropped.</p>`,[]);
+    st.picks.forEach((pk,pi)=>{const kk=key(pk.t);S.from[kk]=[CX(pk.tok),CY(pk.bi)];
+      if(pk.park)S.done.push({t:pk.t,lp:pk.lp});else S.surv.push({t:pk.t,lp:pk.lp});
+      const why=pk.eos?`Token ${pk.tok} is END, the end token, so the beam is finished and goes to the completed list.`:(pk.park?`This is step ${si}, the last step (max_len − 1 = 3), so the beam is completed as it stands.`:`Token ${pk.tok} is not END and step ${si} is not the last step, so the beam survives.`);
+      b.snap(`Candidate #${pk.idx} becomes "${tk(pk.t)}". ${pk.eos?'It ends with END, so it is parked in the completed list.':(pk.park?'This is the last step, so it is completed as it stands.':'It survives into the next step.')}`,pk.park?[19,20,21,22,23]:[19,20,21,22,24,25],
+        `<h3>Candidate ${pi+1} of ${st.k}</h3><div class="ar">divmod(${pk.idx}, ${st.V}) = (${pk.bi}, ${pk.tok})
+beam_index = ${pk.bi}   → live beam "${tk(st.live[pk.bi].t)}"
+token      = ${pk.tok}   → ${NAMES[pk.tok]}
+tokens = [${st.live[pk.bi].t.join(', ')}] + [${pk.tok}] = [${pk.t.join(', ')}]
+logp   = flat[${pk.idx}] = <b>${f4(pk.lp)}</b></div><p>${why}</p>`,[kk])});
+    const prev=S.surv;S.live=S.surv;S.surv=[];S.cand=null;S.rowsHot=[];
+    prev.forEach(bm=>{delete S.from[key(bm.t)]});
+    b.snap(S.live.length?`The survivors become the live beams for step ${si+1}.`:`No beam survived this step, so the live list is now empty.`,[26],
+      `<h3>live = survivors</h3><div class="ar">live = [${S.live.map(bm=>`([${bm.t.join(', ')}], ${f4(bm.lp)})`).join(',\n        ')||''}]</div><p>${si===1?'The live set shrank from 2 beams to 1, because one of the two best candidates finished. This version lets the live set shrink.':S.live.length?'Completed so far: '+S.done.length+'.':'Completed so far: '+S.done.length+'.'}</p>`,S.live.map(bm=>key(bm.t)));
+  });
+  b.snap(`The loop has run all 4 steps of <code>range(max_len)</code>, so the search is over. If every beam had finished sooner, <code>if not live: break</code> would have stopped it early.`,[5,6,7],
+    `<h3>End of the loop</h3><p>${T.completed.length} beams were completed. The survivors and every dropped candidate are gone.</p>`,[]);
+  S.done=T.completed.map(c=>({t:c.t,lp:c.lp,factor:c.factor}));
+  b.snap(`Each completed beam is divided by its length factor. With length_penalty = 0.0 every factor is 1.0, so the scores equal the totals.`,[27,28,29],
+    `<h3>scored</h3><div class="ar">${T.completed.map(c=>`"${tk(c.t)}": ((5 + ${c.t.length}) / 6) ** 0.0 = 1.0
+   score = ${f4(c.lp)} / 1.0 = <b>${f4(c.score)}</b>`).join('\n')}</div>`,T.completed.map(c=>key(c.t)));
+  S.done=T.ranked.map(c=>({t:c.t,lp:c.lp,factor:c.factor}));S.result=T.result.map(c=>key(c.t));
+  b.snap(`The completed beams are sorted by score and the best 2 are returned: "A END" (${f4(T.result[0].score)}) and "B B B B" (${f4(T.result[1].score)}).`,[30,31],
+    `<h3>Result</h3><div class="ar">[([1, 0], ${f4(T.result[0].score)}),
+ ([2, 2, 2, 2], ${f4(T.result[1].score)})]</div><p>Check the winner with probabilities: 0.51 × 0.62 = 0.3162 and ln(0.3162) = ${f4(Math.log(0.3162))}. "B B B B" is 0.31 × 0.59 × 0.59 × 0.59 = ${(0.31*0.59**3).toFixed(4)}, and ln of that is ${f4(Math.log(0.31*0.59**3))}.</p>`,[]);
+  makeWidget('w-beam','Beam search, width 2, on the tiny table',560,420,b.out.map(s=>({items:scene(s.S,s.hot),caption:s.caption,panel:s.panel,line:s.line})),BEAM_CODE);
+})();
+
+/* ================= Walkthrough 3: length penalty (the file's test 3) ================= */
+const LEN_NAMES=['END','A'];
+function lenStepFactory(p0,q,n){const first=[Math.log(p0),Math.log(1-p0)],keep=[Math.log(1-q),Math.log(q)],stop=[Math.log(q),Math.log(1-q)];
+  return p=>{const g=p.length-1;if(g===0)return first;return g<n-1?keep:stop}}
+(function(){
+  const fn=lenStepFactory(0.6,0.99,8);
+  const T=beamTrace(fn,1,2,8,0,0);const T1=beamTrace(fn,1,2,8,0,1);
+  const RY=i=>190+i*28,SCALE=34;
+  const b=builder();const S=b.S;S.rule=-1;S.live=[];S.liveLp=0;S.cand=null;S.done=[];S.from={};S.alpha=null;S.result=[];S.liveOn=true;
+  const tkey=t=>t.join('');
+  const RULES=[`First step: END 0.6 (ln ${f4(Math.log(0.6))}), A 0.4 (ln ${f4(Math.log(0.4))})`,`Steps 1 to 6: END 0.01 (ln ${f4(Math.log(0.01))}), A 0.99 (ln ${f4(Math.log(0.99))})`,`Step 7, the last: END 0.99 (ln ${f4(Math.log(0.99))}), A 0.01 (ln ${f4(Math.log(0.01))})`];
+  function scene(st,hot){const it=[];
+    it.push({k:'rt',x:10,y:14,svg:textSvg('The fake model in test 3 (the text starts with A)',{fs:11.5,bold:true,color:'#333'})});
+    RULES.forEach((r,i)=>it.push({k:'rule'+i,x:10,y:22+i*26,svg:cellSvg(400,22,[r],st.rule===i,{left:true,fs:11,thin:true,fill:'#f7f7fb',stroke:'#d5d3e6'})}));
+    it.push({k:'lvt',x:10,y:116,svg:textSvg('Live beam',{fs:11.5,bold:true,color:'#333'})});
+    if(st.liveOn){st.live.forEach((t,i)=>it.push({k:'LA'+i,x:10+i*28,y:124,from:st.from['LA'+i],svg:cellSvg(26,24,[LEN_NAMES[t]],hot.has('LA'+i),{fs:11})}));
+      if(!st.live.length)it.push({k:'lv-empty',x:10,y:140,svg:textSvg('(empty)',{fs:11,color:'#999'})});
+      it.push({k:'lvtot',x:10+Math.max(st.live.length,2)*28+6,y:141,svg:textSvg('total '+f4(st.liveLp),{fs:11.5,bold:true})})}
+    else it.push({k:'lv-none',x:10,y:140,svg:textSvg('none left',{fs:11,color:'#999'})});
+    it.push({k:'cdt',x:340,y:116,svg:textSvg('Candidates this step',{fs:11.5,bold:true,color:'#333'})});
+    if(st.cand)st.cand.forEach((v,c)=>it.push({k:'cd'+c,x:340+c*104,y:124,svg:cellSvg(98,30,['+ '+LEN_NAMES[c]+':  '+f4(v)],hot.has('cd'+c),{fs:11.5,fill:'#fffde7',stroke:'#d4b106'})}));
+    it.push({k:'dnt',x:10,y:172,svg:textSvg(st.alpha===null?'Completed beams and their total log-probability':'Completed beams and their score with alpha = '+st.alpha,{fs:11.5,bold:true,color:'#333'})});
+    st.done.forEach((d,i)=>{const kk=tkey(d.t);const sc=st.alpha===null?d.lp:d.lp/lpf(d.t.length,st.alpha);const res=st.result.includes(kk);const h=hot.has('D'+kk)||res;
+      it.push({k:'D'+kk,x:10,y:RY(i)+4,from:st.from['D'+kk],svg:textSvg(tk(d.t,LEN_NAMES),{fs:11,color:h?'#c2185b':'#333',bold:h,mono:true})+`<text x="350" y="0" font-size="11" font-weight="${h?700:400}" fill="${h?'#c2185b':'#333'}">${st.alpha===null?f4(d.lp):f4(d.lp)+' ÷ '+lpf(d.t.length,st.alpha).toFixed(4)+' = '+f4(sc)}${res?'  ← returned':''}</text>`});
+      it.push({k:'DB'+kk,x:150,y:RY(i)-8,from:st.from['D'+kk],bar:{w:Math.max(2,Math.abs(sc)*SCALE),h:16,fill:h?'#ff4f93':'#ffb74d'}})});
+    return it}
+  b.snap(`The search starts with one empty live beam. In this test, START is A (token 1), END is token 0, the beam width is 2 and max_len is 8.`,[3,4],
+    `<h3>The call (the file's test 3)</h3><div class="ar">beam_search(length_bias_step, 1, 2, 8,
+            eos_id=0, length_penalty=0.0)   # then 1.0</div><p>The search itself does not use length_penalty. Only the last three lines do, so the search runs the same way for both values.</p>`,[]);
+  T.steps.forEach((st,si)=>{const bm=st.live[0];const rule=si===0?0:(si<7?1:2);
+    S.rule=rule;S.cand=st.cand[0];S.liveLp=bm.lp;
+    const arith=st.rows[0].map((v,c)=>`${tk(bm.t,LEN_NAMES)} + ${LEN_NAMES[c]}: ${f4(bm.lp)} + ${par(v)} = <b>${f4(st.cand[0][c])}</b>`).join('\n');
+    const pickText=()=>st.picks.map(pk=>`[${pk.t.join(', ')}]  ${f4(pk.lp)}  → ${pk.park?(pk.eos?'completed (ends with END)':'completed (last step)'):'stays live'}`).join('\n');
+    const applyPicks=()=>{st.picks.forEach(pk=>{if(pk.park){S.from['D'+tkey(pk.t)]=[340+pk.tok*104,124];S.done.push({t:pk.t,lp:pk.lp})}else{S.from['LA'+(pk.t.length-1)]=[340+pk.tok*104,124];S.live=pk.t.slice();S.liveLp=pk.lp}});
+      if(st.picks.every(p=>p.park)){S.liveOn=false}};
+    if(si<=1||si===7){
+      b.snap(`Step ${si}: ${si===0?'the first step uses the first row of the rules':(si===7?'this is the last step, where END is almost certain':'from now on, continuing with A is almost free')}. Both candidates get their totals.`,[8,9,10,11],
+        `<h3>candidates = rows + running</h3><div class="ar">${arith}</div>${NOTE}`,['cd0','cd1']);
+      applyPicks();
+      b.snap(si===7?`Both candidates are completed: "A … A END" because it ends with END, and "A … A A" because this is the last step.`:`k = min(2, 2) = 2, so both candidates are kept. ${st.picks.find(p=>p.park)?'The one ending in END is parked in the completed list.':''}`,[14,15,16,22,23,24,25],
+        `<h3>Keep both, then sort them out</h3><div class="ar">${pickText()}</div>`,st.picks.map(pk=>pk.park?'D'+tkey(pk.t):'LA'+(pk.t.length-1)));
+    }else{
+      applyPicks();
+      b.snap(`Step ${si}: the same thing happens again. The beam adds A for ${f4(Math.log(0.99))}, and the END branch costs ${f4(Math.log(0.01))}, so it is parked with a very low total.`,[11,22,23,25],
+        `<h3>Step ${si}</h3><div class="ar">${arith}</div><div class="ar">${pickText()}</div>${NOTE}`,st.picks.map(pk=>pk.park?'D'+tkey(pk.t):'LA'+(pk.t.length-1)));
+    }});
+  S.cand=null;S.rule=-1;
+  S.alpha=0;S.done=T.ranked.map(c=>({t:c.t,lp:c.lp}));S.result=T.result.map(c=>tkey(c.t));
+  b.snap(`With length_penalty = 0.0 every factor is 1, so the ranking uses the raw totals. "END" wins with ${f4(T.result[0].score)}.`,[27,28,29,30,31],
+    `<h3>alpha = 0</h3><div class="ar">${T.result.map(c=>`"${tk(c.t,LEN_NAMES)}": ${f4(c.lp)} / ((5 + ${c.t.length}) / 6) ** 0 = ${f4(c.lp)} / 1 = <b>${f4(c.score)}</b>`).join('\n')}</div><p>Raw totals favour the 1-token answer, because each extra token subtracts a little.</p>`,[]);
+  S.alpha=1;S.result=[];S.done=T.ranked.map(c=>({t:c.t,lp:c.lp}));
+  const lg=T1.completed.find(c=>c.t.length===8&&c.t[7]===0),sh=T1.completed.find(c=>c.t.length===1);
+  b.snap(`Now run it with length_penalty = 1.0. Each total is divided by (5 + length) ÷ 6, and the bars of the long answers shrink the most.`,[27,28,29],
+    `<h3>alpha = 1</h3><div class="ar">"END":  length 1, factor (5 + 1) / 6 = 1.0000
+        ${f4(sh.lp)} / 1.0000 = <b>${f4(sh.score)}</b>
+"A A A A A A A END":  length 8, factor (5 + 8) / 6 = ${lpf(8,1).toFixed(4)}
+        ${f4(lg.lp)} / ${lpf(8,1).toFixed(4)} = <b>${f4(lg.score)}</b></div><p>The other rows shrink too, but they started far lower.</p>`,T1.completed.map(c=>'D'+tkey(c.t)));
+  S.done=T1.ranked.map(c=>({t:c.t,lp:c.lp}));S.result=T1.result.map(c=>tkey(c.t));
+  b.snap(`Sorted by the new score, the long answer comes first (${f4(T1.result[0].score)}) and "END" is second (${f4(T1.result[1].score)}). The ranking flipped.`,[30,31],
+    `<h3>Result with alpha = 1</h3><div class="ar">[([1, 1, 1, 1, 1, 1, 1, 0], ${f4(T1.result[0].score)}),
+ ([0], ${f4(T1.result[1].score)})]</div><p>This is what the test checks: <code>long[0][0] == [1, 1, 1, 1, 1, 1, 1, 0]</code> and <code>long[1][0] == [0]</code>.</p>`,[]);
+  const astar=Math.log(lg.lp/sh.lp)/Math.log(13/6);
+  b.snap(`The long answer's raw total is still the lower one. Only the divisor changed, and any alpha above ${astar.toFixed(4)} gives the same flip.`,[27,28],
+    `<h3>Where the flip happens</h3><div class="ar">raw: long ${f4(lg.lp)} &lt; short ${f4(sh.lp)}
+the long one wins when ${f4(lg.lp)} / (13/6)**alpha &gt; ${f4(sh.lp)}
+   (13/6)**alpha &gt; ${f4(lg.lp)} / ${f4(sh.lp)} = ${(lg.lp/sh.lp).toFixed(4)}
+   alpha &gt; ln(${(lg.lp/sh.lp).toFixed(4)}) / ln(13/6)
+         = ${Math.log(lg.lp/sh.lp).toFixed(4)} / ${Math.log(13/6).toFixed(4)} = <b>${astar.toFixed(4)}</b></div><p>Try this in section 8.2: move alpha across ${astar.toFixed(2)} and watch the winner change.</p>`,S.result.map(k=>'D'+k));
+  makeWidget('w-lp','Length normalization flips the winner (the file\u2019s test 3)',560,440,b.out.map(s=>({items:scene(s.S,s.hot),caption:s.caption,panel:s.panel,line:s.line})),BEAM_CODE);
+})();
+</script>
+<script>
+/* ================= concept widgets ================= */
+(function(){function up(){const raw=[0,1,2,3].map(i=>Math.max(0,parseFloat($('#cr-'+i).value)||0));const s=raw.reduce((a,b)=>a+b,0)||1;const p=raw.map(x=>x/s);
+  p.forEach((v,i)=>$('#cr-p'+i).textContent=v.toFixed(4));let best=0;p.forEach((v,i)=>{if(v>p[best])best=i});
+  $('#cr-bars').innerHTML=p.map((v,i)=>`<div class="br"><span>${NAMES[i]}</span><span class="track"><i class="${i===best?'pink':''}" style="width:${(v*100).toFixed(1)}%"></i></span><span>${v.toFixed(4)}</span></div>`).join('');
+  $('#cr-say').innerHTML=`Your numbers add up to ${raw.map(x=>+x.toFixed(4)).join(' + ')} = ${s.toFixed(4)}. Each one is divided by ${s.toFixed(4)}, so the probabilities add up to ${p.reduce((a,b)=>a+b,0).toFixed(4)}. The most likely next token is <b>${NAMES[best]}</b> with ${p[best].toFixed(4)}. Greedy decoding would pick it.`}
+  [0,1,2,3].forEach(i=>$('#cr-'+i).addEventListener('input',up));up()})();
+(function(){function up(){const a=+$('#lg-a').value,b=+$('#lg-b').value;$('#lg-a-v').textContent=a.toFixed(2);$('#lg-b-v').textContent=b.toFixed(2);
+  $('#lg-out').innerHTML=`product:  p1 × p2 = ${a.toFixed(2)} × ${b.toFixed(2)} = ${(a*b).toFixed(4)}<br>logs:     ln(${a.toFixed(2)}) + ln(${b.toFixed(2)}) = ${f4(Math.log(a))} + ${par(Math.log(b))} = <b>${f4(Math.log(a)+Math.log(b))}</b><br>check:    ln(${(a*b).toFixed(4)}) = ${f4(Math.log(a*b))}`}
+  ['a','b'].forEach(i=>$('#lg-'+i).addEventListener('input',up));up()})();
+(function(){function up(){const n=+$('#un-n').value,p=+$('#un-p').value;$('#un-n-v').textContent=n;$('#un-p-v').textContent=p.toFixed(2);
+  let prod=1,sum=0,at=null;for(let i=1;i<=n;i++){prod*=p;sum+=Math.log(p);if(prod===0&&at===null)at=i}
+  $('#un-prod').textContent=prod===0?'0.0':prod.toExponential(3);$('#un-prod-s').className='stat'+(prod===0?' warn':'');$('#un-sum').textContent=f4(sum);$('#un-at').textContent=at===null?'never':'token '+at.toLocaleString('en-US');
+  const exp10=n*Math.log10(p);
+  $('#un-say').className='say'+(prod===0?' bad':'');
+  $('#un-say').innerHTML=`The true product is ${p.toFixed(2)}<sup>${n}</sup> ≈ 10<sup>${fN(exp10,1)}</sup>. ${prod===0?`That is below the smallest float64 number (about 10<sup>−323.3</sup>), so the computer stored <b>0.0</b> from token ${at} on. Every answer would then tie at 0.0 and beam search could not rank them.`:'That still fits in float64, so the product is fine here.'} The sum is ${n} × ln(${p.toFixed(2)}) = ${n} × ${par(Math.log(p))} = <b>${f4(sum)}</b>, an ordinary number.`}
+  ['n','p'].forEach(i=>$('#un-'+i).addEventListener('input',up));up()})();
+(function(){function up(){const V=+$('#bw-v').value,L=+$('#bw-l').value;const bs=$('#bw-b');const B=+bs.value;
+  $('#bw-v-v').textContent=V;$('#bw-l-v').textContent=L;$('#bw-b-v').textContent=B;
+  const all=Math.pow(V,L);$('#bw-all').textContent=all.toLocaleString('en-US');$('#bw-step').textContent=(B*V).toLocaleString('en-US');$('#bw-tot').textContent=(L*B*V).toLocaleString('en-US');
+  $('#bw-say').innerHTML=`With V = ${V} and max_len = ${L} there are ${V}<sup>${L}</sup> = ${all.toLocaleString('en-US')} possible answers that use all ${L} tokens. A beam of width ${B} scores ${B} × ${V} = ${B*V} candidates per step, so at most ${L} × ${B*V} = ${(L*B*V).toLocaleString('en-US')} in total. ${B===1?'A width of 1 is greedy decoding.':''} ${B>=all?'This width is at least V<sup>max_len</sup>, so nothing is ever dropped and the search is exhaustive.':'Some answers are dropped, so the best one can be missed.'} The file's test 2 uses V = 4 and max_len = 5, which is 1,024 answers.`}
+  ['v','l','b'].forEach(i=>$('#bw-'+i).addEventListener('input',up));up()})();
+(function(){function up(){const r=+$('#lp-r').value,n=+$('#lp-n').value,a=+$('#lp-a').value;$('#lp-r-v').textContent=f4(r);$('#lp-n-v').textContent=n;$('#lp-a-v').textContent=a.toFixed(2);
+  const f=lpf(n,a);$('#lp-out').innerHTML=`factor = ((5 + ${n}) / 6) ** ${a.toFixed(2)} = (${(5+n)} / 6) ** ${a.toFixed(2)} = ${((5+n)/6).toFixed(4)} ** ${a.toFixed(2)} = <b>${f.toFixed(4)}</b><br>score  = ${f4(r)} / ${f.toFixed(4)} = <b>${f4(r/f)}</b>`}
+  ['r','n','a'].forEach(i=>$('#lp-'+i).addEventListener('input',up));up()})();
+
+/* ================= playground 1: your own table ================= */
+(function(){let P=SRC_PROB.map(r=>r.slice());
+  function drawTable(){let h='<tr><th>last token ↓ / next →</th>'+NAMES.map(n=>`<th>${n}</th>`).join('')+'<th>row total</th></tr>';
+    P.forEach((r,i)=>{h+=`<tr><th>after ${NAMES[i]}</th>`+r.map((p,j)=>`<td><input data-r="${i}" data-c="${j}" value="${p}"></td>`).join('')+`<td id="pg1-rt${i}"></td></tr>`});
+    $('#pg1-table').innerHTML=h;$$('#pg1-table input').forEach(inp=>inp.addEventListener('input',()=>{P[+inp.dataset.r][+inp.dataset.c]=Math.max(0,parseFloat(inp.value)||0);run()}))}
+  function run(){const B=Math.max(1,Math.min(6,Math.round(+$('#pg1-b').value)||1)),L=Math.max(1,Math.min(6,Math.round(+$('#pg1-l').value)||1)),a=Math.max(0,+$('#pg1-a').value||0);
+    const N=P.map(r=>{const s=r.reduce((x,y)=>x+y,0);return s>0?r.map(x=>x/s):r.map(()=>0.25)});P.forEach((r,i)=>$('#pg1-rt'+i).textContent=r.reduce((x,y)=>x+y,0).toFixed(3));
+    const LG=N.map(r=>r.map(Math.log));const fn=p=>LG[p[p.length-1]];
+    const T=beamTrace(fn,3,B,L,0,a);
+    let h='<table class="grid" style="width:100%"><tr><th>step</th><th>live beams going in</th><th>kept candidates (best first)</th></tr>';
+    T.steps.forEach(st=>{h+=`<tr><td>${st.step}</td><td style="text-align:left">${st.live.map(bm=>tk(bm.t)+' ('+f4(bm.lp)+')').join('<br>')}</td><td style="text-align:left">${st.picks.map(pk=>`${tk(pk.t)} (${f4(pk.lp)}) ${pk.park?'<b>→ completed</b>':'→ live'}`).join('<br>')}</td></tr>`});
+    h+='</table><table class="grid" style="width:100%"><tr><th>completed beam</th><th>log-prob</th><th>length</th><th>factor</th><th>score</th></tr>';
+    T.ranked.forEach((c,i)=>{h+=`<tr${i<B?' class="hot"':''}><td style="text-align:left">${tk(c.t)}${i<B?' (returned)':''}</td><td>${f4(c.lp)}</td><td>${c.t.length}</td><td>${c.factor.toFixed(4)}</td><td>${f4(c.score)}</td></tr>`});
+    $('#pg1-steps').innerHTML=h+'</table>';
+    const g=greedyJS(fn,3,L,0);const gs=g.lp/lpf(g.t.length,a);
+    let best=null;(function rec(t,lp){for(let tok=0;tok<4;tok++){const t2=[...t,tok],lp2=lp+fn([3,...t])[tok];if(tok===0||t2.length===L){const s=lp2/lpf(t2.length,a);if(!best||s>best.s)best={t:t2,s}}else rec(t2,lp2)}})([],0);
+    const top=T.result[0];
+    $('#pg1-g').textContent=tk(g.t)+'  '+f4(gs);$('#pg1-r').textContent=tk(top.t)+'  '+f4(top.score);$('#pg1-x').textContent=tk(best.t)+'  '+f4(best.s);
+    const found=Math.abs(top.score-best.s)<1e-12;$('#pg1-r-s').className='stat '+(found?'good':'warn');$('#pg1-g-s').className='stat '+(Math.abs(gs-best.s)<1e-12?'good':'warn');
+    $('#pg1-say').className='say'+(found?'':' bad');
+    $('#pg1-say').innerHTML=`Greedy scores ${f4(gs)} and beam search with width ${B} scores ${f4(top.score)}. The best of every possible answer scores ${f4(best.s)}. ${found?'Beam search found the best answer.':'Beam search missed the best answer: a wider beam might find it.'} ${Math.abs(gs-best.s)<1e-12?'Greedy also found it.':'Greedy did not find it.'} ${a>0?`Scores are divided by ((5 + length) / 6) ** ${a}.`:''}`}
+  $('#pg1-src').onclick=()=>{P=SRC_PROB.map(r=>r.slice());drawTable();run()};
+  $('#pg1-fool').onclick=()=>{P=FOOL_PROB.map(r=>r.slice());$('#pg1-b').value=2;drawTable();run()};
+  ['b','l','a'].forEach(i=>$('#pg1-'+i).addEventListener('input',run));drawTable();run()})();
+
+/* ================= playground 2: when does the long answer win ================= */
+(function(){function up(){const p=+$('#p2-p').value,q=+$('#p2-q').value,n=+$('#p2-n').value,a=+$('#p2-a').value;
+  $('#p2-p-v').textContent=p.toFixed(2);$('#p2-q-v').textContent=q.toFixed(3);$('#p2-n-v').textContent=n;$('#p2-a-v').textContent=a.toFixed(2);
+  const T=beamTrace(lenStepFactory(p,q,n),1,2,n,0,a);
+  const short=Math.log(p),long=Math.log(1-p)+(n-1)*Math.log(q);const F=lpf(n,a);
+  const mx=Math.max(...T.result.map(c=>Math.abs(c.score)),Math.abs(short),Math.abs(long),0.01);
+  $('#p2-bars').innerHTML=T.result.map((c,i)=>`<div class="br"><span>${i===0?'1st':'2nd'}: ${tk(c.t,LEN_NAMES).replace(/(A )+/,m=>m.split(' ').length-1>2?'A × '+(m.split(' ').length-1)+' ':m)}</span><span class="track"><i class="${i===0?'pink':''}" style="width:${(Math.abs(c.score)/mx*100).toFixed(1)}%"></i></span><span>score ${f4(c.score)}</span></div>`).join('');
+  $('#p2-math').innerHTML=`short "END":  ln(${p.toFixed(2)}) = ${f4(short)}, factor ((5 + 1) / 6) ** ${a.toFixed(2)} = 1, score ${f4(short)}<br>long  "A × ${n-1} END":  ln(${(1-p).toFixed(2)}) + ${n-1} × ln(${q.toFixed(3)}) = ${f4(Math.log(1-p))} + ${n-1} × ${par(Math.log(q))} = ${f4(long)}<br>          factor ((5 + ${n}) / 6) ** ${a.toFixed(2)} = ${F.toFixed(4)}, score ${f4(long)} / ${F.toFixed(4)} = <b>${f4(long/F)}</b>`;
+  const ratio=long/short;let msg;
+  if(long>short)msg='The long answer has the higher raw total already, so it wins even with alpha = 0.';
+  else{const as=Math.log(ratio)/Math.log((5+n)/6);msg=`The long answer's raw total is lower, so it needs help from the divisor. It wins when ((5 + ${n}) / 6) ** alpha is bigger than ${f4(long)} / ${f4(short)} = ${ratio.toFixed(4)}, which means alpha above ${isFinite(as)?as.toFixed(4):'any value'}.`}
+  const winLong=T.result[0].t.length>1;
+  $('#p2-say').className='say'+(winLong?'':' bad');
+  $('#p2-say').innerHTML=`Beam search returns <b>${winLong?'the long answer':'"END"'}</b> first. ${msg}`}
+  ['p','q','n','a'].forEach(i=>$('#p2-'+i).addEventListener('input',up));up()})();
+
+/* ================= runners, your turn, bugs, quiz ================= */
+setupRunners(['numpy']);
+const TEST_NAMES=['Beam width 1 gives exactly the greedy answer, with no extra model calls.',
+ 'A beam wide enough to keep all 1,024 answers finds the true best one, and a beam of width 2 beats greedy but still misses it.',
+ 'The length penalty flips the winner from the short answer to the long one.',
+ 'A beam that writes END is parked, and the other beams still run to max_len.',
+ 'Results come back sorted by the normalized score.',
+ 'Log space survives 800 steps, where multiplied probabilities would be 0.0.',
+ 'A beam width of 0 or a max_len of 0 raises ValueError.'];
+const TEST_SETUP='import itertools\nimport math\nimport numpy as np\n';
+$('#tests-view').textContent=$('#py-tests').textContent.replace(/^\n/,'');
+const REF=srcOf('py-ref');
+setupYourTurn({root:'#yt',starter:srcOf('py-starter'),reference:REF,names:TEST_NAMES,pkgs:['numpy'],setup:TEST_SETUP,rows:28,
+  hints:['Keep two lists. <code>live</code> starts as <code>[([], 0.0)]</code>: one beam with no tokens and a total of 0.0. <code>completed</code> starts empty. Raise <code>ValueError</code> first if <code>beam_width</code> or <code>max_len</code> is below 1. <code>length_penalty_factor</code> is one line: <code>((5.0 + length) / 6.0) ** alpha</code>.',
+   'In each step, stack the rows <code>step_fn([start_token] + toks)</code> of all live beams into a B × V array, and add each beam\u2019s total as a column: <code>rows + running[:, None]</code>. Flatten it, let <code>k = min(beam_width, flat.size)</code>, and take <code>np.argpartition(-flat, k - 1)[:k]</code>. Then order those k with <code>np.argsort</code>.',
+   '<code>divmod(int(idx), vocab)</code> gives (beam index, token). If the token is <code>eos_id</code> or <code>step == max_len - 1</code>, append the new beam to <code>completed</code>; otherwise to the next live list. At the end divide each completed total by <code>length_penalty_factor(len(tokens), length_penalty)</code>, sort by that score, best first, and return the first <code>beam_width</code>.'],
+  explain:[['if beam_width < 1: raise ValueError(...)','Reject a width or length below 1 before doing any work. Test 7 checks this.'],
+   ['live = [([], 0.0)]','One live beam to begin with: no tokens yet, total log-probability 0.0, which is ln(1).'],
+   ['for step in range(max_len): if not live: break','At most max_len steps. If every beam has finished, stop early.'],
+   ['rows = np.stack([... step_fn([start_token] + toks) ...])','One call to the model per live beam. Each row holds V log-probabilities for the next token.'],
+   ['running = np.array([logp for _, logp in live])[:, None]','The beams\u2019 totals as a column, so numpy adds each beam\u2019s total to every number in its own row.'],
+   ['candidates = rows + running','Every cell is now the total of one candidate: beam plus token. Adding logs is the same as multiplying probabilities, without underflow.'],
+   ['flat = candidates.ravel(); vocab = candidates.shape[1]','Flatten the B × V table into one list. Position i holds beam i // V and token i % V.'],
+   ['top = np.argpartition(-flat, k - 1)[:k]','Find the k best positions without sorting all B × V of them.'],
+   ['top = top[np.argsort(-flat[top], kind="stable")]','Sort only those k, best first.'],
+   ['beam_index, token = divmod(int(idx), vocab)','Turn a flat position back into (which beam, which token).'],
+   ['if token == eos_id or step == max_len - 1: completed.append(...)','Park a finished beam, or one that reached max_len. It is never extended again.'],
+   ['else: survivors.append(...); live = survivors','Every other kept candidate becomes a live beam for the next step. The live set can shrink.'],
+   ['scored = [(toks, logp / length_penalty_factor(len(toks), length_penalty)) ...]','Score every completed beam with the GNMT length normalization.'],
+   ['scored.sort(key=lambda pair: -pair[1]); return scored[:beam_width]','Rank by the normalized score, best first, and return at most beam_width answers.']]});
+function patchDisplay(lines,at,remove,insert){const l=lines.slice();l.splice(at-1,remove,...insert);return l}
+setupBugGame({root:'#bug',score:'#bug-score',reference:REF,names:TEST_NAMES,pkgs:['numpy'],setup:TEST_SETUP,bugs:[
+  {name:'Bug 1: multiplying',story:'This version computes each candidate by multiplying probabilities and taking the log afterwards.',
+   lines:patchDisplay(BEAM_CODE,11,1,['        candidates = np.log(np.exp(rows) * np.exp(running))']),wrong:[11],
+   why:'It multiplies probabilities. After enough tokens the product is smaller than float64 can hold, it becomes 0.0, and ln(0.0) is minus infinity.',
+   catches:'Test 6 catches it: after 800 steps the score must be a finite number below −745, and here it is minus infinity.',
+   nudge:'Look for the line that combines a beam\u2019s total with the next token.',
+   patch:[['        candidates = rows + running          # addition, never multiplication','        candidates = np.log(np.exp(rows) * np.exp(running))   # multiplying probabilities']]},
+  {name:'Bug 2: extending finished beams',story:'In this version a beam that writes END stays in the live set.',
+   lines:patchDisplay(BEAM_CODE,22,1,['            if step == max_len - 1:']),wrong:[22],
+   why:'Only the last step parks beams, so a beam that wrote END keeps being extended and END ends up in the middle of an answer.',
+   catches:'Test 4 was written for this: no answer may contain END before its last token. Tests 3 and 5 also fail.',
+   nudge:'Look at the condition that decides whether a beam is finished.',
+   patch:[['            if token == eos_id or step == max_len - 1:','            if step == max_len - 1:']]},
+  {name:'Bug 3: stopping too early',story:'This version stops the whole search as soon as the best beam finishes.',
+   lines:patchDisplay(BEAM_CODE,27,0,['        if int(top[0]) % vocab == eos_id:   # best beam finished','            break                            # stop everything']),wrong:[27,28],
+   why:'The best beam finishing says nothing about the other beams, which might still become better answers. They are thrown away unfinished.',
+   catches:'Test 4 catches it: it needs 3 results and at least one that ran to max_len, and this version returns only "A END". Tests 3 and 5 also fail.',
+   nudge:'Look for lines that end the search.',
+   patch:[['        live = survivors\n','        live = survivors\n        if int(top[0]) % vocab == eos_id:   # the best beam just finished\n            break                            # so stop the whole search\n']]},
+  {name:'Bug 4: ranking by the raw total',story:'This version computes the normalized scores but ranks by the raw totals.',
+   lines:patchDisplay(patchDisplay(BEAM_CODE,30,1,[]),27,0,['    completed.sort(key=lambda pair: -pair[1])   # raw order']),wrong:[27],
+   why:'The list is sorted by raw log-probability before scoring and never sorted again, so the length penalty changes the numbers but not the order.',
+   catches:'Test 3 catches it: with length_penalty = 1.0 the long answer must come first. Test 5 also fails, because the scores come back out of order.',
+   nudge:'Look at the lines that put the answers in order.',
+   patch:[['    scored.sort(key=lambda pair: -pair[1])\n',''],['    scored = [(toks,','    completed.sort(key=lambda pair: -pair[1])   # sorted by raw log-prob\n    scored = [(toks,']]}]});
+buildQuiz('#mcq','#quiz-score',[
+ ['Why does beam search add log-probabilities instead of multiplying probabilities?',['Adding is faster than multiplying on a GPU','A product of hundreds of probabilities becomes exactly 0.0 in float64, while the sum of logs stays an ordinary number','Log-probabilities are always positive','The model only returns log-probabilities, so there is no other choice'],1,'0.25 multiplied 800 times is about 10<sup>−482</sup>, far below float64\u2019s smallest number of about 5 × 10<sup>−324</sup>, so it becomes 0.0. The sum is 800 × ln(0.25) ≈ −1,109.'],
+ ['In walkthrough 2, the flat index is 6 and V = 4. Which beam and token does it stand for?',['beam 6, token 4','beam 1, token 2','beam 2, token 1','beam 0, token 6'],1,'divmod(6, 4) = (1, 2): row 1 of the candidate table (the beam "B") and column 2 (token B), which gives "B B".'],
+ ['What is beam search with beam_width = 1?',['Exhaustive search','Greedy decoding','Random sampling','It raises ValueError'],1,'With one beam, each step keeps only the single best candidate, which is exactly greedy decoding. The file\u2019s test 1 checks this.'],
+ ['With length_penalty = 0.0, what is the factor for an answer of 8 tokens?',['8','(5 + 8) / 6 ≈ 2.1667','1.0','0.0'],2,'((5 + 8) / 6) ** 0 = 1, because any number to the power 0 is 1. The score is the raw total.'],
+ ['Why is a beam that writes END moved to the completed list?',['To save memory only','So it is never extended again, which would put END in the middle of an answer, and so its slot can go to beams that can still improve','Because its score is always the best','Because step_fn cannot read the END row'],1,'A finished answer is a result. Extending it would add tokens after END, which test 4 forbids.'],
+ ['A wider beam always gives a better answer. True?',['True, because it looks at more candidates','False: any width below exhaustive is a shortcut with no guarantee, so a wider beam can still miss the best answer or score worse on the measure you care about','True, as long as alpha is 0','False, because a wider beam always picks shorter answers'],1,'In test 2, width 2 beats greedy (−4.5015 against −4.5569) and still misses the best answer (−3.9892).']]);
+</script>
+</body>
+</html>

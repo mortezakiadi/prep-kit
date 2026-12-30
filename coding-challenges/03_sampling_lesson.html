@@ -1,0 +1,1207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sampling: temperature, top-k, top-p, min-p and repetition penalty</title>
+<style>
+
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:28px 24px 80px}
+  .text{max-width:830px}
+  .crumb{font-size:13px;color:#777;margin-bottom:6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:40px 0 10px}
+  h3.sub{font-size:17px;margin:24px 0 8px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  blockquote{margin:12px 0;padding:10px 16px;background:#f7f7fb;border-left:4px solid #9fa0e8;font-size:16px;line-height:1.6;font-style:italic}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .callout b{color:#8a5a00}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin-bottom:10px;line-height:1.9}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:14px;white-space:nowrap}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:18px;padding:14px 20px 4px;min-height:400px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work td.num{text-align:right}
+  .work pre{font-family:Menlo,Consolas,monospace;font-size:11.5px;background:#1e1e2e;color:#e4e4ef;padding:8px 10px;border-radius:6px;white-space:pre-wrap;margin:0 0 8px;line-height:1.45}
+  .work pre .tag{color:#ffb86c}.work pre .hl{background:#ff4f93;color:#fff}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45}
+  .hot,tr.hot td{background:#ffc9de !important;transition:background .4s}
+  .f.hot{border-color:#f48fb1}
+  .badge{display:inline-block;font-size:11px;font-weight:700;padding:0 6px;border-radius:3px;color:#fff}
+  .b-allow{background:#2e7d32}.b-deny{background:#c62828}.b-info{background:#5c6bc0}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:66px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  details.q{border:1px solid #e3e3ea;border-radius:6px;padding:10px 14px;margin:10px 0}
+  details.q summary{cursor:pointer;font-weight:600;font-size:15.5px;line-height:1.5}
+  details.q p{margin:8px 0 0}
+
+  /* interactive pieces */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.four{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:120px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:26px}
+  .flip .t{font-weight:700;font-size:16px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px}
+  .row label{flex:0 0 290px}
+  .row input[type=range]{flex:1}
+  .row .val{flex:0 0 100px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .qa{margin:6px 0}
+  .qa .qbtn{display:block;width:100%;text-align:left;font-size:15px;border-radius:8px;background:#faf9ff;border-color:#d7d3ee}
+  .qa .qbtn:before{content:"💬 "}
+  .qa .qans{display:none;margin:4px 0 10px 26px;padding:8px 12px;background:#eef0ff;border-radius:8px;font-size:15px;line-height:1.55}
+  .qa.on .qans{display:block;animation:fi .3s ease}
+  .qa.on .qbtn{border-color:#4f46e5}
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:9px 12px;margin:7px 0;font-size:15px}
+  .item .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .item .btns{flex:0 0 auto}
+  .item .btns button{margin-left:6px;font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{font-size:14px;color:#333;margin-top:6px;display:none}
+  .item.right .why,.item.wrong .why{display:block}
+  .score{font-weight:700;color:#3730a3}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane ul{margin:6px 0;padding-left:20px}
+  .kv{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0}
+  .pg-wrap{position:relative;margin:8px 0}
+  .pg-wrap input,.pg-over{font-family:Menlo,Consolas,monospace;font-size:15px;padding:10px 12px;border:1px solid #bbb;border-radius:6px;width:100%;box-sizing:border-box;white-space:pre;line-height:20px}
+  .pg-over{position:absolute;inset:0;pointer-events:none;border-color:transparent;overflow:hidden}
+  .pg-typed{color:transparent}.pg-g{color:#9aa0b8;font-style:italic}
+  .pg-log{white-space:pre;font-size:13px;font-family:Menlo,Consolas,monospace;background:#f7f7fb;border-radius:6px;padding:6px 10px;min-height:96px;margin-top:8px;line-height:1.6}
+  .chk{display:flex;align-items:center;gap:8px;font-size:14.5px;margin:5px 0}
+  .chk .tok{margin-left:auto;color:#666;font-variant-numeric:tabular-nums}
+  .meter{height:18px;background:#eee;border-radius:9px;overflow:hidden;margin:10px 0 4px;position:relative}
+  .meter i{display:block;height:100%;background:#7e57c2;transition:width .3s}
+  .meter.over i{background:#e53935}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  textarea.red{width:100%;box-sizing:border-box;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:10px;border:1px solid #bbb;border-radius:6px;min-height:150px}
+  pre.redout{font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:10px;background:#1e1e2e;color:#e4e4ef;border-radius:6px;min-height:150px;margin:0;white-space:pre-wrap}
+  pre.redout mark{background:#ff4f93;color:#fff;border-radius:3px;padding:0 2px}
+  .policy{font-size:13.5px;background:#f7f7fb;border-radius:8px;padding:8px 12px;margin-bottom:8px;line-height:1.6}
+  .call{font-family:Menlo,Consolas,monospace;font-size:13.5px}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 190px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .3s}
+  .bars .br .track i.grey{background:#bdbdbd}
+  .bars .br span:last-child{flex:0 0 100px;font-variant-numeric:tabular-nums;font-weight:600}
+  .steps{display:flex;gap:0;margin:10px 0}
+  .steps button{flex:1;border-radius:0;border-right:none;font-size:13.5px;padding:8px 4px}
+  .steps button:first-child{border-radius:6px 0 0 6px}.steps button:last-child{border-radius:0 6px 6px 0;border-right:1px solid #ccc}
+  .steps button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none}
+  .mcq.done .fb{display:block}
+  details.show-code{margin:10px 0}
+  details.show-code summary{cursor:pointer;color:#4f46e5;font-weight:600;font-size:15px}
+  .progress{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eee;padding:6px 0;margin:0 -24px 8px;padding-left:24px;font-size:13px;color:#555;display:flex;gap:14px;align-items:center}
+  .progress .pbar{flex:0 0 220px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .progress .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+
+
+  /* ---- additions for coding-challenge lessons ---- */
+  .stage{align-items:flex-start}
+  .vis{position:relative;flex:0 0 auto;background:#fcfcff;border:1px solid #eee;border-radius:8px;overflow:hidden}
+  .it{position:absolute;box-sizing:border-box;transition:left .7s ease,top .7s ease,width .7s ease,height .7s ease,opacity .5s ease,background-color .5s,border-color .5s,color .4s,transform .7s ease}
+  .it.enter{animation:fi .5s ease}
+  .it.leave{opacity:0 !important}
+  .it.hid{opacity:0}
+  .cell{display:flex;align-items:center;justify-content:center;border:1px solid #9c8fe0;background:#f5f3ff;border-radius:6px;font-family:Menlo,Consolas,monospace;font-size:12.5px;font-variant-numeric:tabular-nums;color:#222;text-align:center;line-height:1.2}
+  .cell.word{font-family:-apple-system,Helvetica,Arial,sans-serif;font-weight:700;background:#fff;border-color:#ccc}
+  .cell.dead{background:#eee;color:#999;border-color:#ccc}
+  .cell.keep{background:#e8f5e9;border-color:#43a047}
+  .cell.hot,.bar.hot{background:#ffc9de !important;border-color:#e91e63 !important;color:#222}
+  .lbl{font-size:12px;color:#555;white-space:nowrap;line-height:1.3}
+  .lbl.r{text-align:right}
+  .lbl.big{font-size:13.5px;color:#222;font-weight:600}
+  .lbl.hot{color:#e91e63;font-weight:700}
+  .bar{background:#7e57c2;border-radius:4px 4px 0 0}
+  .bar.dead{background:#ddd}
+  .bar.ghost{background:transparent;border:2px dashed #b9b3e0;border-bottom:0}
+  .bar.green{background:#43a047}
+  .ln{height:2px;background:#999;transform-origin:0 50%}
+  .ln.hot{background:#e91e63;height:3px}
+  .ln.enter{animation:grow .7s ease}
+  .ln.dash{background:repeating-linear-gradient(90deg,#e91e63 0 6px,transparent 6px 10px);height:2px}
+  @keyframes grow{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+  .ln.arrow:after{content:"";position:absolute;right:-2px;top:-4px;border-left:8px solid currentColor;border-top:5px solid transparent;border-bottom:5px solid transparent;color:inherit}
+  .ln.arrow{color:#999}.ln.arrow.hot{color:#e91e63}
+  .chip{display:flex;align-items:center;justify-content:center;border-radius:14px;font-size:12px;border:1px solid #ccc;background:#fff;color:#444}
+  .chip.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .chip.done{background:#ede7f6;border-color:#b39ddb;color:#4527a0}
+  .chip.hot{background:#e91e63;color:#fff;border-color:#e91e63}
+  .work{display:flex;flex-direction:column;gap:6px}
+  pre.codep{font-family:Menlo,Consolas,monospace;font-size:11.5px;background:#1e1e2e;color:#e4e4ef;padding:8px 0;border-radius:6px;margin:0;line-height:1.5;overflow-x:auto;white-space:pre}
+  pre.codep .cl{display:block;padding:0 10px 0 0;transition:background .3s}
+  pre.codep .cl .no{display:inline-block;width:26px;text-align:right;margin-right:10px;color:#667}
+  pre.codep .cl.hl{background:#ff4f93;color:#fff}
+  pre.codep .cl.hl .no{color:#fff}
+  .math h3{margin:4px 0 4px}
+  .math .f{white-space:normal}
+  .wrap footer select{font-size:13.5px;padding:5px 6px;border-radius:6px;border:1px solid #ccc;margin-left:4px}
+  .wrap footer .play{min-width:92px}
+  .stage{min-height:0}
+  /* mini widgets */
+  .mini{display:flex;gap:10px;align-items:flex-end;margin:10px 0 4px;min-height:150px}
+  .mini .col{flex:1;text-align:center;font-size:13px}
+  .mini .col .bx{height:120px;display:flex;align-items:flex-end;justify-content:center}
+  .mini .col .bx i{display:block;width:60%;background:#7e57c2;border-radius:4px 4px 0 0;transition:height .35s ease,background .35s}
+  .mini .col.dead .bx i{background:#ddd}
+  .mini .col.hot .bx i{background:#e91e63}
+  .mini .col .pv{font-weight:700;font-variant-numeric:tabular-nums}
+  .mini .col .w{font-weight:700;margin-top:3px}
+  .mini .col .sm{color:#666;font-size:12px;font-variant-numeric:tabular-nums}
+  .numin{width:74px;font-family:Menlo,Consolas,monospace;font-size:13px;padding:3px 5px;border:1px solid #bbb;border-radius:5px;text-align:right}
+  .calc{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#f7f7fb;border-radius:6px;padding:8px 12px;line-height:1.7;margin-top:8px;white-space:pre-wrap;overflow-x:auto}
+  table.st{border-collapse:collapse;width:100%;margin:8px 0;font-size:13px}
+  table.st td,table.st th{border:1px solid #e0ddf3;padding:4px 7px;text-align:right;font-variant-numeric:tabular-nums}
+  table.st th{background:#f3f2fb;text-align:center}
+  table.st td:first-child,table.st th:first-child{text-align:left}
+  table.st td.dead{color:#aaa;background:#f5f5f5}
+  table.st td.hot{background:#ffc9de}
+  .tests{margin:8px 0 0;padding:0;list-style:none}
+  .tests li{font-size:14.5px;line-height:1.5;padding:6px 10px;border-radius:6px;margin:4px 0;border:1px solid #e3e3ea}
+  .tests li.ok{background:#f1f8f1;border-color:#a5d6a7}
+  .tests li.bad{background:#fdf1f1;border-color:#ef9a9a}
+  .tests li .why{display:block;font-size:13.5px;color:#444;margin-top:2px}
+  .tests li code{font-size:12.5px}
+  .runsum{font-weight:700;margin-top:8px;font-size:15px}
+  textarea.ed{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .hintbox{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:8px 12px;margin:8px 0;font-size:15px;line-height:1.55;display:none}
+  .hintbox.on{display:block;animation:fi .3s ease}
+  .btnrow{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+  .solgrid{display:none;margin-top:10px}
+  .solgrid.on{display:block;animation:fi .3s ease}
+  table.lines{border-collapse:collapse;width:100%;margin:8px 0}
+  table.lines td{border:1px solid #e3e3ea;padding:5px 9px;vertical-align:top;font-size:14px;line-height:1.5}
+  table.lines td:first-child{font-family:Menlo,Consolas,monospace;font-size:12px;white-space:pre;background:#1e1e2e;color:#e4e4ef;width:52%}
+  .bugcode{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#1e1e2e;color:#e4e4ef;border-radius:6px;padding:8px 0;margin:8px 0}
+  .bugcode .bl{display:block;padding:1px 12px;cursor:pointer;white-space:pre;border-left:3px solid transparent}
+  .bugcode .bl:hover{background:#2e2e48;border-left-color:#9fa0e8}
+  .bugcode .bl.right{background:#1b5e20;border-left-color:#69f0ae}
+  .bugcode .bl.wrong{background:#5c1f1f;border-left-color:#ff8a80}
+  .bugout{margin-top:8px}
+  .pv-num{font-variant-numeric:tabular-nums}
+  .seg{display:flex;height:34px;border-radius:6px;overflow:hidden;border:1px solid #ccc;margin:10px 0 2px;position:relative}
+  .seg div{display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff;white-space:nowrap;overflow:hidden;transition:flex-basis .35s}
+  .seg .pin{position:absolute;top:-6px;bottom:-6px;width:3px;background:#e91e63;transition:left .5s ease}
+  .scale{display:flex;justify-content:space-between;font-size:11.5px;color:#777}
+  .toggle{display:inline-flex;border:1px solid #ccc;border-radius:6px;overflow:hidden}
+  .toggle button{border:0;border-radius:0;border-right:1px solid #ccc}
+  .toggle button:last-child{border-right:0}
+  .toggle button.on{background:#4f46e5;color:#fff}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .algo li{margin-bottom:8px}
+
+  .lbl.rowl{display:flex;align-items:center;white-space:normal;line-height:1.15}
+  .cell{flex-direction:column}
+  .cell small{font-size:10px;color:#666;font-family:-apple-system,Helvetica,Arial,sans-serif;font-weight:400}
+  .lbl.hot{background:transparent !important}
+  .bar.ghost{z-index:2}
+  pre.codep{font-size:10.5px}
+  .chip{font-size:11px}
+  .cell.pin{background:#e91e63 !important;border:0;z-index:3}
+
+  .mini .col .bx{flex-direction:column;align-items:center;justify-content:flex-end}
+  .mini .col.pk .bx i{background:#e91e63}
+  .mini .col.pk .w{color:#e91e63}
+
+  .scale{position:relative;height:16px;display:block}
+  .scale span{position:absolute;transform:translateX(-50%)}
+  .scale span:first-child{transform:none}.scale span:last-child{transform:translateX(-100%)}
+  .mini .col .pv{font-size:11.5px}
+
+
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="progress"><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI coding challenges · Challenge 03 · Easy</div>
+  <h1 class="title">Sampling: temperature, top-k, top-p, min-p and repetition penalty</h1>
+  <p class="lede">A language model gives a score to every possible next word, and a small piece of code then picks one word from those scores. In this lesson you write that code yourself: six short NumPy functions that reshape the scores, drop unlikely words and draw the winner.</p>
+  <p class="source">Adapted from <a href="https://github.com/ombharatiya/AI-Engineer-Interview-Questions/blob/main/12-coding-challenges/03_sampling.py">03_sampling.py</a> in the <a href="https://github.com/ombharatiya/AI-Engineer-Interview-Questions/tree/main/12-coding-challenges">AI Engineer Interview Questions coding challenges</a>. The problem, the interview notes, the reference solution and the tests all come from that file. Words such as "cat" and "dog" are example labels we added to the file's numbers.</p>
+  <div class="toc"><a href="#why">Why it matters</a><a href="#problem">The problem</a><a href="#concepts">Concepts</a><a href="#algo">Algorithm</a><a href="#walk">Walkthroughs</a><a href="#try">Try it</a><a href="#yourturn">Your turn</a><a href="#bugs">Spot the bug</a><a href="#complexity">Complexity</a><a href="#followups">Follow-ups</a><a href="#check">Quiz</a></div>
+
+  <h2 id="why">1. Why this matters</h2>
+  <p>Every chat answer is written one word at a time, and each word is picked by this code. The same model can sound careful or creative depending only on these few settings. Interviewers ask for it because the order of the steps is easy to get wrong, and a wrong order quietly changes which words can be picked.</p>
+  <p>Click each card to see what the setting does.</p>
+  <div class="cards" data-activity>
+    <div class="flip"><div class="front"><div class="icon">🌡️</div><div class="t">Temperature</div>One number that makes the model more sure or less sure.</div><div class="back">Divide every score by T. <b>T below 1</b> makes the top word even more likely. <b>T above 1</b> spreads the chances out.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔟</div><div class="t">Top-k</div>Keep a fixed number of words.</div><div class="back">Keep only the <b>k</b> highest-scoring words. With k = 1 the top word is picked every time.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🥧</div><div class="t">Top-p</div>Keep enough words to cover most of the chance.</div><div class="back">Take words from most likely down, until their probabilities add up to at least <b>p</b>. Drop the rest.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">📏</div><div class="t">Min-p</div>Keep words that are not far behind the leader.</div><div class="back">Keep a word if its probability is at least <b>min_p times</b> the top word's probability.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🔁</div><div class="t">Repetition penalty</div>Make the model repeat itself less.</div><div class="back">Words already written get a lower score. The rule is <b>divide a positive score, multiply a negative one</b>.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🎲</div><div class="t">The draw</div>How one word is finally chosen.</div><div class="back">Turn the scores into probabilities, then pick at random so that a word with probability 0.3 wins 30% of the time.</div><span class="hint">click to flip</span></div>
+  </div>
+
+  <h2 id="problem">2. The problem in plain English</h2>
+  <p>A <b>token</b> is one piece of text the model can write next. It is often a whole word and sometimes part of one. The <b>vocabulary</b> is the full list of tokens the model knows, and each token has a number called its <b>id</b>, its position in that list. For every next step the model gives each token a score called a <b>logit</b>. A higher logit means the model likes that token more. Logits can be any number, including negative ones.</p>
+  <p><b>What goes in:</b> a list of logits, one per token (in NumPy, a 1-D array of shape <code>(vocab_size,)</code>), plus the settings. <b>What comes out:</b> the id of one chosen token.</p>
+  <p>The tests use a tiny vocabulary of four tokens. We call them cat, dog, fish and rock so they are easy to talk about. The logits were chosen so that the probabilities come out exactly as round numbers:</p>
+  <table class="plain"><tr><th>id</th><th>token (example label)</th><th>logit</th><th>probability after softmax</th></tr>
+    <tr><td>0</td><td>cat</td><td>−0.693</td><td>0.50</td></tr><tr><td>1</td><td>dog</td><td>−1.204</td><td>0.30</td></tr><tr><td>2</td><td>fish</td><td>−1.897</td><td>0.15</td></tr><tr><td>3</td><td>rock</td><td>−2.996</td><td>0.05</td></tr></table>
+  <p>The challenge asks for six functions, using only NumPy:</p>
+  <ol class="algo">
+    <li><code>apply_temperature(logits, temperature)</code> returns logits ÷ T, for T above 0.</li>
+    <li><code>apply_repetition_penalty(logits, generated_ids, penalty)</code>: for each token already written, divide its logit by the penalty if the logit is positive, multiply if it is negative. A penalty above 1 discourages repeats.</li>
+    <li><code>top_k_filter(logits, k)</code> keeps the k highest logits and sets the others to −∞.</li>
+    <li><code>top_p_filter(logits, p)</code> keeps the smallest set of tokens, taken from most likely down, whose probabilities add up to at least p.</li>
+    <li><code>min_p_filter(logits, min_p)</code> keeps tokens whose probability is at least min_p × the largest probability.</li>
+    <li><code>sample(logits, …)</code> runs penalty → temperature → top-k → top-p → min-p → softmax → draw, and returns one id.</li>
+  </ol>
+
+  <h2 id="concepts">3. The concepts, one at a time</h2>
+  <h3 class="sub">3.1 Softmax: from logits to probabilities</h3>
+  <p>A <b>probability</b> is a number from 0 to 1 saying how often something happens: 0.3 means 30% of the time. A list of probabilities that adds up to 1 is called a <b>distribution</b>. <b>Softmax</b> is the standard way to turn logits into a distribution. It takes three steps. First it subtracts the largest logit from every logit, so the numbers stay small. Then it raises <i>e</i> (about 2.718) to each result, which makes everything positive. Finally it divides each result by their total, so they add up to 1.</p>
+  <div class="box" data-activity id="w1">
+    <h4>Softmax calculator</h4>
+    <p class="sub">Edit any logit. Every step of the calculation updates below.</p>
+    <div class="row" style="flex-wrap:wrap">cat <input class="numin"> dog <input class="numin"> fish <input class="numin"> rock <input class="numin"> <button id="w1-reset">Back to the test values</button></div>
+    <div class="mini" id="w1-bars"></div>
+    <div class="calc" id="w1-calc"></div>
+    <div class="say" id="w1-say"></div>
+  </div>
+
+  <h3 class="sub">3.2 Temperature</h3>
+  <p><b>Temperature</b>, written T, is a number above 0. The code divides every logit by T before softmax. Dividing by 0.5 doubles every gap between logits, so the leader pulls further ahead. Dividing by 2 halves every gap, so the words become more equal. T must be applied to the logits. Dividing the probabilities by T does nothing, because softmax's last step divides by the total again.</p>
+  <div class="box" data-activity id="w2">
+    <h4>Temperature slider</h4>
+    <div class="row"><label>Temperature T</label><input type="range" id="w2-t" min="0.1" max="5" step="0.05" value="1"><span class="val" id="w2-tv"></span></div>
+    <div class="mini" id="w2-bars"></div>
+    <div class="calc" id="w2-calc"></div>
+    <div class="say" id="w2-say"></div>
+  </div>
+
+  <h3 class="sub">3.3 Dropping words with −∞, and top-k</h3>
+  <p>The three filters all work the same way. They never delete a token. They set its logit to <b>−∞</b> (minus infinity). Softmax then gives that token probability 0, because <i>e</i> to the power −∞ is 0. The tokens that are left share all the probability, which is called <b>renormalizing</b>. <b>Top-k</b> is the simplest filter: keep the k highest logits.</p>
+  <div class="box" data-activity id="w3">
+    <h4>Top-k slider</h4>
+    <div class="row"><label>k, the number of words to keep</label><input type="range" id="w3-k" min="1" max="4" step="1" value="2"><span class="val" id="w3-kv"></span></div>
+    <div class="mini" id="w3-bars"></div>
+    <div class="calc" id="w3-calc"></div>
+    <div class="say" id="w3-say"></div>
+  </div>
+
+  <h3 class="sub">3.4 Top-p, also called nucleus sampling</h3>
+  <p><b>Top-p</b> sorts the tokens from most likely to least likely and keeps adding them until the <b>running total</b> of their probabilities reaches p. The kept set is called the <b>nucleus</b>. The token whose probability pushes the total to p or more is kept. That rule means at least one token always survives, even when p is smaller than the top probability.</p>
+  <div class="box" data-activity id="w4">
+    <h4>Top-p slider</h4>
+    <div class="row"><label>p, the share of probability to cover</label><input type="range" id="w4-p" min="0.05" max="1" step="0.05" value="0.75"><span class="val" id="w4-pv"></span></div>
+    <div class="mini" id="w4-bars"></div>
+    <div class="calc" id="w4-calc"></div>
+    <div class="say" id="w4-say"></div>
+  </div>
+
+  <h3 class="sub">3.5 Min-p</h3>
+  <p><b>Min-p</b> measures every token against the leader. The cut-off is min_p × (the largest probability). With min_p = 0.2 and a top probability of 0.5, the cut-off is 0.2 × 0.5 = 0.1, so every token at 0.1 or more stays.</p>
+  <div class="box" data-activity id="w5">
+    <h4>Min-p slider</h4>
+    <div class="row"><label>min_p</label><input type="range" id="w5-m" min="0.05" max="1" step="0.05" value="0.2"><span class="val" id="w5-mv"></span></div>
+    <div class="mini" id="w5-bars"></div>
+    <div class="calc" id="w5-calc"></div>
+    <div class="say" id="w5-say"></div>
+  </div>
+
+  <h3 class="sub">3.6 Repetition penalty</h3>
+  <p>The <b>repetition penalty</b> lowers the logit of every token that was already written. The file calls this the CTRL-style penalty, with the sign fix used by Hugging Face transformers. A positive logit is divided by the penalty, which moves it toward 0. A negative logit is multiplied by the penalty, which moves it further below 0. Both changes make the token less likely. Each token is penalized once, however many times it appeared. The test example uses three tokens, which we call sun, moon and star, with logits 2.0, −2.0 and 0.5.</p>
+  <div class="box" data-activity id="w6">
+    <h4>Repetition penalty</h4>
+    <div class="row"><label>Penalty</label><input type="range" id="w6-pen" min="1" max="3" step="0.1" value="2"><span class="val" id="w6-penv"></span></div>
+    <div class="row"><label>Already written</label><span><label><input type="checkbox" class="gen" data-i="0" checked> sun</label> &nbsp; <label><input type="checkbox" class="gen" data-i="1" checked> moon</label> &nbsp; <label><input type="checkbox" class="gen" data-i="2"> star</label></span></div>
+    <div class="row"><label>Rule</label><span class="toggle" id="w6-rule"><button class="on" data-r="right">Divide positive, multiply negative</button><button data-r="wrong">Always divide (a common mistake)</button></span></div>
+    <div class="mini" id="w6-bars"></div>
+    <div class="calc" id="w6-calc"></div>
+    <div class="say" id="w6-say"></div>
+  </div>
+
+  <h3 class="sub">3.7 The draw</h3>
+  <p>The last step picks one token at random, weighted by the probabilities. Lay the probabilities end to end on a line from 0 to 1. Pick a random number between 0 and 1. The token whose stretch of line contains that number wins. NumPy's <code>rng.choice</code> works this way. A <b>seed</b> is a starting number for the random number generator: the same seed gives the same random numbers, which makes tests repeatable.</p>
+  <div class="box" data-activity id="w7">
+    <h4>Draw a word</h4>
+    <div class="seg" id="w7-seg"></div><div class="scale"><span style="left:0%">0</span><span style="left:50.0%">0.5</span><span style="left:80.0%">0.8</span><span style="left:95.0%">0.95</span><span style="left:100%">1</span></div>
+    <div class="btnrow"><button class="primary" id="w7-one">Draw one word</button><button id="w7-many">Draw 1,000 words</button><button id="w7-clear">Clear the count</button></div>
+    <div class="say" id="w7-say">Press a button to draw.</div>
+    <p id="w7-tally" style="font-size:14.5px"></p>
+  </div>
+
+  <h2 id="algo">4. The algorithm</h2>
+  <p><code>sample()</code> runs these steps in this order. Each filter marks dropped tokens with −∞, and softmax renormalizes once at the end.</p>
+  <ol class="algo">
+    <li>Make a working copy <code>x</code> of the logits as decimal numbers.</li>
+    <li>If the penalty is not 1, penalize every token in <code>generated_ids</code> once: divide a positive logit by the penalty, multiply a negative one.</li>
+    <li>Divide every logit by the temperature. This happens before the filters, so the filters see the reshaped distribution.</li>
+    <li>If <code>top_k</code> is set, find the k-th largest logit and set every smaller logit to −∞.</li>
+    <li>If <code>top_p</code> is set, sort by probability (largest first), take running totals, find the first total that reaches p, and keep the tokens up to and including that one.</li>
+    <li>If <code>min_p</code> is set, keep tokens whose probability is at least min_p × the largest probability.</li>
+    <li>Run softmax on what is left, draw one id with <code>rng.choice</code>, and return it as an int.</li>
+  </ol>
+
+  <h2 id="walk">5. Step by step: watch the code run</h2>
+  <p>Each illustration runs the reference solution on the tiny example. The code is on the right, with the line being run in pink. The arithmetic for that step is below the code. The type hints are left out of the code so that it fits.</p>
+</div>
+<div id="w-a"></div>
+<div id="w-b"></div>
+<div id="w-c"></div>
+<div id="w-d"></div>
+
+<div class="text">
+  <h2 id="try">6. Try it</h2>
+  <h3 class="sub">6.1 The sampling lab</h3>
+  <p>Change any input and the table shows the probabilities after every step. Pink cells changed at that step and grey cells were dropped. The order switch shows what happens if temperature runs after the filters instead of before them, which some software offers.</p>
+  <div class="box" data-activity id="lab">
+    <div class="row" style="flex-wrap:wrap">Logits: cat <input class="numin"> dog <input class="numin"> fish <input class="numin"> rock <input class="numin"></div>
+    <div class="row"><label>Temperature T</label><input type="range" id="lab-t" min="0.05" max="3" step="0.05" value="1"><span class="val" id="lab-tv"></span></div>
+    <div class="row"><label><input type="checkbox" id="lab-ko"> top-k, keep k words</label><input type="range" id="lab-k" min="1" max="4" step="1" value="3"><span class="val" id="lab-kv"></span></div>
+    <div class="row"><label><input type="checkbox" id="lab-po"> top-p, cover p</label><input type="range" id="lab-p" min="0.05" max="1" step="0.05" value="0.9"><span class="val" id="lab-pv"></span></div>
+    <div class="row"><label><input type="checkbox" id="lab-mo"> min-p</label><input type="range" id="lab-m" min="0.05" max="1" step="0.05" value="0.1"><span class="val" id="lab-mv"></span></div>
+    <div class="row"><label>Repetition penalty</label><input type="range" id="lab-pen" min="1" max="3" step="0.1" value="1"><span class="val" id="lab-penv"></span></div>
+    <div class="row"><label>Already written</label><span><label><input type="checkbox" class="gen" data-i="0"> cat</label> &nbsp; <label><input type="checkbox" class="gen" data-i="1"> dog</label> &nbsp; <label><input type="checkbox" class="gen" data-i="2"> fish</label> &nbsp; <label><input type="checkbox" class="gen" data-i="3"> rock</label></span></div>
+    <div class="row"><label>Order</label><span class="toggle" id="lab-order"><button class="on" data-o="first">Temperature first (the challenge)</button><button data-o="last">Temperature last</button></span></div>
+    <table class="st" id="lab-table"></table>
+    <div class="mini" id="lab-bars"></div>
+    <div class="say" id="lab-say"></div>
+    <div class="btnrow"><button class="primary" id="lab-draw">Draw 1,000 times</button><button id="lab-test">Load the last test: T = 0.25, top-p 0.75</button></div>
+    <p id="lab-draws" style="font-size:14.5px"></p>
+  </div>
+  <p>Press "Load the last test". With temperature first, only cat survives. Then switch the order to "Temperature last": top-p now sees the unchanged 0.5 and 0.3, keeps cat and dog, and the low temperature then gives cat 0.885 and dog 0.115.</p>
+
+  <h3 class="sub">6.2 Top-p and min-p on a peaked and a flat distribution</h3>
+  <p>A <b>peaked</b> distribution has one clear favourite. A <b>flat</b> one has many words with similar chances. These eight-word distributions are example values.</p>
+  <div class="box" data-activity id="fp">
+    <div class="row"><label>Distribution</label><span class="toggle" id="fp-which"><button class="on" data-d="peaked">Peaked: 0.6, 0.2, 0.08, …</button><button data-d="flat">Flat: 0.16, 0.15, 0.14, …</button></span></div>
+    <div class="row"><label>top-p, p</label><input type="range" id="fp-p" min="0.05" max="1" step="0.05" value="0.9"><span class="val" id="fp-pv"></span></div>
+    <div class="row"><label>min_p</label><input type="range" id="fp-m" min="0.05" max="1" step="0.05" value="0.1"><span class="val" id="fp-mv"></span></div>
+    <div class="grid2"><div><b>Top-p keeps</b><div class="mini" id="fp-a"></div><div class="calc" id="fp-ca"></div></div><div><b>Min-p keeps</b><div class="mini" id="fp-b"></div><div class="calc" id="fp-cb"></div></div></div>
+    <div class="say" id="fp-say"></div>
+  </div>
+
+  <h2 id="yourturn">7. Your turn</h2>
+  <p>Fill in the six empty functions. <code>softmax</code> is given. Run tests runs the file's own tests in your browser, grouped by the headings in the file, and says in plain words which check failed.</p>
+  <div class="box" data-activity id="yt"></div>
+
+  <h2 id="bugs">8. Spot the bug <span class="score" id="bug-score"></span></h2>
+  <p>Each version below has one of the common mistakes listed in the interview notes. Click the line you think is wrong. Then run the tests on that version to see which test catches it.</p>
+  <div class="box" data-activity id="bug"></div>
+
+  <h2 id="complexity">9. Complexity</h2>
+  <p>Write V for the vocabulary size. For the worked numbers we use V = 50,000 tokens as an example value.</p>
+  <table class="plain">
+    <tr><th>Step</th><th>Time</th><th>Worked number for V = 50,000</th></tr>
+    <tr><td>Temperature, softmax, min-p</td><td>O(V): one pass over the logits</td><td>50,000 divisions, or 50,000 calls to <i>e</i>-to-the-power</td></tr>
+    <tr><td>Top-k with <code>np.sort</code></td><td>O(V log V): a full sort</td><td>about 50,000 × log₂(50,000) = 50,000 × 15.6 ≈ 780,000 comparison steps</td></tr>
+    <tr><td>Top-p</td><td>O(V log V): one sort, then O(V) for the running totals</td><td>about 780,000 steps for the sort, plus 50,000 additions</td></tr>
+    <tr><td>Repetition penalty</td><td>O(G), where G is the number of ids already written</td><td>500 written ids are turned into a set once, then one change per distinct id</td></tr>
+  </table>
+  <p><b>Space:</b> each step makes a new array of V numbers. At 8 bytes per number that is 50,000 × 8 = 400,000 bytes, about 0.4 MB per copy. <b>How often it runs:</b> once per token written, so a 500-token answer runs the whole pipeline 500 times. A full sort is not needed to find the k largest values. The beam search challenge in the same folder uses <code>np.argpartition</code> for that, which takes O(V).</p>
+
+  <h2 id="followups">10. Follow-up questions interviewers ask</h2>
+  <div class="tabs" data-activity>
+    <div class="tabbar"><button class="on">Min-p vs top-p</button><button>Greedy and T → 0</button><button>Other penalties</button><button>Temperature last</button><button>Beam search</button><button>Hosted models</button></div>
+    <div class="tabpane on"><p>Why does min-p adapt better than top-p when the distribution is flat or peaked? Use playground 6.2 with p = 0.9 and min_p = 0.1.</p><ul><li>On the peaked distribution, top-p keeps 4 words (running totals 0.6, 0.8, 0.88, 0.93) and min-p keeps 3 (cut-off 0.1 × 0.6 = 0.06).</li><li>On the flat distribution, top-p keeps 7 and drops a word with 0.09, nearly as likely as the leader's 0.16. Min-p keeps all 8, because its cut-off falls to 0.1 × 0.16 = 0.016.</li></ul><p>Min-p's cut-off follows how sure the model is about its top word. Top-p always covers the same share, however that share is spread out.</p></div>
+    <div class="tabpane"><p><b>Greedy decoding</b> means always picking the token with the highest logit. A very small temperature gets close to it. With the test logits, cat gets 0.994 at T = 0.1, 0.99996 at T = 0.05 and 1.0 (to 16 digits) at T = 0.01. T = 0 itself would divide by zero, so the reference code refuses it with an <code>assert</code> and says to treat T = 0 as argmax, which means "the id of the largest logit". The tests check the same thing another way: <code>top_k=1</code> must return the argmax every time.</p></div>
+    <div class="tabpane"><p>The OpenAI API offers a <b>frequency penalty</b> and a <b>presence penalty</b>, each a number from −2.0 to 2.0 (we checked the API reference). The frequency penalty grows with how often a token has already appeared. The presence penalty depends only on whether it appeared at all. The source file calls both additive: they subtract an amount from the logit.</p><p>The CTRL penalty in this challenge multiplies or divides instead, so its effect depends on the size of the logit. With penalty 2, a logit of 2.0 drops by 1.0 (to 1.0), but a logit of 0.2 drops by only 0.1 (to 0.1). A subtraction moves both by the same amount.</p></div>
+    <div class="tabpane"><p>Some software runs temperature <b>after</b> the filters, so the filters see the unscaled distribution. With the last test (T = 0.25, p = 0.75):</p><ul><li>Temperature first: cat's probability becomes 0.879, which alone reaches 0.75, so only cat survives.</li><li>Temperature last: top-p sees cat 0.5 and dog 0.3. It needs both to reach 0.75, so both survive. Then T = 0.25 gives cat 0.885 and dog 0.115.</li></ul><p>So the order changes which words can be picked. You can switch the order in playground 6.1.</p></div>
+    <div class="tabpane"><p><b>Beam search</b> is challenge 15 in the same folder. It keeps the B best partial answers at each step, scored by their total log-probability, and B = 1 is greedy decoding. It has no random draw at all. The source lists "why is it rare for open-ended chat?" as a question to discuss. Our reading: a method with no randomness gives the same answer to the same prompt every time, and chat usually wants some variety.</p></div>
+    <div class="tabpane"><p>The source warns that hosted models do not always honour every setting: some reasoning models restrict or ignore temperature and top_p overrides. Before relying on a knob, check that model's documentation, or send the same prompt several times and see whether the answers change as you expect.</p></div>
+  </div>
+
+  <h2 id="check">11. Check yourself <span class="score" id="mcq-score"></span></h2>
+  <div id="mcq" data-activity></div>
+
+  <h2>Summary</h2>
+  <ul>
+    <li>Softmax turns logits into probabilities: subtract the largest, raise <i>e</i> to each, divide by the total.</li>
+    <li>Temperature divides the logits. T = 0.5 took cat from 0.5 to 0.685, and T = 2 took it to 0.379.</li>
+    <li>Filters set dropped logits to −∞, and softmax renormalizes the survivors. Top-p keeps the token that crosses p.</li>
+    <li>The repetition penalty divides positive logits and multiplies negative ones, once per distinct token.</li>
+    <li>The order is penalty, temperature, top-k, top-p, min-p, softmax, draw. Temperature first changes which tokens the filters keep.</li>
+  </ul>
+</div>
+</div>
+
+<script id="py-harness" type="text/plain">
+import json, traceback
+
+def run_all(user_code, test_src, extra_src=""):
+    """Run the challenge's own tests, one group per '# ---' header, against user_code."""
+    ns = {"__name__": "lesson"}
+    try:
+        exec(compile(user_code, "<your code>", "exec"), ns)
+    except BaseException as e:
+        return json.dumps({"compile": f"{type(e).__name__}: {e}", "tests": []})
+    chunks, cur = [], []
+    for line in test_src.splitlines():
+        if line.startswith("# ---") and cur:
+            chunks.append(cur)
+            cur = []
+        cur.append(line)
+    chunks.append(cur)
+    if extra_src:
+        chunks.append(extra_src.splitlines())
+    res = []
+    for n, lines in enumerate(chunks):
+        fname = f"<test {n}>"
+        try:
+            exec(compile("\n".join(lines), fname, "exec"), ns)
+            res.append({"ok": True})
+        except BaseException as e:
+            tb = traceback.extract_tb(e.__traceback__)
+            ln = next((f.lineno for f in reversed(tb) if f.filename == fname), None)
+            res.append({"ok": False, "type": type(e).__name__, "msg": str(e),
+                        "line": lines[ln - 1].strip() if ln else ""})
+    return json.dumps({"tests": res})
+</script>
+<script id="py-tests" type="text/plain">
+rng = np.random.default_rng(0)
+# Logits chosen so softmax(logits) is exactly [0.5, 0.3, 0.15, 0.05].
+probs = np.array([0.5, 0.3, 0.15, 0.05])
+logits = np.log(probs)
+assert np.allclose(softmax(logits), probs)
+
+# --- temperature: <1 sharpens, >1 flattens ---
+assert softmax(apply_temperature(logits, 0.5)).max() > probs.max()
+assert softmax(apply_temperature(logits, 2.0)).max() < probs.max()
+hot = softmax(apply_temperature(logits, 100.0))
+assert np.allclose(hot, 0.25, atol=1e-2)  # -> uniform
+
+# --- top-k keeps exactly k tokens, and the right ones ---
+f = top_k_filter(logits, 2)
+assert np.isfinite(f).sum() == 2 and np.all(np.isinf(f[[2, 3]]))
+assert np.isfinite(top_k_filter(logits, 1)).sum() == 1
+
+# --- top-p: minimal nucleus, crossing token included ---
+f = top_p_filter(logits, 0.75)  # 0.5 < 0.75, 0.5+0.3 >= 0.75 -> keep {0,1}
+assert np.isfinite(f[[0, 1]]).all() and np.isinf(f[[2, 3]]).all()
+f = top_p_filter(logits, 0.3)  # smaller than max prob: still keeps top token
+assert np.isfinite(f).sum() == 1 and np.isfinite(f[0])
+assert np.isfinite(top_p_filter(logits, 1.0)).sum() == 4  # p=1 keeps all
+renorm = softmax(top_p_filter(logits, 0.75))
+assert np.allclose(renorm[[0, 1]], [0.5 / 0.8, 0.3 / 0.8])  # renormalized
+
+# --- min-p: threshold is relative to the max probability ---
+f = min_p_filter(logits, 0.2)  # cutoff = 0.2 * 0.5 = 0.1 -> keep {0,1,2}
+assert np.isfinite(f[[0, 1, 2]]).all() and np.isinf(f[3])
+
+# --- repetition penalty: divide positive, multiply negative ---
+pen = apply_repetition_penalty(np.array([2.0, -2.0, 0.5]), [0, 1, 1], 2.0)
+assert np.allclose(pen, [1.0, -4.0, 0.5])
+# penalised-away token loses probability mass
+p_before = softmax(np.array([2.0, -2.0, 0.5]))
+p_after = softmax(pen)
+assert p_after[0] < p_before[0] and p_after[2] > p_before[2]
+
+# --- sample(): top_k=1 is greedy regardless of randomness ---
+big = rng.normal(size=1000)
+for _ in range(10):
+    assert sample(big, top_k=1, rng=rng) == int(np.argmax(big))
+
+# --- sample(): empirical frequencies track the distribution ---
+draws = np.array([sample(logits, rng=rng) for _ in range(4000)])
+freq0 = float(np.mean(draws == 0))
+assert 0.45 < freq0 < 0.55, f"token 0 frequency {freq0} far from 0.5"
+# filters actually constrain the support
+draws = {sample(logits, top_p=0.75, rng=rng) for _ in range(500)}
+assert draws <= {0, 1}
+
+# --- sample(): temperature runs BEFORE top-p, so it changes the nucleus ---
+# At T=1, p=0.75 keeps {0, 1}. At T=0.25 probs are ~[0.88, 0.11, ...], so
+# token 0 alone crosses 0.75 and must be the only survivor.
+sharp = softmax(apply_temperature(logits, 0.25))
+assert sharp[0] > 0.75
+draws = {sample(logits, temperature=0.25, top_p=0.75, rng=rng) for _ in range(200)}
+assert draws == {0}, f"temperature must be applied before top-p, got {draws}"
+</script>
+<script>
+const PY_REF="from __future__ import annotations\n\nfrom collections.abc import Sequence\n\nimport numpy as np\n\n\ndef softmax(x: np.ndarray) -> np.ndarray:\n    e = np.exp(x - np.max(x))\n    return e / e.sum()\n\n\ndef apply_temperature(logits: np.ndarray, temperature: float) -> np.ndarray:\n    assert temperature > 0, \"T=0 is greedy decoding; handle it as argmax\"\n    return logits / temperature\n\n\ndef apply_repetition_penalty(\n    logits: np.ndarray, generated_ids: Sequence[int], penalty: float\n) -> np.ndarray:\n    out = logits.astype(float).copy()\n    for i in set(generated_ids):  # per unique token, not per occurrence\n        out[i] = out[i] / penalty if out[i] > 0 else out[i] * penalty\n    return out\n\n\ndef top_k_filter(logits: np.ndarray, k: int) -> np.ndarray:\n    assert 1 <= k <= logits.size\n    kth = np.sort(logits)[-k]  # value of the k-th largest logit\n    return np.where(logits >= kth, logits, -np.inf)\n\n\ndef top_p_filter(logits: np.ndarray, p: float) -> np.ndarray:\n    assert 0 < p <= 1\n    probs = softmax(logits)\n    order = np.argsort(-probs)  # descending\n    csum = np.cumsum(probs[order])\n    # First index where cumulative mass reaches p; that token is included,\n    # so even p < max_prob keeps the top token.\n    cutoff = int(np.searchsorted(csum, p))\n    keep = order[: cutoff + 1]\n    out = np.full(logits.shape, -np.inf)\n    out[keep] = logits[keep]\n    return out\n\n\ndef min_p_filter(logits: np.ndarray, min_p: float) -> np.ndarray:\n    assert 0 < min_p <= 1\n    probs = softmax(logits)\n    return np.where(probs >= min_p * probs.max(), logits, -np.inf)\n\n\ndef sample(\n    logits: np.ndarray,\n    *,\n    temperature: float = 1.0,\n    top_k: int | None = None,\n    top_p: float | None = None,\n    min_p: float | None = None,\n    repetition_penalty: float = 1.0,\n    generated_ids: Sequence[int] = (),\n    rng: np.random.Generator | None = None,\n) -> int:\n    rng = rng or np.random.default_rng()\n    x = logits.astype(float)\n    if repetition_penalty != 1.0:\n        x = apply_repetition_penalty(x, generated_ids, repetition_penalty)\n    x = apply_temperature(x, temperature)\n    if top_k is not None:\n        x = top_k_filter(x, top_k)\n    if top_p is not None:\n        x = top_p_filter(x, top_p)\n    if min_p is not None:\n        x = min_p_filter(x, min_p)\n    return int(rng.choice(x.size, p=softmax(x)))\n";
+const PY_STARTER="from __future__ import annotations\nfrom collections.abc import Sequence\nimport numpy as np\n\n\ndef softmax(x: np.ndarray) -> np.ndarray:\n    \"\"\"Given helper: turn logits into probabilities that add up to 1.\"\"\"\n    e = np.exp(x - np.max(x))\n    return e / e.sum()\n\n\ndef apply_temperature(logits: np.ndarray, temperature: float) -> np.ndarray:\n    \"\"\"Return logits / temperature. Temperature must be above 0.\"\"\"\n    pass\n\n\ndef apply_repetition_penalty(\n    logits: np.ndarray, generated_ids: Sequence[int], penalty: float\n) -> np.ndarray:\n    \"\"\"For every token already generated (count each token once), divide its\n    logit by penalty if the logit is positive, multiply it if negative.\"\"\"\n    pass\n\n\ndef top_k_filter(logits: np.ndarray, k: int) -> np.ndarray:\n    \"\"\"Keep the k highest logits; set every other logit to -inf.\"\"\"\n    pass\n\n\ndef top_p_filter(logits: np.ndarray, p: float) -> np.ndarray:\n    \"\"\"Keep the smallest set of tokens, taken in order of falling probability,\n    whose probabilities add up to at least p. The token that crosses p is kept.\n    Set every other logit to -inf.\"\"\"\n    pass\n\n\ndef min_p_filter(logits: np.ndarray, min_p: float) -> np.ndarray:\n    \"\"\"Keep tokens whose probability is at least min_p * (largest probability).\"\"\"\n    pass\n\n\ndef sample(\n    logits: np.ndarray,\n    *,\n    temperature: float = 1.0,\n    top_k: int | None = None,\n    top_p: float | None = None,\n    min_p: float | None = None,\n    repetition_penalty: float = 1.0,\n    generated_ids: Sequence[int] = (),\n    rng: np.random.Generator | None = None,\n) -> int:\n    \"\"\"Pipeline: penalty -> temperature -> top_k -> top_p -> min_p -> softmax\n    -> draw one token id with rng. Return that id as an int.\"\"\"\n    pass\n";
+const PY_BUGS=[{"code": "def apply_temperature(logits, temperature):\n    assert temperature > 0\n    probs = softmax(logits)\n    return np.log(probs / temperature)", "line": 3, "full": "from __future__ import annotations\n\nfrom collections.abc import Sequence\n\nimport numpy as np\n\n\ndef softmax(x: np.ndarray) -> np.ndarray:\n    e = np.exp(x - np.max(x))\n    return e / e.sum()\n\n\ndef apply_temperature(logits: np.ndarray, temperature: float) -> np.ndarray:\n    assert temperature > 0, \"T=0 is greedy decoding; handle it as argmax\"\n    probs = softmax(logits)\n    return np.log(probs / temperature)\n\n\ndef apply_repetition_penalty(\n    logits: np.ndarray, generated_ids: Sequence[int], penalty: float\n) -> np.ndarray:\n    out = logits.astype(float).copy()\n    for i in set(generated_ids):  # per unique token, not per occurrence\n        out[i] = out[i] / penalty if out[i] > 0 else out[i] * penalty\n    return out\n\n\ndef top_k_filter(logits: np.ndarray, k: int) -> np.ndarray:\n    assert 1 <= k <= logits.size\n    kth = np.sort(logits)[-k]  # value of the k-th largest logit\n    return np.where(logits >= kth, logits, -np.inf)\n\n\ndef top_p_filter(logits: np.ndarray, p: float) -> np.ndarray:\n    assert 0 < p <= 1\n    probs = softmax(logits)\n    order = np.argsort(-probs)  # descending\n    csum = np.cumsum(probs[order])\n    # First index where cumulative mass reaches p; that token is included,\n    # so even p < max_prob keeps the top token.\n    cutoff = int(np.searchsorted(csum, p))\n    keep = order[: cutoff + 1]\n    out = np.full(logits.shape, -np.inf)\n    out[keep] = logits[keep]\n    return out\n\n\ndef min_p_filter(logits: np.ndarray, min_p: float) -> np.ndarray:\n    assert 0 < min_p <= 1\n    probs = softmax(logits)\n    return np.where(probs >= min_p * probs.max(), logits, -np.inf)\n\n\ndef sample(\n    logits: np.ndarray,\n    *,\n    temperature: float = 1.0,\n    top_k: int | None = None,\n    top_p: float | None = None,\n    min_p: float | None = None,\n    repetition_penalty: float = 1.0,\n    generated_ids: Sequence[int] = (),\n    rng: np.random.Generator | None = None,\n) -> int:\n    rng = rng or np.random.default_rng()\n    x = logits.astype(float)\n    if repetition_penalty != 1.0:\n        x = apply_repetition_penalty(x, generated_ids, repetition_penalty)\n    x = apply_temperature(x, temperature)\n    if top_k is not None:\n        x = top_k_filter(x, top_k)\n    if top_p is not None:\n        x = top_p_filter(x, top_p)\n    if min_p is not None:\n        x = min_p_filter(x, min_p)\n    return int(rng.choice(x.size, p=softmax(x)))\n", "extra": ""}, {"code": "def top_p_filter(logits, p):\n    probs = softmax(logits)\n    csum = np.cumsum(probs)\n    cutoff = int(np.searchsorted(csum, p))\n    keep = np.arange(cutoff + 1)\n    out = np.full(logits.shape, -np.inf)\n    out[keep] = logits[keep]\n    return out", "line": 2, "full": "from __future__ import annotations\n\nfrom collections.abc import Sequence\n\nimport numpy as np\n\n\ndef softmax(x: np.ndarray) -> np.ndarray:\n    e = np.exp(x - np.max(x))\n    return e / e.sum()\n\n\ndef apply_temperature(logits: np.ndarray, temperature: float) -> np.ndarray:\n    assert temperature > 0, \"T=0 is greedy decoding; handle it as argmax\"\n    return logits / temperature\n\n\ndef apply_repetition_penalty(\n    logits: np.ndarray, generated_ids: Sequence[int], penalty: float\n) -> np.ndarray:\n    out = logits.astype(float).copy()\n    for i in set(generated_ids):  # per unique token, not per occurrence\n        out[i] = out[i] / penalty if out[i] > 0 else out[i] * penalty\n    return out\n\n\ndef top_k_filter(logits: np.ndarray, k: int) -> np.ndarray:\n    assert 1 <= k <= logits.size\n    kth = np.sort(logits)[-k]  # value of the k-th largest logit\n    return np.where(logits >= kth, logits, -np.inf)\n\n\ndef top_p_filter(logits: np.ndarray, p: float) -> np.ndarray:\n    assert 0 < p <= 1\n    probs = softmax(logits)\n    order = np.arange(probs.size)  # BUG: vocabulary order, never sorted\n    csum = np.cumsum(probs)\n    # First index where cumulative mass reaches p; that token is included,\n    # so even p < max_prob keeps the top token.\n    cutoff = int(np.searchsorted(csum, p))\n    keep = np.arange(cutoff + 1)\n    out = np.full(logits.shape, -np.inf)\n    out[keep] = logits[keep]\n    return out\n\n\ndef min_p_filter(logits: np.ndarray, min_p: float) -> np.ndarray:\n    assert 0 < min_p <= 1\n    probs = softmax(logits)\n    return np.where(probs >= min_p * probs.max(), logits, -np.inf)\n\n\ndef sample(\n    logits: np.ndarray,\n    *,\n    temperature: float = 1.0,\n    top_k: int | None = None,\n    top_p: float | None = None,\n    min_p: float | None = None,\n    repetition_penalty: float = 1.0,\n    generated_ids: Sequence[int] = (),\n    rng: np.random.Generator | None = None,\n) -> int:\n    rng = rng or np.random.default_rng()\n    x = logits.astype(float)\n    if repetition_penalty != 1.0:\n        x = apply_repetition_penalty(x, generated_ids, repetition_penalty)\n    x = apply_temperature(x, temperature)\n    if top_k is not None:\n        x = top_k_filter(x, top_k)\n    if top_p is not None:\n        x = top_p_filter(x, top_p)\n    if min_p is not None:\n        x = min_p_filter(x, min_p)\n    return int(rng.choice(x.size, p=softmax(x)))\n", "extra": "# --- extra check we wrote ourselves: the same four words, stored in a shuffled order ---\nshuffled = np.log(np.array([0.15, 0.5, 0.05, 0.3]))\nf = top_p_filter(shuffled, 0.75)  # should keep ids 1 and 3 (0.5 + 0.3 = 0.8)\nassert np.isfinite(f[[1, 3]]).all() and np.isinf(f[[0, 2]]).all()\n"}, {"code": "def top_p_filter(logits, p):\n    probs = softmax(logits)\n    order = np.argsort(-probs)\n    csum = np.cumsum(probs[order])\n    cutoff = int(np.searchsorted(csum, p))\n    keep = order[:cutoff]\n    out = np.full(logits.shape, -np.inf)\n    out[keep] = logits[keep]\n    return out", "line": 5, "full": "from __future__ import annotations\n\nfrom collections.abc import Sequence\n\nimport numpy as np\n\n\ndef softmax(x: np.ndarray) -> np.ndarray:\n    e = np.exp(x - np.max(x))\n    return e / e.sum()\n\n\ndef apply_temperature(logits: np.ndarray, temperature: float) -> np.ndarray:\n    assert temperature > 0, \"T=0 is greedy decoding; handle it as argmax\"\n    return logits / temperature\n\n\ndef apply_repetition_penalty(\n    logits: np.ndarray, generated_ids: Sequence[int], penalty: float\n) -> np.ndarray:\n    out = logits.astype(float).copy()\n    for i in set(generated_ids):  # per unique token, not per occurrence\n        out[i] = out[i] / penalty if out[i] > 0 else out[i] * penalty\n    return out\n\n\ndef top_k_filter(logits: np.ndarray, k: int) -> np.ndarray:\n    assert 1 <= k <= logits.size\n    kth = np.sort(logits)[-k]  # value of the k-th largest logit\n    return np.where(logits >= kth, logits, -np.inf)\n\n\ndef top_p_filter(logits: np.ndarray, p: float) -> np.ndarray:\n    assert 0 < p <= 1\n    probs = softmax(logits)\n    order = np.argsort(-probs)  # descending\n    csum = np.cumsum(probs[order])\n    # First index where cumulative mass reaches p; that token is included,\n    # so even p < max_prob keeps the top token.\n    cutoff = int(np.searchsorted(csum, p))\n    keep = order[:cutoff]\n    out = np.full(logits.shape, -np.inf)\n    out[keep] = logits[keep]\n    return out\n\n\ndef min_p_filter(logits: np.ndarray, min_p: float) -> np.ndarray:\n    assert 0 < min_p <= 1\n    probs = softmax(logits)\n    return np.where(probs >= min_p * probs.max(), logits, -np.inf)\n\n\ndef sample(\n    logits: np.ndarray,\n    *,\n    temperature: float = 1.0,\n    top_k: int | None = None,\n    top_p: float | None = None,\n    min_p: float | None = None,\n    repetition_penalty: float = 1.0,\n    generated_ids: Sequence[int] = (),\n    rng: np.random.Generator | None = None,\n) -> int:\n    rng = rng or np.random.default_rng()\n    x = logits.astype(float)\n    if repetition_penalty != 1.0:\n        x = apply_repetition_penalty(x, generated_ids, repetition_penalty)\n    x = apply_temperature(x, temperature)\n    if top_k is not None:\n        x = top_k_filter(x, top_k)\n    if top_p is not None:\n        x = top_p_filter(x, top_p)\n    if min_p is not None:\n        x = min_p_filter(x, min_p)\n    return int(rng.choice(x.size, p=softmax(x)))\n", "extra": ""}, {"code": "def apply_repetition_penalty(logits, generated_ids, penalty):\n    out = logits.astype(float).copy()\n    for i in set(generated_ids):\n        out[i] = out[i] / penalty\n    return out", "line": 3, "full": "from __future__ import annotations\n\nfrom collections.abc import Sequence\n\nimport numpy as np\n\n\ndef softmax(x: np.ndarray) -> np.ndarray:\n    e = np.exp(x - np.max(x))\n    return e / e.sum()\n\n\ndef apply_temperature(logits: np.ndarray, temperature: float) -> np.ndarray:\n    assert temperature > 0, \"T=0 is greedy decoding; handle it as argmax\"\n    return logits / temperature\n\n\ndef apply_repetition_penalty(\n    logits: np.ndarray, generated_ids: Sequence[int], penalty: float\n) -> np.ndarray:\n    out = logits.astype(float).copy()\n    for i in set(generated_ids):  # per unique token, not per occurrence\n        out[i] = out[i] / penalty\n    return out\n\n\ndef top_k_filter(logits: np.ndarray, k: int) -> np.ndarray:\n    assert 1 <= k <= logits.size\n    kth = np.sort(logits)[-k]  # value of the k-th largest logit\n    return np.where(logits >= kth, logits, -np.inf)\n\n\ndef top_p_filter(logits: np.ndarray, p: float) -> np.ndarray:\n    assert 0 < p <= 1\n    probs = softmax(logits)\n    order = np.argsort(-probs)  # descending\n    csum = np.cumsum(probs[order])\n    # First index where cumulative mass reaches p; that token is included,\n    # so even p < max_prob keeps the top token.\n    cutoff = int(np.searchsorted(csum, p))\n    keep = order[: cutoff + 1]\n    out = np.full(logits.shape, -np.inf)\n    out[keep] = logits[keep]\n    return out\n\n\ndef min_p_filter(logits: np.ndarray, min_p: float) -> np.ndarray:\n    assert 0 < min_p <= 1\n    probs = softmax(logits)\n    return np.where(probs >= min_p * probs.max(), logits, -np.inf)\n\n\ndef sample(\n    logits: np.ndarray,\n    *,\n    temperature: float = 1.0,\n    top_k: int | None = None,\n    top_p: float | None = None,\n    min_p: float | None = None,\n    repetition_penalty: float = 1.0,\n    generated_ids: Sequence[int] = (),\n    rng: np.random.Generator | None = None,\n) -> int:\n    rng = rng or np.random.default_rng()\n    x = logits.astype(float)\n    if repetition_penalty != 1.0:\n        x = apply_repetition_penalty(x, generated_ids, repetition_penalty)\n    x = apply_temperature(x, temperature)\n    if top_k is not None:\n        x = top_k_filter(x, top_k)\n    if top_p is not None:\n        x = top_p_filter(x, top_p)\n    if min_p is not None:\n        x = min_p_filter(x, min_p)\n    return int(rng.choice(x.size, p=softmax(x)))\n", "extra": ""}, {"code": "def apply_repetition_penalty(logits, generated_ids, penalty):\n    out = logits.astype(float).copy()\n    for i in generated_ids:\n        out[i] = out[i] / penalty if out[i] > 0 else out[i] * penalty\n    return out", "line": 2, "full": "from __future__ import annotations\n\nfrom collections.abc import Sequence\n\nimport numpy as np\n\n\ndef softmax(x: np.ndarray) -> np.ndarray:\n    e = np.exp(x - np.max(x))\n    return e / e.sum()\n\n\ndef apply_temperature(logits: np.ndarray, temperature: float) -> np.ndarray:\n    assert temperature > 0, \"T=0 is greedy decoding; handle it as argmax\"\n    return logits / temperature\n\n\ndef apply_repetition_penalty(\n    logits: np.ndarray, generated_ids: Sequence[int], penalty: float\n) -> np.ndarray:\n    out = logits.astype(float).copy()\n    for i in generated_ids:\n        out[i] = out[i] / penalty if out[i] > 0 else out[i] * penalty\n    return out\n\n\ndef top_k_filter(logits: np.ndarray, k: int) -> np.ndarray:\n    assert 1 <= k <= logits.size\n    kth = np.sort(logits)[-k]  # value of the k-th largest logit\n    return np.where(logits >= kth, logits, -np.inf)\n\n\ndef top_p_filter(logits: np.ndarray, p: float) -> np.ndarray:\n    assert 0 < p <= 1\n    probs = softmax(logits)\n    order = np.argsort(-probs)  # descending\n    csum = np.cumsum(probs[order])\n    # First index where cumulative mass reaches p; that token is included,\n    # so even p < max_prob keeps the top token.\n    cutoff = int(np.searchsorted(csum, p))\n    keep = order[: cutoff + 1]\n    out = np.full(logits.shape, -np.inf)\n    out[keep] = logits[keep]\n    return out\n\n\ndef min_p_filter(logits: np.ndarray, min_p: float) -> np.ndarray:\n    assert 0 < min_p <= 1\n    probs = softmax(logits)\n    return np.where(probs >= min_p * probs.max(), logits, -np.inf)\n\n\ndef sample(\n    logits: np.ndarray,\n    *,\n    temperature: float = 1.0,\n    top_k: int | None = None,\n    top_p: float | None = None,\n    min_p: float | None = None,\n    repetition_penalty: float = 1.0,\n    generated_ids: Sequence[int] = (),\n    rng: np.random.Generator | None = None,\n) -> int:\n    rng = rng or np.random.default_rng()\n    x = logits.astype(float)\n    if repetition_penalty != 1.0:\n        x = apply_repetition_penalty(x, generated_ids, repetition_penalty)\n    x = apply_temperature(x, temperature)\n    if top_k is not None:\n        x = top_k_filter(x, top_k)\n    if top_p is not None:\n        x = top_p_filter(x, top_p)\n    if min_p is not None:\n        x = min_p_filter(x, min_p)\n    return int(rng.choice(x.size, p=softmax(x)))\n", "extra": ""}, {"code": "    x = logits.astype(float)\n    if repetition_penalty != 1.0:\n        x = apply_repetition_penalty(x, generated_ids, repetition_penalty)\n    if top_k is not None:\n        x = top_k_filter(x, top_k)\n    if top_p is not None:\n        x = top_p_filter(x, top_p)\n    if min_p is not None:\n        x = min_p_filter(x, min_p)\n    x = apply_temperature(x, temperature)\n    return int(rng.choice(x.size, p=softmax(x)))", "line": 9, "full": "from __future__ import annotations\n\nfrom collections.abc import Sequence\n\nimport numpy as np\n\n\ndef softmax(x: np.ndarray) -> np.ndarray:\n    e = np.exp(x - np.max(x))\n    return e / e.sum()\n\n\ndef apply_temperature(logits: np.ndarray, temperature: float) -> np.ndarray:\n    assert temperature > 0, \"T=0 is greedy decoding; handle it as argmax\"\n    return logits / temperature\n\n\ndef apply_repetition_penalty(\n    logits: np.ndarray, generated_ids: Sequence[int], penalty: float\n) -> np.ndarray:\n    out = logits.astype(float).copy()\n    for i in set(generated_ids):  # per unique token, not per occurrence\n        out[i] = out[i] / penalty if out[i] > 0 else out[i] * penalty\n    return out\n\n\ndef top_k_filter(logits: np.ndarray, k: int) -> np.ndarray:\n    assert 1 <= k <= logits.size\n    kth = np.sort(logits)[-k]  # value of the k-th largest logit\n    return np.where(logits >= kth, logits, -np.inf)\n\n\ndef top_p_filter(logits: np.ndarray, p: float) -> np.ndarray:\n    assert 0 < p <= 1\n    probs = softmax(logits)\n    order = np.argsort(-probs)  # descending\n    csum = np.cumsum(probs[order])\n    # First index where cumulative mass reaches p; that token is included,\n    # so even p < max_prob keeps the top token.\n    cutoff = int(np.searchsorted(csum, p))\n    keep = order[: cutoff + 1]\n    out = np.full(logits.shape, -np.inf)\n    out[keep] = logits[keep]\n    return out\n\n\ndef min_p_filter(logits: np.ndarray, min_p: float) -> np.ndarray:\n    assert 0 < min_p <= 1\n    probs = softmax(logits)\n    return np.where(probs >= min_p * probs.max(), logits, -np.inf)\n\n\ndef sample(\n    logits: np.ndarray,\n    *,\n    temperature: float = 1.0,\n    top_k: int | None = None,\n    top_p: float | None = None,\n    min_p: float | None = None,\n    repetition_penalty: float = 1.0,\n    generated_ids: Sequence[int] = (),\n    rng: np.random.Generator | None = None,\n) -> int:\n    rng = rng or np.random.default_rng()\n    x = logits.astype(float)\n    if repetition_penalty != 1.0:\n        x = apply_repetition_penalty(x, generated_ids, repetition_penalty)\n    if top_k is not None:\n        x = top_k_filter(x, top_k)\n    if top_p is not None:\n        x = top_p_filter(x, top_p)\n    if min_p is not None:\n        x = min_p_filter(x, min_p)\n    x = apply_temperature(x, temperature)\n    return int(rng.choice(x.size, p=softmax(x)))\n", "extra": ""}];
+</script>
+<script>
+/* ================= helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const f3=v=>v===-Infinity?'−∞':(Math.abs(v)<5e-4&&v!==0?v.toExponential(1):v.toFixed(3)).replace('-','−');
+const f4=v=>v===-Infinity?'−∞':v.toFixed(4).replace('-','−');
+const pct=v=>(100*v).toFixed(1)+'%';
+
+/* ================= item helpers for the animated stage ================= */
+// Every item has a key k. Items with the same key on two slides are the same
+// element, so position, size and colour changes animate between slides.
+const IT={
+  cell:(k,x,y,w,h,txt,c='')=>({k,s:`left:${x}px;top:${y}px;width:${w}px;height:${h}px`,h:txt,c:'cell '+c}),
+  bar:(k,x,base,w,h,c='')=>({k,s:`left:${x}px;top:${base-Math.max(h,0)}px;width:${w}px;height:${Math.max(h,0)}px`,h:'',c:'bar '+c}),
+  lbl:(k,x,y,txt,c='',w)=>({k,s:`left:${x}px;top:${y}px;${w?`width:${w}px;`:''}`,h:txt,c:'lbl '+c}),
+  line:(k,x1,y1,x2,y2,c='')=>{const L=Math.hypot(x2-x1,y2-y1),a=Math.atan2(y2-y1,x2-x1)*180/Math.PI;return {k,s:`left:${x1}px;top:${y1}px;width:${L}px;transform:rotate(${a}deg)`,h:'',c:'ln '+c}},
+  rlab:(k,y,txt,c='')=>({k,s:`left:4px;top:${y}px;width:114px;height:30px`,h:txt,c:'lbl rowl '+c}),
+  chip:(k,x,y,w,h,txt,c='')=>({k,s:`left:${x}px;top:${y}px;width:${w}px;height:${h}px`,h:txt,c:'chip '+c})
+};
+function morph(vis,items){
+  const old={};[...vis.children].forEach(e=>old[e.dataset.k]=e);
+  items.forEach(it=>{let e=old[it.k],fresh=false;
+    if(e){delete old[it.k];e.classList.remove('leave')}else{e=document.createElement('div');e.dataset.k=it.k;vis.appendChild(e);fresh=true}
+    e.className='it '+(it.c||'')+(fresh?' enter':'');e.style.cssText=it.s;
+    if(e._h!==it.h){e.innerHTML=it.h||'';e._h=it.h}});
+  Object.values(old).forEach(e=>{e.classList.add('leave');setTimeout(()=>{if(e.classList.contains('leave'))e.remove()},500)});
+}
+
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+function makeWalk(id,title,o,slides){
+  const root=document.getElementById(id);root.className='wrap';
+  const lines=o.code.replace(/^\n/,'').replace(/\n$/,'').split('\n');
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next, press Play, or use the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="vis" style="width:${o.W}px;height:${o.H}px"></div><div class="work"><pre class="codep">${lines.map((l,i)=>`<span class="cl"><span class="no">${i+1}</span>${esc(l)}</span>`).join('')}</pre><div class="math"></div></div></div><div class="caption"></div>
+   <footer><span><button class="restart">&#8635; Start again</button> <button class="play">&#9654; Play</button><select class="speed" title="Play speed"><option value="0.5">0.5× speed</option><option value="1" selected>1× speed</option><option value="2">2× speed</option><option value="4">4× speed</option></select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s),vis=q('.vis'),cls=$$('.cl',root);let cur=0,timer=null;
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    morph(vis,s.items);
+    const hl=new Set(s.hl||[]);cls.forEach((c,j)=>c.classList.toggle('hl',hl.has(j+1)));
+    q('.math').innerHTML=s.math||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  function stop(){clearTimeout(timer);timer=null;q('.play').innerHTML='&#9654; Play'}
+  function tick(){if(cur>=slides.length-1){stop();return}show(cur+1);if(cur>=slides.length-1){stop();return}timer=setTimeout(tick,3600/(+q('.speed').value))}
+  q('.play').onclick=()=>{if(timer){stop();return}if(cur>=slides.length-1)show(0);q('.play').innerHTML='&#10074;&#10074; Pause';timer=setTimeout(tick,3600/(+q('.speed').value))};
+  const api={next:()=>{stop();show(cur+1)},prev:()=>{stop();show(cur-1)}};
+  q('.next').onclick=()=>{ACTIVE.w=api;api.next()};q('.prev').onclick=()=>{ACTIVE.w=api;api.prev()};q('.restart').onclick=()=>{stop();show(0)};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0);return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+// math panel helpers
+const MP=(h,rows,note)=>`<h3>${h}</h3>`+rows.map(r=>`<div class="f${r[1]?' hot fade-in':''}">${r[0]}</div>`).join('')+(note?`<p>${note}</p>`:'');
+
+/* ================= Python in the browser ================= */
+let PY=null,PYP=null;
+function loadPy(out,pkgs){if(PYP)return PYP;if(out)out.textContent='Loading Python in your browser (about 10 seconds the first time)…';
+  PYP=(async()=>{await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+    const p=await loadPyodide();if(pkgs&&pkgs.length)await p.loadPackage(pkgs);p.runPython(document.getElementById('py-harness').textContent);PY=p;return p})();
+  PYP.catch(()=>{PYP=null});return PYP}
+// Runs the challenge's own tests (split at their "# ---" headers) against `code`.
+async function runTests(code,extra,out){const p=await loadPy(out,PKGS);out.innerHTML='Running the tests…';
+  const f=p.globals.get('run_all');const r=JSON.parse(f(code,document.getElementById('py-tests').textContent,extra||''));f.destroy();return r}
+function plain(t){
+  if(t.type==='AssertionError')return `A check did not hold: <code>${esc(t.line)}</code>`+(t.msg?` The test's message: ${esc(t.msg)}.`:'');
+  if(t.type==='NotImplementedError')return 'A function it needs still has no body.';
+  if(/NoneType|not supported for the input types/.test(t.msg))return `A function returned nothing (Python's None), so the check could not use its result. The line was <code>${esc(t.line)}</code>.`;
+  return `Python stopped with ${esc(t.type)} (${esc(t.msg)}) on the line <code>${esc(t.line)}</code>.`}
+function showResults(out,r,names){
+  if(r.compile){out.innerHTML=`<div class="say bad">Your code did not run at all: ${esc(r.compile)}. Fix this first, then press Run tests again.</div>`;return r}
+  const n=r.tests.length,ok=r.tests.filter(t=>t.ok).length;
+  out.innerHTML=`<ul class="tests">`+r.tests.map((t,i)=>`<li class="${t.ok?'ok':'bad'}">${t.ok?'✅ Passed':'❌ Failed'}: ${names[i]||'Extra check'}${t.ok?'':`<span class="why">${plain(t)}</span>`}</li>`).join('')+`</ul><div class="runsum">${ok} of ${n} test groups passed.${ok===n?' All tests passed.':''}</div>`;return r}
+
+/* ================= page furniture ================= */
+function initCommon(){
+  const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+  function markDone(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}}
+  document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,.bl,select'))markDone(e.target)});
+  document.addEventListener('input',e=>markDone(e.target));
+  $$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+  $$('.tabs').forEach(root=>{const bs=$$(':scope>.tabbar button',root),ps=$$(':scope>.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})});
+}
+function buildQuiz(rootId,scoreId,Q){let right=0,done=0;const root=$('#'+rootId);
+  Q.forEach(([q,opts,ans,why],qi)=>{const d=document.createElement('div');d.className='mcq';d.innerHTML=`<div class="q">${qi+1}. ${q}</div>`+opts.map(o=>`<button class="opt">${o}</button>`).join('')+`<div class="fb"></div>`;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');done++;if(i===ans)right++;b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');
+      d.querySelector('.fb').innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;$('#'+scoreId).textContent=`(${right} of ${done} right)`});root.appendChild(d)})}
+// "Your turn" editor: starter, run tests, hints, solution
+function buildYourTurn(o){const root=$('#'+o.id);
+  root.innerHTML=`<div class="code"><div class="bar"><span>main.py · Python 3 with NumPy</span><span><button class="reset">Reset to the starter</button> <button class="run primary">Run tests</button></span></div><textarea class="ed" spellcheck="false" rows="${o.rows}"></textarea></div>
+  <div class="out"><div class="say">Press Run tests to check your code against the challenge's own tests.</div></div>
+  <div class="btnrow">${o.hints.map((h,i)=>`<button class="hb" data-i="${i}">Show hint ${i+1}</button>`).join('')}<button class="sb">Show solution</button></div>
+  ${o.hints.map((h,i)=>`<div class="hintbox" data-i="${i}"><b>Hint ${i+1}.</b> ${h}</div>`).join('')}
+  <div class="solgrid"><p>This is the reference solution from the source file. Each line is explained on the right.</p><table class="lines">${o.explain.map(([c,t])=>`<tr><td>${esc(c)}</td><td>${t}</td></tr>`).join('')}</table><button class="useref">Put the reference solution in the editor</button></div>`;
+  const ta=$('textarea',root),out=$('.out',root),run=$('.run',root);ta.value=o.starter;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  $('.reset',root).onclick=()=>{ta.value=o.starter};
+  $$('.hb',root).forEach(b=>b.onclick=()=>{const i=+b.dataset.i;$$('.hintbox',root).forEach(h=>{if(+h.dataset.i<=i)h.classList.add('on')})});
+  $('.sb',root).onclick=()=>$('.solgrid',root).classList.add('on');
+  $('.useref',root).onclick=()=>{ta.value=o.reference};
+  run.onclick=async()=>{run.disabled=true;try{showResults(out,await runTests(ta.value,'',out),o.names)}catch(e){out.innerHTML=`<div class="say bad">${esc(e.message||e)}</div>`}run.disabled=false};
+}
+// Spot-the-bug game
+function buildBugGame(o){const root=$('#'+o.id);let score=0,tried=0;
+  root.innerHTML=`<div class="tabs"><div class="tabbar">${o.bugs.map((b,i)=>`<button class="${i?'':'on'}">Bug ${i+1}</button>`).join('')}</div>${o.bugs.map((b,i)=>`<div class="tabpane${i?'':' on'}" data-i="${i}"><p>${b.intro}</p><div class="bugcode">${b.code.split('\n').map((l,j)=>`<span class="bl" data-j="${j}">${esc(l)||' '}</span>`).join('')}</div><div class="fbk"></div><p><button class="runbug">Run the tests on this buggy version</button></p><div class="bugout"></div></div>`).join('')}</div>`;
+  $$('.tabpane',root).forEach(p=>{const b=o.bugs[+p.dataset.i];let done=false;
+    $$('.bl',p).forEach(l=>l.onclick=()=>{const j=+l.dataset.j;if(done)return;
+      if(j===b.line){done=true;l.classList.add('right');tried++;score++;$('.fbk',p).innerHTML=`<div class="say">✅ Yes, line ${j+1} is the bug. ${b.why}</div>`}
+      else{l.classList.add('wrong');$('.fbk',p).innerHTML=`<div class="say bad">❌ Line ${j+1} is fine. ${b.nudge} Try another line.</div>`}
+      $('#'+o.scoreId).textContent=`(${score} of ${o.bugs.length} found)`});
+    $('.runbug',p).onclick=async ev=>{const btn=ev.target,out=$('.bugout',p);btn.disabled=true;
+      try{const r=await runTests(b.full,b.extra||'',out);showResults(out,r,o.names);out.insertAdjacentHTML('beforeend',`<div class="say">${b.caught}</div>`)}catch(e){out.innerHTML=`<div class="say bad">${esc(e.message||e)}</div>`}btn.disabled=false}});
+}
+
+/* ================= sampling maths in JavaScript (mirrors the Python) ================= */
+const WORDS=['cat','dog','fish','rock'];
+const P0=[0.5,0.3,0.15,0.05], L0=P0.map(Math.log);
+const NEG=-Infinity;
+function smx(x){const fin=x.filter(v=>v>NEG);const m=Math.max(...fin);const e=x.map(v=>v===NEG?0:Math.exp(v-m));const s=e.reduce((a,b)=>a+b,0);return e.map(v=>v/s)}
+const temper=(x,T)=>x.map(v=>v/T);
+function penal(x,ids,pen){const o=x.slice();[...new Set(ids)].forEach(i=>{o[i]=o[i]>0?o[i]/pen:o[i]*pen});return o}
+function topk(x,k){const s=x.slice().sort((a,b)=>a-b);const kth=s[s.length-k];return x.map(v=>v>=kth?v:NEG)}
+function topp(x,p){const pr=smx(x);const order=pr.map((v,i)=>i).sort((a,b)=>pr[b]-pr[a]);let c=0,cut=order.length-1;
+  for(let i=0;i<order.length;i++){c+=pr[order[i]];if(c>=p-1e-12){cut=i;break}}const keep=new Set(order.slice(0,cut+1));return x.map((v,i)=>keep.has(i)?v:NEG)}
+function minp(x,m){const pr=smx(x);const mx=Math.max(...pr);return x.map((v,i)=>pr[i]>=m*mx?v:NEG)}
+const sum=a=>a.reduce((s,v)=>s+v,0);
+
+/* ================= Walkthrough A: softmax and temperature ================= */
+(function(){
+  const CODE=`def softmax(x):
+    e = np.exp(x - np.max(x))
+    return e / e.sum()
+
+def apply_temperature(logits, temperature):
+    assert temperature > 0, "T=0 is greedy decoding; handle it as argmax"
+    return logits / temperature`;
+  const X=j=>120+j*94,BASE=372,SC=165;
+  const S={rows:[],bars:[0,0,0,0],ghost:null,sum:null,max:null,T:'1'};const out=[];
+  function frame(st,hot){const it=[];const H=k=>hot.includes(k)?'hot':'';
+    it.push(IT.rlab('tb',8,`T = ${st.T}`,'big '+H('tb')));
+    WORDS.forEach((w,j)=>it.push(IT.cell('w'+j,X(j),8,82,28,w,'word')));
+    st.rows.forEach((r,ri)=>{const y=46+ri*38;it.push(IT.rlab('rl-'+r.k,y,r.label,H('rl-'+r.k)));
+      r.v.forEach((v,j)=>it.push(IT.cell(r.k+j,X(j),y,82,30,f3(v),H(r.k+j)||H(r.k)||(r.dead&&r.dead[j]?'dead':''))))});
+    if(st.max)it.push(IT.lbl('mx',X(0),46+st.max.row*38+33,st.max.t,'hot'));
+    if(st.sum)it.push(IT.lbl('sum',6,46+st.rows.length*38+4,st.sum,'big '+H('sum')));
+    it.push(IT.lbl('pl',6,BASE-24,'probability'));
+    st.bars.forEach((p,j)=>{if(st.ghost)it.push(IT.bar('g'+j,X(j)+14,BASE,54,st.ghost[j]*SC,'ghost'));
+      it.push(IT.bar('b'+j,X(j)+14,BASE,54,p*SC,H('b')));
+      it.push(IT.lbl('bv'+j,X(j)+14,BASE-p*SC-17,p?f3(p):'',H('b'),54))});
+    if(st.ghost)it.push(IT.lbl('gl',6,BASE-64,'dashed = before','',110));
+    return it}
+  const snap=(caption,hl,math,hot=[])=>out.push({items:frame(structuredClone(S),hot),hl,math,caption});
+  const row=(k,label,v)=>({k,label,v});
+  function runSteps(T,first){
+    const d=temper(L0,T),m=Math.max(...d),sh=d.map(v=>v-m),ex=sh.map(Math.exp),s=sum(ex),p=ex.map(v=>v/s);
+    return {d,m,sh,ex,s,p}}
+  // T = 1
+  S.rows=[row('lg','logit',L0)];
+  snap(`The model has read some text and scored four candidate next words. These scores are called <b>logits</b>. A higher logit means the model likes that word more. <code>softmax</code> turns logits into probabilities.`,[1],
+    MP('The input (example values)',[[`logits = [${L0.map(f3).join(', ')}]`]],'These four logits come from the challenge\'s tests. They were chosen so that softmax gives exactly 0.5, 0.3, 0.15 and 0.05.'));
+  let r=runSteps(1);
+  S.max={row:0,t:`largest = ${f3(r.m)}`};
+  snap(`Step 1: find the largest logit. Here it is cat's, −0.693.`,[2],MP('np.max(x)',[[`max(${L0.map(f3).join(', ')}) = ${f3(r.m)}`,1]]),['lg0']);
+  S.max=null;S.rows.push(row('sh','minus largest',r.sh));
+  snap(`Step 2: subtract the largest logit from every logit. The biggest value becomes 0 and the rest become negative. This keeps <code>exp</code> from producing numbers too big for the computer.`,[2],
+    MP('x − max(x)',L0.map((v,j)=>[`${WORDS[j]}: ${f3(v)} − (${f3(r.m)}) = ${f3(r.sh[j])}`,1])),['sh']);
+  S.rows.push(row('ex','e to that power',r.ex));
+  snap(`Step 3: raise <i>e</i> (about 2.718) to each of those numbers. The results are all positive, and a bigger logit still gives a bigger number.`,[2],
+    MP('np.exp(…)',r.sh.map((v,j)=>[`${WORDS[j]}: e^(${f3(v)}) = ${f3(r.ex[j])}`,1])),['ex']);
+  S.sum=`sum = ${f3(r.s)}`;
+  snap(`Step 4: add the four results together. The total is 2.000.`,[3],MP('e.sum()',[[`${r.ex.map(f3).join(' + ')} = ${f3(r.s)}`,1]]),['sum']);
+  S.bars=r.p;
+  snap(`Step 5: divide each result by the total. The four bars are the probabilities, and they add up to 1. Cat gets 0.5, which means cat would be picked half of the time.`,[3],
+    MP('e / e.sum()',r.ex.map((v,j)=>[`${WORDS[j]}: ${f3(v)} ÷ ${f3(r.s)} = ${f3(r.p[j])}`,1]).concat([[`check: ${r.p.map(f3).join(' + ')} = ${f3(sum(r.p))}`]])),['b']);
+  // T = 0.5
+  S.ghost=S.bars.slice();S.T='0.5';S.rows=[row('lg','logit',L0)];S.sum=null;
+  snap(`Now we add <b>temperature</b>, T = 0.5. The <code>assert</code> line stops the program if T is 0 or below, because dividing by 0 is impossible. The dashed outlines keep the T = 1 bars for comparison.`,[5,6],
+    MP('apply_temperature(logits, 0.5)',[[`assert 0.5 &gt; 0  → passes`,1]]),['tb']);
+  r=runSteps(0.5);S.rows.push(row('dt','logit ÷ T',r.d));
+  snap(`Divide every logit by T = 0.5. Dividing by a number below 1 makes the logits further apart.`,[7],
+    MP('logits / temperature',L0.map((v,j)=>[`${WORDS[j]}: ${f3(v)} ÷ 0.5 = ${f3(r.d[j])}`,1]),'The gap between cat and dog was 0.511. Now it is 1.022, twice as big.'),['dt']);
+  S.rows.push(row('sh','minus largest',r.sh));
+  snap(`softmax runs again on the new numbers. First, subtract the largest, −1.386.`,[2],MP('x − max(x)',r.d.map((v,j)=>[`${WORDS[j]}: ${f3(v)} − (${f3(r.m)}) = ${f3(r.sh[j])}`,1])),['sh']);
+  S.rows.push(row('ex','e to that power',r.ex));
+  snap(`Raise <i>e</i> to each number. Look at rock: it was 0.100 at T = 1 and is now only 0.010.`,[2],MP('np.exp(…)',r.sh.map((v,j)=>[`${WORDS[j]}: e^(${f3(v)}) = ${f3(r.ex[j])}`,1])),['ex']);
+  S.sum=`sum = ${f3(r.s)}`;
+  snap(`Add them up: the total is 1.460.`,[3],MP('e.sum()',[[`${r.ex.map(f3).join(' + ')} = ${f3(r.s)}`,1]]),['sum']);
+  S.bars=r.p;
+  snap(`Divide by the total. Cat rises from 0.500 to 0.685 and every other word falls. A temperature below 1 makes the top word more likely. People call this a "sharper" distribution.`,[3],
+    MP('e / e.sum()',r.ex.map((v,j)=>[`${WORDS[j]}: ${f3(v)} ÷ ${f3(r.s)} = ${f3(r.p[j])}`,1])),['b']);
+  // T = 2
+  S.ghost=P0.slice();S.T='2';S.rows=[row('lg','logit',L0)];S.sum=null;r=runSteps(2);S.rows.push(row('dt','logit ÷ T',r.d));
+  snap(`Now try T = 2. Dividing by a number above 1 pulls the logits closer together. The dashed outlines show T = 1 again.`,[7],
+    MP('logits / temperature',L0.map((v,j)=>[`${WORDS[j]}: ${f3(v)} ÷ 2 = ${f3(r.d[j])}`,1]),'The gap between cat and dog shrinks from 0.511 to 0.255.'),['dt','tb']);
+  S.rows.push(row('sh','minus largest',r.sh));
+  snap(`Subtract the largest, −0.347.`,[2],MP('x − max(x)',r.d.map((v,j)=>[`${WORDS[j]}: ${f3(v)} − (${f3(r.m)}) = ${f3(r.sh[j])}`,1])),['sh']);
+  S.rows.push(row('ex','e to that power',r.ex));
+  snap(`Raise <i>e</i> to each number. Rock now gets 0.316, more than three times its value at T = 1.`,[2],MP('np.exp(…)',r.sh.map((v,j)=>[`${WORDS[j]}: e^(${f3(v)}) = ${f3(r.ex[j])}`,1])),['ex']);
+  S.sum=`sum = ${f3(r.s)}`;
+  snap(`Add them up: the total is 2.639.`,[3],MP('e.sum()',[[`${r.ex.map(f3).join(' + ')} = ${f3(r.s)}`,1]]),['sum']);
+  S.bars=r.p;
+  snap(`Divide by the total. Cat falls from 0.500 to 0.379 and rock rises from 0.050 to 0.120. A temperature above 1 spreads the probability out. People call this a "flatter" distribution.`,[3],
+    MP('e / e.sum()',r.ex.map((v,j)=>[`${WORDS[j]}: ${f3(v)} ÷ ${f3(r.s)} = ${f3(r.p[j])}`,1])),['b']);
+  // T = 100
+  r=runSteps(100);S.T='100';S.rows=[row('lg','logit',L0),row('dt','logit ÷ T',r.d),row('sh','minus largest',r.sh),row('ex','e to that power',r.ex)];S.sum=`sum = ${f3(r.s)}`;S.bars=r.p;
+  snap(`A very high temperature, T = 100, runs the same steps. Every logit ends up close to 0, so every word gets close to 0.25. The test checks this: all four must be within 0.01 of 0.25.`,[7,2,3],
+    MP('T = 100, all steps at once',[[`logits ÷ 100 = [${r.d.map(f3).join(', ')}]`,1],[`after e^: [${r.ex.map(f3).join(', ')}]`,1],[`sum = ${f3(r.s)}`,1],[`probabilities = [${r.p.map(f4).join(', ')}]`,1]]),['dt','sh','ex','sum','b']);
+  // the classic mistake
+  const half=P0.map(v=>v/2);S.T='2, done the wrong way';S.rows=[row('lg','logit',L0),row('pr','probability',P0),row('ph','probability ÷ 2',half)];S.sum=`sum = ${f3(sum(half))}`;S.ghost=P0.slice();S.bars=P0.slice();
+  S.bars=[0,0,0,0];
+  snap(`A common mistake is to divide the <b>probabilities</b> by T instead of the logits. With T = 2 you get 0.25, 0.15, 0.075 and 0.025, which add up to only 0.5.`,[7],
+    MP('the wrong way: probs / T',P0.map((v,j)=>[`${WORDS[j]}: ${f3(v)} ÷ 2 = ${f3(half[j])}`,1]).concat([[`sum = ${f3(sum(half))}`,1]]),'The correct line 7 divides the logits.'),['ph','sum','tb']);
+  S.bars=half.map(v=>v/sum(half));
+  snap(`Probabilities must add up to 1, so they get divided by their total again. That gives back 0.5, 0.3, 0.15 and 0.05, exactly where we started. Dividing probabilities by T changes nothing. Dividing logits by T is what reshapes the distribution.`,[7],
+    MP('renormalize',half.map((v,j)=>[`${WORDS[j]}: ${f3(v)} ÷ 0.500 = ${f3(v/0.5)}`,1]),'The bars sit exactly on the dashed T = 1 outlines.'),['b']);
+  S.T='summary';S.rows=[row('lg','logit',L0)];S.sum=null;S.ghost=null;S.bars=P0.slice();
+  snap(`Summary: softmax is subtract the largest, raise <i>e</i> to the power, divide by the total. Temperature divides the logits first. T below 1 sharpens, T above 1 flattens, and a huge T makes every word nearly equal.`,[1,2,3,5,6,7],
+    MP('What we computed',[['T = 0.5 → cat 0.685'],['T = 1 → cat 0.500'],['T = 2 → cat 0.379'],['T = 100 → cat 0.253']]));
+  makeWalk('w-a','Walkthrough 1: softmax and temperature, one operation per click',{W:500,H:384,code:CODE},out);
+})();
+
+/* ================= Walkthrough B: top-k and top-p ================= */
+(function(){
+  const CODE=`def top_k_filter(logits, k):
+    assert 1 <= k <= logits.size
+    kth = np.sort(logits)[-k]  # value of the k-th largest logit
+    return np.where(logits >= kth, logits, -np.inf)
+
+def top_p_filter(logits, p):
+    assert 0 < p <= 1
+    probs = softmax(logits)
+    order = np.argsort(-probs)  # descending
+    csum = np.cumsum(probs[order])
+    cutoff = int(np.searchsorted(csum, p))
+    keep = order[: cutoff + 1]
+    out = np.full(logits.shape, -np.inf)
+    out[keep] = logits[keep]
+    return out`;
+  const X=j=>124+j*92,Y=r=>46+r*40,BASE=376,SC=100;const out=[];
+  // state: words, rows (each: key,label,cells[{t,c}] at column positions), bars, marks
+  let S={};
+  function frame(st,hot){const it=[];const H=k=>hot.includes(k)?' hot':'';
+    if(st.title)it.push(IT.lbl('ttl',6,14,st.title,'big'));
+    st.words.forEach((w,j)=>it.push(IT.cell('w'+j,X(j),6,80,34,w,'word'+H('w'+j))));
+    st.rows.forEach(r=>{it.push(IT.rlab('rl-'+r.k,Y(r.y),r.label));
+      r.cells.forEach(c=>it.push(IT.cell(c.k,X(c.col),Y(r.y),80,30,c.t,(c.c||'')+H(c.k)+H(r.k))))});
+    (st.extra||[]).forEach(e=>it.push(Object.assign({},e,{c:e.c+(hot.includes(e.k)?' hot':'')})));
+    it.push(IT.lbl('pl',6,BASE-22,'probability'));
+    st.bars.forEach((p,j)=>{it.push(IT.bar('b'+j,X(j)+14,BASE,52,p*SC,(p?'':'dead')+H('b')));
+      it.push(IT.lbl('bv'+j,X(j)+14,BASE-p*SC-17,p?f3(p):'',H('b').trim(),52))});
+    return it}
+  const snap=(caption,hl,math,hot=[])=>out.push({items:frame(structuredClone(S),hot),hl,math,caption});
+  const ids=a=>a.map((w,j)=>`${w}<br><small>id ${j}</small>`);
+  // ---- top-k, k = 2, on the test logits ----
+  const srt=L0.map((v,i)=>i).sort((a,b)=>L0[a]-L0[b]);// ascending ids: 3,2,1,0
+  const kth=L0[srt[2]];
+  const hiddenSorted=()=>L0.map((v,i)=>({k:'s'+i,col:i,t:f3(v),c:'hid'}));
+  S={title:'top-k, k = 2',words:ids(WORDS),bars:[0,0,0,0],rows:[{k:'lg',y:0,label:'logit',cells:L0.map((v,i)=>({k:'l'+i,col:i,t:f3(v)}))},{k:'srt',y:0,label:'',cells:hiddenSorted()}]};
+  snap(`<b>Top-k</b> keeps only the k words with the highest logits. Here k = 2, so we expect cat and dog to survive. The input is the same four logits as before.`,[1],MP('top_k_filter(logits, 2)',[[`logits = [${L0.map(f3).join(', ')}]`]]));
+  snap(`The <code>assert</code> checks that k is sensible: at least 1 and at most the number of words. 1 ≤ 2 ≤ 4, so it passes.`,[2],MP('assert',[['1 &lt;= 2 &lt;= 4 → True',1]]));
+  S.rows[1]={k:'srt',y:1,label:'sorted, smallest first',cells:srt.map((id,pos)=>({k:'s'+id,col:pos,t:f3(L0[id])}))};
+  snap(`<code>np.sort</code> makes a sorted copy of the logits, smallest first. Watch each value slide to its new place: rock's −2.996 goes first and cat's −0.693 goes last.`,[3],
+    MP('np.sort(logits)',[[`[${srt.map(i=>f3(L0[i])).join(', ')}]`,1]],'The original logits are not changed. np.sort returns a new array.'),['srt']);
+  S.extra=[IT.lbl('kl',X(2),Y(1)+34,`[-2] → kth = ${f3(kth)}`,'hot',120)];
+  snap(`Index <code>-k</code>, which is −2, means "second from the end". In a list sorted smallest first, that is the second largest logit: dog's −1.204. This value is the bar a logit must reach.`,[3],
+    MP('np.sort(logits)[-2]',[['position −1 = −0.693 (largest)'],['position −2 = −1.204 (second largest)',1]],'Any logit at least this big is in the top 2.'),['s1']);
+  S.extra=[];S.rows.push({k:'cmp',y:2,label:'logit ≥ −1.204 ?',cells:L0.map((v,i)=>({k:'c'+i,col:i,t:v>=kth?'yes':'no',c:v>=kth?'keep':'dead'}))});
+  snap(`<code>logits &gt;= kth</code> compares every logit with −1.204. Cat and dog pass. Fish and rock do not.`,[4],
+    MP('logits &gt;= kth',L0.map((v,i)=>[`${WORDS[i]}: ${f3(v)} ≥ ${f3(kth)} → ${v>=kth?'yes':'no'}`,1])),['cmp']);
+  const tk=topk(L0,2);
+  S.rows.push({k:'res',y:3,label:'result',cells:tk.map((v,i)=>({k:'r'+i,col:i,t:f3(v),c:v===NEG?'dead':'keep'}))});
+  snap(`<code>np.where</code> builds the result: where the answer is yes, keep the logit; where it is no, write −∞ (minus infinity). A logit of −∞ means "this word can never be picked".`,[4],
+    MP('np.where(…, logits, -np.inf)',tk.map((v,i)=>[`${WORDS[i]}: ${f3(v)}`,1]),'The function returns logits. softmax runs later and turns them into probabilities.'),['res']);
+  const pk=smx(tk);S.bars=pk;
+  snap(`Later, softmax turns −∞ into probability 0, because <i>e</i> to the power −∞ is 0. The two survivors share all the probability: 0.625 and 0.375. This sharing out again is called <b>renormalizing</b>.`,[4],
+    MP('softmax(result)',[['cat: e^0 = 1.000',1],['dog: e^(−0.511) = 0.600',1],['fish, rock: e^(−∞) = 0',1],['sum = 1.600',1],['cat 1.000 ÷ 1.600 = 0.625, dog 0.600 ÷ 1.600 = 0.375',1]]),['b']);
+  // ---- top-p, p = 0.75, on a shuffled vocabulary ----
+  const W2=['fish','cat','rock','dog'],P2=[0.15,0.5,0.05,0.3],L2=P2.map(Math.log);
+  const order=P2.map((v,i)=>i).sort((a,b)=>P2[b]-P2[a]);// 1,3,0,2
+  const cs=[];order.reduce((a,i)=>{a+=P2[i];cs.push(a);return a},0);
+  S={title:'top-p, p = 0.75',words:ids(W2),bars:[0,0,0,0],rows:[{k:'lg',y:0,label:'logit',cells:L2.map((v,i)=>({k:'l'+i,col:i,t:f3(v)}))}]};
+  snap(`<b>Top-p</b> keeps the most likely words until their probabilities add up to at least p. Here p = 0.75. A real model stores words in a fixed list that has nothing to do with probability. So this time the same four words are stored in a different order, to show the sorting step.`,[6],
+    MP('top_p_filter(logits, 0.75)',[[`stored order: ${W2.join(', ')}`],[`logits = [${L2.map(f3).join(', ')}]`]],'These are the same four words and probabilities, in a new order (example values).'),['w0','w1','w2','w3']);
+  S.rows.push({k:'pr',y:1,label:'probability',cells:P2.map((v,i)=>({k:'p'+i,col:i,t:f3(v)}))});
+  S.rows.push({k:'ord',y:1,label:'',cells:P2.map((v,i)=>({k:'o'+i,col:i,t:'',c:'hid'}))});
+  snap(`The assert checks 0 &lt; 0.75 ≤ 1. Then <code>softmax</code> turns the logits into probabilities: 0.15, 0.5, 0.05 and 0.3.`,[7,8],MP('probs = softmax(logits)',P2.map((v,i)=>[`${W2[i]}: ${f3(v)}`,1])),['pr']);
+  S.rows[2]={k:'ord',y:2,label:'largest first',cells:order.map((id,pos)=>({k:'o'+id,col:pos,t:`${W2[id]} ${f3(P2[id])}<br><small>id ${id}</small>`}))};
+  snap(`<code>np.argsort(-probs)</code> lists the ids from the most likely word to the least likely: 1, 3, 0, 2. Watch the words slide into that order: cat, dog, fish, rock.`,[9],
+    MP('order = np.argsort(-probs)',[[`-probs = [${P2.map(v=>f3(-v)).join(', ')}]`],[`sorting −probs smallest first puts the biggest probability first`],[`order = [${order.join(', ')}]`,1]]),['ord']);
+  S.rows.push({k:'cs',y:3,label:'running total',cells:cs.map((v,pos)=>({k:'cs'+pos,col:pos,t:f3(v)}))});
+  snap(`<code>np.cumsum</code> adds the sorted probabilities one by one. Each cell holds the total so far.`,[10],
+    MP('csum = np.cumsum(probs[order])',[['0.500',1],['0.500 + 0.300 = 0.800',1],['0.800 + 0.150 = 0.950',1],['0.950 + 0.050 = 1.000',1]]),['cs']);
+  S.extra=[IT.line('ptr',X(1)+40,Y(4)+30,X(1)+40,Y(3)+34,'arrow hot'),IT.lbl('ptl',X(0)-10,Y(4)+34,'first total ≥ 0.75 is at position 1','hot',300)];
+  snap(`<code>np.searchsorted(csum, 0.75)</code> finds the first position where the running total reaches 0.75. Position 0 has 0.5, which is too small. Position 1 has 0.8, which is enough. So cutoff = 1.`,[11],
+    MP('cutoff = searchsorted(csum, 0.75)',[['position 0: 0.500 ≥ 0.75? no'],['position 1: 0.800 ≥ 0.75? yes → cutoff = 1',1]]),['cs1']);
+  S.rows[2].cells.forEach((c,pos)=>c.c=pos<=1?'keep':'dead');
+  snap(`<code>order[: cutoff + 1]</code> takes the first 2 ids, 1 and 3, which are cat and dog. The +1 matters. Dog is the word that pushes the total over 0.75, and it is kept.`,[12],
+    MP('keep = order[:2]',[['order = [1, 3, 0, 2]'],['keep = [1, 3]  (cat, dog)',1]],'Cat alone gives 0.5, which is less than 0.75. The set must include dog to reach 0.75.'),['ord']);
+  S.extra=[];S.rows.push({k:'out',y:4,label:'out',cells:L2.map((v,i)=>({k:'u'+i,col:i,t:'−∞',c:'dead'}))});
+  snap(`<code>np.full</code> makes a new row where every logit is −∞.`,[13],MP('out = np.full(4, -np.inf)',[['out = [−∞, −∞, −∞, −∞]',1]]),['out']);
+  S.rows[4].cells.forEach((c,i)=>{if(i===1||i===3){c.t=f3(L2[i]);c.c='keep'}});
+  snap(`<code>out[keep] = logits[keep]</code> copies back the logits of ids 1 and 3 only. Cat gets −0.693 and dog gets −1.204. They go back to their stored places.`,[14],
+    MP('out[[1, 3]] = logits[[1, 3]]',[['out[1] = −0.693 (cat)',1],['out[3] = −1.204 (dog)',1]]),['u1','u3']);
+  S.bars=smx(topp(L2,0.75));
+  snap(`After softmax, cat and dog share the probability: 0.5 ÷ 0.8 = 0.625 and 0.3 ÷ 0.8 = 0.375. The test checks exactly these two numbers.`,[15],
+    MP('renormalized',[['kept total = 0.5 + 0.3 = 0.8'],['cat: 0.5 ÷ 0.8 = 0.625',1],['dog: 0.3 ÷ 0.8 = 0.375',1]]),['b']);
+  // edge case p = 0.3
+  S.title='top-p, p = 0.3';S.rows=S.rows.slice(0,4);S.rows[2].cells.forEach((c,pos)=>c.c=pos===0?'keep':'dead');
+  S.extra=[IT.line('ptr',X(0)+40,Y(4)+30,X(0)+40,Y(3)+34,'arrow hot'),IT.lbl('ptl',X(0)-10,Y(4)+34,'first total ≥ 0.3 is at position 0','hot',300)];S.bars=[0,1,0,0];
+  snap(`An edge case from the tests: p = 0.3, smaller than cat's 0.5. The first total, 0.5, already reaches 0.3, so cutoff = 0. <code>order[:0 + 1]</code> keeps cat alone, with probability 1.`,[11,12],
+    MP('p = 0.3',[['position 0: 0.500 ≥ 0.3? yes → cutoff = 0',1],['keep = order[:1] = [1] (cat)',1]]),['ttl','ord','b']);
+  S.rows[2].cells.forEach(c=>c.c='dead');S.extra=[IT.lbl('ptl',X(0)-10,Y(4)+34,'order[:0] is empty: nothing is left to pick','hot',330)];S.bars=[0,0,0,0];
+  snap(`This is why the code writes <code>cutoff + 1</code>. Without the +1, <code>order[:0]</code> is empty. Every logit would be −∞ and there would be no word to pick, so the program would crash.`,[12],
+    MP('the off-by-one mistake',[['keep = order[:cutoff] = order[:0] = []',1],['every logit −∞ → softmax divides 0 by 0',1]]),['ord']);
+  S.extra=[];S.title='summary';S.rows[2].cells.forEach((c,pos)=>c.c=pos<=1?'keep':'dead');S.bars=smx(topp(L2,0.75));
+  snap(`Summary. Top-k keeps a fixed number of words. Top-p keeps however many words it takes to reach p. Both write −∞ for the rest, and softmax shares the probability among the survivors.`,[3,4,9,10,11,12],
+    MP('What we computed',[['top-k, k = 2 → cat 0.625, dog 0.375'],['top-p, p = 0.75 → cat 0.625, dog 0.375'],['top-p, p = 0.3 → cat 1.000']]));
+  makeWalk('w-b','Walkthrough 2: top-k and top-p filters',{W:500,H:388,code:CODE},out);
+})();
+
+/* ================= Walkthrough C: repetition penalty and min-p ================= */
+(function(){
+  const CODE=`def apply_repetition_penalty(logits, generated_ids, penalty):
+    out = logits.astype(float).copy()
+    for i in set(generated_ids):  # per unique token, not per occurrence
+        out[i] = out[i] / penalty if out[i] > 0 else out[i] * penalty
+    return out
+
+def min_p_filter(logits, min_p):
+    assert 0 < min_p <= 1
+    probs = softmax(logits)
+    return np.where(probs >= min_p * probs.max(), logits, -np.inf)`;
+  const X=j=>124+j*92,Y=r=>50+r*40,BASE=376,SC=150;const out=[];let S={};
+  function frame(st,hot){const it=[];const H=k=>hot.includes(k)?' hot':'';
+    it.push(IT.lbl('ttl',6,14,st.title,'big'));
+    (st.chips||[]).forEach(c=>it.push(IT.chip(c.k,c.x,c.y,64,26,c.t,(c.c||'')+H(c.k))));
+    st.words.forEach((w,j)=>it.push(IT.cell('w'+j,X(j),Y(0)-4,80,30,w,'word')));
+    st.rows.forEach(r=>{it.push(IT.rlab('rl-'+r.k,Y(r.y),r.label));r.v.forEach((v,j)=>it.push(IT.cell(r.k+j,X(j),Y(r.y),80,30,typeof v==='string'?v:f3(v),((r.cls&&r.cls[j])||'')+H(r.k+j)+H(r.k))))});
+    (st.extra||[]).forEach(e=>it.push(Object.assign({},e,{c:e.c+(hot.includes(e.k)?' hot':'')})));
+    it.push(IT.lbl('pl',6,BASE-22,'probability'));
+    st.bars.forEach((p,j)=>{if(st.ghost)it.push(IT.bar('g'+j,X(j)+14,BASE,52,st.ghost[j]*SC,'ghost'));
+      it.push(IT.bar('b'+j,X(j)+14,BASE,52,p*SC,(p?'':'dead')+H('b')));it.push(IT.lbl('bv'+j,X(j)+14,BASE-p*SC-17,p?f3(p):'',H('b').trim(),60))});
+    if(st.ghost)it.push(IT.lbl('gl',6,BASE-62,'dashed = before','',110));
+    return it}
+  const snap=(caption,hl,math,hot=[])=>out.push({items:frame(structuredClone(S),hot),hl,math,caption});
+  const W3=['sun','moon','star'],L3=[2.0,-2.0,0.5],GEN=[0,1,1],before=smx(L3);
+    S={title:'repetition penalty = 2',words:W3,rows:[{k:'lg',y:1,label:'logit',v:L3}],bars:before.slice(),chips:[]};
+  snap(`The <b>repetition penalty</b> makes words that were already written less likely, so the model repeats itself less. This example comes from the tests: three words with logits 2.0, −2.0 and 0.5 (the words are example values).`,[1],
+    MP('Probabilities before any penalty',L3.map((v,j)=>[`${W3[j]}: logit ${f3(v)} → ${f3(before[j])}`])),[]);
+  S.chips=GEN.map((id,n)=>({k:'ch'+n,x:124+n*76,y:Y(2)+40,t:W3[id]}));S.extra=[IT.lbl('gl2',6,Y(2)+46,'written so far','',110)];
+  snap(`The text written so far is "sun moon moon". As token ids that is <code>generated_ids = [0, 1, 1]</code>. The penalty is 2.`,[1],MP('Inputs',[['generated_ids = [0, 1, 1]',1],['penalty = 2.0',1]]),['ch0','ch1','ch2']);
+  S.rows.push({k:'o',y:2,label:'out (a copy)',v:L3});S.chips.forEach(c=>c.y=Y(3)+40);S.extra=[IT.lbl('gl2',6,Y(3)+46,'written so far','',110)];
+  snap(`First the function makes a copy called <code>out</code>, so the caller's logits are not changed.`,[2],MP('out = logits.astype(float).copy()',[['out = [2.000, −2.000, 0.500]',1]]),['o']);
+  S.chips[2].x=S.chips[1].x;S.chips[2].c='hid';S.extra=[IT.lbl('gl2',6,Y(3)+46,'written so far','',110),IT.lbl('setl',300,Y(3)+46,'set → {0, 1}','hot',120)];
+  snap(`<code>set(generated_ids)</code> removes repeats: [0, 1, 1] becomes {0, 1}. Each word is penalized once, however many times it appeared. Watch the second "moon" merge into the first.`,[3],MP('set([0, 1, 1])',[['= {0, 1}',1]],'Penalizing once per appearance is a listed common mistake. A later slide shows what it would do.'),['ch1','ch2']);
+  const pen=penal(L3,GEN,2);S.rows[1].v=[pen[0],L3[1],L3[2]];
+  snap(`i = 0 (sun). Its logit 2.0 is positive, so it is <b>divided</b> by the penalty: 2.0 ÷ 2 = 1.0. A smaller positive logit means a less likely word.`,[4],MP('out[0]',[['2.0 &gt; 0 → divide',1],['2.0 ÷ 2 = 1.000',1]]),['o0','ch0']);
+  S.rows[1].v=[pen[0],pen[1],L3[2]];
+  snap(`i = 1 (moon). Its logit −2.0 is negative, so it is <b>multiplied</b> by the penalty: −2.0 × 2 = −4.0. Multiplying a negative number by 2 makes it more negative, so moon also becomes less likely.`,[4],MP('out[1]',[['−2.0 &gt; 0? no → multiply',1],['−2.0 × 2 = −4.000',1]]),['o1','ch1']);
+  S.extra=[IT.lbl('gl2',6,Y(3)+46,'written so far','',110),IT.lbl('un',X(2),Y(2)+33,'not written: unchanged','hot',140)];
+  snap(`Star was never written, so its logit stays 0.5. The function returns [1.0, −4.0, 0.5], the exact values the test checks.`,[5],MP('return out',[['out = [1.000, −4.000, 0.500]',1]]),['o2']);
+  const after=smx(pen);S.ghost=before;S.bars=after;
+  snap(`Now compare probabilities. Sun drops from 0.806 to 0.620 and moon from 0.015 to 0.004. Star was not penalized, and it rises from 0.180 to 0.376 because it gets the share the others lost.`,[5],
+    MP('softmax([1.0, −4.0, 0.5])',[['subtract the largest, 1.0: [0, −5, −0.5]'],['e^0 = 1.000, e^(−5) = 0.007, e^(−0.5) = 0.607',1],['sum = 1.613',1],[`sun ${f3(after[0])}, moon ${f3(after[1])}, star ${f3(after[2])}`,1]]),['b']);
+  const wrongA=[1.0,-1.0,0.5],pA=smx(wrongA);S.rows[1].v=wrongA;S.bars=pA;S.title='mistake: always divide';
+  snap(`A listed mistake: always dividing, even negative logits. Then moon becomes −2.0 ÷ 2 = −1.0, which is <b>higher</b> than −2.0. Moon's probability rises from 0.015 to 0.078, so the "penalty" encourages repeats.`,[4],
+    MP('wrong rule: out[i] / penalty',[['moon: −2.0 ÷ 2 = −1.000 (went up)',1],[`softmax → sun ${f3(pA[0])}, moon ${f3(pA[1])}, star ${f3(pA[2])}`,1]]),['o1','b']);
+  const wrongB=[1.0,-8.0,0.5],pB=smx(wrongB);S.rows[1].v=wrongB;S.bars=pB;S.title='mistake: once per appearance';
+  S.chips[2].x=124+2*76;S.chips[2].c='';S.extra=[IT.lbl('gl2',6,Y(3)+46,'written so far','',110)];
+  snap(`The other listed mistake: penalizing once per appearance, without <code>set</code>. Moon appeared twice, so it is multiplied twice: −2.0 × 2 × 2 = −8.0. The test expects −4.0, so this fails.`,[3],
+    MP('wrong loop: for i in generated_ids',[['moon, 1st time: −2.0 × 2 = −4.0'],['moon, 2nd time: −4.0 × 2 = −8.000',1]]),['o1','ch2']);
+  // ---- min-p ----
+  const pr=P0.slice(),mx=Math.max(...pr),th=0.2*mx;
+  S={title:'min-p = 0.2',words:WORDS,rows:[{k:'lg',y:1,label:'logit',v:L0}],bars:pr,chips:[]};
+  snap(`<b>Min-p</b> keeps every word whose probability is at least a fraction of the top word's probability. Here min_p = 0.2, on the cat, dog, fish, rock logits. First the assert checks 0 &lt; 0.2 ≤ 1, and softmax gives 0.5, 0.3, 0.15 and 0.05.`,[8,9],MP('probs = softmax(logits)',pr.map((v,j)=>[`${WORDS[j]}: ${f3(v)}`,1])),['b']);
+  S.extra=[IT.lbl('mxl',X(0)-6,BASE-mx*SC-36,'largest = 0.5','hot',120)];
+  snap(`<code>probs.max()</code> is the top probability: cat's 0.5.`,[10],MP('probs.max()',[['max(0.5, 0.3, 0.15, 0.05) = 0.5',1]]),['b0']);
+  S.extra=[IT.line('thr',X(0),BASE-th*SC,X(3)+80,BASE-th*SC,'dash'),IT.lbl('thl',X(3)+4,BASE-th*SC-30,'cut-off 0.1','hot',80)];
+  snap(`The cut-off is <code>min_p * probs.max()</code> = 0.2 × 0.5 = 0.1. The dashed line is drawn at 0.1.`,[10],MP('min_p * probs.max()',[['0.2 × 0.5 = 0.1',1]],'If the top word were less sure, say 0.25, the cut-off would drop to 0.05. The cut-off moves with the top probability.'),['thr','thl']);
+  S.rows.push({k:'cmp',y:2,label:'prob ≥ 0.1 ?',v:pr.map(v=>v>=th?'yes':'no'),cls:pr.map(v=>v>=th?'keep':'dead')});
+  snap(`Compare each probability with 0.1. Cat, dog and fish reach it. Rock's 0.05 does not.`,[10],MP('probs &gt;= 0.1',pr.map((v,j)=>[`${WORDS[j]}: ${f3(v)} ≥ 0.1 → ${v>=th?'yes':'no'}`,1])),['cmp']);
+  const mp=minp(L0,0.2),mpp=smx(mp);S.rows.push({k:'res',y:3,label:'result',v:mp,cls:mp.map(v=>v===NEG?'dead':'keep')});S.ghost=pr;S.bars=mpp;
+  snap(`<code>np.where</code> writes −∞ for rock. After softmax, the three survivors share the probability. Each is divided by 0.5 + 0.3 + 0.15 = 0.95.`,[10],
+    MP('result and renormalized',[['rock → −∞',1],[`cat 0.5 ÷ 0.95 = ${f3(mpp[0])}`,1],[`dog 0.3 ÷ 0.95 = ${f3(mpp[1])}`,1],[`fish 0.15 ÷ 0.95 = ${f3(mpp[2])}`,1]]),['res','b']);
+  S.title='summary';
+  snap(`Summary. The repetition penalty pushes already-written words down: divide a positive logit, multiply a negative one, once per word. Min-p drops words below a fraction of the top probability.`,[3,4,10],
+    MP('What we computed',[['penalty 2 on [2.0, −2.0, 0.5] → [1.0, −4.0, 0.5]'],['min_p 0.2 → cut-off 0.1, rock dropped']]));
+  makeWalk('w-c','Walkthrough 3: repetition penalty and min-p',{W:500,H:388,code:CODE},out);
+})();
+
+/* ================= Walkthrough D: the whole sample() pipeline ================= */
+(function(){
+  const CODE=`def sample(logits, *, temperature=1.0, top_k=None, top_p=None,
+           min_p=None, repetition_penalty=1.0, generated_ids=(), rng=None):
+    rng = rng or np.random.default_rng()
+    x = logits.astype(float)
+    if repetition_penalty != 1.0:
+        x = apply_repetition_penalty(x, generated_ids, repetition_penalty)
+    x = apply_temperature(x, temperature)
+    if top_k is not None:
+        x = top_k_filter(x, top_k)
+    if top_p is not None:
+        x = top_p_filter(x, top_p)
+    if min_p is not None:
+        x = min_p_filter(x, min_p)
+    return int(rng.choice(x.size, p=softmax(x)))`;
+  const STG=['penalty','temperature','top-k','top-p','min-p','softmax','draw'];
+  const X=j=>124+j*92,BASE=296,SC=150,LX=20,LW=460,LY=330;const out=[];let S={};
+  function frame(st,hot){const it=[];const H=k=>hot.includes(k)?' hot':'';
+    STG.forEach((s,i)=>it.push(IT.chip('st'+i,4+i*70,6,66,24,s,i<st.stage?'done':(i===st.stage?'on':''))));
+    WORDS.forEach((w,j)=>it.push(IT.cell('w'+j,X(j),40,80,28,w,'word'+H('w'+j))));
+    it.push(IT.rlab('rl',76,'x, the logits so far'));
+    st.x.forEach((v,j)=>it.push(IT.cell('x'+j,X(j),76,80,30,f3(v),(v===NEG?'dead':'')+H('x'+j)+H('x'))));
+    it.push(IT.lbl('pl',6,BASE-22,'probability'));
+    st.p.forEach((p,j)=>{it.push(IT.bar('b'+j,X(j)+14,BASE,52,p*SC,(p?'':'dead')+H('b')));it.push(IT.lbl('bv'+j,X(j)+14,BASE-p*SC-17,p?f3(p):'',H('b').trim(),60))});
+    if(st.line){let x0=LX;st.p.forEach((p,j)=>{if(p>0){it.push(IT.cell('seg'+j,x0,LY,LW*p,28,`${WORDS[j]} ${f3(p)}`,(j%2?'keep':'')+H('seg'+j)));x0+=LW*p}});
+      it.push(IT.lbl('l0',LX-4,LY+32,'0'));it.push(IT.lbl('l1',LX+LW-6,LY+32,'1'))}
+    if(st.u!=null){it.push(IT.cell('pin',LX+LW*st.u-1,LY-8,3,44,'','pin'));it.push(IT.lbl('pinl',LX+LW*st.u-40,LY-26+0,`u = ${f3(st.u)}`,'hot',90))}
+    (st.extra||[]).forEach(e=>it.push(Object.assign({},e,{c:e.c+(hot.includes(e.k)?' hot':'')})));
+    return it}
+  const snap=(caption,hl,math,hot=[])=>out.push({items:frame(structuredClone(S),hot),hl,math,caption});
+  const x1=penal(L0,[0],1.5),x2=temper(x1,0.5),x3=topk(x2,3),x4=topp(x3,0.9),x5=minp(x4,0.1),pf=smx(x5);
+  S={stage:-1,x:L0,p:P0.slice()};
+  snap(`Now the whole pipeline on one call: <code>sample(logits, temperature=0.5, top_k=3, top_p=0.9, min_p=0.1, repetition_penalty=1.5, generated_ids=[0], rng=np.random.default_rng(0))</code>. Cat (id 0) was already written once. These settings are example values.`,[1,2],
+    MP('The call',[['logits: cat −0.693, dog −1.204, fish −1.897, rock −2.996'],['settings: T = 0.5, k = 3, p = 0.9, min_p = 0.1, penalty = 1.5'],['generated_ids = [0]']]));
+  snap(`<code>rng</code> is the random number generator, made from seed 0, so the result can be repeated. <code>x</code> is a working copy of the logits as decimal numbers.`,[3,4],MP('Setup',[['rng = default_rng(0)',1],['x = [−0.693, −1.204, −1.897, −2.996]',1]]));
+  S.stage=0;S.x=x1;S.p=smx(x1);
+  snap(`Step 1, penalty. The penalty is 1.5. Any value other than 1 makes this step run. Cat was written, and its logit is negative, so it is multiplied: −0.693 × 1.5 = −1.040. Cat's probability falls from 0.500 to ${f3(S.p[0])}.`,[5,6],
+    MP('apply_repetition_penalty',[['cat: −0.693 × 1.5 = −1.040',1],[`probabilities: ${S.p.map(f3).join(', ')}`]]),['x0','b']);
+  S.stage=1;S.x=x2;S.p=smx(x2);
+  snap(`Step 2, temperature 0.5. Every logit is divided by 0.5, which doubles the gaps. Cat climbs back to ${f3(S.p[0])}, and rock drops to ${f3(S.p[3])}.`,[7],
+    MP('x / 0.5',x1.map((v,j)=>[`${WORDS[j]}: ${f3(v)} ÷ 0.5 = ${f3(x2[j])}`,1])),['x','b']);
+  S.stage=2;S.x=x3;S.p=smx(x3);
+  snap(`Step 3, top-k with k = 3. The third largest logit is fish's −3.794, so cat, dog and fish stay. Rock becomes −∞, and the other three share its probability.`,[8,9],
+    MP('top_k_filter(x, 3)',[['sorted: −5.991, −3.794, −2.408, −2.079'],['position −3 → kth = −3.794',1],['rock −5.991 &lt; −3.794 → −∞',1],[`probabilities: ${S.p.map(f3).join(', ')}`]]),['x3','b']);
+  S.stage=3;S.x=x4;S.p=smx(x4);const p3=smx(x3);
+  snap(`Step 4, top-p with p = 0.9. The running total is ${f3(p3[0])} after cat and ${f3(p3[0]+p3[1])} after dog. ${f3(p3[0]+p3[1])} reaches 0.9, so cat and dog stay and fish becomes −∞.`,[10,11],
+    MP('top_p_filter(x, 0.9)',[[`cat: ${f3(p3[0])}`],[`cat + dog: ${f3(p3[0])} + ${f3(p3[1])} = ${f3(p3[0]+p3[1])} ≥ 0.9 → cutoff`,1],['fish → −∞',1],[`probabilities: ${S.p.map(f3).join(', ')}`]]),['x2','b']);
+  S.stage=4;S.x=x5;S.p=smx(x5);const th=0.1*Math.max(...S.p);
+  S.extra=[IT.line('thr',X(0),BASE-th*SC,X(3)+80,BASE-th*SC,'dash'),IT.lbl('thl',X(2),BASE-th*SC-18,`cut-off ${f3(th)}`,'hot',100)];
+  snap(`Step 5, min-p with 0.1. The cut-off is 0.1 × ${f3(S.p[0])} = ${f3(th)}. Cat and dog are both above it, so nothing changes. A step that removes nothing is normal.`,[12,13],
+    MP('min_p_filter(x, 0.1)',[[`0.1 × ${f3(S.p[0])} = ${f3(th)}`,1],[`dog ${f3(S.p[1])} ≥ ${f3(th)} → kept`,1]]),['thr','thl']);
+  S.extra=[];S.stage=5;S.line=true;
+  snap(`Step 6, softmax gives the final probabilities: cat ${f3(pf[0])}, dog ${f3(pf[1])}. Lay them end to end on a line from 0 to 1. Cat owns the first ${f3(pf[0])} of the line and dog owns the rest.`,[14],
+    MP('softmax(x)',[[`cat ${f3(pf[0])}: from 0 to ${f3(pf[0])}`,1],[`dog ${f3(pf[1])}: from ${f3(pf[0])} to 1`,1]]),['seg0','seg1']);
+  S.stage=6;S.u=0;
+  snap(`Step 7, the draw. <code>rng.choice</code> takes one random number between 0 and 1, called u here, and finds the slice it lands in.`,[14],MP('rng.choice(4, p=…)',[['u = a random number, 0 ≤ u &lt; 1']],'We checked this on 200 seeds: NumPy\'s choice always gave the slice that its random number lands in.'),['pin']);
+  S.u=0.6369616873214543;
+  snap(`With seed 0 the random number is u = 0.637. Watch the pin move along the line.`,[14],MP('u',[['default_rng(0).random() = 0.637',1]]),['pin','pinl']);
+  snap(`0.637 is past the end of cat's slice, ${f3(pf[0])}, so it lands in dog's slice. <code>sample</code> returns 1, dog's id.`,[14],MP('which slice?',[[`0.637 &lt; ${f3(pf[0])}? no → not cat`],[`0.637 &lt; 1.000? yes → dog`,1],['return 1',1]]),['seg1','w1']);
+  S.u=0.5118216247002567;
+  snap(`With seed 1 the random number is 0.512. That is inside cat's slice, so <code>sample</code> would return 0. Over many draws, cat wins about ${pct(pf[0])} of the time and dog about ${pct(pf[1])}.`,[14],MP('seed 1',[['default_rng(1).random() = 0.512',1],[`0.512 &lt; ${f3(pf[0])} → cat, return 0`,1]]),['pin','seg0','w0']);
+  S.stage=7;
+  snap(`Summary. The order is fixed: penalty, temperature, top-k, top-p, min-p, softmax, draw. Temperature comes before the filters, so it changes which words the filters keep.`,[4,5,6,7,8,9,10,11,12,13,14],
+    MP('The whole call',[['penalty: cat 0.500 → 0.414'],['temperature 0.5: sharper'],['top-k 3: rock out'],['top-p 0.9: fish out'],['min-p 0.1: no change'],['draw with seed 0 → dog (id 1)']]));
+  makeWalk('w-d','Walkthrough 4: one full call to sample()',{W:500,H:372,code:CODE},out);
+})();
+
+/* ================= small live widgets and playgrounds ================= */
+function miniBars(el,words,probs,cls,subs){
+  if(el.children.length!==words.length){el.innerHTML=words.map(()=>`<div class="col"><div class="bx"><div class="pv"></div><i></i></div><div class="w"></div><div class="sm"></div></div>`).join('')}
+  [...el.children].forEach((c,j)=>{c.className='col '+((cls&&cls[j])||'');$('.pv',c).textContent=probs[j]>0?f3(probs[j]):'0';$('i',c).style.height=(probs[j]*110)+'px';$('.w',c).textContent=words[j];$('.sm',c).innerHTML=subs?subs[j]:''})}
+const num=s=>{const v=parseFloat(String(s).replace('−','-'));return isFinite(v)?v:0};
+
+// W1: softmax
+(function(){const ins=$$('#w1 .numin');ins.forEach((el,j)=>el.value=L0[j].toFixed(3));
+  function up(){const x=ins.map(e=>num(e.value)),m=Math.max(...x),sh=x.map(v=>v-m),ex=sh.map(Math.exp),s=sum(ex),p=ex.map(v=>v/s);
+    miniBars($('#w1-bars'),WORDS,p);
+    $('#w1-calc').textContent=`largest logit = ${f3(m)}\n`+WORDS.map((w,j)=>`${w.padEnd(5)} e^(${f3(x[j])} − ${f3(m)}) = e^(${f3(sh[j])}) = ${f3(ex[j])}`).join('\n')+`\nsum = ${ex.map(f3).join(' + ')} = ${f3(s)}\n`+WORDS.map((w,j)=>`${w.padEnd(5)} ${f3(ex[j])} ÷ ${f3(s)} = ${f3(p[j])}`).join('\n');
+    const b=p.indexOf(Math.max(...p));$('#w1-say').textContent=`${WORDS[b]} has the biggest logit, so it gets the biggest probability, ${f3(p[b])}. The four probabilities add up to ${f3(sum(p))}.`}
+  ins.forEach(e=>e.addEventListener('input',up));$('#w1-reset').onclick=()=>{ins.forEach((el,j)=>el.value=L0[j].toFixed(3));up()};up()})();
+
+// W2: temperature
+(function(){const sl=$('#w2-t');function up(){const T=+sl.value;$('#w2-tv').textContent=T.toFixed(2);const d=temper(L0,T),p=smx(d);
+  miniBars($('#w2-bars'),WORDS,p,null,P0.map(v=>`at T = 1: ${f3(v)}`));
+  $('#w2-calc').textContent=WORDS.map((w,j)=>`${w.padEnd(5)} ${f3(L0[j])} ÷ ${T.toFixed(2)} = ${f3(d[j])}   → probability ${f3(p[j])}`).join('\n');
+  $('#w2-say').textContent=T<0.999?`T = ${T.toFixed(2)} is below 1, so the distribution is sharper. Cat rises from 0.500 to ${f3(p[0])}.`:T>1.001?`T = ${T.toFixed(2)} is above 1, so the distribution is flatter. Cat falls from 0.500 to ${f3(p[0])} and rock rises from 0.050 to ${f3(p[3])}.`:`T = 1 leaves the logits as they are, so the probabilities are 0.5, 0.3, 0.15 and 0.05.`}
+  sl.addEventListener('input',up);up()})();
+
+// W3: top-k
+(function(){const sl=$('#w3-k');function up(){const k=+sl.value;$('#w3-kv').textContent=k;const f=topk(L0,k),p=smx(f),srt=L0.slice().sort((a,b)=>a-b),kth=srt[4-k];
+  miniBars($('#w3-bars'),WORDS,p,f.map(v=>v===NEG?'dead':''),f.map(v=>`logit ${f3(v)}`));
+  const kept=sum(P0.filter((v,j)=>f[j]>NEG));
+  $('#w3-calc').textContent=`sorted logits: [${srt.map(f3).join(', ')}]\nkth = sorted[−${k}] = ${f3(kth)}\n`+WORDS.map((w,j)=>`${w.padEnd(5)} ${f3(L0[j])} ≥ ${f3(kth)}? ${L0[j]>=kth?'yes, keep':'no → −∞'}`).join('\n')+`\nkept probability before sharing out = ${f3(kept)}\n`+WORDS.filter((w,j)=>f[j]>NEG).map((w)=>{const j=WORDS.indexOf(w);return `${w.padEnd(5)} ${f3(P0[j])} ÷ ${f3(kept)} = ${f3(p[j])}`}).join('\n');
+  $('#w3-say').textContent=k===1?`k = 1 keeps only cat, so cat is picked every time. This is greedy decoding.`:`k = ${k} keeps the ${k} highest logits. The survivors share all the probability.`}
+  sl.addEventListener('input',up);up()})();
+
+// W4: top-p
+(function(){const sl=$('#w4-p');function up(){const p=+sl.value;$('#w4-pv').textContent=p.toFixed(2);const f=topp(L0,p),pr=smx(f);let c=0,lines=[],cut=-1;
+  P0.forEach((v,j)=>{c+=v;const reach=cut<0&&c>=p-1e-12;if(reach)cut=j;lines.push(`${WORDS[j].padEnd(5)} ${f3(v)}   running total ${f3(c)}${reach?`  ← first total ≥ ${p.toFixed(2)}, cutoff = ${j}`:''}`)});
+  miniBars($('#w4-bars'),WORDS,pr,f.map(v=>v===NEG?'dead':''));
+  $('#w4-calc').textContent=`sorted largest first (already in that order here):\n`+lines.join('\n')+`\nkeep the first ${cut+1} word${cut?'s':''}: ${WORDS.slice(0,cut+1).join(', ')}`;
+  $('#w4-say').textContent=`With p = ${p.toFixed(2)}, top-p keeps ${cut+1} word${cut?'s':''}. The word that pushes the running total to ${p.toFixed(2)} or more is kept.`}
+  sl.addEventListener('input',up);up()})();
+
+// W5: min-p
+(function(){const sl=$('#w5-m');function up(){const m=+sl.value;$('#w5-mv').textContent=m.toFixed(2);const f=minp(L0,m),pr=smx(f),th=m*0.5;
+  miniBars($('#w5-bars'),WORDS,pr,f.map(v=>v===NEG?'dead':''),P0.map(v=>`was ${f3(v)}`));
+  $('#w5-calc').textContent=`cut-off = min_p × largest = ${m.toFixed(2)} × 0.500 = ${f3(th)}\n`+WORDS.map((w,j)=>`${w.padEnd(5)} ${f3(P0[j])} ≥ ${f3(th)}? ${P0[j]>=th-1e-12?'yes, keep':'no → −∞'}`).join('\n');
+  $('#w5-say').textContent=`min_p = ${m.toFixed(2)} keeps ${f.filter(v=>v>NEG).length} of the 4 words. min_p = 1 would keep only words as likely as the top word.`}
+  sl.addEventListener('input',up);up()})();
+
+// W6: repetition penalty
+(function(){const W3=['sun','moon','star'],L3=[2.0,-2.0,0.5];let rule='right';
+  function up(){const pen=+$('#w6-pen').value;$('#w6-penv').textContent=pen.toFixed(1);const ids=$$('#w6 .gen').filter(c=>c.checked).map(c=>+c.dataset.i);
+    const o=L3.slice();const lines=[];[...new Set(ids)].forEach(i=>{const before=o[i];o[i]=rule==='right'?(o[i]>0?o[i]/pen:o[i]*pen):o[i]/pen;
+      lines.push(`${W3[i].padEnd(5)} ${f3(before)} ${rule==='right'?(before>0?'÷':'×'):'÷'} ${pen.toFixed(1)} = ${f3(o[i])}`)});
+    W3.forEach((w,i)=>{if(!ids.includes(i))lines.push(`${w.padEnd(5)} not written, stays ${f3(L3[i])}`)});
+    const pb=smx(L3),pa=smx(o);miniBars($('#w6-bars'),W3,pa,ids.map?W3.map((w,i)=>ids.includes(i)?'pk':''):null,pb.map(v=>`before ${f3(v)}`));
+    $('#w6-calc').textContent=lines.join('\n');
+    const moonUp=ids.includes(1)&&pa[1]>pb[1];
+    $('#w6-say').className='say'+(moonUp?' bad':'');
+    $('#w6-say').textContent=moonUp?`With this rule moon goes UP from ${f3(pb[1])} to ${f3(pa[1])}. Dividing a negative logit makes it bigger, so the penalty encourages the repeat.`:`Pink words were written already. Each lost probability, and the unwritten words gained it.`}
+  $$('#w6 input').forEach(e=>e.addEventListener('input',up));
+  $$('#w6-rule button').forEach(b=>b.onclick=()=>{$$('#w6-rule button').forEach(x=>x.classList.remove('on'));b.classList.add('on');rule=b.dataset.r;up()});up()})();
+
+// W7: drawing a token
+(function(){const seg=$('#w7-seg');const cols=['#7e57c2','#43a047','#fb8c00','#546e7a'];let x0=0;
+  seg.innerHTML=P0.map((p,j)=>`<div style="flex:0 0 ${p*100}%;background:${cols[j]}">${WORDS[j]}${p>=0.1?" "+p:""}</div>`).join('')+`<span class="pin" style="left:0"></span>`;
+  const tally=[0,0,0,0];
+  function pick(u){let c=0;for(let j=0;j<4;j++){c+=P0[j];if(u<c)return j}return 3}
+  function draw(n){let u=0,j=0;for(let i=0;i<n;i++){u=Math.random();j=pick(u);tally[j]++}
+    $('.pin',seg).style.left=`calc(${u*100}% - 1px)`;const tot=sum(tally);
+    $('#w7-say').textContent=`Last random number u = ${f3(u)}. Cat owns 0 to 0.5, dog 0.5 to 0.8, fish 0.8 to 0.95 and rock 0.95 to 1. So u = ${f3(u)} lands on ${WORDS[j]}.`;
+    $('#w7-tally').textContent=`Draws so far: ${tot}. `+WORDS.map((w,k)=>`${w} ${tally[k]} (${pct(tally[k]/tot)})`).join(', ')+'. With more draws, each share gets closer to its probability.'}
+  $('#w7-one').onclick=()=>draw(1);$('#w7-many').onclick=()=>draw(1000);$('#w7-clear').onclick=()=>{tally.fill(0);$('#w7-tally').textContent='';$('#w7-say').textContent='Press a button to draw.'}})();
+
+// P1: the sampling lab
+(function(){const ins=$$('#lab .numin');ins.forEach((el,j)=>el.value=L0[j].toFixed(3));let order='first';
+  const on=id=>$('#'+id).checked;
+  function run(){const x0=ins.map(e=>num(e.value));const T=+$('#lab-t').value,k=+$('#lab-k').value,p=+$('#lab-p').value,mp=+$('#lab-m').value,pen=+$('#lab-pen').value;
+    $('#lab-tv').textContent=T.toFixed(2);$('#lab-kv').textContent=k;$('#lab-pv').textContent=p.toFixed(2);$('#lab-mv').textContent=mp.toFixed(2);$('#lab-penv').textContent=pen.toFixed(1);
+    const ids=$$('#lab .gen').filter(c=>c.checked).map(c=>+c.dataset.i);
+    const st=[['start',x0]];let x=x0.slice();
+    if(pen!==1){x=penal(x,ids,pen);st.push([`penalty ${pen.toFixed(1)}`+(ids.length?'':' (nothing written yet)'),x])}
+    if(order==='first'){x=temper(x,T);st.push([`temperature ${T.toFixed(2)}`,x])}
+    if(on('lab-ko')){x=topk(x,k);st.push([`top-k ${k}`,x])}
+    if(on('lab-po')){x=topp(x,p);st.push([`top-p ${p.toFixed(2)}`,x])}
+    if(on('lab-mo')){x=minp(x,mp);st.push([`min-p ${mp.toFixed(2)}`,x])}
+    if(order==='last'){x=temper(x,T);st.push([`temperature ${T.toFixed(2)} (last)`,x])}
+    const pf=smx(x);
+    let h=`<tr><th>After this step</th>${WORDS.map(w=>`<th>${w}</th>`).join('')}</tr>`;let prev=null;
+    st.forEach(([name,v])=>{const pr=smx(v);h+=`<tr><td>${name}</td>${pr.map((q,j)=>{const ch=prev&&Math.abs(q-prev[j])>5e-4;return `<td class="${v[j]===NEG?'dead':(ch?'hot':'')}">${v[j]===NEG?'dropped':f3(q)}<br><small>logit ${f3(v[j])}</small></td>`}).join('')}</tr>`;prev=pr});
+    $('#lab-table').innerHTML=h;miniBars($('#lab-bars'),WORDS,pf,x.map(v=>v===NEG?'dead':''));
+    const alive=WORDS.filter((w,j)=>x[j]>NEG);
+    $('#lab-say').textContent=`${alive.length} word${alive.length>1?'s':''} can still be picked: ${alive.join(', ')}. The most likely is ${WORDS[pf.indexOf(Math.max(...pf))]} with ${f3(Math.max(...pf))}.`;
+    return pf}
+  function drawMany(){const pf=run();const t=[0,0,0,0];for(let i=0;i<1000;i++){const u=Math.random();let c=0,j=0;for(;j<4;j++){c+=pf[j];if(u<c)break}t[Math.min(j,3)]++}
+    $('#lab-draws').textContent=`1,000 draws: `+WORDS.map((w,j)=>`${w} ${t[j]}`).join(', ')+`. Expected from the probabilities: `+WORDS.map((w,j)=>`${w} about ${Math.round(pf[j]*1000)}`).join(', ')+'.'}
+  $$('#lab input').forEach(e=>e.addEventListener('input',()=>{run();$('#lab-draws').textContent=''}));
+  $$('#lab-order button').forEach(b=>b.onclick=()=>{$$('#lab-order button').forEach(x=>x.classList.remove('on'));b.classList.add('on');order=b.dataset.o;run();$('#lab-draws').textContent=''});
+  $('#lab-draw').onclick=drawMany;
+  $('#lab-test').onclick=()=>{ins.forEach((el,j)=>el.value=L0[j].toFixed(3));$('#lab-t').value=0.25;$('#lab-ko').checked=false;$('#lab-po').checked=true;$('#lab-p').value=0.75;$('#lab-mo').checked=false;$('#lab-pen').value=1;$$('#lab .gen').forEach(c=>c.checked=false);run();$('#lab-draws').textContent=''};
+  run()})();
+
+// P2: top-p versus min-p on a peaked and a flat distribution
+(function(){const DIST={peaked:[0.6,0.2,0.08,0.05,0.03,0.02,0.01,0.01],flat:[0.16,0.15,0.14,0.13,0.12,0.11,0.10,0.09]};const NAMES=['A','B','C','D','E','F','G','H'];let which='peaked';
+  function up(){const pr=DIST[which],lg=pr.map(Math.log),p=+$('#fp-p').value,m=+$('#fp-m').value;$('#fp-pv').textContent=p.toFixed(2);$('#fp-mv').textContent=m.toFixed(2);
+    const a=topp(lg,p),b=minp(lg,m);const ka=a.filter(v=>v>NEG).length,kb=b.filter(v=>v>NEG).length;
+    miniBars($('#fp-a'),NAMES,pr,a.map(v=>v===NEG?'dead':''));miniBars($('#fp-b'),NAMES,pr,b.map(v=>v===NEG?'dead':''));
+    let c=0;const run=pr.map(v=>c+=v);
+    $('#fp-ca').textContent=`running totals: ${run.map(v=>v.toFixed(2)).join(', ')}\nfirst total ≥ ${p.toFixed(2)} is at word ${ka} → keeps ${ka}`;
+    $('#fp-cb').textContent=`cut-off = ${m.toFixed(2)} × ${pr[0].toFixed(2)} = ${(m*pr[0]).toFixed(3)}\nwords at or above it: ${kb} → keeps ${kb}`;
+    $('#fp-say').textContent=`On the ${which} distribution top-p keeps ${ka} of 8 words and min-p keeps ${kb}. Grey bars are dropped. Switch between peaked and flat and watch min-p's cut-off move with the top word's probability.`}
+  $$('#fp input').forEach(e=>e.addEventListener('input',up));
+  $$('#fp-which button').forEach(b=>b.onclick=()=>{$$('#fp-which button').forEach(x=>x.classList.remove('on'));b.classList.add('on');which=b.dataset.d;up()});up()})();
+
+/* ================= Your turn, spot the bug, quiz ================= */
+const PKGS=['numpy'];
+const NAMES=['Setup: softmax of the test logits gives back 0.5, 0.3, 0.15 and 0.05',
+ 'Temperature: T = 0.5 sharpens, T = 2 flattens, and T = 100 makes all four close to 0.25',
+ 'Top-k keeps exactly k tokens, and the right ones',
+ 'Top-p keeps the smallest set, includes the token that crosses p, keeps the top token when p is small, and renormalizes',
+ 'Min-p uses a cut-off relative to the largest probability',
+ 'Repetition penalty divides positive logits, multiplies negative ones, and the penalized token loses probability',
+ 'sample() with top_k = 1 always returns the largest logit',
+ 'sample() picks token 0 about half the time over 4,000 draws, and top-p limits which tokens appear',
+ 'sample() applies temperature before top-p',
+ 'Extra check we wrote ourselves: top-p on a shuffled vocabulary'];
+buildYourTurn({id:'yt',rows:30,starter:PY_STARTER,reference:PY_REF,names:NAMES,
+  hints:['Every function except <code>sample</code> is one to five lines. Filters return logits with −∞ in the dropped places, built with <code>np.where(condition, logits, -np.inf)</code>.',
+    'For top-k, <code>np.sort(logits)[-k]</code> is the k-th largest value. For top-p, sort the probabilities largest first with <code>np.argsort(-probs)</code>, take <code>np.cumsum</code>, and use <code>np.searchsorted(csum, p)</code> to find the position of the first total that reaches p. Keep <code>order[: cutoff + 1]</code>.',
+    'In <code>sample</code>, apply the steps in this exact order: penalty (only if it is not 1.0), temperature, top_k, top_p, min_p. Then return <code>int(rng.choice(x.size, p=softmax(x)))</code>. Use <code>rng = rng or np.random.default_rng()</code> when no generator is passed in.'],
+  explain:[
+   ['out = logits.astype(float).copy()','Make a copy in decimal numbers, so the caller\'s array is never changed.'],
+   ['for i in set(generated_ids):','Visit each written token once. <code>set</code> removes repeats.'],
+   ['out[i] = out[i] / penalty if out[i] > 0 else out[i] * penalty','Positive logit: divide, which moves it toward 0. Negative logit: multiply, which moves it further below 0. Both lower the probability.'],
+   ['return logits / temperature','Temperature divides the logits, never the probabilities.'],
+   ['kth = np.sort(logits)[-k]','Sort smallest first. Index −k is the k-th largest value.'],
+   ['return np.where(logits >= kth, logits, -np.inf)','Keep every logit at least as big as the k-th largest. Ties with it are kept too.'],
+   ['probs = softmax(logits)','Top-p and min-p measure probabilities, so convert first.'],
+   ['order = np.argsort(-probs)','The ids from most likely to least likely.'],
+   ['csum = np.cumsum(probs[order])','Running totals of the sorted probabilities.'],
+   ['cutoff = int(np.searchsorted(csum, p))','The first position where the running total reaches p.'],
+   ['keep = order[: cutoff + 1]','Keep up to and including that position. The +1 keeps the token that crosses p, so the set is never empty.'],
+   ['out = np.full(logits.shape, -np.inf)\nout[keep] = logits[keep]','Start with everything dropped, then copy back the kept logits.'],
+   ['return np.where(probs >= min_p * probs.max(), logits, -np.inf)','Min-p: the cut-off is a fraction of the largest probability.'],
+   ['rng = rng or np.random.default_rng()','Use the caller\'s random generator if given, so tests can fix the seed.'],
+   ['x = apply_temperature(x, temperature)','Temperature comes after the penalty and before every filter.'],
+   ['return int(rng.choice(x.size, p=softmax(x)))','Renormalize once with softmax, then draw one id with those probabilities. <code>int</code> turns NumPy\'s number into a plain Python int.']]});
+const BUG_TEXT=[
+ {intro:'Bug 1: a version of <code>apply_temperature</code>.',why:'It divides the probabilities by T and turns them back into logits with <code>np.log</code>. The next softmax divides by the total again, so T has no effect at all.',nudge:'Think about what softmax does to probabilities that were all divided by the same number.',
+  caught:'The temperature test catches this: with T = 0.5 the top probability must rise above 0.5, and it stays at exactly 0.5. The last test fails too, because T = 0.25 no longer sharpens cat to 0.879.'},
+ {intro:'Bug 2: a version of <code>top_p_filter</code>.',why:'The running totals are taken in vocabulary order without sorting. The tokens are added in whatever order the vocabulary stores them, so the wrong tokens can be kept.',nudge:'Look at the order in which the probabilities are added up.',
+  caught:'All of the file\'s own tests pass on this version, because the test logits happen to be stored largest first. Only our extra check, with the same four words stored as fish, cat, rock, dog, catches it: this version keeps all four instead of cat and dog.'},
+ {intro:'Bug 3: another version of <code>top_p_filter</code>.',why:'<code>order[:cutoff]</code> leaves out the token that pushes the total to p. With p = 0.75 it keeps only cat, and with p = 0.3 it keeps nothing at all.',nudge:'Check what happens at the boundary, the token whose probability pushes the running total past p.',
+  caught:'The top-p test catches this: with p = 0.75 both cat and dog must survive. The last test also crashes, because at T = 0.25 the nucleus becomes empty and NumPy cannot draw from it.'},
+ {intro:'Bug 4: a version of <code>apply_repetition_penalty</code>.',why:'It always divides. A negative logit divided by 2 moves toward 0, which makes the token MORE likely, so the penalty encourages repeats.',nudge:'Try the rule on a negative logit such as −2.0.',
+  caught:'The repetition penalty test catches this: −2.0 must become −4.0, and this version gives −1.0.'},
+ {intro:'Bug 5: another version of <code>apply_repetition_penalty</code>.',why:'Without <code>set</code>, a token written twice is penalized twice. Moon becomes −2.0 × 2 × 2 = −8.0.',nudge:'generated_ids is [0, 1, 1] in the test. Count how many times token 1 is changed.',
+  caught:'The repetition penalty test catches this: moon must be −4.0, and this version gives −8.0.'},
+ {intro:'Bug 6: part of a version of <code>sample</code>.',why:'Temperature runs after the filters. Top-p then sees the unsharpened 0.5 and 0.3 and keeps both cat and dog.',nudge:'Compare the order of the steps with the order the problem asks for.',
+  caught:'The last test catches this: at T = 0.25 with top_p = 0.75 only cat may ever be drawn, and this version also draws dog.'}];
+buildBugGame({id:'bug',scoreId:'bug-score',names:NAMES,bugs:PY_BUGS.map((b,i)=>Object.assign({},b,BUG_TEXT[i]))});
+buildQuiz('mcq','mcq-score',[
+ ['With the test logits (probabilities 0.5, 0.3, 0.15, 0.05), what is cat\'s probability at T = 0.5?',['0.250','0.500','0.685','1.000'],2,'Dividing by 0.5 doubles the gaps. After softmax the values are 1, 0.36, 0.09 and 0.01, which add up to 1.46, and 1 ÷ 1.46 = 0.685.'],
+ ['Top-p with p = 0.75 on probabilities 0.5, 0.3, 0.15, 0.05. Which tokens survive?',['Only cat, 0.5','Cat and dog, 0.5 + 0.3 = 0.8','Cat, dog and fish','All four'],1,'0.5 is below 0.75, and 0.5 + 0.3 = 0.8 reaches it. The token that crosses p is kept, so cat and dog survive.'],
+ ['A token already written has logit −2.0. What does a repetition penalty of 2 make it?',['−1.0','−4.0','−2.0, unchanged','1.0'],1,'A negative logit is multiplied: −2.0 × 2 = −4.0. Dividing would give −1.0, which makes the token more likely.'],
+ ['min_p = 0.2 and the largest probability is 0.5. What is the cut-off?',['0.2','0.1','0.7','0.4'],1,'The cut-off is min_p × the largest probability = 0.2 × 0.5 = 0.1.'],
+ ['At T = 0.25 cat\'s probability is 0.879. What does sample(logits, temperature=0.25, top_p=0.75) return?',['Always 0 (cat)','Cat or dog','Any of the four','It crashes'],0,'Temperature runs first, so top-p sees 0.879, which alone reaches 0.75. Only cat survives.'],
+ ['You divide the probabilities by T = 2 and renormalize. What happens?',['The distribution gets flatter','The distribution gets sharper','Nothing changes','The probabilities stop adding up to 1'],2,'0.5, 0.3, 0.15, 0.05 become 0.25, 0.15, 0.075, 0.025, which add up to 0.5. Dividing by 0.5 gives back the same numbers. Temperature must divide the logits.']]);
+initCommon();
+
+</script>
+</body>
+</html>

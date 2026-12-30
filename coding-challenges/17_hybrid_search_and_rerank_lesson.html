@@ -1,0 +1,1650 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hybrid Search: BM25, Reciprocal Rank Fusion and MMR</title>
+<style>
+
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:28px 24px 80px}
+  .text{max-width:830px}
+  .crumb{font-size:13px;color:#777;margin-bottom:6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:40px 0 10px}
+  h3.sub{font-size:17px;margin:24px 0 8px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  blockquote{margin:12px 0;padding:10px 16px;background:#f7f7fb;border-left:4px solid #9fa0e8;font-size:16px;line-height:1.6;font-style:italic}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .callout b{color:#8a5a00}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin-bottom:10px;line-height:1.9}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:14px;white-space:nowrap}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:18px;padding:14px 20px 4px;min-height:400px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work td.num{text-align:right}
+  .work pre{font-family:Menlo,Consolas,monospace;font-size:11.5px;background:#1e1e2e;color:#e4e4ef;padding:8px 10px;border-radius:6px;white-space:pre-wrap;margin:0 0 8px;line-height:1.45}
+  .work pre .tag{color:#ffb86c}.work pre .hl{background:#ff4f93;color:#fff}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45}
+  .hot,tr.hot td{background:#ffc9de !important;transition:background .4s}
+  .f.hot{border-color:#f48fb1}
+  .badge{display:inline-block;font-size:11px;font-weight:700;padding:0 6px;border-radius:3px;color:#fff}
+  .b-allow{background:#2e7d32}.b-deny{background:#c62828}.b-info{background:#5c6bc0}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:66px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  details.q{border:1px solid #e3e3ea;border-radius:6px;padding:10px 14px;margin:10px 0}
+  details.q summary{cursor:pointer;font-weight:600;font-size:15.5px;line-height:1.5}
+  details.q p{margin:8px 0 0}
+
+  /* interactive pieces */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.four{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:120px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:26px}
+  .flip .t{font-weight:700;font-size:16px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px}
+  .row label{flex:0 0 290px}
+  .row input[type=range]{flex:1}
+  .row .val{flex:0 0 100px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .qa{margin:6px 0}
+  .qa .qbtn{display:block;width:100%;text-align:left;font-size:15px;border-radius:8px;background:#faf9ff;border-color:#d7d3ee}
+  .qa .qbtn:before{content:"💬 "}
+  .qa .qans{display:none;margin:4px 0 10px 26px;padding:8px 12px;background:#eef0ff;border-radius:8px;font-size:15px;line-height:1.55}
+  .qa.on .qans{display:block;animation:fi .3s ease}
+  .qa.on .qbtn{border-color:#4f46e5}
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:9px 12px;margin:7px 0;font-size:15px}
+  .item .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .item .btns{flex:0 0 auto}
+  .item .btns button{margin-left:6px;font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{font-size:14px;color:#333;margin-top:6px;display:none}
+  .item.right .why,.item.wrong .why{display:block}
+  .score{font-weight:700;color:#3730a3}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane ul{margin:6px 0;padding-left:20px}
+  .kv{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0}
+  .pg-wrap{position:relative;margin:8px 0}
+  .pg-wrap input,.pg-over{font-family:Menlo,Consolas,monospace;font-size:15px;padding:10px 12px;border:1px solid #bbb;border-radius:6px;width:100%;box-sizing:border-box;white-space:pre;line-height:20px}
+  .pg-over{position:absolute;inset:0;pointer-events:none;border-color:transparent;overflow:hidden}
+  .pg-typed{color:transparent}.pg-g{color:#9aa0b8;font-style:italic}
+  .pg-log{white-space:pre;font-size:13px;font-family:Menlo,Consolas,monospace;background:#f7f7fb;border-radius:6px;padding:6px 10px;min-height:96px;margin-top:8px;line-height:1.6}
+  .chk{display:flex;align-items:center;gap:8px;font-size:14.5px;margin:5px 0}
+  .chk .tok{margin-left:auto;color:#666;font-variant-numeric:tabular-nums}
+  .meter{height:18px;background:#eee;border-radius:9px;overflow:hidden;margin:10px 0 4px;position:relative}
+  .meter i{display:block;height:100%;background:#7e57c2;transition:width .3s}
+  .meter.over i{background:#e53935}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  textarea.red{width:100%;box-sizing:border-box;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:10px;border:1px solid #bbb;border-radius:6px;min-height:150px}
+  pre.redout{font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:10px;background:#1e1e2e;color:#e4e4ef;border-radius:6px;min-height:150px;margin:0;white-space:pre-wrap}
+  pre.redout mark{background:#ff4f93;color:#fff;border-radius:3px;padding:0 2px}
+  .policy{font-size:13.5px;background:#f7f7fb;border-radius:8px;padding:8px 12px;margin-bottom:8px;line-height:1.6}
+  .call{font-family:Menlo,Consolas,monospace;font-size:13.5px}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 190px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .3s}
+  .bars .br .track i.grey{background:#bdbdbd}
+  .bars .br span:last-child{flex:0 0 100px;font-variant-numeric:tabular-nums;font-weight:600}
+  .steps{display:flex;gap:0;margin:10px 0}
+  .steps button{flex:1;border-radius:0;border-right:none;font-size:13.5px;padding:8px 4px}
+  .steps button:first-child{border-radius:6px 0 0 6px}.steps button:last-child{border-radius:0 6px 6px 0;border-right:1px solid #ccc}
+  .steps button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none}
+  .mcq.done .fb{display:block}
+  details.show-code{margin:10px 0}
+  details.show-code summary{cursor:pointer;color:#4f46e5;font-weight:600;font-size:15px}
+  .progress{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eee;padding:6px 0;margin:0 -24px 8px;padding-left:24px;font-size:13px;color:#555;display:flex;gap:14px;align-items:center}
+  .progress .pbar{flex:0 0 220px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .progress .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+
+  /* additions for coding-challenge lessons */
+  .wrap footer .ctl{display:flex;align-items:center;gap:8px}
+  .wrap footer select{font-size:13.5px;padding:5px 6px;border:1px solid #ccc;border-radius:6px;background:#fff}
+  .stage{min-height:420px}
+  .src{font-family:Menlo,Consolas,monospace;font-size:11px;background:#1e1e2e;color:#e4e4ef;border-radius:6px;padding:6px 0;margin:0 0 8px;line-height:1.55;overflow-x:auto}
+  .src div{white-space:pre;padding:0 8px 0 0;transition:background .3s}
+  .src div i{display:inline-block;width:24px;text-align:right;margin-right:8px;color:#667;font-style:normal}
+  .src div.hl{background:#ff4f93;color:#fff}.src div.hl i{color:#fff}
+  .src .cm{color:#8be9a8}
+  .work .f b{color:#c2185b}
+  .grow{animation:grow .8s ease both;transform-box:fill-box;transform-origin:left center}
+  @keyframes grow{from{transform:scaleX(var(--s0,0))}}
+  .growy{animation:growy .8s ease both;transform-box:fill-box;transform-origin:center bottom}
+  @keyframes growy{from{transform:scaleY(var(--s0,0))}}
+  .mv{animation:mv .9s ease both}
+  @keyframes mv{from{transform:translate(var(--dx,0px),var(--dy,0px));opacity:.35}}
+  .fadeout{animation:fo .8s ease forwards}
+  @keyframes fo{to{opacity:.25}}
+  .mono{font-family:Menlo,Consolas,monospace}
+  .tokrow{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+  .tokrow span{font-family:Menlo,Consolas,monospace;font-size:13px;background:#f5f3ff;border:1px solid #c9c2ee;border-radius:5px;padding:2px 7px}
+  .tokrow span.hot{background:#ffc9de;border-color:#e91e63}
+  .num-in{width:64px;font-family:Menlo,Consolas,monospace;font-size:14px;padding:4px 6px;border:1px solid #bbb;border-radius:5px}
+  .text-in{width:100%;box-sizing:border-box;font-size:15px;padding:8px 10px;border:1px solid #bbb;border-radius:6px;font-family:inherit}
+  .calc{font-family:Menlo,Consolas,monospace;font-size:13px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:8px 12px;margin:8px 0;line-height:1.75;white-space:pre-wrap;overflow-x:auto}
+  .calc b{color:#c2185b}
+  .cols{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:10px}
+  .col{border:1px solid #e3e3ea;border-radius:8px;padding:8px 10px;font-size:13.5px;min-width:0}
+  .col h5{margin:0 0 6px;font-size:14px}
+  .col table{border-collapse:collapse;width:100%}
+  .col td{padding:3px 4px;border-bottom:1px solid #f0f0f4;font-variant-numeric:tabular-nums;vertical-align:top}
+  .col td.r{text-align:right;white-space:nowrap}
+  .col tr.top td{background:#ffc9de}
+  .doclist{font-size:13.5px;line-height:1.5;margin:6px 0;padding-left:0;list-style:none;counter-reset:none}
+  .doclist li{font-size:13.5px;margin:2px 0;line-height:1.5}
+  .doclist li b{display:inline-block;width:52px;color:#3730a3}
+  .tests{list-style:none;padding:0;margin:8px 0}
+  .tests li{font-size:14px;line-height:1.5;margin:5px 0;padding:6px 10px;border-radius:6px;border:1px solid #e3e3ea}
+  .tests li.ok{background:#f1f8f1;border-color:#a5d6a7}
+  .tests li.bad{background:#fdf1f1;border-color:#ef9a9a}
+  .tests li .w{display:block;font-size:13px;color:#555;margin-top:2px;font-family:Menlo,Consolas,monospace;white-space:pre-wrap}
+  .hintbox{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:8px 12px;margin:8px 0;font-size:15px;line-height:1.6;display:none}
+  .hintbox.on{display:block;animation:fi .3s ease}
+  .btnrow{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+  .solution{display:none}.solution.on{display:block;animation:fi .3s ease}
+  .solution table.plain td:first-child{font-family:Menlo,Consolas,monospace;font-size:12.5px;white-space:pre-wrap;width:48%}
+  .bugcode{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#1e1e2e;color:#e4e4ef;border-radius:6px;padding:6px 0;margin:8px 0;line-height:1.6;overflow-x:auto}
+  .bugcode div{white-space:pre;padding:0 10px;cursor:pointer}
+  .bugcode div:hover{background:#34344a}
+  .bugcode div.right{background:#2e7d32;color:#fff}
+  .bugcode div.wrong{background:#c62828;color:#fff}
+  .bug{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:12px 0}
+  .bug h5{font-size:15px;margin:0 0 4px}
+  .bug .fb{font-size:14.5px;line-height:1.55;margin:6px 0}
+  .legend{font-size:12.5px;color:#555;margin:4px 0}
+  .legend span{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin:0 4px 0 10px}
+
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="progress"><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI coding challenges · Challenge 17 · Medium</div>
+  <h1 class="title">Hybrid Search: BM25, Reciprocal Rank Fusion and MMR</h1>
+  <p class="lede">A search system can look for the exact words of a question, or for text with a similar meaning. In this lesson you build both kinds of search, merge their two result lists into one, and then remove near-duplicate results.</p>
+  <p class="source">Adapted from <a href="https://github.com/ombharatiya/AI-Engineer-Interview-Questions/blob/main/12-coding-challenges/17_hybrid_search_and_rerank.py">17_hybrid_search_and_rerank.py</a> in the <a href="https://github.com/ombharatiya/AI-Engineer-Interview-Questions/tree/main/12-coding-challenges">AI Engineer Interview Questions coding challenges</a>. The problem, the reference solution, the 15-document corpus and the tests come from that file. Small example inputs marked "example values" were written for this page.</p>
+  <div class="toc"><a href="#why">Why it matters</a><a href="#problem">The problem</a><a href="#bm25">BM25</a><a href="#dense">Dense search</a><a href="#rrf">Fusion</a><a href="#mmr">MMR</a><a href="#algo">Algorithm</a><a href="#walk">Walkthroughs</a><a href="#try">Try it</a><a href="#turn">Your turn</a><a href="#bugs">Spot the bug</a><a href="#complexity">Complexity</a><a href="#followups">Follow-ups</a><a href="#quiz">Quiz</a></div>
+
+  <h2 id="why">1. Why this matters</h2>
+  <p>Many AI products answer a question by first finding a few documents and then handing them to a language model. This finding step is called <b>retrieval</b>. When retrieval returns the wrong documents, the model answers from the wrong facts. Click each card to see a problem that this challenge solves.</p>
+  <div class="cards four" data-activity>
+    <div class="flip"><div class="front"><div class="icon">🔢</div><div class="t">Meaning-based search can miss exact codes</div>A user searches for the error code E4021.</div>
+      <div class="back">In the file's corpus, the meaning-based search ranks a page about E4020 and E4022 first, because those codes <b>look</b> similar. Word-matching search finds the only page that contains E4021.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">💬</div><div class="t">Word-matching search can miss rewordings</div>A user searches for "throttling retried uploads".</div>
+      <div class="back">No document contains any of those three words exactly, so word-matching search returns nothing. The meaning-based search still finds the page about how "the client throttles each retry".</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">⚖️</div><div class="t">The two scores use different units</div>How do you merge two result lists?</div>
+      <div class="back">For the E4021 query, the best word-matching score is 3.27 and the best meaning score is 0.41. Adding those numbers makes no sense. <b>Reciprocal rank fusion</b> uses only each document's position in each list.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">📑</div><div class="t">Near-duplicates waste space</div>Three pages say "rotate your API key every 90 days".</div>
+      <div class="back">Plain search returns all three as the top three results, so the model sees one fact three times. <b>MMR</b> keeps one of them and fills the other places with different information.</div><span class="hint">click to flip</span></div>
+  </div>
+
+  <h2 id="problem">2. The problem in plain English</h2>
+  <p>A <b>document</b> here is one short piece of text, such as one help-page paragraph. A <b>corpus</b> is the whole collection of documents. Every document has an <b>id</b>, which is its position in the corpus: 0, 1, 2 and so on. You write three functions.</p>
+  <table class="plain">
+    <tr><th>Function</th><th>What goes in</th><th>What comes out</th></tr>
+    <tr><td><b>BM25 scores</b>: word-matching search</td><td>The words of the question, and the words of every document</td><td>One score per document. A higher score means a better word match.</td></tr>
+    <tr><td><b>Reciprocal rank fusion (RRF)</b>: merge lists</td><td>Two or more ranked lists of document ids, best first</td><td>One merged list of ids, best first</td></tr>
+    <tr><td><b>MMR</b>: remove near-duplicates</td><td>The question and candidate documents as lists of numbers, a balance setting and how many to keep</td><td>The chosen ids, in the order they were picked</td></tr>
+  </table>
+  <p>Here is a tiny example for each function. You will run all three of them step by step later on this page.</p>
+  <div class="box">
+    <h4>Three tiny examples</h4>
+    <p class="sub">The BM25 and MMR inputs are example values written for this page. The RRF lists come from the file's own test.</p>
+    <p style="margin:6px 0"><b>BM25.</b> The documents are "error E4021 upload too large", "error codes list" and "upload failed upload retried". The question is "E4021 upload". The scores come out as <span class="mono">[1.3041, 0, 0.6714]</span>, so document 0 is the best match and document 1 does not match at all.</p>
+    <p style="margin:6px 0"><b>RRF.</b> List 1 is <span class="mono">[0, 1, 2, 3, 4]</span> and List 2 is <span class="mono">[4, 1, 3, 2, 0]</span>. The merged list is <span class="mono">[1, 0, 4, 2, 3]</span>. Document 1 comes first because both lists put it second.</p>
+    <p style="margin:6px 0"><b>MMR.</b> Five documents are about API keys. Documents 0 and 1 say almost the same thing. Plain search keeps documents <span class="mono">[0, 1, 2]</span>. MMR with balance 0.5 keeps <span class="mono">[0, 2, 3]</span>, which drops the near-copy.</p>
+  </div>
+
+  <h2 id="bm25">3. Concept 1: BM25, word-matching search</h2>
+  <h3 class="sub">3a. Tokens and term frequency</h3>
+  <p>The computer first splits each text into <b>tokens</b>. In this challenge, a token is a run of letters and digits, lowercased. So "E4021 is the error" becomes the four tokens <span class="mono">e4021</span>, <span class="mono">is</span>, <span class="mono">the</span>, <span class="mono">error</span>. The word <b>term</b> means one distinct token. The <b>term frequency</b>, written tf, is how many times a term appears in one document. Type any text below to see its tokens and term frequencies.</p>
+  <div class="box" data-activity id="tokw">
+    <h4>Tokenizer</h4>
+    <input class="text-in" id="tok-in" value="Upload failed, upload retried. E4021!">
+    <div class="tokrow" id="tok-out"></div>
+    <div class="say" id="tok-say"></div>
+  </div>
+  <h3 class="sub">3b. Rare words count more: idf</h3>
+  <p>A word that appears in every document tells you nothing about which document to pick. A rare word, such as an error code, tells you a lot. The <b>document frequency</b>, written df, is the number of documents that contain the term. N is the number of documents. The <b>inverse document frequency</b>, written idf, turns df into a weight that is large for rare terms and small for common ones. The challenge uses this form, where ln is the natural logarithm:</p>
+  <div class="eq">idf(t) = ln( 1 + (N − df + 0.5) / (df + 0.5) )</div>
+  <p>An older form, called Robertson idf, leaves out the "1 +". It goes below zero once a term is in more than half of the documents. A negative weight means that containing the word lowers a document's score, so a document without the word would rank higher. Move the sliders and compare the two forms.</p>
+  <div class="box" data-activity id="idfw">
+    <h4>idf calculator</h4>
+    <div class="row"><label>N, the number of documents</label><input type="range" id="idf-n" min="1" max="20" step="1" value="3"><span class="val" id="idf-n-v"></span></div>
+    <div class="row"><label>df, documents that contain the term</label><input type="range" id="idf-df" min="1" max="3" step="1" value="1"><span class="val" id="idf-df-v"></span></div>
+    <div class="calc" id="idf-calc"></div>
+    <div class="say" id="idf-say"></div>
+  </div>
+  <h3 class="sub">3c. Repeats and long documents: k1 and b</h3>
+  <p>A document that says "upload" twice is probably more about uploads than one that says it once. It is not twice as relevant, though. BM25 makes each extra repeat add less. A long document also gets more chances to contain any word, so BM25 scores long documents down a little. The full score for one term in one document is:</p>
+  <div class="eq">idf × tf × (k1 + 1) / ( tf + k1 × (1 − b + b × len / avgdl) )</div>
+  <p>Here len is the document's number of tokens and avgdl is the average length over all documents. <b>k1</b> (default 1.5) sets how fast repeats stop adding score. <b>b</b> (default 0.75) sets how strongly length is corrected: b = 0 switches the correction off. However large tf gets, the score for one term never reaches idf × (k1 + 1). A document's BM25 score is the sum of this value over the distinct terms of the question. Try the sliders.</p>
+  <div class="box" data-activity id="satw">
+    <h4>One term, one document</h4>
+    <p class="sub">idf is fixed at 0.4700 here, the value for a term in 2 of 3 documents.</p>
+    <div class="row"><label>tf, times the term appears</label><input type="range" id="sat-tf" min="0" max="20" step="1" value="2"><span class="val" id="sat-tf-v"></span></div>
+    <div class="row"><label>len ÷ avgdl, the relative length</label><input type="range" id="sat-len" min="0.25" max="3" step="0.25" value="1"><span class="val" id="sat-len-v"></span></div>
+    <div class="row"><label>k1, how fast repeats stop counting</label><input type="range" id="sat-k1" min="0" max="3" step="0.1" value="1.5"><span class="val" id="sat-k1-v"></span></div>
+    <div class="row"><label>b, how strongly length is corrected</label><input type="range" id="sat-b" min="0" max="1" step="0.05" value="0.75"><span class="val" id="sat-b-v"></span></div>
+    <div id="sat-svg"></div>
+    <div class="calc" id="sat-calc"></div>
+  </div>
+
+  <h2 id="dense">4. Concept 2: dense search, matching by meaning</h2>
+  <p>A <b>vector</b> is a list of numbers, such as (0.6, 0.8, 0). An <b>embedding</b> is a vector that a program computes from a text, so that texts with similar content get similar vectors. Search with embeddings is called <b>dense</b> search, because almost every number in the vector is non-zero. BM25 is called <b>lexical</b> search, because it matches the words themselves.</p>
+  <p>To compare two vectors, multiply them number by number and add the results. This is the <b>dot product</b>. When both vectors have length 1 (they are <b>unit vectors</b>), the dot product is their <b>cosine similarity</b>: 1 means the same direction, 0 means unrelated, and −1 means opposite. To make a vector length 1, divide every number by the vector's length, √(sum of squares). This is called <b>L2-normalizing</b>. Edit the two vectors below.</p>
+  <div class="box" data-activity id="dotw">
+    <h4>Dot product of two vectors</h4>
+    <div class="row" style="flex-wrap:wrap"><span style="flex:0 0 90px">Vector a</span><input class="num-in" id="dot-a0" value="3"><input class="num-in" id="dot-a1" value="4"><input class="num-in" id="dot-a2" value="0"></div>
+    <div class="row" style="flex-wrap:wrap"><span style="flex:0 0 90px">Vector b</span><input class="num-in" id="dot-b0" value="4"><input class="num-in" id="dot-b1" value="3"><input class="num-in" id="dot-b2" value="0"></div>
+    <div class="calc" id="dot-calc"></div>
+    <div class="say" id="dot-say"></div>
+  </div>
+  <p>Real systems get embeddings from a trained model. This challenge uses a small stand-in that needs only numpy. It is called a <b>hashed character n-gram embedder</b>. It slides a window of 3 characters along the text. A <b>hash</b> is a function that turns any text into a fixed-looking number. The embedder hashes each 3-character piece with CRC-32, uses the hash to choose one of 256 slots, and adds 1 or subtracts 1 there, depending on the hash's top bit. Finally it L2-normalizes the vector. Texts that share many 3-character pieces get similar vectors, so "throttles" and "throttling" match. Type a word to see its pieces.</p>
+  <div class="box" data-activity id="ngw">
+    <h4>The 3-character pieces of a text</h4>
+    <input class="text-in" id="ng-in" value="retry">
+    <div class="calc" id="ng-out"></div>
+  </div>
+
+  <h2 id="rrf">5. Concept 3: reciprocal rank fusion</h2>
+  <p>Now we have two ranked lists: one from BM25 and one from the embedder. A document's <b>rank</b> is its position in a list, counting from 1. <b>Reciprocal rank fusion</b> gives each document 1 ÷ (k + rank) from each list it appears in, and adds these up. A document missing from a list gets nothing from that list. The constant k is 60 by default, the value from Cormack and others (2009) named in the file.</p>
+  <div class="eq">rrf(d) = 1 / (k + rank in list 1) + 1 / (k + rank in list 2) + …</div>
+  <p>RRF uses only ranks, so it does not care that BM25 scores run up to 3.27 while cosine scores stay below 1. A small k makes rank 1 worth much more than rank 2. A large k makes them nearly equal, which rewards documents that both lists agree on. Move the sliders.</p>
+  <div class="box" data-activity id="rrfw">
+    <h4>One document's RRF score</h4>
+    <div class="row"><label>k</label><input type="range" id="rw-k" min="0" max="100" step="1" value="60"><span class="val" id="rw-k-v"></span></div>
+    <div class="row"><label>Rank in list 1</label><input type="range" id="rw-r1" min="1" max="10" step="1" value="1"><span class="val" id="rw-r1-v"></span></div>
+    <div class="row"><label>Rank in list 2 (11 means missing)</label><input type="range" id="rw-r2" min="1" max="11" step="1" value="5"><span class="val" id="rw-r2-v"></span></div>
+    <div class="calc" id="rw-calc"></div>
+    <div class="say" id="rw-say"></div>
+  </div>
+
+  <h2 id="mmr">6. Concept 4: maximal marginal relevance (MMR)</h2>
+  <p>After fusion, the top of the list can hold several documents that say the same thing. <b>MMR</b> picks results one at a time. Each time, it scores every remaining candidate by how well it matches the question, minus how much it repeats a document that is already picked:</p>
+  <div class="eq">objective(d) = λ × sim(q, d) − (1 − λ) × max over picked s of sim(d, s)</div>
+  <p>sim is the dot product of unit vectors, and q is the question's vector. The first part is <b>relevance</b>. The second part is <b>redundancy</b>: the similarity to the most similar document already picked. <b>λ</b> (lambda) is the balance between 0 and 1. λ = 1 ignores redundancy and gives plain top-k. λ = 0 ignores relevance. The first pick has nothing to compare with, so it uses relevance alone. MMR is <b>greedy</b>: it keeps each pick and never goes back to change one.</p>
+  <div class="box" data-activity id="mmrw">
+    <h4>One candidate's MMR objective</h4>
+    <div class="row"><label>λ, the balance</label><input type="range" id="mw-l" min="0" max="1" step="0.05" value="0.5"><span class="val" id="mw-l-v"></span></div>
+    <div class="row"><label>sim(q, d), relevance</label><input type="range" id="mw-r" min="0" max="1" step="0.01" value="0.8"><span class="val" id="mw-r-v"></span></div>
+    <div class="row"><label>Similarity to picked document 1</label><input type="range" id="mw-s1" min="-1" max="1" step="0.01" value="0.94"><span class="val" id="mw-s1-v"></span></div>
+    <div class="row"><label>Similarity to picked document 2</label><input type="range" id="mw-s2" min="-1" max="1" step="0.01" value="0.15"><span class="val" id="mw-s2-v"></span></div>
+    <div class="calc" id="mw-calc"></div>
+    <div class="say" id="mw-say"></div>
+  </div>
+
+  <h2 id="algo">7. The algorithm</h2>
+  <p><b>BM25 scores</b></p>
+  <ol>
+    <li>Count N, the number of documents. If N is 0, return an empty array.</li>
+    <li>Compute each document's length and the average length, avgdl.</li>
+    <li>Count the terms of each document once, so that tf lookups are fast.</li>
+    <li>Compute the length part k1 × (1 − b + b × len / avgdl) once per document. It does not depend on the term.</li>
+    <li>Start every score at 0.</li>
+    <li>For each distinct query term: count df. If df is 0, skip the term. Otherwise compute idf and tf, and add idf × tf × (k1 + 1) / (tf + length part) to every document's score.</li>
+    <li>Return the scores. A helper then keeps only documents with a score above 0, best first.</li>
+  </ol>
+  <p><b>Reciprocal rank fusion</b></p>
+  <ol>
+    <li>Start an empty table of fused scores.</li>
+    <li>For each list, for each document at rank 1, 2, 3 and so on, add 1 / (k + rank) to that document's fused score.</li>
+    <li>Sort the ids by fused score, highest first. On a tie, the smaller id goes first.</li>
+  </ol>
+  <p><b>MMR</b></p>
+  <ol>
+    <li>Check that λ is between 0 and 1. Limit k to the number of candidates.</li>
+    <li>Compute every candidate's similarity to the question, and every pair's similarity to each other, once.</li>
+    <li>For the first pick, take the candidate with the highest similarity to the question.</li>
+    <li>For each later pick, compute every remaining candidate's objective, using the max similarity to the picked documents, and take the highest.</li>
+    <li>Stop when k documents are picked. Return their ids in picking order.</li>
+  </ol>
+
+  <h2 id="walk">8. Step-by-step walkthroughs</h2>
+  <p>Each illustration runs the reference code on a tiny example. The code on the right shows the line being run in pink. Below the code is the exact arithmetic for that step. Press Play to let it run on its own.</p>
+  <h3 class="sub">Walkthrough 1: BM25 on three documents</h3>
+</div>
+<div id="w-bm25"></div>
+<div class="text">
+  <h3 class="sub">Walkthrough 2: fusing two ranked lists with RRF</h3>
+</div>
+<div id="w-rrf"></div>
+<div class="text">
+  <h3 class="sub">Walkthrough 3: MMR picks three of five documents</h3>
+</div>
+<div id="w-mmr"></div>
+
+<div class="text">
+  <h2 id="try">9. Try it yourself</h2>
+  <h3 class="sub">Playground 1: hybrid search on the file's corpus</h3>
+  <p>This box runs BM25, the hashed n-gram embedder and RRF in your browser, on the 15 support documents from the file. Pick a preset query or type your own. This box computes the similarities exactly. numpy can leave a tiny rounding leftover, such as 0.000000000000000003 where the exact answer is 0, so at the very bottom of a list numpy may keep a document that this box drops.</p>
+  <details class="show-code"><summary>Show the 15 documents</summary><ul class="doclist" id="corpus-list"></ul></details>
+  <div class="box" data-activity id="hy">
+    <div class="btnrow" id="hy-presets"></div>
+    <input class="text-in" id="hy-q" value="error code E4021">
+    <div class="row"><label>RRF constant k</label><input type="range" id="hy-k" min="0" max="100" step="1" value="60"><span class="val" id="hy-k-v"></span></div>
+    <div class="cols"><div class="col"><h5>BM25 (word match)</h5><div id="hy-lex"></div></div><div class="col"><h5>Embedder (meaning)</h5><div id="hy-dense"></div></div><div class="col"><h5>RRF merged</h5><div id="hy-rrf"></div></div></div>
+    <div class="say" id="hy-say"></div>
+  </div>
+  <h3 class="sub">Playground 2: MMR on the same corpus</h3>
+  <p>MMR here picks from all 15 documents, using the embedder's similarities, as in the file's test. Docs 12, 13 and 14 are near-duplicates about rotating an API key. Watch how many of them survive as you move λ.</p>
+  <div class="box" data-activity id="mp">
+    <input class="text-in" id="mp-q" value="how often should I rotate the api key">
+    <div class="row"><label>λ, the balance</label><input type="range" id="mp-l" min="0" max="1" step="0.05" value="0.5"><span class="val" id="mp-l-v"></span></div>
+    <div class="row"><label>k, documents to keep</label><input type="range" id="mp-k" min="1" max="6" step="1" value="3"><span class="val" id="mp-k-v"></span></div>
+    <div id="mp-out"></div>
+    <div class="say" id="mp-say"></div>
+  </div>
+  <h3 class="sub">Playground 3: write your own ranked lists</h3>
+  <p>Type document ids separated by commas, best first. Leave a box empty to model a search that found nothing.</p>
+  <div class="box" data-activity id="rp">
+    <div class="row"><label>List 1</label><input class="text-in" id="rp-a" value="0, 1, 2, 3, 4"></div>
+    <div class="row"><label>List 2</label><input class="text-in" id="rp-b" value="4, 1, 3, 2, 0"></div>
+    <div class="row"><label>k</label><input type="range" id="rp-k" min="0" max="100" step="1" value="60"><span class="val" id="rp-k-v"></span></div>
+    <div class="calc" id="rp-calc"></div>
+    <div class="say" id="rp-say"></div>
+  </div>
+
+  <h2 id="turn">10. Your turn</h2>
+  <p>Fill in the four empty functions below. The embedder, the tokenizer, the ranking helper and the corpus are already written. Press <b>Run tests</b> to run the file's own tests in your browser. The first run downloads Python and numpy, which takes a few seconds.</p>
+  <div class="box" data-activity id="yt">
+    <div class="code" id="yt-code"><div class="bar"><span>solution.py · Python 3 with numpy</span><span><button id="yt-reset">Reset</button> <button class="primary" id="yt-run">Run tests</button></span></div><textarea id="yt-ta" spellcheck="false" rows="24"></textarea><pre class="out" id="yt-out">Press Run tests to check your code.</pre></div>
+    <ul class="tests" id="yt-tests"></ul>
+    <div class="btnrow"><button id="yt-h1">Show hint 1</button><button id="yt-h2">Show hint 2</button><button id="yt-h3">Show hint 3</button><button id="yt-sol">Show solution</button></div>
+    <div class="hintbox" id="yt-hint1"><b>Hint 1.</b> Do the work that does not depend on the term before the loop. That is the lengths, avgdl, one term count per document, and the length part k1 × (1 − b + b × len / avgdl). Loop over <span class="mono">dict.fromkeys(query_tokens)</span> so that a repeated query word is visited once.</div>
+    <div class="hintbox" id="yt-hint2"><b>Hint 2.</b> For RRF, use <span class="mono">enumerate(ranking, start=1)</span> so ranks count from 1, add 1 / (k + rank) into a dictionary, and sort with the key (−score, id). The id in the key breaks ties.</div>
+    <div class="hintbox" id="yt-hint3"><b>Hint 3.</b> For MMR, compute <span class="mono">sim_q = vecs @ query_vec</span> and <span class="mono">sim_dd = vecs @ vecs.T</span> once. In each round, the redundancy of a remaining candidate is the <b>max</b> of its row in sim_dd over the picked columns. Raise ValueError first if λ is outside 0 to 1.</div>
+    <div class="solution" id="yt-solution">
+      <h4>Reference solution</h4>
+      <div class="code"><div class="bar"><span>reference solution from the file</span><span><button id="yt-load">Copy into the editor</button></span></div><pre class="out" id="yt-ref" style="color:#e4e4ef;background:#1e1e2e"></pre></div>
+      <table class="plain" id="yt-explain"></table>
+    </div>
+  </div>
+
+  <h2 id="bugs">11. Spot the bug</h2>
+  <p>Each version below contains one mistake from the file's list of common mistakes. Click the line you think is wrong. Then run the tests on that version to see which test catches it.</p>
+  <div id="bugs-box" data-activity></div>
+
+  <h2 id="complexity">12. Complexity analysis</h2>
+  <p><b>Time complexity</b> says how the work grows as the input grows. <b>Space complexity</b> says the same for memory. O(N) means "grows in proportion to N".</p>
+  <div class="box">
+    <h4>BM25: O(T + Q × N) time, O(T) space</h4>
+    <p>T is the total number of tokens in the corpus, Q is the number of distinct query terms and N is the number of documents. Counting the terms reads every token once, which is the T part. Then, for each query term, the code walks all N documents once to count df and once to read tf, which is the Q × N part.</p>
+    <p>Worked example: a corpus of 1,000,000 documents of 100 tokens each has T = 1,000,000 × 100 = 100,000,000 tokens to count. A 3-term query then needs 3 × 2 × 1,000,000 = 6,000,000 dictionary lookups. The counting is done once per corpus. The lookups are paid on every query. The file's code comment mentions a <b>posting list</b>, which is a list of the documents that contain one term. A search engine that keeps posting lists only touches the documents that contain the query terms.</p>
+    <p>A common mistake from the file is to recompute df inside the loop over documents. That turns Q × N into Q × N × N: 3 × 1,000,000 × 1,000,000 = 3,000,000,000,000 steps.</p>
+  </div>
+  <div class="box">
+    <h4>RRF: O(L + D log D) time, O(D) space</h4>
+    <p>L is the total number of entries in all lists and D is the number of distinct ids. Each entry is one addition, and the final sort costs about D × log₂ D comparisons.</p>
+    <p>Worked example: two lists of 50 ids each give L = 100 additions. If no id is shared, D = 100, and sorting costs about 100 × log₂ 100 ≈ 100 × 6.64 ≈ 664 comparisons.</p>
+  </div>
+  <div class="box">
+    <h4>MMR: O(n² × d + k² × n) time, O(n²) space</h4>
+    <p>n is the number of candidates, d is the vector length and k is the number to pick. The pair matrix sim_dd has n × n entries, and each one is a dot product of d numbers. Round t then looks at (n − t) remaining candidates against t picked ones.</p>
+    <p>Worked example: n = 50 candidates with d = 256 numbers each. sim_dd costs 50 × 50 × 256 = 640,000 multiplications, and sim_q costs 50 × 256 = 12,800. Picking k = 5 reads 0 + 49×1 + 48×2 + 47×3 + 46×4 = 0 + 49 + 96 + 141 + 184 = 470 entries of sim_dd. sim_dd itself holds 50 × 50 = 2,500 numbers. So the matrix, and not the picking loop, is where the time goes.</p>
+  </div>
+
+  <h2 id="followups">13. Follow-up questions an interviewer may ask</h2>
+  <p>The file lists these follow-ups. Think about each one, then click to read a plain explanation.</p>
+  <div class="cards" data-activity>
+    <div class="flip"><div class="front"><div class="t">⚖️ Weighted RRF</div>What if one search is known to be stronger?</div><div class="back">Multiply each list's 1 / (k + rank) by a weight for that list. For example, weight 2 for BM25 and 1 for the embedder doubles BM25's say. The weights then need tuning on labelled queries.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🎯 A second-stage reranker</div>What is a cross-encoder, and what does it cost?</div><div class="back">A <b>cross-encoder</b> is a model that reads the question and one document together and outputs one relevance score. It is run on the fused top 50 only, so it scores 50 pairs per query. That is 50 model calls inside your time limit, which is why it runs on a short list.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🗂️ BM25F, per-field weights</div>A title match should count more than a body match.</div><div class="back">BM25F gives each field of a document, such as title and body, its own weight before computing BM25. A word in the title can then count, for example, three times as much as the same word in the body.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🧠 Learned sparse retrieval</div>What is SPLADE?</div><div class="back">SPLADE is named in the file as a learned replacement for the lexical side. A model gives each word a learned weight instead of the idf formula, and the result can be searched like BM25.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🔀 MMR before or after the reranker?</div>And which relevance score should MMR use then?</div><div class="back">If MMR runs after a reranker, the reranker's score is the better measure of relevance, so it can take the place of sim(q, d). Redundancy still needs document-to-document similarity, which the reranker does not give, so the embeddings stay in use for that part.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🧪 How do you test MMR quickly?</div>The file names the cheapest test.</div><div class="back">Set λ = 1.0. The redundancy part is multiplied by 0, so MMR must return exactly the plain top-k by similarity. The file's test checks this on the API key documents.</div><span class="hint">click</span></div>
+  </div>
+
+  <h2 id="quiz">14. Check yourself <span class="score" id="mcq-score"></span></h2>
+  <div id="mcq" data-activity></div>
+
+  <h2>Summary</h2>
+  <ul>
+    <li>BM25 scores documents by shared words. Rare words weigh more (idf), repeats add less and less (k1), and long documents are corrected (b).</li>
+    <li>The "1 +" inside the idf keeps it above zero, so containing a query word never hurts a document.</li>
+    <li>Dense search compares embeddings with dot products. It finds rewordings, and can be fooled by text that looks similar.</li>
+    <li>RRF merges lists by rank with 1 / (k + rank), so the two searches' different score units never matter.</li>
+    <li>MMR picks one document at a time and subtracts the max similarity to the ones already picked, which removes near-duplicates.</li>
+  </ul>
+</div>
+</div>
+
+<script id="corpus-json" type="application/json">["E4021 is the error you get when one uploaded file is larger than the limit your plan allows for a single upload.", "Errors and codes E4020 and E4022 are reserved and never sent to clients.", "Every failed response carries a machine readable code and a request id you can quote in a support ticket.", "The status code alone rarely explains a failure, so read the message next to it.", "Our reference table maps each code prefix to the team that owns it.", "The log rotates daily, which keeps an error hunt from becoming an archaeology dig.", "The client throttles each retry so a flaky upload never floods the server.", "Exponential backoff spreads repeated calls out over a widening window.", "Set a per-file size limit in the console before you enable public sharing.", "Streaming a response token by token cuts the time to first byte.", "Batch small calls together to stay under the per-minute quota.", "A code review is required before any change reaches the release branch.", "Rotate your API key from the dashboard every ninety days.", "Rotate your API key from the dashboard every 90 days.", "Rotate the API key from the dashboard at least every ninety days."]</script>
+<script id="py-ref" type="text/plain">
+import math
+import re
+import zlib
+from collections import Counter, defaultdict
+
+import numpy as np
+
+
+class HashedNGramEmbedder:
+    """Deterministic mock embedding: hashed character n-grams, L2-normalized."""
+
+    def __init__(self, dim: int = 256, n: int = 3):
+        self.dim, self.n = dim, n
+
+    def embed(self, text: str) -> np.ndarray:
+        text = f" {' '.join(text.lower().split())} "   # normalize, mark boundaries
+        vec = np.zeros(self.dim)
+        for i in range(max(len(text) - self.n + 1, 0)):
+            h = zlib.crc32(text[i:i + self.n].encode("utf-8"))  # stable across runs
+            vec[h % self.dim] += 1.0 if (h >> 31) & 1 else -1.0
+        norm = np.linalg.norm(vec)
+        return vec / norm if norm > 0 else vec
+
+    def embed_batch(self, texts: list[str]) -> np.ndarray:
+        return np.stack([self.embed(t) for t in texts])
+
+
+def tokenize(text: str) -> list[str]:
+    """Lowercase alphanumeric runs. No stemming, which is the point of test 2b."""
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def bm25_idf(n_docs: int, df: int) -> float:
+    """Non-negative inverse document frequency, as used by Lucene."""
+    return math.log(1.0 + (n_docs - df + 0.5) / (df + 0.5))
+
+
+def bm25_scores(query_tokens: list[str], corpus_tokens: list[list[str]],
+                k1: float = 1.5, b: float = 0.75) -> np.ndarray:
+    n_docs = len(corpus_tokens)
+    if n_docs == 0:
+        return np.zeros(0)
+    lengths = np.array([len(doc) for doc in corpus_tokens], dtype=float)
+    avgdl = float(lengths.mean())
+    counts = [Counter(doc) for doc in corpus_tokens]
+    # The length factor carries no term, so hoist it out of the term loop.
+    norm = k1 * (1 - b + b * (lengths / avgdl if avgdl > 0 else np.ones(n_docs)))
+    scores = np.zeros(n_docs)
+    for term in dict.fromkeys(query_tokens):        # dedupe, insertion ordered
+        df = sum(1 for c in counts if term in c)
+        if df == 0:
+            continue                                # unseen term adds nothing
+        tf = np.array([c.get(term, 0) for c in counts], dtype=float)
+        scores += bm25_idf(n_docs, df) * tf * (k1 + 1) / (tf + norm)
+    return scores
+
+
+def rank_by_score(scores: np.ndarray) -> list[int]:
+    """Doc ids a retriever would return: positive scores only, best first."""
+    # A zero BM25 score means no query term hit the posting list, so the
+    # document was never retrieved and must not enter the fusion at all.
+    order = sorted(range(len(scores)), key=lambda i: (-scores[i], i))
+    return [i for i in order if scores[i] > 0]
+
+
+def reciprocal_rank_fusion(rankings: list[list[int]], k: int = 60) -> list[int]:
+    fused: dict[int, float] = defaultdict(float)
+    for ranking in rankings:
+        for rank, doc_id in enumerate(ranking, start=1):
+            fused[doc_id] += 1.0 / (k + rank)
+    return sorted(fused, key=lambda doc_id: (-fused[doc_id], doc_id))
+
+
+def mmr(query_vec: np.ndarray, doc_vecs: np.ndarray, candidate_ids: list[int],
+        lambda_: float = 0.5, k: int = 5) -> list[int]:
+    if not 0.0 <= lambda_ <= 1.0:
+        raise ValueError("lambda_ must be in [0, 1]")
+    cands = list(candidate_ids)
+    k = min(k, len(cands))
+    if k == 0:
+        return []
+    vecs = doc_vecs[cands]
+    sim_q = vecs @ query_vec          # relevance, computed once
+    sim_dd = vecs @ vecs.T            # redundancy, computed once
+    selected: list[int] = []          # positions within `cands`
+    remaining = list(range(len(cands)))
+    while len(selected) < k:
+        if not selected:
+            objective = sim_q[remaining]         # empty max term, pure relevance
+        else:
+            redundancy = sim_dd[np.ix_(remaining, selected)].max(axis=1)
+            objective = lambda_ * sim_q[remaining] - (1 - lambda_) * redundancy
+        best = remaining[int(np.argmax(objective))]   # argmax breaks ties leftward
+        selected.append(best)
+        remaining.remove(best)
+    return [cands[pos] for pos in selected]
+
+
+# A support knowledge base. Doc 0 is the only page for E4021, doc 1 is a decoy
+# an n-gram embedder loves, doc 6 answers the throttling question in words that
+# query never uses, and docs 12 to 14 are near-duplicates of each other.
+CORPUS = [
+    "E4021 is the error you get when one uploaded file is larger than the limit "
+    "your plan allows for a single upload.",
+    "Errors and codes E4020 and E4022 are reserved and never sent to clients.",
+    "Every failed response carries a machine readable code and a request id you "
+    "can quote in a support ticket.",
+    "The status code alone rarely explains a failure, so read the message next to it.",
+    "Our reference table maps each code prefix to the team that owns it.",
+    "The log rotates daily, which keeps an error hunt from becoming an archaeology dig.",
+    "The client throttles each retry so a flaky upload never floods the server.",
+    "Exponential backoff spreads repeated calls out over a widening window.",
+    "Set a per-file size limit in the console before you enable public sharing.",
+    "Streaming a response token by token cuts the time to first byte.",
+    "Batch small calls together to stay under the per-minute quota.",
+    "A code review is required before any change reaches the release branch.",
+    "Rotate your API key from the dashboard every ninety days.",
+    "Rotate your API key from the dashboard every 90 days.",
+    "Rotate the API key from the dashboard at least every ninety days.",
+]
+</script>
+<script id="py-starter" type="text/plain">
+import math
+import re
+import zlib
+from collections import Counter, defaultdict
+
+import numpy as np
+
+
+class HashedNGramEmbedder:
+    """Deterministic mock embedding: hashed character n-grams, L2-normalized."""
+
+    def __init__(self, dim: int = 256, n: int = 3):
+        self.dim, self.n = dim, n
+
+    def embed(self, text: str) -> np.ndarray:
+        text = f" {' '.join(text.lower().split())} "   # normalize, mark boundaries
+        vec = np.zeros(self.dim)
+        for i in range(max(len(text) - self.n + 1, 0)):
+            h = zlib.crc32(text[i:i + self.n].encode("utf-8"))  # stable across runs
+            vec[h % self.dim] += 1.0 if (h >> 31) & 1 else -1.0
+        norm = np.linalg.norm(vec)
+        return vec / norm if norm > 0 else vec
+
+    def embed_batch(self, texts: list[str]) -> np.ndarray:
+        return np.stack([self.embed(t) for t in texts])
+
+
+def tokenize(text: str) -> list[str]:
+    """Lowercase alphanumeric runs. No stemming, which is the point of test 2b."""
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def bm25_idf(n_docs: int, df: int) -> float:
+    """Inverse document frequency that never goes negative:
+    ln(1 + (N - df + 0.5) / (df + 0.5))."""
+    pass  # your code here
+
+
+def bm25_scores(query_tokens: list[str], corpus_tokens: list[list[str]],
+                k1: float = 1.5, b: float = 0.75) -> np.ndarray:
+    """One Okapi BM25 score per document.
+    score(d) = sum over distinct query terms t of
+        idf(t) * tf(t,d) * (k1 + 1) / (tf(t,d) + k1 * (1 - b + b * len(d) / avgdl))
+    Unseen terms add nothing. A term repeated in the query counts once."""
+    pass  # your code here
+
+
+def rank_by_score(scores: np.ndarray) -> list[int]:
+    """Doc ids a retriever would return: positive scores only, best first."""
+    # A zero BM25 score means no query term hit the posting list, so the
+    # document was never retrieved and must not enter the fusion at all.
+    order = sorted(range(len(scores)), key=lambda i: (-scores[i], i))
+    return [i for i in order if scores[i] > 0]
+
+
+def reciprocal_rank_fusion(rankings: list[list[int]], k: int = 60) -> list[int]:
+    """Fuse ranked id lists. Ranks count from 1.
+    rrf(d) = sum over lists of 1 / (k + rank(d)).
+    Return ids best first, ties broken by the smaller id."""
+    pass  # your code here
+
+
+def mmr(query_vec: np.ndarray, doc_vecs: np.ndarray, candidate_ids: list[int],
+        lambda_: float = 0.5, k: int = 5) -> list[int]:
+    """Maximal Marginal Relevance. Greedily pick, until k are chosen, the
+    candidate with the largest
+        lambda_ * sim(q, d) - (1 - lambda_) * max sim(d, s) over selected s
+    Rows of doc_vecs are unit length, so sim is a dot product. The first pick
+    uses query similarity alone. Raise ValueError if lambda_ is outside [0, 1]."""
+    pass  # your code here
+
+
+# A support knowledge base. Doc 0 is the only page for E4021, doc 1 is a decoy
+# an n-gram embedder loves, doc 6 answers the throttling question in words that
+# query never uses, and docs 12 to 14 are near-duplicates of each other.
+CORPUS = [
+    "E4021 is the error you get when one uploaded file is larger than the limit "
+    "your plan allows for a single upload.",
+    "Errors and codes E4020 and E4022 are reserved and never sent to clients.",
+    "Every failed response carries a machine readable code and a request id you "
+    "can quote in a support ticket.",
+    "The status code alone rarely explains a failure, so read the message next to it.",
+    "Our reference table maps each code prefix to the team that owns it.",
+    "The log rotates daily, which keeps an error hunt from becoming an archaeology dig.",
+    "The client throttles each retry so a flaky upload never floods the server.",
+    "Exponential backoff spreads repeated calls out over a widening window.",
+    "Set a per-file size limit in the console before you enable public sharing.",
+    "Streaming a response token by token cuts the time to first byte.",
+    "Batch small calls together to stay under the per-minute quota.",
+    "A code review is required before any change reaches the release branch.",
+    "Rotate your API key from the dashboard every ninety days.",
+    "Rotate your API key from the dashboard every 90 days.",
+    "Rotate the API key from the dashboard at least every ninety days.",
+]
+</script>
+<script id="py-harness" type="text/plain">
+import json, math, traceback
+import numpy as np
+
+def _setup(ns):
+    exec("""
+EMBEDDER = HashedNGramEmbedder(dim=256, n=3)
+CORPUS_TOKENS = [tokenize(doc) for doc in CORPUS]
+DOC_VECS = EMBEDDER.embed_batch(CORPUS)
+GOLD_CODE, DECOY, GOLD_PARAPHRASE, DUPES = 0, 1, 6, {12, 13, 14}
+k1, b = 1.5, 0.75
+""", ns)
+
+TESTS = [
+("BM25 matches the formula worked out by hand on a two-document corpus, ignores unseen words, and counts a repeated query word once", """
+tiny = [["a", "b"], ["a", "a", "c", "d"]]
+k1, b, avgdl = 1.5, 0.75, 3.0
+idf_a = math.log(1 + (2 - 2 + 0.5) / (2 + 0.5))
+assert np.allclose(bm25_scores(["a"], tiny), [
+    idf_a * 1 * (k1 + 1) / (1 + k1 * (1 - b + b * 2 / avgdl)),
+    idf_a * 2 * (k1 + 1) / (2 + k1 * (1 - b + b * 4 / avgdl))])
+assert np.all(bm25_scores(["zzz"], tiny) == 0.0)
+assert np.allclose(bm25_scores(["a", "a"], tiny), bm25_scores(["a"], tiny))
+"""),
+("idf never goes negative, even for a word that is in every document", """
+universal = [["the", "error", "log"], ["the", "code"], ["the", "quota", "the"]]
+assert bm25_idf(3, 1) > bm25_idf(3, 2) > bm25_idf(3, 3) > 0.0
+assert np.all(bm25_scores(["the"], universal) > bm25_scores(["gone"], universal))
+"""),
+("Long documents are scored down (b), b = 0 switches that off, and repeating a word gives less and less extra score (k1)", """
+pair = [["x", "y"], ["x"] + ["y"] * 9]
+same_tf, flat = bm25_scores(["x"], pair), bm25_scores(["x"], pair, b=0.0)
+assert same_tf[0] > same_tf[1] and abs(flat[0] - flat[1]) < 1e-12
+once, many = bm25_scores(["x"], [["x"]])[0], bm25_scores(["x"], [["x"] * 50])[0]
+assert once < many < bm25_idf(1, 1) * (k1 + 1) and many < 50 * once
+"""),
+("Query 'error code E4021': BM25 finds doc 0, the embedder is fooled by doc 1, and fusion puts doc 0 first", """
+lex = bm25_scores(tokenize("error code E4021"), CORPUS_TOKENS)
+dense = DOC_VECS @ EMBEDDER.embed("error code E4021")
+lex_rank, dense_rank = rank_by_score(lex), rank_by_score(dense)
+assert lex_rank[0] == GOLD_CODE and lex[GOLD_CODE] > 1.5 * lex[lex_rank[1]]
+assert dense_rank[0] == DECOY and dense_rank[1] == GOLD_CODE
+assert reciprocal_rank_fusion([lex_rank, dense_rank])[0] == GOLD_CODE
+"""),
+("Query 'throttling retried uploads': BM25 finds nothing, the embedder finds doc 6, and fusion still puts doc 6 first", """
+lex_p = bm25_scores(tokenize("throttling retried uploads"), CORPUS_TOKENS)
+dense_p = rank_by_score(DOC_VECS @ EMBEDDER.embed("throttling retried uploads"))
+assert np.all(lex_p == 0.0) and rank_by_score(lex_p) == []
+assert dense_p[0] == GOLD_PARAPHRASE
+assert reciprocal_rank_fusion([rank_by_score(lex_p), dense_p])[0] == GOLD_PARAPHRASE
+"""),
+("Rescaling either scorer leaves the fused order unchanged, while adding raw scores flips the answer", """
+lex = bm25_scores(tokenize("error code E4021"), CORPUS_TOKENS)
+dense = DOC_VECS @ EMBEDDER.embed("error code E4021")
+lex_rank, dense_rank = rank_by_score(lex), rank_by_score(dense)
+baseline = reciprocal_rank_fusion([lex_rank, dense_rank])
+scaled_lex = rank_by_score(np.sqrt(lex) * 100.0)
+scaled_dense = rank_by_score(dense ** 3)
+for two_lists in ([scaled_lex, dense_rank], [lex_rank, scaled_dense],
+                  [scaled_lex, scaled_dense]):
+    assert reciprocal_rank_fusion(two_lists) == baseline
+assert int(np.argmax(lex + dense)) == GOLD_CODE
+assert int(np.argmax(lex + 100 * dense)) == DECOY
+"""),
+("RRF arithmetic: agreement beats one strong vote at k = 60, k = 0 favours the top of each list, and empty lists work", """
+lists = [[0, 1, 2, 3, 4], [4, 1, 3, 2, 0]]
+assert reciprocal_rank_fusion(lists) == [1, 0, 4, 2, 3]
+assert reciprocal_rank_fusion(lists, k=0)[0] == 0
+assert reciprocal_rank_fusion(lists, k=0).index(1) == 2
+assert reciprocal_rank_fusion([[7], []]) == [7] and reciprocal_rank_fusion([]) == []
+"""),
+("MMR at lambda 1.0 equals plain top-k; at 0.0 and 0.5 it keeps only one of the three near-duplicate docs 12, 13, 14", """
+key_query = EMBEDDER.embed("how often should I rotate the api key")
+candidates, sims = list(range(len(CORPUS))), DOC_VECS @ key_query
+plain_top3 = sorted(candidates, key=lambda i: (-sims[i], i))[:3]
+assert set(plain_top3) == DUPES
+assert mmr(key_query, DOC_VECS, candidates, lambda_=1.0, k=3) == plain_top3
+diverse = mmr(key_query, DOC_VECS, candidates, lambda_=0.0, k=3)
+assert len(set(diverse) & DUPES) == 1 and len(set(diverse)) == 3
+balanced = mmr(key_query, DOC_VECS, candidates, lambda_=0.5, k=3)
+assert balanced[0] == plain_top3[0] and len(set(balanced) & DUPES) == 1
+"""),
+("MMR measures redundancy with the max over the chosen documents (a mean would let doc 3 in)", """
+geo = np.array([[1.0, 0, 0, 0], [0, 1.0, 0, 0], [0, 0, 1.0, 0],
+                [0.9, 0, 0, math.sqrt(0.19)],
+                [0.35, 0.35, 0.35, math.sqrt(1 - 3 * 0.35 ** 2)]])
+assert mmr(geo[0], geo, [0, 1, 2, 3, 4], lambda_=0.0, k=4) == [0, 1, 2, 4]
+"""),
+("MMR picks only from the candidate list, never returns more than it was given, and rejects lambda outside 0 to 1", """
+key_query = EMBEDDER.embed("how often should I rotate the api key")
+candidates = list(range(len(CORPUS)))
+subset = mmr(key_query, DOC_VECS, [1, 3, 5], lambda_=0.5, k=2)
+assert set(subset) <= {1, 3, 5} and len(subset) == 2
+assert len(mmr(key_query, DOC_VECS, [0, 3], k=9)) == 2
+assert mmr(key_query, DOC_VECS, [], k=3) == []
+try:
+    mmr(key_query, DOC_VECS, candidates, lambda_=1.5); assert False
+except ValueError:
+    pass
+"""),
+]
+
+def run_all(user_code):
+    ns = {"__name__": "lesson"}
+    out = []
+    try:
+        exec(user_code, ns)
+        _setup(ns)
+    except Exception as e:
+        return [{"name": "Your code loads", "ok": False,
+                 "why": "Your code could not even load: %s: %s" % (type(e).__name__, e)}]
+    for name, body in TESTS:
+        local = dict(ns)
+        try:
+            exec(body, local)
+            out.append({"name": name, "ok": True, "why": ""})
+        except AssertionError:
+            tb = traceback.extract_tb(__import__("sys").exc_info()[2])
+            line = ""
+            for fr in tb:
+                if fr.filename == "<string>":
+                    line = body.strip("\n").split("\n")[fr.lineno - 2].strip() if fr.lineno >= 2 else ""
+            out.append({"name": name, "ok": False,
+                        "why": "A result was wrong. This check did not hold: " + line})
+        except Exception as e:
+            msg = "The code crashed with %s: %s" % (type(e).__name__, e)
+            if "NoneType" in str(e) or "isfinite" in str(e):
+                msg += ". A function returned None, which usually means its body is still empty."
+            out.append({"name": name, "ok": False, "why": msg})
+    return out
+</script>
+<script id="py-bug-idf" type="text/plain">
+import math
+import re
+import zlib
+from collections import Counter, defaultdict
+
+import numpy as np
+
+
+class HashedNGramEmbedder:
+    """Deterministic mock embedding: hashed character n-grams, L2-normalized."""
+
+    def __init__(self, dim: int = 256, n: int = 3):
+        self.dim, self.n = dim, n
+
+    def embed(self, text: str) -> np.ndarray:
+        text = f" {' '.join(text.lower().split())} "   # normalize, mark boundaries
+        vec = np.zeros(self.dim)
+        for i in range(max(len(text) - self.n + 1, 0)):
+            h = zlib.crc32(text[i:i + self.n].encode("utf-8"))  # stable across runs
+            vec[h % self.dim] += 1.0 if (h >> 31) & 1 else -1.0
+        norm = np.linalg.norm(vec)
+        return vec / norm if norm > 0 else vec
+
+    def embed_batch(self, texts: list[str]) -> np.ndarray:
+        return np.stack([self.embed(t) for t in texts])
+
+
+def tokenize(text: str) -> list[str]:
+    """Lowercase alphanumeric runs. No stemming, which is the point of test 2b."""
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def bm25_idf(n_docs: int, df: int) -> float:
+    """Non-negative inverse document frequency, as used by Lucene."""
+    return math.log((n_docs - df + 0.5) / (df + 0.5))
+
+
+def bm25_scores(query_tokens: list[str], corpus_tokens: list[list[str]],
+                k1: float = 1.5, b: float = 0.75) -> np.ndarray:
+    n_docs = len(corpus_tokens)
+    if n_docs == 0:
+        return np.zeros(0)
+    lengths = np.array([len(doc) for doc in corpus_tokens], dtype=float)
+    avgdl = float(lengths.mean())
+    counts = [Counter(doc) for doc in corpus_tokens]
+    # The length factor carries no term, so hoist it out of the term loop.
+    norm = k1 * (1 - b + b * (lengths / avgdl if avgdl > 0 else np.ones(n_docs)))
+    scores = np.zeros(n_docs)
+    for term in dict.fromkeys(query_tokens):        # dedupe, insertion ordered
+        df = sum(1 for c in counts if term in c)
+        if df == 0:
+            continue                                # unseen term adds nothing
+        tf = np.array([c.get(term, 0) for c in counts], dtype=float)
+        scores += bm25_idf(n_docs, df) * tf * (k1 + 1) / (tf + norm)
+    return scores
+
+
+def rank_by_score(scores: np.ndarray) -> list[int]:
+    """Doc ids a retriever would return: positive scores only, best first."""
+    # A zero BM25 score means no query term hit the posting list, so the
+    # document was never retrieved and must not enter the fusion at all.
+    order = sorted(range(len(scores)), key=lambda i: (-scores[i], i))
+    return [i for i in order if scores[i] > 0]
+
+
+def reciprocal_rank_fusion(rankings: list[list[int]], k: int = 60) -> list[int]:
+    fused: dict[int, float] = defaultdict(float)
+    for ranking in rankings:
+        for rank, doc_id in enumerate(ranking, start=1):
+            fused[doc_id] += 1.0 / (k + rank)
+    return sorted(fused, key=lambda doc_id: (-fused[doc_id], doc_id))
+
+
+def mmr(query_vec: np.ndarray, doc_vecs: np.ndarray, candidate_ids: list[int],
+        lambda_: float = 0.5, k: int = 5) -> list[int]:
+    if not 0.0 <= lambda_ <= 1.0:
+        raise ValueError("lambda_ must be in [0, 1]")
+    cands = list(candidate_ids)
+    k = min(k, len(cands))
+    if k == 0:
+        return []
+    vecs = doc_vecs[cands]
+    sim_q = vecs @ query_vec          # relevance, computed once
+    sim_dd = vecs @ vecs.T            # redundancy, computed once
+    selected: list[int] = []          # positions within `cands`
+    remaining = list(range(len(cands)))
+    while len(selected) < k:
+        if not selected:
+            objective = sim_q[remaining]         # empty max term, pure relevance
+        else:
+            redundancy = sim_dd[np.ix_(remaining, selected)].max(axis=1)
+            objective = lambda_ * sim_q[remaining] - (1 - lambda_) * redundancy
+        best = remaining[int(np.argmax(objective))]   # argmax breaks ties leftward
+        selected.append(best)
+        remaining.remove(best)
+    return [cands[pos] for pos in selected]
+
+
+# A support knowledge base. Doc 0 is the only page for E4021, doc 1 is a decoy
+# an n-gram embedder loves, doc 6 answers the throttling question in words that
+# query never uses, and docs 12 to 14 are near-duplicates of each other.
+CORPUS = [
+    "E4021 is the error you get when one uploaded file is larger than the limit "
+    "your plan allows for a single upload.",
+    "Errors and codes E4020 and E4022 are reserved and never sent to clients.",
+    "Every failed response carries a machine readable code and a request id you "
+    "can quote in a support ticket.",
+    "The status code alone rarely explains a failure, so read the message next to it.",
+    "Our reference table maps each code prefix to the team that owns it.",
+    "The log rotates daily, which keeps an error hunt from becoming an archaeology dig.",
+    "The client throttles each retry so a flaky upload never floods the server.",
+    "Exponential backoff spreads repeated calls out over a widening window.",
+    "Set a per-file size limit in the console before you enable public sharing.",
+    "Streaming a response token by token cuts the time to first byte.",
+    "Batch small calls together to stay under the per-minute quota.",
+    "A code review is required before any change reaches the release branch.",
+    "Rotate your API key from the dashboard every ninety days.",
+    "Rotate your API key from the dashboard every 90 days.",
+    "Rotate the API key from the dashboard at least every ninety days.",
+]
+</script>
+<script id="py-bug-avgdl" type="text/plain">
+import math
+import re
+import zlib
+from collections import Counter, defaultdict
+
+import numpy as np
+
+
+class HashedNGramEmbedder:
+    """Deterministic mock embedding: hashed character n-grams, L2-normalized."""
+
+    def __init__(self, dim: int = 256, n: int = 3):
+        self.dim, self.n = dim, n
+
+    def embed(self, text: str) -> np.ndarray:
+        text = f" {' '.join(text.lower().split())} "   # normalize, mark boundaries
+        vec = np.zeros(self.dim)
+        for i in range(max(len(text) - self.n + 1, 0)):
+            h = zlib.crc32(text[i:i + self.n].encode("utf-8"))  # stable across runs
+            vec[h % self.dim] += 1.0 if (h >> 31) & 1 else -1.0
+        norm = np.linalg.norm(vec)
+        return vec / norm if norm > 0 else vec
+
+    def embed_batch(self, texts: list[str]) -> np.ndarray:
+        return np.stack([self.embed(t) for t in texts])
+
+
+def tokenize(text: str) -> list[str]:
+    """Lowercase alphanumeric runs. No stemming, which is the point of test 2b."""
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def bm25_idf(n_docs: int, df: int) -> float:
+    """Non-negative inverse document frequency, as used by Lucene."""
+    return math.log(1.0 + (n_docs - df + 0.5) / (df + 0.5))
+
+
+def bm25_scores(query_tokens: list[str], corpus_tokens: list[list[str]],
+                k1: float = 1.5, b: float = 0.75) -> np.ndarray:
+    n_docs = len(corpus_tokens)
+    if n_docs == 0:
+        return np.zeros(0)
+    lengths = np.array([len(doc) for doc in corpus_tokens], dtype=float)
+    avgdl = float(lengths.mean())
+    counts = [Counter(doc) for doc in corpus_tokens]
+    # The length factor carries no term, so hoist it out of the term loop.
+    norm = k1 * np.ones(n_docs)
+    scores = np.zeros(n_docs)
+    for term in dict.fromkeys(query_tokens):        # dedupe, insertion ordered
+        df = sum(1 for c in counts if term in c)
+        if df == 0:
+            continue                                # unseen term adds nothing
+        tf = np.array([c.get(term, 0) for c in counts], dtype=float)
+        scores += bm25_idf(n_docs, df) * tf * (k1 + 1) / (tf + norm)
+    return scores
+
+
+def rank_by_score(scores: np.ndarray) -> list[int]:
+    """Doc ids a retriever would return: positive scores only, best first."""
+    # A zero BM25 score means no query term hit the posting list, so the
+    # document was never retrieved and must not enter the fusion at all.
+    order = sorted(range(len(scores)), key=lambda i: (-scores[i], i))
+    return [i for i in order if scores[i] > 0]
+
+
+def reciprocal_rank_fusion(rankings: list[list[int]], k: int = 60) -> list[int]:
+    fused: dict[int, float] = defaultdict(float)
+    for ranking in rankings:
+        for rank, doc_id in enumerate(ranking, start=1):
+            fused[doc_id] += 1.0 / (k + rank)
+    return sorted(fused, key=lambda doc_id: (-fused[doc_id], doc_id))
+
+
+def mmr(query_vec: np.ndarray, doc_vecs: np.ndarray, candidate_ids: list[int],
+        lambda_: float = 0.5, k: int = 5) -> list[int]:
+    if not 0.0 <= lambda_ <= 1.0:
+        raise ValueError("lambda_ must be in [0, 1]")
+    cands = list(candidate_ids)
+    k = min(k, len(cands))
+    if k == 0:
+        return []
+    vecs = doc_vecs[cands]
+    sim_q = vecs @ query_vec          # relevance, computed once
+    sim_dd = vecs @ vecs.T            # redundancy, computed once
+    selected: list[int] = []          # positions within `cands`
+    remaining = list(range(len(cands)))
+    while len(selected) < k:
+        if not selected:
+            objective = sim_q[remaining]         # empty max term, pure relevance
+        else:
+            redundancy = sim_dd[np.ix_(remaining, selected)].max(axis=1)
+            objective = lambda_ * sim_q[remaining] - (1 - lambda_) * redundancy
+        best = remaining[int(np.argmax(objective))]   # argmax breaks ties leftward
+        selected.append(best)
+        remaining.remove(best)
+    return [cands[pos] for pos in selected]
+
+
+# A support knowledge base. Doc 0 is the only page for E4021, doc 1 is a decoy
+# an n-gram embedder loves, doc 6 answers the throttling question in words that
+# query never uses, and docs 12 to 14 are near-duplicates of each other.
+CORPUS = [
+    "E4021 is the error you get when one uploaded file is larger than the limit "
+    "your plan allows for a single upload.",
+    "Errors and codes E4020 and E4022 are reserved and never sent to clients.",
+    "Every failed response carries a machine readable code and a request id you "
+    "can quote in a support ticket.",
+    "The status code alone rarely explains a failure, so read the message next to it.",
+    "Our reference table maps each code prefix to the team that owns it.",
+    "The log rotates daily, which keeps an error hunt from becoming an archaeology dig.",
+    "The client throttles each retry so a flaky upload never floods the server.",
+    "Exponential backoff spreads repeated calls out over a widening window.",
+    "Set a per-file size limit in the console before you enable public sharing.",
+    "Streaming a response token by token cuts the time to first byte.",
+    "Batch small calls together to stay under the per-minute quota.",
+    "A code review is required before any change reaches the release branch.",
+    "Rotate your API key from the dashboard every ninety days.",
+    "Rotate your API key from the dashboard every 90 days.",
+    "Rotate the API key from the dashboard at least every ninety days.",
+]
+</script>
+<script id="py-bug-mean" type="text/plain">
+import math
+import re
+import zlib
+from collections import Counter, defaultdict
+
+import numpy as np
+
+
+class HashedNGramEmbedder:
+    """Deterministic mock embedding: hashed character n-grams, L2-normalized."""
+
+    def __init__(self, dim: int = 256, n: int = 3):
+        self.dim, self.n = dim, n
+
+    def embed(self, text: str) -> np.ndarray:
+        text = f" {' '.join(text.lower().split())} "   # normalize, mark boundaries
+        vec = np.zeros(self.dim)
+        for i in range(max(len(text) - self.n + 1, 0)):
+            h = zlib.crc32(text[i:i + self.n].encode("utf-8"))  # stable across runs
+            vec[h % self.dim] += 1.0 if (h >> 31) & 1 else -1.0
+        norm = np.linalg.norm(vec)
+        return vec / norm if norm > 0 else vec
+
+    def embed_batch(self, texts: list[str]) -> np.ndarray:
+        return np.stack([self.embed(t) for t in texts])
+
+
+def tokenize(text: str) -> list[str]:
+    """Lowercase alphanumeric runs. No stemming, which is the point of test 2b."""
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def bm25_idf(n_docs: int, df: int) -> float:
+    """Non-negative inverse document frequency, as used by Lucene."""
+    return math.log(1.0 + (n_docs - df + 0.5) / (df + 0.5))
+
+
+def bm25_scores(query_tokens: list[str], corpus_tokens: list[list[str]],
+                k1: float = 1.5, b: float = 0.75) -> np.ndarray:
+    n_docs = len(corpus_tokens)
+    if n_docs == 0:
+        return np.zeros(0)
+    lengths = np.array([len(doc) for doc in corpus_tokens], dtype=float)
+    avgdl = float(lengths.mean())
+    counts = [Counter(doc) for doc in corpus_tokens]
+    # The length factor carries no term, so hoist it out of the term loop.
+    norm = k1 * (1 - b + b * (lengths / avgdl if avgdl > 0 else np.ones(n_docs)))
+    scores = np.zeros(n_docs)
+    for term in dict.fromkeys(query_tokens):        # dedupe, insertion ordered
+        df = sum(1 for c in counts if term in c)
+        if df == 0:
+            continue                                # unseen term adds nothing
+        tf = np.array([c.get(term, 0) for c in counts], dtype=float)
+        scores += bm25_idf(n_docs, df) * tf * (k1 + 1) / (tf + norm)
+    return scores
+
+
+def rank_by_score(scores: np.ndarray) -> list[int]:
+    """Doc ids a retriever would return: positive scores only, best first."""
+    # A zero BM25 score means no query term hit the posting list, so the
+    # document was never retrieved and must not enter the fusion at all.
+    order = sorted(range(len(scores)), key=lambda i: (-scores[i], i))
+    return [i for i in order if scores[i] > 0]
+
+
+def reciprocal_rank_fusion(rankings: list[list[int]], k: int = 60) -> list[int]:
+    fused: dict[int, float] = defaultdict(float)
+    for ranking in rankings:
+        for rank, doc_id in enumerate(ranking, start=1):
+            fused[doc_id] += 1.0 / (k + rank)
+    return sorted(fused, key=lambda doc_id: (-fused[doc_id], doc_id))
+
+
+def mmr(query_vec: np.ndarray, doc_vecs: np.ndarray, candidate_ids: list[int],
+        lambda_: float = 0.5, k: int = 5) -> list[int]:
+    if not 0.0 <= lambda_ <= 1.0:
+        raise ValueError("lambda_ must be in [0, 1]")
+    cands = list(candidate_ids)
+    k = min(k, len(cands))
+    if k == 0:
+        return []
+    vecs = doc_vecs[cands]
+    sim_q = vecs @ query_vec          # relevance, computed once
+    sim_dd = vecs @ vecs.T            # redundancy, computed once
+    selected: list[int] = []          # positions within `cands`
+    remaining = list(range(len(cands)))
+    while len(selected) < k:
+        if not selected:
+            objective = sim_q[remaining]         # empty max term, pure relevance
+        else:
+            redundancy = sim_dd[np.ix_(remaining, selected)].mean(axis=1)
+            objective = lambda_ * sim_q[remaining] - (1 - lambda_) * redundancy
+        best = remaining[int(np.argmax(objective))]   # argmax breaks ties leftward
+        selected.append(best)
+        remaining.remove(best)
+    return [cands[pos] for pos in selected]
+
+
+# A support knowledge base. Doc 0 is the only page for E4021, doc 1 is a decoy
+# an n-gram embedder loves, doc 6 answers the throttling question in words that
+# query never uses, and docs 12 to 14 are near-duplicates of each other.
+CORPUS = [
+    "E4021 is the error you get when one uploaded file is larger than the limit "
+    "your plan allows for a single upload.",
+    "Errors and codes E4020 and E4022 are reserved and never sent to clients.",
+    "Every failed response carries a machine readable code and a request id you "
+    "can quote in a support ticket.",
+    "The status code alone rarely explains a failure, so read the message next to it.",
+    "Our reference table maps each code prefix to the team that owns it.",
+    "The log rotates daily, which keeps an error hunt from becoming an archaeology dig.",
+    "The client throttles each retry so a flaky upload never floods the server.",
+    "Exponential backoff spreads repeated calls out over a widening window.",
+    "Set a per-file size limit in the console before you enable public sharing.",
+    "Streaming a response token by token cuts the time to first byte.",
+    "Batch small calls together to stay under the per-minute quota.",
+    "A code review is required before any change reaches the release branch.",
+    "Rotate your API key from the dashboard every ninety days.",
+    "Rotate your API key from the dashboard every 90 days.",
+    "Rotate the API key from the dashboard at least every ninety days.",
+]
+</script>
+
+<script>
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const SPEEDS={'Slow':3200,'Normal':2000,'Fast':1000};
+function makeWidget(id,title,W,H,slides){
+  const root=document.getElementById(id); root.className='wrap';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next, press the arrow keys while the pointer is over this illustration, or press Play. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work"></div></div><div class="caption"></div>
+   <footer><span class="ctl"><button class="restart">&#8635; Start again</button><button class="play">&#9654; Play</button><select class="speed" aria-label="speed">${Object.keys(SPEEDS).map(k=>`<option${k==='Normal'?' selected':''}>${k}</option>`).join('')}</select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0,timer=null;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${s.svg.replace(/AHH/g,'ahh-'+id).replace(/AH/g,'ah-'+id)}</svg>`;
+    q('.work').innerHTML=s.panel||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  function stop(){if(timer){clearInterval(timer);timer=null}q('.play').innerHTML='&#9654; Play'}
+  function start(){if(cur>=slides.length-1)show(0);q('.play').innerHTML='&#10074;&#10074; Pause';
+    timer=setInterval(()=>{show(cur+1);if(cur>=slides.length-1)stop()},SPEEDS[q('.speed').value])}
+  const api={next:()=>{stop();show(cur+1)},prev:()=>{stop();show(cur-1)},playing:()=>!!timer,cur:()=>cur,n:slides.length};
+  q('.next').onclick=()=>{ACTIVE.w=api;api.next()};q('.prev').onclick=()=>{ACTIVE.w=api;api.prev()};q('.restart').onclick=()=>{stop();show(0)};
+  q('.play').onclick=()=>{ACTIVE.w=api;timer?stop():start()};
+  q('.speed').onchange=()=>{if(timer){clearInterval(timer);timer=null;start()}};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  show(0);root._api=api;return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+function codeView(lines,hl){const H=new Set(hl||[]);return `<div class="src">`+lines.map((l,i)=>`<div class="${H.has(i)?'hl':''}"><i>${i+1}</i>${esc(l).replace(/(#.*)$/,'<span class="cm">$1</span>')}</div>`).join('')+`</div>`}
+function mathView(items,hotSet){return items.map((t,i)=>`<div class="f${hotSet&&hotSet.has(i)?' hot fade-in':''}">${t}</div>`).join('')}
+function T(x,y,s,o={}){return `<text x="${x}" y="${y}" ${o.a?`text-anchor="${o.a}"`:''} font-size="${o.fs||12}" ${o.w?`font-weight="${o.w}"`:''} fill="${o.c||'#222'}" ${o.mono?'font-family="Menlo,monospace"':''} ${o.cls?`class="${o.cls}"`:''}>${esc(s)}</text>`}
+function cell(x,y,w,h,txt,o={}){const hot=o.hot;const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),st=hot?'#e91e63':(o.stroke||'#c9c2ee');
+  return `<g class="${o.cls||(hot?'pop':'')}" ${o.style?`style="${o.style}"`:''}><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${o.rx??4}" fill="${fill}" stroke="${st}" stroke-width="${hot?1.8:1}"/>${txt!==''?`<text x="${x+w/2}" y="${y+h/2+4}" text-anchor="middle" font-size="${o.fs||12}" ${o.mono!==false?'font-family="Menlo,monospace"':''} fill="${o.tc||'#222'}" ${o.w?`font-weight="${o.w}"`:''}>${esc(txt)}</text>`:''}</g>`}
+// a horizontal bar that grows from its previous width w0 to w
+function hbar(x,y,w,h,fill,w0){const s0=w>0?Math.max(0,Math.min(1,(w0||0)/w)):1;return `<rect x="${x}" y="${y}" width="${Math.max(0,w)}" height="${h}" rx="3" fill="${fill}" ${w0!==w?`class="grow" style="--s0:${s0}"`:''}/>`}
+// something that slides into place from (dx,dy) away
+function moved(svg,dx,dy){return `<g class="mv" style="--dx:${dx}px;--dy:${dy}px">${svg}</g>`}
+function arrow(x1,y1,x2,y2,hot,dash){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.4:1.3}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+const f4=x=>(Math.abs(x)<5e-13?0:x).toFixed(4), f6=x=>x.toFixed(6);
+
+/* ================= Walkthrough 1: BM25 ================= */
+(function(){
+  const RAW=['error E4021 upload too large','error codes list','upload failed upload retried'];
+  const DOCS=RAW.map(t=>t.toLowerCase().match(/[a-z0-9]+/g));
+  const QRAW='E4021 upload',Q=['e4021','upload'];
+  const k1=1.5,b=0.75,N=3,L=DOCS.map(d=>d.length),avg=L.reduce((a,x)=>a+x,0)/N;
+  const NORM=L.map(l=>k1*(1-b+b*l/avg));
+  const info={};Q.forEach(t=>{const tf=DOCS.map(d=>d.filter(x=>x===t).length),df=tf.filter(x=>x>0).length,idf=Math.log(1+(N-df+0.5)/(df+0.5));
+    info[t]={tf,df,idf,c:tf.map((f,i)=>idf*f*(k1+1)/(f+NORM[i]))}});
+  const SC=[0,1,2].map(i=>info.e4021.c[i]+info.upload.c[i]);
+  const CODE=['def bm25_scores(query_tokens, corpus_tokens, k1=1.5, b=0.75):',
+    '    n_docs = len(corpus_tokens)',
+    '    lengths = np.array([len(doc) for doc in corpus_tokens])',
+    '    avgdl = float(lengths.mean())',
+    '    counts = [Counter(doc) for doc in corpus_tokens]',
+    '    norm = k1 * (1 - b + b * lengths / avgdl)',
+    '    scores = np.zeros(n_docs)',
+    '    for term in dict.fromkeys(query_tokens):   # dedupe',
+    '        df = sum(1 for c in counts if term in c)',
+    '        if df == 0:',
+    '            continue           # unseen term adds nothing',
+    '        tf = np.array([c.get(term, 0) for c in counts])',
+    '        idf = bm25_idf(n_docs, df)',
+    '        scores += idf * tf * (k1 + 1) / (tf + norm)',
+    '    return scores'];
+  const COL={e4021:'#7e57c2',upload:'#26a69a'};
+  const TW=t=>Math.max(36,t.length*7+10),X0=62,PX=210;
+  const slides=[];let S={tok:false,len:false,avg:false,norm:false,scores:false,term:null,mark:false,tf:false,idf:false,done:[],rank:false};
+  let prevW={};
+  function svg(st,hot){let g='';const curW={};
+    g+=T(10,26,'Query:',{w:600});
+    if(!st.tok)g+=T(62,26,'"'+QRAW+'"',{mono:true,fs:12.5});
+    else{let x=62;Q.forEach(t=>{const w=TW(t);g+=cell(x,12,w,22,t,{hot:hot.has('q-'+t)||st.term===t,fill:'#eef0ff'});x+=w+6})}
+    g+=T(360,58,st.len?'length':'',{a:'middle',c:'#555',fs:11});g+=T(440,58,st.norm?'length part':'',{a:'middle',c:'#555',fs:11});
+    DOCS.forEach((d,i)=>{const y=68+i*50;g+=T(10,y+16,'doc '+i,{w:600});
+      if(!st.tok)g+=T(62,y+16,'"'+RAW[i]+'"',{mono:true,fs:12});
+      else{let x=X0;d.forEach(t=>{const w=TW(t);const m=st.mark&&st.term===t;g+=cell(x,y,w,24,t,{hot:m&&hot.has('mark'),fill:m?'#ffe3ee':(hot.has('tok')?'#ffc9de':'#f5f3ff'),cls:hot.has('tok')?'pop':''});x+=w+4})}
+      if(st.len)g+=cell(340,y,40,24,String(L[i]),{hot:hot.has('len')});
+      if(st.norm)g+=cell(400,y,80,24,NORM[i].toFixed(5),{hot:hot.has('norm'),fs:11});});
+    if(st.avg)g+=T(360,228,'avgdl = '+avg,{a:'middle',w:600,c:hot.has('avg')?'#e91e63':'#333',cls:hot.has('avg')?'pop':''});
+    if(st.scores){g+=T(10,258,'Scores',{w:600});
+      [0,1,2].forEach(i=>{const y=270+i*34;g+=T(10,y+15,'doc '+i,{});g+=`<rect x="${X0}" y="${y}" width="320" height="22" rx="3" fill="#f6f6f9"/>`;
+        let x=X0;st.done.forEach(t=>{const w=info[t].c[i]*PX,key=t+i;g+=hbar(x,y,w,22,hot.has('c-'+t)?'#ff4f93':COL[t],prevW[key]??0);curW[key]=w;x+=w});
+        const v=st.done.reduce((a,t)=>a+info[t].c[i],0);const lab=T(x+6,y+15,f4(v),{w:600,c:hot.has('c-'+st.done[st.done.length-1])&&v>0?'#e91e63':'#222'});
+        g+=hot.has('c-'+st.done[st.done.length-1])&&info[st.done[st.done.length-1]].c[i]>0?moved(lab,0,-30):lab;
+        if(st.rank&&v===0)g+=T(X0+60,y+15,'score 0: not retrieved',{c:'#c62828',fs:11})});
+      if(st.done.length)g+=`<rect x="${X0}" y="376" width="10" height="10" fill="${COL.e4021}"/>`+T(X0+14,385,'from e4021',{fs:11})+(st.done.length>1?`<rect x="${X0+100}" y="376" width="10" height="10" fill="${COL.upload}"/>`+T(X0+114,385,'from upload',{fs:11}):'');}
+    if(st.term){const I=info[st.term];let s='term "'+st.term+'"';if(st.mark)s+='   df = '+I.df;if(st.tf)s+='   tf = ['+I.tf.join(', ')+']';if(st.idf)s+='   idf = '+f4(I.idf);
+      g+=`<g class="${hot.has('term')?'pop':''}"><rect x="10" y="398" width="480" height="26" rx="6" fill="#fff8e6" stroke="#f3d58a"/>`+T(20,415,s,{mono:true,fs:11.5})+`</g>`}
+    if(st.rank)g+=`<g class="pop"><rect x="10" y="398" width="480" height="26" rx="6" fill="#e8f5e9" stroke="#43a047"/>`+T(250,415,'ranking returned: [0, 2]   (doc 1 has score 0)',{a:'middle',mono:true,w:700,fs:11.5})+`</g>`;
+    prevW=curW;return g}
+  function snap(caption,hot,hl,math){slides.push({st:JSON.parse(JSON.stringify(S)),hot:new Set(hot),hl,math,caption})}
+  const fr=(a,b2)=>`${a} ÷ ${b2}`;
+  snap(`We have three short documents and the question "${QRAW}". BM25 will give every document one score.`,[],[0],['corpus_tokens: 3 documents','query: "'+QRAW+'"','k1 = 1.5, b = 0.75 (the defaults)']);
+  S.tok=true;snap(`First each text is split into tokens: lowercase runs of letters and digits. "E4021" becomes <b>e4021</b>.`,['tok'],[0],['tokenize("E4021 upload") = ["e4021", "upload"]','doc 0 → '+DOCS[0].length+' tokens','doc 1 → '+DOCS[1].length+' tokens','doc 2 → '+DOCS[2].length+' tokens']);
+  snap(`<b>n_docs</b> is the number of documents: 3.`,[],[1],['n_docs = len(corpus_tokens) = <b>3</b>']);
+  S.len=true;snap(`Each document's <b>length</b> is its number of tokens: 5, 3 and 4.`,['len'],[2],['lengths = [5, 3, 4]']);
+  S.avg=true;snap(`The average length, <b>avgdl</b>, is (5 + 3 + 4) ÷ 3 = 4.`,['avg'],[3],['avgdl = (5 + 3 + 4) ÷ 3 = 12 ÷ 3 = <b>4</b>']);
+  snap(`Each document's terms are counted once. Doc 2 contains "upload" twice, so its count for upload is 2.`,[],[4],['counts[0] = {error:1, e4021:1, upload:1, too:1, large:1}','counts[1] = {error:1, codes:1, list:1}','counts[2] = {upload:<b>2</b>, failed:1, retried:1}']);
+  S.norm=true;snap(`The <b>length part</b> k1 × (1 − b + b × len ÷ avgdl) does not depend on the term, so it is computed once per document. Longer documents get a larger value.`,['norm'],[5],
+    [0,1,2].map(i=>`doc ${i}: 1.5 × (1 − 0.75 + 0.75 × ${L[i]} ÷ 4)<br>= 1.5 × (0.25 + ${f4(0.75*L[i]/4)}) = 1.5 × ${f4(0.25+0.75*L[i]/4)} = <b>${NORM[i].toFixed(5)}</b>`));
+  S.scores=true;snap(`Every score starts at 0.`,[],[6],['scores = [0, 0, 0]']);
+  S.term='e4021';snap(`The loop takes the first distinct query term, <b>e4021</b>.`,['q-e4021','term'],[7],['dict.fromkeys(["e4021", "upload"]) → e4021, upload','term = "e4021"']);
+  S.mark=true;snap(`<b>df</b> counts the documents that contain e4021. Only doc 0 does, so df = 1.`,['mark','term'],[8],['doc 0 has e4021 → 1','doc 1 does not → 0','doc 2 does not → 0','df = 1 + 0 + 0 = <b>1</b>']);
+  snap(`df is not 0, so the term is not skipped.`,[],[9],['df == 0 ?  1 == 0 → False, keep going']);
+  S.tf=true;snap(`<b>tf</b> is the count of e4021 in each document: 1, 0 and 0.`,['term'],[11],['tf = [counts[0]["e4021"], counts[1]["e4021"], counts[2]["e4021"]]','   = <b>[1, 0, 0]</b>']);
+  S.idf=true;snap(`e4021 is in 1 of 3 documents, which is rare, so its <b>idf</b> is high: 0.9808.`,['term'],[12],['idf = ln(1 + (N − df + 0.5) ÷ (df + 0.5))','    = ln(1 + (3 − 1 + 0.5) ÷ (1 + 0.5))','    = ln(1 + 2.5 ÷ 1.5) = ln(2.6667)','    = <b>'+f4(info.e4021.idf)+'</b>']);
+  S.done=['e4021'];snap(`Only doc 0 has e4021, so only doc 0 gains score: <b>${f4(info.e4021.c[0])}</b>. The others add idf × 0 = 0.`,['c-e4021'],[13],
+    [`doc 0: ${f4(info.e4021.idf)} × 1 × 2.5 ÷ (1 + ${NORM[0].toFixed(5)})<br>= ${f4(info.e4021.idf*2.5)} ÷ ${f4(1+NORM[0])} = <b>${f4(info.e4021.c[0])}</b>`,'doc 1: tf = 0, adds 0','doc 2: tf = 0, adds 0']);
+  S.term='upload';S.mark=false;S.tf=false;S.idf=false;snap(`Next distinct term: <b>upload</b>.`,['q-upload','term'],[7],['term = "upload"']);
+  S.mark=true;snap(`upload is in doc 0 and doc 2, so df = 2.`,['mark','term'],[8],['doc 0 has upload → 1','doc 1 does not → 0','doc 2 has upload → 1','df = 1 + 0 + 1 = <b>2</b>']);
+  S.tf=true;snap(`tf for upload is 1, 0 and 2. Doc 2 says upload twice.`,['term'],[11],['tf = <b>[1, 0, 2]</b>']);
+  S.idf=true;snap(`upload is more common than e4021, so its idf is lower: 0.4700 against 0.9808.`,['term'],[12],['idf = ln(1 + (3 − 2 + 0.5) ÷ (2 + 0.5))','    = ln(1 + 1.5 ÷ 2.5) = ln(1.6)','    = <b>'+f4(info.upload.idf)+'</b>']);
+  S.done=['e4021','upload'];snap(`Doc 0 gains ${f4(info.upload.c[0])} and doc 2 gains ${f4(info.upload.c[2])}. Doc 2 has upload twice but gets only ${(info.upload.c[2]/info.upload.c[0]).toFixed(2)} times doc 0's amount, because repeats saturate.`,['c-upload'],[13],
+    [`doc 0: ${f4(info.upload.idf)} × 1 × 2.5 ÷ (1 + ${NORM[0].toFixed(5)})<br>= ${f4(info.upload.idf*2.5)} ÷ ${f4(1+NORM[0])} = <b>${f4(info.upload.c[0])}</b>`,'doc 1: tf = 0, adds 0',
+     `doc 2: ${f4(info.upload.idf)} × 2 × 2.5 ÷ (2 + ${NORM[2].toFixed(5)})<br>= ${f4(info.upload.idf*5)} ÷ ${f4(2+NORM[2])} = <b>${f4(info.upload.c[2])}</b>`]);
+  snap(`The loop is done. The scores are <b>[${SC.map(f4).join(', ')}]</b>.`,[],[14],[`doc 0: ${f4(info.e4021.c[0])} + ${f4(info.upload.c[0])} = <b>${f4(SC[0])}</b>`,'doc 1: 0 + 0 = <b>0</b>',`doc 2: 0 + ${f4(info.upload.c[2])} = <b>${f4(SC[2])}</b>`]);
+  S.rank=true;S.term=null;snap(`The ranking helper keeps scores above 0, best first. Doc 1 shares no word with the question, so it is not retrieved at all: the result is <b>[0, 2]</b>.`,[],[],['rank_by_score([1.3041, 0, 0.6714])','sorted by (−score, id): 0, 2, 1','keep score > 0 → <b>[0, 2]</b>']);
+  S.rank=false;S.term='upload';snap(`If the question were "upload upload E4021", <b>dict.fromkeys</b> would still visit upload once, so the scores would not change. A repeated query word counts once.`,['q-upload'],[7],['dict.fromkeys(["upload", "upload", "e4021"])','→ upload, e4021 (each once)','scores stay [1.3041, 0, 0.6714]']);
+  makeWidget('w-bm25','BM25 on three documents, one line of code at a time',500,430,slides.map(s=>({svg:svg(s.st,s.hot),panel:codeView(CODE,s.hl)+'<h3>The arithmetic</h3>'+mathView(s.math,new Set(s.math.map((_,i)=>i))),caption:s.caption})));
+})();
+
+/* ================= Walkthrough 2: RRF ================= */
+(function(){
+  const A=[0,1,2,3,4],B=[4,1,3,2,0],K=60;
+  const CODE=['def reciprocal_rank_fusion(rankings, k=60):',
+    '    fused = defaultdict(float)',
+    '    for ranking in rankings:',
+    '        for rank, doc_id in enumerate(ranking, start=1):',
+    '            fused[doc_id] += 1.0 / (k + rank)',
+    '    return sorted(fused, key=lambda d: (-fused[d], d))'];
+  const slides=[];const S={fused:{},show:false,cur:null,sorted:null,k0:false,parts:{}};
+  const LX=[30,130],LY=70,RH=48,FX=270,FW=150,MAXV=0.034,PXV=FW/MAXV;
+  let prev={};
+  function svg(st,hot){let g='';const cw={};
+    g+=T(LX[0]+35,40,'List 1',{a:'middle',w:600})+T(LX[1]+35,40,'List 2',{a:'middle',w:600});
+    [A,B].forEach((L,li)=>L.forEach((d,r)=>{const y=LY+r*RH;const isCur=st.cur&&st.cur[0]===li&&st.cur[1]===r;
+      g+=T(LX[li]-6,y+22,'#'+(r+1),{a:'end',c:'#777',fs:11})+cell(LX[li],y,70,32,'doc '+d,{hot:isCur,mono:false,w:600})}));
+    g+=T(FX+FW/2,40,st.k0?'fused score (k = 0)':'fused score',{a:'middle',w:600});
+    if(st.show)[0,1,2,3,4].forEach(d=>{const y=LY+d*RH;const v=st.fused[d]||0;const h=st.cur&&st.cur[2]===d;
+      g+=T(FX-8,y+22,'doc '+d,{a:'end',w:600});g+=`<rect x="${FX}" y="${y+4}" width="${FW}" height="24" rx="3" fill="#f6f6f9"/>`;
+      const w=st.k0?v/1.2*FW:v*PXV;g+=hbar(FX,y+4,w,24,h?'#ff4f93':'#7e57c2',prev[d]??0);cw[d]=w;
+      g+=T(FX+FW+6,y+21,st.k0?v.toFixed(4):f6(v),{fs:11.5,w:h?700:400,c:h?'#e91e63':'#222',mono:true});
+      if(h){const sy=LY+st.cur[1]*RH+16,sx=LX[st.cur[0]]+70;g+=arrow(sx+4,sy,FX-50,y+16,true);g+=moved(T(FX+FW+6,y+40,'+ 1/('+(st.k0?0:K)+' + '+(st.cur[1]+1)+')',{fs:10.5,c:'#e91e63',mono:true}),sx-FX-FW,sy-y-40)}});
+    if(st.sorted){g+=`<g class="pop"><rect x="20" y="320" width="460" height="30" rx="6" fill="#e8f5e9" stroke="#43a047"/>`+T(250,340,'merged list: ['+st.sorted.join(', ')+']',{a:'middle',mono:true,w:700})+`</g>`}
+    prev=cw;return g}
+  function snap(caption,hl,math){slides.push({st:JSON.parse(JSON.stringify(S)),hl,math,caption})}
+  snap(`Two searches returned these ranked lists, best first. They come from the file's test. RRF will merge them using only the positions.`,[0],['rankings = [[0, 1, 2, 3, 4], [4, 1, 3, 2, 0]]','k = 60']);
+  S.show=true;snap(`<b>fused</b> starts empty. A defaultdict gives 0 for any document not seen yet.`,[1],['fused = {}  (every missing id reads as 0)']);
+  [A,B].forEach((L,li)=>L.forEach((d,r)=>{const add=1/(K+r+1),old=S.fused[d]||0;S.fused[d]=old+add;S.cur=[li,r,d];
+    const first=old===0;
+    snap(`List ${li+1}, rank ${r+1} is doc ${d}. Doc ${d} gains 1 ÷ (60 + ${r+1}) = ${f6(add)}${first?'':`, so its total is now ${f6(S.fused[d])}`}.`,[li===0&&r===0?2:3,4],
+      [`rank = ${r+1}, doc_id = ${d}`,`1.0 ÷ (60 + ${r+1}) = 1 ÷ ${K+r+1} = <b>${f6(add)}</b>`,`fused[${d}] = ${f6(old)} + ${f6(add)} = <b>${f6(S.fused[d])}</b>`])}));
+  S.cur=null;snap(`Every entry is counted. Doc 0 and doc 4 tie at ${f6(S.fused[0])}: each was first in one list and last in the other. Doc 2 and doc 3 also tie.`,[],
+    [0,1,2,3,4].map(d=>{const r1=A.indexOf(d)+1,r2=B.indexOf(d)+1;return `doc ${d}: 1/${K+r1} + 1/${K+r2} = <b>${f6(S.fused[d])}</b>`}));
+  S.sorted=[1,0,4,2,3];snap(`Sorting by (−score, id) gives <b>[1, 0, 4, 2, 3]</b>. Doc 1 wins because both lists agreed on rank 2. The ties go to the smaller id: 0 before 4, and 2 before 3.`,[5],
+    ['1: 0.032258 (highest)','0 and 4: 0.031778 each → id 0 first','2 and 3: 0.031498 each → id 2 first','result = <b>[1, 0, 4, 2, 3]</b>']);
+  S.k0=true;S.sorted=[0,4,1,2,3];S.fused={0:1.2,1:1.0,2:1/3+1/4,3:1/4+1/3,4:1.2};
+  snap(`With k = 0, rank 1 is worth 1 and rank 5 is worth 0.2, so one first place beats two second places. The result becomes <b>[0, 4, 1, 2, 3]</b>. The file's test checks both orders.`,[4,5],
+    ['doc 0: 1/1 + 1/5 = 1 + 0.2 = <b>1.2</b>','doc 1: 1/2 + 1/2 = <b>1.0</b>','doc 4: 1/5 + 1/1 = <b>1.2</b>','doc 2: 1/3 + 1/4 = <b>0.5833</b>, doc 3: 1/4 + 1/3 = <b>0.5833</b>','result = <b>[0, 4, 1, 2, 3]</b>']);
+  makeWidget('w-rrf','Reciprocal rank fusion, one list entry at a time',500,370,slides.map(s=>({svg:svg(s.st,new Set()),panel:codeView(CODE,s.hl)+'<h3>The arithmetic</h3>'+mathView(s.math,new Set(s.math.map((_,i)=>i))),caption:s.caption})));
+})();
+
+/* ================= Walkthrough 3: MMR ================= */
+(function(){
+  const Qv=[1,0,0],V=[[0.96,0.28,0],[0.8,0.6,0],[0.64,-0.6,0.48],[0.6,0,-0.8],[0,0.8,0.6]];
+  const NAMES=['Rotate your API key every 90 days','Rotate the API key every ninety days','Old keys stop working after rotation','Keep keys in a secrets manager','The dashboard has a dark mode'];
+  const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),LAM=0.5;
+  const SQ=V.map(v=>dot(v,Qv)),DD=V.map(a=>V.map(b=>dot(a,b)));
+  const CODE=['def mmr(query_vec, doc_vecs, candidate_ids, lambda_=0.5, k=5):',
+    '    cands = list(candidate_ids)',
+    '    k = min(k, len(cands))',
+    '    vecs = doc_vecs[cands]',
+    '    sim_q = vecs @ query_vec        # relevance',
+    '    sim_dd = vecs @ vecs.T          # redundancy',
+    '    selected, remaining = [], list(range(len(cands)))',
+    '    while len(selected) < k:',
+    '        if not selected:',
+    '            objective = sim_q[remaining]',
+    '        else:',
+    '            red = sim_dd[np.ix_(remaining, selected)].max(axis=1)',
+    '            objective = lambda_*sim_q[remaining] - (1-lambda_)*red',
+    '        best = remaining[int(np.argmax(objective))]',
+    '        selected.append(best)',
+    '        remaining.remove(best)',
+    '    return [cands[p] for p in selected]'];
+  const slides=[];const S={sq:false,dd:false,sel:[],rem:null,red:null,obj:null,round:0,col:null,lam:null,done:false};
+  let prev={};
+  const CX=58,CY=36,CW=46,CH=24;
+  function svg(st,hot){let g='';const cw={};
+    g+=T(CX+CW*1.5,CY-12,'vector (3 numbers)',{a:'middle',c:'#555',fs:11});
+    ['q',0,1,2,3,4].forEach((d,r)=>{const y=CY+r*(CH+4);const v=d==='q'?Qv:V[d];const isSel=d!=='q'&&st.sel.includes(d);
+      g+=T(CX-6,y+16,d==='q'?'question':'doc '+d,{a:'end',w:600,fs:11.5,c:isSel?'#2e7d32':'#222'});
+      v.forEach((x,c)=>{g+=cell(CX+c*CW,y,CW-2,CH,String(x),{fill:d==='q'?'#eef0ff':(isSel?'#e8f5e9':'#f5f3ff'),fs:11})})});
+    // sim_q bars
+    if(st.sq){g+=T(330,CY-12,'sim(question, doc)',{a:'middle',c:'#555',fs:11});
+      [0,1,2,3,4].forEach(d=>{const y=CY+(d+1)*(CH+4);const w=SQ[d]*120;g+=`<rect x="250" y="${y+3}" width="120" height="18" rx="3" fill="#f6f6f9"/>`+hbar(250,y+3,w,18,hot.has('sq')?'#ff4f93':'#7e57c2',prev['q'+d]??0);cw['q'+d]=w;g+=T(376,y+16,SQ[d].toFixed(2),{fs:11,mono:true})})}
+    // sim_dd matrix
+    if(st.dd){const MX=58,MY=236,MW=40;g+=T(MX+MW*2.5,MY-8,'sim(doc, doc)',{a:'middle',c:'#555',fs:11});
+      [0,1,2,3,4].forEach(r=>{g+=T(MX-6,MY+r*22+15,'doc '+r,{a:'end',fs:10.5});g+=T(MX+r*MW+MW/2,MY+5*22+13,String(r),{a:'middle',fs:10.5,c:'#777'});
+        [0,1,2,3,4].forEach(c=>{const v=DD[r][c];const inCol=st.col&&st.col.includes(c)&&st.rem&&st.rem.includes(r);const isMax=st.red&&st.red[r]!==undefined&&st.red[r][1]===c;
+          const shade=v>=0?`rgba(126,87,194,${0.15+0.7*v})`:`rgba(38,166,154,${0.15+0.7*(-v)})`;
+          g+=cell(MX+c*MW,MY+r*22,MW-2,20,f4(v).replace(/0+$/,'').replace(/\.$/,''),{fill:isMax?'#ff4f93':(inCol?'#ffd6e6':shade),stroke:isMax?'#c2185b':'#ddd',fs:9,tc:isMax?'#fff':'#222',cls:isMax?'pop':''})})});
+      g+=T(MX+MW*2.5,MY+5*22+27,'column = doc already picked',{a:'middle',c:'#777',fs:10})}
+    // objective bars
+    if(st.obj){const OX=330,OY=272;g+=T(OX+70,OY-14,'objective, round '+st.round,{a:'middle',w:600,fs:11.5});const zero=OX+60,sc=110;
+      g+=`<line x1="${zero}" x2="${zero}" y1="${OY-4}" y2="${OY+st.rem.length*24}" stroke="#999"/>`;
+      st.rem.forEach((d,i)=>{const y=OY+i*24;const v=st.obj[d];const w=Math.abs(v)*sc;const best=st.best===d;
+        g+=T(OX+2,y+14,'doc '+d,{fs:11,w:best?700:400});
+        g+=v>=0?hbar(zero,y+2,w,16,best&&st.picked?'#2e7d32':(hot.has('obj')?'#ff4f93':'#7e57c2'),prev['o'+d]??0):`<rect x="${zero-w}" y="${y+2}" width="${w}" height="16" rx="3" fill="${hot.has('obj')?'#ff8a80':'#e57373'}" class="pop"/>`;cw['o'+d]=v>=0?w:0;
+        g+=T(v>=0?zero+w+4:zero+4,y+14,(v>=0?'':'')+v.toFixed(4),{fs:10.5,mono:true})})}
+    // picked chips
+    g+=T(250,CY+6*(CH+4)+18,'picked:',{w:600,fs:11.5});
+    st.sel.forEach((d,i)=>{const chip=cell(300+i*58,CY+6*(CH+4)+4,52,22,'doc '+d,{fill:'#e8f5e9',stroke:'#43a047',mono:false,w:600,fs:11});g+=(st.newPick===d)?moved(chip,-(300+i*58-260),-((CY+6*(CH+4)+4)-(272+st.rem0.indexOf(d)*24))):chip});
+    if(st.done)g+=`<g class="pop"><rect x="250" y="408" width="240" height="26" rx="6" fill="#e8f5e9" stroke="#43a047"/>`+T(370,425,'returned: ['+st.sel.join(', ')+']',{a:'middle',mono:true,w:700})+`</g>`;
+    prev=cw;return g}
+  function snap(caption,hot,hl,math){slides.push({st:JSON.parse(JSON.stringify(S)),hot:new Set(hot),hl,math,caption})}
+  const legend='<p style="font-size:12px;color:#555;margin:0 0 6px">'+NAMES.map((n,i)=>`doc ${i}: ${n}`).join('<br>')+'</p>';
+  snap(`Five documents about API keys, as unit vectors of 3 numbers. These are example values. Doc 0 and doc 1 say almost the same thing. We want k = 3 results with λ = 0.5.`,[],[0],[legend,'lambda_ = 0.5, k = 3, candidate_ids = [0, 1, 2, 3, 4]']);
+  snap(`k = min(3, 5) = 3, so MMR will pick three documents.`,[],[1,2,3],['cands = [0, 1, 2, 3, 4]','k = min(3, 5) = <b>3</b>']);
+  S.sq=true;snap(`<b>sim_q</b> is each document's dot product with the question vector (1, 0, 0). Doc 0 is the most relevant at 0.96.`,['sq'],[4],
+    ['doc 0: 1×0.96 + 0×0.28 + 0×0 = <b>0.96</b>','doc 1: 1×0.8 + 0×0.6 + 0×0 = <b>0.8</b>','doc 2: 1×0.64 + 0×(−0.6) + 0×0.48 = <b>0.64</b>','doc 3: 1×0.6 + 0×0 + 0×(−0.8) = <b>0.6</b>','doc 4: 1×0 + 0×0.8 + 0×0.6 = <b>0</b>']);
+  S.dd=true;snap(`<b>sim_dd</b> holds the dot product of every pair of documents. Doc 0 and doc 1 have 0.936, which is close to 1, so they are near-copies.`,[],[5],
+    ['doc 0 · doc 1 = 0.96×0.8 + 0.28×0.6 + 0×0','            = 0.768 + 0.168 + 0 = <b>0.936</b>','doc 0 · doc 2 = 0.96×0.64 + 0.28×(−0.6) + 0×0.48','            = 0.6144 − 0.168 + 0 = <b>0.4464</b>','the diagonal is 1: each doc matches itself']);
+  S.rem=[0,1,2,3,4];S.rem0=S.rem.slice();snap(`Nothing is picked yet. All five documents remain.`,[],[6],['selected = []','remaining = [0, 1, 2, 3, 4]']);
+  S.round=1;S.obj={};SQ.forEach((v,d)=>S.obj[d]=v);snap(`<b>Round 1.</b> Nothing is picked, so there is no redundancy yet. The objective is the relevance alone.`,['obj'],[7,8,9],
+    ['selected is empty → objective = sim_q','objective = [0.96, 0.8, 0.64, 0.6, 0]']);
+  S.best=0;S.picked=true;S.sel=[0];S.newPick=0;snap(`The highest objective is 0.96, so <b>doc 0</b> is picked first.`,[],[13,14],['argmax([0.96, 0.8, 0.64, 0.6, 0]) = position 0','best = doc 0 → selected = [0]']);
+  S.newPick=null;S.picked=false;S.best=null;S.rem=[1,2,3,4];S.rem0=S.rem.slice();S.round=2;S.obj=null;S.col=[0];S.red={};S.rem.forEach(d=>S.red[d]=[DD[d][0],0]);
+  snap(`<b>Round 2.</b> Each remaining document's redundancy is its largest similarity to a picked document. Only doc 0 is picked, so it is the doc 0 column.`,[],[15,7,10,11],
+    ['remaining = [1, 2, 3, 4], selected = [0]','red(doc 1) = max(0.936) = <b>0.936</b>','red(doc 2) = max(0.4464) = <b>0.4464</b>','red(doc 3) = max(0.576) = <b>0.576</b>','red(doc 4) = max(0.224) = <b>0.224</b>']);
+  S.obj={};S.rem.forEach(d=>S.obj[d]=LAM*SQ[d]-(1-LAM)*DD[d][0]);
+  snap(`The objective is 0.5 × relevance − 0.5 × redundancy. Doc 1 is relevant but almost a copy of doc 0, so it drops below zero.`,['obj'],[12],
+    S.rem.map(d=>`doc ${d}: 0.5×${SQ[d]} − 0.5×${+DD[d][0].toFixed(4)} = ${f4(LAM*SQ[d])} − ${f4((1-LAM)*DD[d][0])} = <b>${f4(S.obj[d])}</b>`));
+  S.best=2;S.picked=true;S.sel=[0,2];S.newPick=2;snap(`Doc 2 has the highest objective, 0.0968, so <b>doc 2</b> is picked. Plain top-k would have picked doc 1 here.`,[],[13,14],['argmax over docs [1, 2, 3, 4] of [−0.068, 0.0968, 0.012, −0.112]','best = doc 2 → selected = [0, 2]']);
+  S.newPick=null;S.picked=false;S.best=null;S.rem=[1,3,4];S.rem0=S.rem.slice();S.round=3;S.obj=null;S.col=[0,2];S.red={};S.rem.forEach(d=>S.red[d]=[Math.max(DD[d][0],DD[d][2]),DD[d][0]>=DD[d][2]?0:2]);
+  snap(`<b>Round 3.</b> Now two documents are picked, so each remaining document takes the <b>max</b> of two similarities. The pink cell is the larger one.`,[],[15,7,10,11],
+    ['remaining = [1, 3, 4], selected = [0, 2]','red(doc 1) = max(0.936, 0.152) = <b>0.936</b>','red(doc 3) = max(0.576, 0) = <b>0.576</b>','red(doc 4) = max(0.224, −0.192) = <b>0.224</b>']);
+  S.obj={};S.rem.forEach(d=>S.obj[d]=LAM*SQ[d]-(1-LAM)*S.red[d][0]);
+  snap(`Doc 3 now has the highest objective, 0.012. Doc 1 stays at −0.068 because it still copies doc 0.`,['obj'],[12],
+    S.rem.map(d=>`doc ${d}: 0.5×${SQ[d]} − 0.5×${+S.red[d][0].toFixed(4)} = ${f4(LAM*SQ[d])} − ${f4((1-LAM)*S.red[d][0])} = <b>${f4(S.obj[d])}</b>`));
+  S.best=3;S.picked=true;S.sel=[0,2,3];S.newPick=3;snap(`<b>Doc 3</b> is picked. Three documents are picked, which equals k.`,[],[13,14,15],['argmax over docs [1, 3, 4] of [−0.068, 0.012, −0.112]','best = doc 3 → selected = [0, 2, 3]','len(selected) = 3 = k → the loop stops']);
+  S.newPick=null;S.done=true;snap(`MMR returns <b>[0, 2, 3]</b>: the rotation rule, what happens after rotation, and where to keep keys. The near-copy doc 1 is left out.`,[],[16],['return [cands[0], cands[2], cands[3]]','       = <b>[0, 2, 3]</b>']);
+  snap(`For comparison, the reference code returns [0, 1, 2] with λ = 1, which is plain top-3 and keeps the near-copy. With λ = 0 it returns [0, 4, 2], which brings in the unrelated dark-mode page.`,[],[12],
+    ['λ = 1.0: objective = sim_q only → <b>[0, 1, 2]</b>','λ = 0.5: → <b>[0, 2, 3]</b>','λ = 0.0: objective = −redundancy only → <b>[0, 4, 2]</b>']);
+  makeWidget('w-mmr','MMR picks three of five documents, one round at a time',500,440,slides.map(s=>({svg:svg(s.st,s.hot),panel:codeView(CODE,s.hl)+'<h3>The arithmetic</h3>'+mathView(s.math,new Set(s.math.map((_,i)=>i))),caption:s.caption})));
+})();
+
+</script>
+<script>
+/* ================= shared helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+function markDone(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}}
+document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,.bugcode div'))markDone(e.target)});
+document.addEventListener('input',e=>markDone(e.target));
+$$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+
+/* ================= the challenge's functions, in JavaScript ================= */
+const CORPUS=JSON.parse(document.getElementById('corpus-json').textContent);
+const tokenize=t=>t.toLowerCase().match(/[a-z0-9]+/g)||[];
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const ENC=new TextEncoder();
+function crc32(s){let c=0xFFFFFFFF;for(const b of ENC.encode(s))c=CRC[(c^b)&0xFF]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+function embedRaw(text){text=' '+text.toLowerCase().split(/\s+/).filter(Boolean).join(' ')+' ';const v=new Float64Array(256);
+  for(let i=0;i<=text.length-3;i++){const h=crc32(text.slice(i,i+3));v[h%256]+=(h>>>31)&1?1:-1}return v}
+const vnorm=v=>Math.sqrt(v.reduce((a,x)=>a+x*x,0));
+const RAWV=CORPUS.map(embedRaw),RAWN=RAWV.map(vnorm);
+function cosRaw(a,na,b,nb){if(!na||!nb)return 0;let d=0;for(let i=0;i<a.length;i++)d+=a[i]*b[i];return d/(na*nb)}
+const CTOK=CORPUS.map(tokenize);
+const idfF=(n,df)=>Math.log(1+(n-df+0.5)/(df+0.5));
+function bm25(q,docs,k1=1.5,b=0.75){const N=docs.length;if(!N)return [];const L=docs.map(d=>d.length),avg=L.reduce((a,x)=>a+x,0)/N;
+  const norm=L.map(l=>k1*(1-b+b*(avg>0?l/avg:1)));const s=new Array(N).fill(0);
+  [...new Set(q)].forEach(t=>{const tf=docs.map(d=>d.filter(x=>x===t).length),df=tf.filter(x=>x>0).length;if(!df)return;const idf=idfF(N,df);
+    tf.forEach((f,i)=>{s[i]+=idf*f*(k1+1)/(f+norm[i])})});return s}
+const rankBy=s=>s.map((v,i)=>i).sort((a,b)=>(s[b]-s[a])||(a-b)).filter(i=>s[i]>0);
+function rrf(lists,k=60){const f=new Map();lists.forEach(L=>L.forEach((d,r)=>f.set(d,(f.get(d)||0)+1/(k+r+1))));return [[...f.keys()].sort((a,b)=>(f.get(b)-f.get(a))||(a-b)),f]}
+function denseScores(q){const v=embedRaw(q),n=vnorm(v);return RAWV.map((d,i)=>cosRaw(d,RAWN[i],v,n))}
+window.__lesson={bm25,rankBy,rrf,denseScores,tokenize,CTOK};
+
+/* ================= concept widgets ================= */
+(function(){const inp=$('#tok-in');function up(){const t=tokenize(inp.value);const c={};t.forEach(x=>c[x]=(c[x]||0)+1);
+  $('#tok-out').innerHTML=t.map(x=>`<span class="${c[x]>1?'hot':''}">${esc(x)}</span>`).join('')||'<i>no tokens</i>';
+  $('#tok-say').innerHTML=t.length?`${t.length} token${t.length>1?'s':''}, ${Object.keys(c).length} distinct term${Object.keys(c).length>1?'s':''}. Term frequencies: `+Object.entries(c).map(([k,v])=>`<b>${esc(k)}</b> = ${v}`).join(', ')+'. Punctuation is dropped and capitals become lowercase.':'No letters or digits, so there are no tokens.'}
+  inp.addEventListener('input',up);up()})();
+
+(function(){const n=$('#idf-n'),df=$('#idf-df');function up(){const N=+n.value;df.max=N;if(+df.value>N)df.value=N;const D=+df.value;
+  $('#idf-n-v').textContent=N;$('#idf-df-v').textContent=D;const a=(N-D+0.5)/(D+0.5),v=Math.log(1+a),r=Math.log(a);
+  $('#idf-calc').innerHTML=`(N − df + 0.5) ÷ (df + 0.5) = (${N} − ${D} + 0.5) ÷ (${D} + 0.5) = ${(N-D+0.5)} ÷ ${(D+0.5)} = ${f4(a)}\nchallenge idf  = ln(1 + ${f4(a)}) = ln(${f4(1+a)}) = <b>${f4(v)}</b>\nRobertson idf  = ln(${f4(a)}) = <b>${f4(r)}</b>`;
+  const s=$('#idf-say');s.classList.toggle('bad',r<0);
+  s.innerHTML=r<0?`The term is in ${D} of ${N} documents, which is more than half. Robertson idf is <b>negative</b> (${f4(r)}), so a document containing the word would score lower than one without it. The challenge's form stays positive at ${f4(v)}.`:`The term is in ${D} of ${N} documents. Both forms are positive here. Push df above ${N/2} to see Robertson idf turn negative.`}
+  n.addEventListener('input',up);df.addEventListener('input',up);up()})();
+
+(function(){const ids=['tf','len','k1','b'],IDF=0.4700036292457356;$('#sat-k1').min=0.1;
+  function val(tf,len,k1,b){return IDF*tf*(k1+1)/(tf+k1*(1-b+b*len))}
+  function up(){const tf=+$('#sat-tf').value,len=+$('#sat-len').value,k1=+$('#sat-k1').value,b=+$('#sat-b').value;
+    $('#sat-tf-v').textContent=tf;$('#sat-len-v').textContent=len.toFixed(2);$('#sat-k1-v').textContent=k1.toFixed(1);$('#sat-b-v').textContent=b.toFixed(2);
+    const np=k1*(1-b+b*len),v=val(tf,len,k1,b),cap=IDF*(k1+1);
+    const W=640,H=150,X0=40,X1=620,sx=t=>X0+t/20*(X1-X0),sy=y=>H-24-y/cap*(H-44);
+    let p='';for(let t=0;t<=20;t++)p+=(t?'L':'M')+sx(t).toFixed(1)+','+sy(val(t,len,k1,b)).toFixed(1);
+    let g=`<svg width="100%" viewBox="0 0 ${W} ${H}" font-family="-apple-system,Helvetica,Arial" font-size="11"><line x1="${X0}" x2="${X1}" y1="${sy(cap)}" y2="${sy(cap)}" stroke="#c62828" stroke-dasharray="5 4"/><text x="${X1}" y="${sy(cap)-4}" text-anchor="end" fill="#c62828">cap: idf × (k1 + 1) = ${f4(cap)}</text>`;
+    g+=`<line x1="${X0}" x2="${X1}" y1="${H-24}" y2="${H-24}" stroke="#bbb"/>`;for(let t=0;t<=20;t+=5)g+=`<text x="${sx(t)}" y="${H-8}" text-anchor="middle" fill="#777">tf ${t}</text>`;
+    g+=`<path d="${p}" fill="none" stroke="#7e57c2" stroke-width="2.2"/><line x1="${sx(tf)}" x2="${sx(tf)}" y1="${H-24}" y2="${sy(v)}" stroke="#e91e63" stroke-dasharray="3 3"/><circle cx="${sx(tf)}" cy="${sy(v)}" r="5" fill="#e91e63"/></svg>`;
+    $('#sat-svg').innerHTML=g;
+    $('#sat-calc').innerHTML=`length part = k1 × (1 − b + b × len/avgdl) = ${k1.toFixed(1)} × (1 − ${b.toFixed(2)} + ${b.toFixed(2)} × ${len.toFixed(2)}) = ${f4(np)}\nscore = idf × tf × (k1 + 1) ÷ (tf + length part)\n      = 0.4700 × ${tf} × ${f4(k1+1)} ÷ (${tf} + ${f4(np)}) = ${f4(IDF*tf*(k1+1))} ÷ ${f4(tf+np)} = <b>${f4(v)}</b>\nthat is ${(100*v/cap).toFixed(1)}% of the cap ${f4(cap)}`}
+  ids.forEach(i=>$('#sat-'+i).addEventListener('input',up));up()})();
+
+(function(){const g=k=>{const x=parseFloat($('#dot-'+k).value);return isFinite(x)?x:0};
+  function up(){const a=[g('a0'),g('a1'),g('a2')],b=[g('b0'),g('b1'),g('b2')];const na=vnorm(a),nb=vnorm(b);const d=a.reduce((s,x,i)=>s+x*b[i],0);
+    const fmt=x=>+x.toFixed(4);let t=`dot(a, b) = ${a.map((x,i)=>`${x}×${b[i]}`).join(' + ')} = <b>${fmt(d)}</b>\nlength of a = √(${a.map(x=>x+'²').join(' + ')}) = ${fmt(na)}\nlength of b = √(${b.map(x=>x+'²').join(' + ')}) = ${fmt(nb)}`;
+    const s=$('#dot-say');
+    if(!na||!nb){t+='\na vector of all zeros has no direction, so cosine is undefined';s.innerHTML='One vector is all zeros. The challenge\'s embedder returns such a vector unchanged instead of dividing by 0.';}
+    else{const c=d/(na*nb);t+=`\nunit a = (${a.map(x=>fmt(x/na)).join(', ')}),  unit b = (${b.map(x=>fmt(x/nb)).join(', ')})\ncosine = dot of the unit vectors = ${fmt(d)} ÷ (${fmt(na)} × ${fmt(nb)}) = <b>${fmt(c)}</b>`;
+      s.innerHTML=`Cosine similarity is <b>${fmt(c)}</b>. `+(c>0.9?'The two vectors point almost the same way.':c>0.3?'The vectors point in a similar direction.':c>-0.3?'The vectors are close to unrelated.':'The vectors point in opposite directions.')}
+    $('#dot-calc').innerHTML=t}
+  $$('#dotw input').forEach(i=>i.addEventListener('input',up));up()})();
+
+(function(){const inp=$('#ng-in');function up(){const raw=inp.value;const text=' '+raw.toLowerCase().split(/\s+/).filter(Boolean).join(' ')+' ';const rows=[];
+  for(let i=0;i<=text.length-3&&rows.length<16;i++){const p=text.slice(i,i+3),h=crc32(p);rows.push(`"${p.replace(/ /g,'␣')}"  crc32 = ${String(h).padStart(10)}  slot = ${String(h%256).padStart(3)}  ${(h>>>31)&1?'add 1':'subtract 1'}`)}
+  const n=Math.max(text.length-2,0);$('#ng-out').innerHTML=`text with a space marking each end: "${esc(text.replace(/ /g,'␣'))}"\n${n} pieces of 3 characters${n>16?' (first 16 shown)':''}:\n`+esc(rows.join('\n'))}
+  inp.addEventListener('input',up);up()})();
+
+(function(){function up(){const k=+$('#rw-k').value,r1=+$('#rw-r1').value,r2=+$('#rw-r2').value;$('#rw-k-v').textContent=k;$('#rw-r1-v').textContent=r1;$('#rw-r2-v').textContent=r2>10?'missing':r2;
+  const a=1/(k+r1),b=r2>10?0:1/(k+r2),top=1/(k+1);
+  $('#rw-calc').innerHTML=`list 1: 1 ÷ (${k} + ${r1}) = ${f6(a)}\nlist 2: ${r2>10?'missing, adds 0':`1 ÷ (${k} + ${r2}) = ${f6(b)}`}\nrrf = <b>${f6(a+b)}</b>\nfor scale: rank 1 is worth 1 ÷ (${k} + 1) = ${f6(top)} and rank 2 is worth 1 ÷ (${k} + 2) = ${f6(1/(k+2))}, a ratio of ${((k+2)/(k+1)).toFixed(3)}`;
+  $('#rw-say').innerHTML=k<=5?`With k = ${k}, rank 1 is worth ${((k+2)/(k+1)).toFixed(2)} times rank 2. One first place dominates.`:`With k = ${k}, rank 1 is worth only ${((k+2)/(k+1)).toFixed(3)} times rank 2, so being found by both lists matters more than being first in one.`}
+  ['k','r1','r2'].forEach(i=>$('#rw-'+i).addEventListener('input',up));up()})();
+
+(function(){function up(){const l=+$('#mw-l').value,r=+$('#mw-r').value,s1=+$('#mw-s1').value,s2=+$('#mw-s2').value;
+  $('#mw-l-v').textContent=l.toFixed(2);$('#mw-r-v').textContent=r.toFixed(2);$('#mw-s1-v').textContent=s1.toFixed(2);$('#mw-s2-v').textContent=s2.toFixed(2);
+  const red=Math.max(s1,s2),o=l*r-(1-l)*red,mean=(s1+s2)/2;
+  $('#mw-calc').innerHTML=`redundancy = max(${s1.toFixed(2)}, ${s2.toFixed(2)}) = ${red.toFixed(2)}\nobjective  = ${l.toFixed(2)} × ${r.toFixed(2)} − ${(1-l).toFixed(2)} × ${red.toFixed(2)} = ${f4(l*r)} − ${f4((1-l)*red)} = <b>${f4(o)}</b>\nif the mean were used: ${l.toFixed(2)} × ${r.toFixed(2)} − ${(1-l).toFixed(2)} × ${mean.toFixed(3)} = ${f4(l*r-(1-l)*mean)}`;
+  const s=$('#mw-say');s.classList.toggle('bad',red>0.8&&l<1);
+  s.innerHTML=l===1?'λ = 1 multiplies redundancy by 0, so the objective is just the relevance. This is plain top-k.':red>0.8?`This candidate is a near-copy of a picked document (similarity ${red.toFixed(2)}), so the max pulls its objective down to ${f4(o)}. The mean would hide the copy, because the other picked document is unlike it.`:`The candidate is not very similar to anything picked yet, so it keeps most of its relevance: objective ${f4(o)}.`}
+  ['l','r','s1','s2'].forEach(i=>$('#mw-'+i).addEventListener('input',up));up()})();
+
+/* ================= playgrounds ================= */
+$('#corpus-list').innerHTML=CORPUS.map((d,i)=>`<li><b>doc ${i}</b>${esc(d)}</li>`).join('');
+(function(){const P=['error code E4021','throttling retried uploads','how often should I rotate the api key'];
+  P.forEach(p=>{const b=document.createElement('button');b.textContent=p;b.onclick=()=>{$('#hy-q').value=p;up()};$('#hy-presets').appendChild(b)});
+  const snip=i=>esc(CORPUS[i].length>46?CORPUS[i].slice(0,44)+'…':CORPUS[i]);
+  function up(){const q=$('#hy-q').value,k=+$('#hy-k').value;$('#hy-k-v').textContent=k;
+    const lex=bm25(tokenize(q),CTOK),dense=denseScores(q),lr=rankBy(lex),dr=rankBy(dense);const [fu,f]=rrf([lr,dr],k);
+    const tab=(ids,fn)=>ids.length?`<table>${ids.slice(0,6).map((d,j)=>`<tr class="${j===0?'top':''}"><td>#${j+1}</td><td><b>doc ${d}</b><br><span style="color:#666;font-size:12px">${snip(d)}</span></td><td class="r">${fn(d)}</td></tr>`).join('')}</table>`:'<p style="color:#c62828;margin:4px 0">Nothing retrieved: no document has a score above 0.</p>';
+    $('#hy-lex').innerHTML=tab(lr,d=>lex[d].toFixed(4));$('#hy-dense').innerHTML=tab(dr,d=>dense[d].toFixed(4));
+    $('#hy-rrf').innerHTML=tab(fu,d=>{const a=lr.indexOf(d),b=dr.indexOf(d);const parts=[a>=0?`1/${k+a+1}`:'—',b>=0?`1/${k+b+1}`:'—'];return `${parts.join(' + ')}<br>= ${f.get(d).toFixed(5)}`});
+    const qt=tokenize(q);let s=`BM25 retrieved ${lr.length} of 15 documents and the embedder ${dr.length}. `;
+    if(!fu.length)s='Neither search retrieved anything. Type a question with letters or digits.';
+    else{const t=fu[0],a=lr.indexOf(t),b=dr.indexOf(t);const pa=a>=0?`rank ${a+1} in BM25, worth 1/(${k} + ${a+1})`:'missing from BM25, worth 0',pb=b>=0?`rank ${b+1} in the embedder, worth 1/(${k} + ${b+1})`:'missing from the embedder, worth 0';s+=`The merged winner is <b>doc ${t}</b>: ${pa}, and ${pb}. The total is ${f.get(t).toFixed(5)}.`;
+      if(lr.length&&dr.length&&lr[0]!==dr[0])s+=` The two searches disagree on first place (doc ${lr[0]} against doc ${dr[0]}).`;
+      if(!lr.length&&qt.length)s+=' No document contains any query token exactly, so only the embedder contributes.'}
+    $('#hy-say').innerHTML=s}
+  $('#hy-q').addEventListener('input',up);$('#hy-k').addEventListener('input',up);up()})();
+
+(function(){const DUP=new Set([12,13,14]);
+  function run(q,lam,k){const v=embedRaw(q),n=vnorm(v);const sq=RAWV.map((d,i)=>cosRaw(d,RAWN[i],v,n));const dd=(a,b)=>cosRaw(RAWV[a],RAWN[a],RAWV[b],RAWN[b]);
+    const sel=[],rem=[...Array(15).keys()],log=[];while(sel.length<Math.min(k,15)){let best=-1,bo=-Infinity,rows=[];
+      rem.forEach(d=>{let red=null,who=null;if(sel.length){sel.forEach(s=>{const x=dd(d,s);if(red===null||x>red){red=x;who=s}})}
+        const o=sel.length?lam*sq[d]-(1-lam)*red:sq[d];rows.push({d,o,red,who,rel:sq[d]});if(o>bo){bo=o;best=d}});
+      rows.sort((a,b)=>b.o-a.o);log.push({pick:best,rows:rows.slice(0,3),rel:sq[best]});sel.push(best);rem.splice(rem.indexOf(best),1)}return {sel,log}}
+  function up(){const q=$('#mp-q').value,l=+$('#mp-l').value,k=+$('#mp-k').value;$('#mp-l-v').textContent=l.toFixed(2);$('#mp-k-v').textContent=k;
+    const {sel,log}=run(q,l,k);
+    $('#mp-out').innerHTML=`<div class="calc">`+log.map((r,i)=>`<b>pick ${i+1}: doc ${r.pick}</b>${DUP.has(r.pick)?'  (one of the near-duplicates)':''}  "${esc(CORPUS[r.pick].slice(0,38))}${CORPUS[r.pick].length>38?'…':''}"\n`+r.rows.map(x=>`   doc ${String(x.d).padStart(2)}: `+(i===0?`relevance ${x.o.toFixed(4)}`:`${l.toFixed(2)} × ${x.rel.toFixed(4)} − ${(1-l).toFixed(2)} × ${x.red.toFixed(4)} (largest similarity is with doc ${x.who}) = ${x.o.toFixed(4)}`)).join('\n')).join('\n')+`</div>`;
+    const nd=sel.filter(d=>DUP.has(d)).length;const s=$('#mp-say');s.classList.toggle('bad',nd>1);
+    s.innerHTML=`Picked [${sel.join(', ')}]. ${nd===0?'None':nd===3?'All':nd===1?'One':'Two'} of the three near-duplicates (docs 12, 13, 14) ${nd===1?'is':'are'} in the result.`+(nd>1?' λ is high enough that relevance outweighs repetition.':nd===1?' One copy of the fact is kept, and the other places go to different documents.':'')}
+  ['q','l','k'].forEach(i=>$('#mp-'+i).addEventListener('input',up));up()})();
+
+(function(){function parse(s){return s.split(/[,\s]+/).filter(Boolean).map(Number).filter(Number.isInteger)}
+  function up(){const a=parse($('#rp-a').value),b=parse($('#rp-b').value),k=+$('#rp-k').value;$('#rp-k-v').textContent=k;
+const [o,f]=rrf([a,b],k);
+    const lines=o.map(d=>{const t=[];a.forEach((x,r)=>{if(x===d)t.push(`1/(${k}+${r+1})`)});b.forEach((x,r)=>{if(x===d)t.push(`1/(${k}+${r+1})`)});return `doc ${d}: ${t.join(' + ')} = <b>${f.get(d).toFixed(6)}</b>`});
+    $('#rp-calc').innerHTML=(lines.join('\n')||'no ids yet')+`\nmerged, best first: <b>[${o.join(', ')}]</b>`;
+    const ties=[];for(let i=1;i<o.length;i++)if(Math.abs(f.get(o[i])-f.get(o[i-1]))<1e-15)ties.push(`${o[i-1]} and ${o[i]}`);
+    $('#rp-say').innerHTML=o.length?`Doc ${o[0]} comes first with ${f.get(o[0]).toFixed(6)}.`+(ties.length?` Tied pairs (${ties.join('; ')}) are ordered by the smaller id.`:''):'Both lists are empty, so the merged list is empty too.'}
+  ['a','b','k'].forEach(i=>$('#rp-'+i).addEventListener('input',up));up()})();
+
+/* ================= Python in the browser ================= */
+let PY=null,HARNESS_READY=false;
+const SRC=id=>document.getElementById(id).textContent.replace(/^\n/,'');
+async function loadPy(out){if(PY)return PY;out.textContent='Loading Python and numpy in your browser… (first time only, a few seconds)';
+  await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+  PY=await loadPyodide();await PY.loadPackage('numpy');return PY}
+async function runTests(code,out,list){
+  const p=await loadPy(out);out.textContent='Running the tests…';
+  if(!HARNESS_READY){await p.runPythonAsync(SRC('py-harness'));HARNESS_READY=true}
+  p.globals.set('USER_CODE',code);
+  const res=JSON.parse(await p.runPythonAsync('json.dumps(run_all(USER_CODE))'));
+  const n=res.filter(r=>r.ok).length;
+  out.textContent=n===res.length?`All ${n} tests passed.`:`${n} of ${res.length} tests passed. ${res.length-n} failed.`;
+  list.innerHTML=res.map((r,i)=>`<li class="${r.ok?'ok':'bad'}">${r.ok?'✅ Passed':'❌ Failed'}: test ${i+1}. ${esc(r.name)}.${r.ok?'':`<span class="w">${esc(r.why)}</span>`}</li>`).join('');
+  return res}
+
+/* ================= your turn ================= */
+(function(){const ta=$('#yt-ta'),out=$('#yt-out'),list=$('#yt-tests'),start=SRC('py-starter');ta.value=start;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  $('#yt-reset').onclick=()=>{ta.value=start;out.textContent='Press Run tests to check your code.';list.innerHTML=''};
+  const run=$('#yt-run');run.onclick=async()=>{run.disabled=true;try{await runTests(ta.value,out,list)}catch(e){out.textContent=String(e.message||e)}run.disabled=false};
+  [1,2,3].forEach(i=>$('#yt-h'+i).onclick=()=>$('#yt-hint'+i).classList.add('on'));
+  $('#yt-ref').textContent=SRC('py-ref');
+  $('#yt-sol').onclick=()=>$('#yt-solution').classList.toggle('on');
+  $('#yt-load').onclick=()=>{ta.value=SRC('py-ref');out.textContent='The reference solution is in the editor. Press Run tests.';list.innerHTML=''};
+  const EX=[
+   ['return math.log(1.0 + (n_docs - df + 0.5) / (df + 0.5))','The idf with "1 +" inside the logarithm. The value inside is always above 1, so the result is always above 0.'],
+   ['if n_docs == 0:\n    return np.zeros(0)','An empty corpus gets an empty array, which avoids dividing by zero for the average length.'],
+   ['lengths = ...\navgdl = float(lengths.mean())','Each document\'s token count, and their average.'],
+   ['counts = [Counter(doc) for doc in corpus_tokens]','Count every document\'s terms once, so each tf lookup is a dictionary read.'],
+   ['norm = k1 * (1 - b + b * (lengths / avgdl ...))','The length part, computed once per document because it does not depend on the term. If every document is empty, the code uses 1 instead of dividing by 0.'],
+   ['for term in dict.fromkeys(query_tokens):','Visit each distinct query term once, in the order it first appears.'],
+   ['df = sum(1 for c in counts if term in c)\nif df == 0: continue','Count the documents that contain the term. An unseen term adds nothing, so skip it.'],
+   ['tf = np.array([c.get(term, 0) for c in counts])\nscores += bm25_idf(...) * tf * (k1 + 1) / (tf + norm)','Read the term\'s count in every document, then add this term\'s part of the score to all documents at once. Where tf is 0 the part is 0.'],
+   ['order = sorted(range(len(scores)), key=lambda i: (-scores[i], i))\nreturn [i for i in order if scores[i] > 0]','The given helper: ids best first, ties by smaller id, and only documents with a score above 0.'],
+   ['for rank, doc_id in enumerate(ranking, start=1):\n    fused[doc_id] += 1.0 / (k + rank)','RRF: every entry of every list adds 1 / (k + rank). Ranks start at 1.'],
+   ['return sorted(fused, key=lambda doc_id: (-fused[doc_id], doc_id))','Highest fused score first, smaller id first on a tie.'],
+   ['if not 0.0 <= lambda_ <= 1.0: raise ValueError(...)\nk = min(k, len(cands))\nif k == 0: return []','MMR checks its inputs: λ must be in 0 to 1, k cannot exceed the number of candidates, and no candidates gives an empty list.'],
+   ['sim_q = vecs @ query_vec\nsim_dd = vecs @ vecs.T','All the dot products, computed once: each candidate against the question, and every pair of candidates.'],
+   ['if not selected:\n    objective = sim_q[remaining]','First pick: nothing to compare with, so relevance alone.'],
+   ['redundancy = sim_dd[np.ix_(remaining, selected)].max(axis=1)\nobjective = lambda_ * sim_q[remaining] - (1 - lambda_) * redundancy','Later picks: take each remaining candidate\'s row of similarities to the picked ones, keep the max, and subtract it, weighted by 1 − λ.'],
+   ['best = remaining[int(np.argmax(objective))]\nselected.append(best); remaining.remove(best)','Take the highest objective (the first one on a tie), move it from remaining to selected, and repeat.'],
+   ['return [cands[pos] for pos in selected]','The loop worked with positions in the candidate list, so turn them back into document ids.']];
+  $('#yt-explain').innerHTML='<tr><th>Code</th><th>What it does</th></tr>'+EX.map(([c,e])=>`<tr><td>${esc(c)}</td><td>${e}</td></tr>`).join('');
+})();
+
+/* ================= spot the bug ================= */
+(function(){const BUGS=[
+  {key:'py-bug-idf',fn:'bm25_idf',title:'Bug 1: an idf that can go negative',bad:'return math.log((n_docs',
+   why:'This is the Robertson idf without the "1 +". For a term in more than half the documents, the value inside the logarithm is below 1, so idf is negative and containing the word lowers a score.',
+   catch:'Test 2 (idf never negative) catches it. Tests 1 and 3 also fail, because their two-document corpora contain a term in every document.'},
+  {key:'py-bug-avgdl',fn:'bm25_scores',title:'Bug 2: the length correction is left out',bad:'norm = k1 * np.ones(n_docs)',
+   why:'The length part ignores len / avgdl, so a long document is never scored down. Long documents then win simply by containing more words.',
+   catch:'Test 3 (long documents are scored down) catches it, because the 10-token document now scores the same as the 2-token one. Test 1 also fails, because its hand-written numbers include the length.'},
+  {key:'py-bug-mean',fn:'mmr',title:'Bug 3: redundancy measured with the mean',bad:'.mean(axis=1)',
+   why:'Redundancy must be the max similarity to any picked document. Doc 3 has similarities 0.9, 0 and 0 to the three picked documents. Their mean is only 0.3, which is lower than the 0.35 of doc 4, so the near-copy gets in "by attrition".',
+   catch:'Test 9 (max, not mean) catches it: the code returns doc 3, the near-copy of doc 0, instead of doc 4.'}];
+  const root=$('#bugs-box');
+  BUGS.forEach((B,bi)=>{const src=SRC(B.key),lines=src.split('\n');const s=lines.findIndex(l=>l.startsWith('def '+B.fn));let e=s+1;while(e<lines.length&&!/^(def |class |# A support)/.test(lines[e]))e++;
+    const fl=lines.slice(s,e);while(fl.length&&!fl[fl.length-1].trim())fl.pop();const badIdx=fl.findIndex(l=>l.includes(B.bad));
+    const d=document.createElement('div');d.className='bug';d.innerHTML=`<h5>${B.title}</h5><p class="sub" style="margin:0">Click the wrong line.</p><div class="bugcode">${fl.map((l,i)=>`<div data-i="${i}">${esc(l)||' '}</div>`).join('')}</div><div class="fb"></div><div class="btnrow"><button class="primary bt-run">Run the tests on this version</button></div><div class="bt-out" style="font-size:14px"></div><ul class="tests"></ul>`;
+    $$('.bugcode div',d).forEach(el=>el.onclick=()=>{const i=+el.dataset.i;$$('.bugcode div',d).forEach(x=>x.classList.remove('wrong'));
+      if(i===badIdx){el.classList.add('right');$('.fb',d).innerHTML='✅ Right. '+B.why+'<br><b>Which test catches it:</b> '+B.catch}
+      else{el.classList.add('wrong');$('.fb',d).innerHTML='❌ That line is the same as in the reference solution. Look for the line that computes '+(bi===0?'the idf value.':bi===1?'the length part.':'the redundancy.')}});
+    const btn=$('.bt-run',d);btn.onclick=async()=>{btn.disabled=true;try{await runTests(src,$('.bt-out',d),$('.tests',d))}catch(err){$('.bt-out',d).textContent=String(err.message||err)}btn.disabled=false};
+    root.appendChild(d)})})();
+
+/* ================= quiz ================= */
+(function(){const Q=[
+ ['Why does the challenge use ln(1 + …) for idf instead of the older Robertson form?',['It is faster to compute','It stays above zero, so containing a query word never lowers a document\'s score','It makes rare words count less','It removes the need for df'],1,'Robertson idf is negative for a term in more than half the documents. With "1 +", the value inside the logarithm is always above 1.'],
+ ['A document says "upload" 50 times. What happens to its BM25 score for "upload"?',['It is 50 times the score for one "upload"','It grows, but never reaches idf × (k1 + 1)','It drops to zero','It becomes negative'],1,'tf appears on the top and the bottom of the fraction, so the score saturates. The file tests that 50 repeats score less than both the cap and 50 times one repeat.'],
+ ['Why does RRF add 1 / (k + rank) instead of adding the raw scores?',['Raw scores are always negative','BM25 scores and cosine scores use different units, so only ranks are comparable','Ranks are more precise','It makes the sort faster'],1,'In the file\'s test, lex + 100 × dense changes the winner from doc 0 to doc 1, while the rescalings in the test (square root × 100, and cubing) leave the RRF order the same.'],
+ ['Lists [0, 1, 2, 3, 4] and [4, 1, 3, 2, 0] are fused with k = 60. Which document comes first?',['Doc 0','Doc 4','Doc 1','Doc 2'],2,'Doc 1 gets 1/62 + 1/62 = 0.032258. Doc 0 and doc 4 get 1/61 + 1/65 = 0.031778. Agreement wins at k = 60.'],
+ ['MMR is run with λ = 1.0. What does it return?',['The most diverse documents','The plain top-k by similarity to the question','Random documents','An error'],1,'The redundancy part is multiplied by 1 − λ = 0, so only relevance is left. This is the cheapest way to test MMR.'],
+ ['Why must MMR use the max similarity to the picked documents instead of the mean?',['The max is faster','A near-copy of one picked document would look harmless when averaged with unrelated picks','The mean can be negative','The max keeps λ in range'],1,'In the file\'s test, doc 3 has similarity 0.9 with doc 0 and 0 with the other two picks. The mean is 0.3, so doc 3 would get in. The max is 0.9, which keeps it out.']];
+ let right=0,done=0;const root=$('#mcq');
+ Q.forEach(([q,opts,ans,why],qi)=>{const d=document.createElement('div');d.className='mcq';d.innerHTML=`<div class="q">${qi+1}. ${q}</div>`+opts.map(o=>`<button class="opt">${o}</button>`).join('')+`<div class="fb"></div>`;
+  $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');done++;if(i===ans)right++;b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');
+   d.querySelector('.fb').innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;$('#mcq-score').textContent=`(${right} of ${done} right)`});root.appendChild(d)})})();
+
+</script>
+</body>
+</html>

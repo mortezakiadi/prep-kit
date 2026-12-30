@@ -1,0 +1,1120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A byte-level BPE tokenizer</title>
+<style>
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1180px;margin:0 auto;padding:28px 24px 80px}
+  .text{max-width:830px}
+  .crumb{font-size:13px;color:#777;margin-bottom:6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:40px 0 10px}
+  h3.sub{font-size:17px;margin:24px 0 8px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin-bottom:10px;line-height:1.9}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:14px;white-space:nowrap}
+  ol.algo li{margin-bottom:8px}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:16px;padding:14px 18px 4px;min-height:420px}
+  .chart{flex:0 0 auto}
+  .side{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+  .srcbox{border-radius:6px;overflow:hidden;border:1px solid #2a2a3c}
+  .srcbar{background:#2a2a3c;color:#aab;font-size:11px;padding:3px 8px;font-family:Menlo,Consolas,monospace}
+  pre.src{margin:0;background:#1e1e2e;color:#e4e4ef;font-family:Menlo,Consolas,monospace;font-size:10.5px;line-height:1.5;padding:6px 0;overflow-x:auto}
+  pre.src .ln{display:block;padding:0 8px 0 0;white-space:pre;transition:background .35s}
+  pre.src .ln i{display:inline-block;width:22px;text-align:right;margin-right:8px;color:#667;font-style:normal}
+  pre.src .ln.hl{background:#b0306a;color:#fff}
+  pre.src .ln.hl i{color:#ffd6e7}
+  .work{font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45;white-space:pre-wrap}
+  .f.hot{background:#ffc9de;border-color:#f48fb1;animation:fi .45s ease}
+  .note{font-size:12px;color:#666;margin-top:4px}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:66px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee;gap:10px}
+  .wrap footer select{font-size:14px;padding:5px 6px;border-radius:6px;border:1px solid #ccc}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .fly{animation:fly .9s cubic-bezier(.3,.7,.3,1)}
+  @keyframes fly{from{transform:translate(var(--dx),var(--dy));opacity:.35}to{transform:translate(0,0);opacity:1}}
+  svg .growy{transform-box:fill-box;transform-origin:50% 100%;animation:gy .8s ease}
+  @keyframes gy{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  svg .growx{transform-box:fill-box;transform-origin:0 50%;animation:gx .8s ease}
+  @keyframes gx{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  svg .dim{animation:dm .9s ease}
+  @keyframes dm{from{opacity:1;filter:none}50%{opacity:.4}to{opacity:1}}
+  svg .draw{stroke-dasharray:600;stroke-dashoffset:600;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555;gap:8px;flex-wrap:wrap}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code button{font-size:13px;padding:4px 12px}
+  .results{padding:10px 14px;background:#fafafa;border-top:1px solid #ddd;font-size:14.5px;min-height:30px}
+  .results .t{margin:6px 0;padding:6px 10px;border-radius:6px;border:1px solid #e3e3ea;background:#fff;line-height:1.5}
+  .results .t.ok{border-color:#a5d6a7;background:#f1f8f1}
+  .results .t.bad{border-color:#ef9a9a;background:#fdf1f1}
+  .results .t .w{font-size:13px;color:#555}
+  .results .t .y{font-size:13.5px;margin-top:3px}
+  .results .t code{font-size:12px}
+  .results .sum{font-weight:700;margin-bottom:4px}
+  /* interactive pieces */
+  .cards{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:14px 0}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:110px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:24px}
+  .flip .t{font-weight:700;font-size:16px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px;flex-wrap:wrap}
+  .row label{flex:0 0 260px}
+  .row input[type=range]{flex:1;min-width:160px}
+  .row .val{flex:0 0 90px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .score{font-weight:700;color:#3730a3}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane p{font-size:15px}
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none}
+  .mcq.done .fb{display:block}
+  .progress{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eee;padding:6px 0;margin:0 -24px 8px;padding-left:24px;font-size:13px;color:#555;display:flex;gap:14px;align-items:center}
+  .progress .pbar{flex:0 0 220px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .progress .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+  /* matrices in boxes */
+  table.mx{border-collapse:collapse;display:inline-table;vertical-align:top;margin:2px 8px 6px 0}
+  table.mx td{border:1px solid #d7d3ee;min-width:54px;height:26px;text-align:center;font-family:Menlo,Consolas,monospace;font-size:12.5px;padding:1px 4px;font-variant-numeric:tabular-nums;transition:background .3s}
+  table.mx th{font-size:11.5px;color:#666;font-weight:600;padding:0 6px}
+  table.mx caption{font-size:12.5px;font-weight:600;color:#444;text-align:left;padding-bottom:3px;white-space:nowrap}
+  table.mx td.blk{background:#e5e7eb;color:#9ca3af}
+  table.mx td.hl{background:#ffc9de}
+  table.mx input{width:48px;font-family:Menlo,Consolas,monospace;font-size:12.5px;text-align:center;border:1px solid #c9cdf6;border-radius:4px;padding:2px}
+  .mxrow{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:flex-start;margin:6px 0}
+  .lines{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#f7f7fb;border-radius:6px;padding:8px 10px;line-height:1.7;white-space:pre-wrap;margin-top:8px}
+  .radios{display:flex;gap:14px;flex-wrap:wrap;font-size:14.5px;margin:6px 0}
+  .bugline{display:block;width:100%;text-align:left;font-family:Menlo,Consolas,monospace;font-size:12.5px;white-space:pre;border:0;border-radius:0;padding:2px 10px;background:#1e1e2e;color:#e4e4ef;line-height:1.55}
+  .bugline:hover{background:#34345a}
+  .bugline.right{background:#1b5e20}
+  .bugline.wrong{background:#7f1d1d}
+  .bugcode{border-radius:6px;overflow:auto;margin:8px 0;padding:4px 0;background:#1e1e2e}
+  .hintbox{display:none;margin:8px 0;padding:8px 12px;background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;font-size:15px;line-height:1.6}
+  .hintbox.on{display:block;animation:fi .3s ease}
+  table.expl td{vertical-align:top}
+  table.expl td:first-child{font-family:Menlo,Consolas,monospace;font-size:12.5px;white-space:pre;background:#1e1e2e;color:#e4e4ef}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 150px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .35s}
+  .bars .br span:last-child{flex:0 0 110px;font-variant-numeric:tabular-nums;font-weight:600}
+
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="progress"><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI coding challenges · Challenge 02 · Medium</div>
+  <h1 class="title">A byte-level BPE tokenizer</h1>
+  <p class="lede">You will build the tool that turns text into the numbers a language model reads: train it, encode with it and decode with it. Every merge, lookup and byte is worked out by hand on the short text "banana bandana", so you can check each step before you write the code.</p>
+  <p class="source">Adapted from <a href="https://github.com/ombharatiya/AI-Engineer-Interview-Questions/blob/main/12-coding-challenges/02_bpe_tokenizer.py">12-coding-challenges/02_bpe_tokenizer.py</a> in <a href="https://github.com/ombharatiya/AI-Engineer-Interview-Questions/tree/main/12-coding-challenges">AI-Engineer-Interview-Questions</a>. The problem, interview notes, reference solution and tests all come from that file. The short texts used in the illustrations, such as "banana bandana", are example values.</p>
+  <div class="toc"><a href="#why">1. Why it matters</a><a href="#problem">2. The problem</a><a href="#concepts">3. Concepts</a><a href="#algo">4. The algorithm</a><a href="#walk">5. Step by step</a><a href="#try">6. Try it</a><a href="#turn">7. Your turn</a><a href="#bugs">8. Spot the bug</a><a href="#cost">9. Complexity</a><a href="#follow">10. Follow-ups</a><a href="#quiz">11. Quiz</a></div>
+
+  <h2 id="why">1. Why this matters</h2>
+  <p>A language model never sees letters. It sees a list of whole numbers, one per <b>token</b>, where a token is a piece of text such as "the", " ban" or a single letter. The <b>tokenizer</b> is the program that cuts text into tokens and back. The source says interviewers ask for tokenizers in plain Python because you cannot fake one with API knowledge.</p>
+  <p>The source lists three things interviewers look for in this challenge. Click each card.</p>
+  <div class="cards" data-activity>
+    <div class="flip"><div class="front"><div class="icon">🔢</div><div class="t">Merge-rank order at encode time</div>Using merges in the order they were learned.</div>
+      <div class="back">When encoding, always apply the merge that was learned <b>earliest</b> among the pairs present. Merging whatever you meet first from the left gives different tokens from the ones training made. Walkthrough 5.3 shows an example.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">🌍</div><div class="t">Byte-level round trip on any text</div>Accents, Chinese characters, emoji.</div>
+      <div class="back">Work on the UTF-8 <b>bytes</b> of the text. Every possible text is made of the same 256 byte values, so <code>decode(encode(s)) == s</code> for any string, even text never seen in training. No "unknown" token is needed.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">⚖️</div><div class="t">Deterministic tie-breaking</div>When two pairs are equally common.</div>
+      <div class="back">If two pairs have the same count, pick one by a fixed rule. The reference picks the <b>smallest pair</b>. Two training runs on the same text must then learn the same merges.</div><span class="hint">click to flip</span></div>
+    <div class="flip"><div class="front"><div class="icon">📦</div><div class="t">Compression</div>Fewer tokens for common text.</div>
+      <div class="back">After training on its corpus, the tokenizer in the tests turns 3,240 bytes into 1,004 tokens, which is 31% of the bytes. The test asks for less than 60%.</div><span class="hint">click to flip</span></div>
+  </div>
+
+  <h2 id="problem">2. The problem in plain English</h2>
+  <p><b>Byte Pair Encoding (BPE)</b> builds tokens by gluing together pieces that often appear next to each other. Training starts with one token per byte. It then counts every pair of neighbouring tokens, glues the most common pair into a new token, and repeats. Each glued pair is a <b>merge</b>. The list of merges, in the order they were learned, is the trained tokenizer.</p>
+  <p>The challenge asks for one class with three methods, using only the Python standard library:</p>
+  <table class="plain">
+    <tr><th>Method</th><th>What goes in</th><th>What comes out</th></tr>
+    <tr><td><code>train(text, vocab_size)</code></td><td>Training text and the vocabulary size to reach.</td><td>Nothing is returned. The tokenizer stores its merges and its <b>vocabulary</b>: the table from each token number to its bytes. It starts with the 256 byte values and adds one entry per merge.</td></tr>
+    <tr><td><code>encode(text)</code></td><td>Any text.</td><td>A list of token numbers, made by applying the learned merges in the order they were learned.</td></tr>
+    <tr><td><code>decode(ids)</code></td><td>A list of token numbers.</td><td>The text. <code>decode(encode(s)) == s</code> must hold for any string s.</td></tr>
+  </table>
+  <h3 class="sub">The tiny example used on this page</h3>
+  <p>Train on "banana bandana" (an example value) with <code>vocab_size=260</code>. That is 256 byte tokens plus 4 merges. Training learns these merges, in this order:</p>
+  <table class="plain" style="max-width:560px"><tr><th>New token number</th><th>Glues together</th><th>Its bytes</th></tr>
+    <tr><td>256</td><td>"a" (97) + "n" (110)</td><td>"an"</td></tr><tr><td>257</td><td>"b" (98) + "an" (256)</td><td>"ban"</td></tr><tr><td>258</td><td>"an" (256) + "a" (97)</td><td>"ana"</td></tr><tr><td>259</td><td>" " (32) + "ban" (257)</td><td>" ban"</td></tr></table>
+  <p>Then <code>encode("bandanas")</code> returns [257, 100, 258, 115], which is "ban", "d", "ana", "s". That is 4 tokens instead of 8 bytes. Section 5 works out every step.</p>
+
+  <h2 id="concepts">3. Concepts, one at a time</h2>
+  <h3 class="sub">3.1 Bytes and UTF-8</h3>
+  <p>A <b>byte</b> is a whole number from 0 to 255. Computers store text as bytes. <b>UTF-8</b> is the standard rule for turning characters into bytes. Plain English letters take 1 byte each: "a" is 97. Other characters take 2, 3 or 4 bytes: "é" is 195, 169, and the rocket emoji "🚀" is 240, 159, 154, 128. In Python, <code>list(text.encode("utf-8"))</code> gives the bytes of a text as numbers. Type anything below.</p>
+  <div class="box" data-activity id="c-bytes">
+    <h4>Characters to bytes</h4>
+    <div class="row"><span>Text: <input id="cb-in" value="café 🚀" style="width:300px;font-size:15px;padding:4px 8px"></span></div>
+    <div id="cb-out" style="overflow-x:auto"></div>
+    <div class="say" id="cb-say"></div>
+  </div>
+
+  <h3 class="sub">3.2 Tokens and the vocabulary</h3>
+  <p>The tokenizer starts with 256 tokens, numbered 0 to 255, one for each byte value. Token 97 is the byte 97, which is "a". Each merge adds one token, numbered 256, 257, 258 and so on. The <b>vocabulary</b> maps every token number to its bytes. With <code>vocab_size=300</code>, training makes 300 − 256 = 44 merges. Since any text is made of bytes, any text can be encoded with these tokens, even text the tokenizer never saw.</p>
+
+  <h3 class="sub">3.3 Counting neighbouring pairs, and breaking ties</h3>
+  <p>A <b>pair</b> is two tokens that sit next to each other. "banana" has the bytes b a n a n a, so its pairs are (b, a), (a, n), (n, a), (a, n), (n, a). The pair (a, n) appears 2 times. Training picks the pair with the highest count. When two pairs have the same count, it picks the smaller pair: the one whose first number is smaller, or, if those are equal, whose second number is smaller. In Python this is <code>min(counts, key=lambda p: (-counts[p], p))</code>. The minus sign turns "highest count" into "smallest", so the same <code>min</code> handles both rules.</p>
+  <div class="box" data-activity id="c-pairs">
+    <h4>Pair counter</h4>
+    <div class="row"><span>Text: <input id="cp-in" value="low lower lowest" style="width:300px;font-size:15px;padding:4px 8px"></span></div>
+    <div class="bars" id="cp-bars"></div>
+    <div class="say" id="cp-say"></div>
+  </div>
+
+  <h3 class="sub">3.4 Merging a pair</h3>
+  <p>To <b>merge</b> a pair, walk along the list of tokens. Wherever the pair appears, replace its two tokens with the new token and jump past both. Jumping past both makes the replacements <b>non-overlapping</b>. In "aaa", merging (a, a) gives [aa, a]: after the first two a's are glued, the third a has no partner left.</p>
+  <div class="box" data-activity id="c-merge">
+    <h4>Merge one pair</h4>
+    <div class="row"><span>Text: <input id="cm-in" value="aaab aa" style="width:220px;font-size:15px;padding:4px 8px"></span><span>Pair to merge: <select id="cm-pair"></select></span></div>
+    <div id="cm-out"></div>
+    <div class="say" id="cm-say"></div>
+  </div>
+
+  <h3 class="sub">3.5 Merge rank</h3>
+  <p>Each merge's <b>rank</b> is its place in the learning order. In this code the rank is simply the new token's number: merge 256 was learned first, 257 second, and so on. Later merges are built on earlier ones. Merge 257, "b" + "an", can only happen after merge 256 made "an". So encoding must apply merges in rank order: at every step, among the pairs present, apply the one with the lowest rank.</p>
+
+  <h3 class="sub">3.6 Decoding, and text cut in the middle of a character</h3>
+  <p>Decoding looks up each token's bytes in the vocabulary, joins them, and turns the bytes back into text with UTF-8. A list of tokens can end in the middle of a character, for example the first 2 of the rocket's 4 bytes. Those bytes are not valid UTF-8 on their own. The reference uses <code>errors="replace"</code>, which puts the replacement character "�" there instead of crashing. Edit the token numbers below. They go to a fresh tokenizer, so every number must be from 0 to 255.</p>
+  <div class="box" data-activity id="c-dec">
+    <h4>Bytes back to text</h4>
+    <div class="row"><span>Token numbers: <input id="cd-in" value="240 159 154 128" style="width:300px;font-size:15px;padding:4px 8px"></span><button id="cd-cut">Cut off the last 2</button><button id="cd-full">Back to the full rocket</button></div>
+    <div class="say" id="cd-say"></div>
+  </div>
+
+  <h2 id="algo">4. The algorithm</h2>
+  <p><b>_pair_counts(ids)</b>: walk over every neighbouring pair with <code>zip(ids, ids[1:])</code> and count each one in a dictionary.</p>
+  <p><b>_merge(ids, pair, new_id)</b>: walk left to right. Where the next two tokens equal the pair, write new_id and move 2 places. Otherwise copy the token and move 1 place.</p>
+  <p><b>train(text, vocab_size)</b></p>
+  <ol class="algo"><li>Check vocab_size is at least 256. Reset the merges, and set the vocabulary to the 256 single bytes.</li><li>Turn the text into its UTF-8 bytes.</li><li>While the vocabulary is smaller than vocab_size: count all pairs, and stop if there are none.</li><li>Pick the pair with the highest count. Break ties with the smallest pair.</li><li>Give it the next token number, len(vocab). Record the merge, and record the new token's bytes: the bytes of its two parts joined.</li><li>Replace the pair everywhere in the token list, and go back to step 3.</li></ol>
+  <p><b>encode(text)</b></p>
+  <ol class="algo"><li>Turn the text into its UTF-8 bytes.</li><li>While there are at least 2 tokens: collect the pairs present, and pick the one with the lowest rank. A pair that is not a merge counts as rank infinity.</li><li>If even that pair is not a merge, stop. Otherwise merge it everywhere and repeat.</li></ol>
+  <p><b>decode(ids)</b>: join the bytes of every token and turn them into text with UTF-8, using <code>errors="replace"</code>.</p>
+
+  <h2 id="walk">5. Step by step</h2>
+  <h3 class="sub">5.1 Text to bytes</h3>
+  <p>Watch "café 🚀" turn into the bytes that every later step works on.</p>
+</div>
+<div id="w-utf"></div>
+<div class="text">
+  <h3 class="sub">5.2 Training on "banana bandana"</h3>
+  <p>Four rounds of count, pick and merge, with <code>vocab_size=260</code>. Round 2 and round 4 both have ties.</p>
+</div>
+<div id="w-train"></div>
+<div class="text">
+  <h3 class="sub">5.3 Encoding by rank, and the greedy mistake</h3>
+  <p>The tokenizer from 5.2 encodes "bandanas", a word it never saw. Then "anan" shows how merging from the left goes wrong.</p>
+</div>
+<div id="w-enc"></div>
+<div class="text">
+  <h3 class="sub">5.4 Decoding</h3>
+  <p>Token numbers go back to bytes, then to text. The last slides cut the rocket emoji in half.</p>
+</div>
+<div id="w-dec"></div>
+
+<div class="text">
+  <h2 id="try">6. Try it</h2>
+  <h3 class="sub">6.1 Train on your own text</h3>
+  <p>Type any training text and choose how many merges to learn. Every merge, its count, and the final tokens update as you type.</p>
+  <div class="box" data-activity id="pg-train">
+    <textarea id="pt-in" rows="2" style="width:100%;box-sizing:border-box;font-family:Menlo,monospace;font-size:14px;padding:8px">banana bandana</textarea>
+    <div class="row"><label>Number of merges (vocab_size − 256)</label><input type="range" id="pt-k" min="0" max="30" value="4"><span class="val" id="pt-k-v"></span></div>
+    <div id="pt-chips" style="margin:8px 0;line-height:2.1"></div>
+    <div class="stats"><div class="stat"><div class="v" id="pt-b"></div><div class="l">bytes</div></div><div class="stat"><div class="v" id="pt-t"></div><div class="l">tokens after training</div></div><div class="stat"><div class="v" id="pt-r"></div><div class="l">tokens ÷ bytes</div></div><div class="stat"><div class="v" id="pt-m"></div><div class="l">merges learned</div></div></div>
+    <div class="lines" id="pt-lines"></div>
+  </div>
+  <h3 class="sub">6.2 Encode anything with the test tokenizer</h3>
+  <p>This tokenizer is trained in your browser on the test file's corpus with <code>vocab_size=300</code>, so it has the same 44 merges as the tests. Type any text. Then switch on one of the two common mistakes and watch what breaks.</p>
+  <div class="box" data-activity id="pg-enc">
+    <textarea id="pe-in" rows="2" style="width:100%;box-sizing:border-box;font-family:Menlo,monospace;font-size:14px;padding:8px">the lazier fox quizzed the boring tokenizers</textarea>
+    <div class="radios"><span>Encode by:</span><label><input type="radio" name="pe-m" value="rank" checked> lowest rank first (reference)</label><label><input type="radio" name="pe-m" value="greedy"> first known pair from the left (a common mistake)</label></div>
+    <div class="radios"><label><input type="checkbox" id="pe-chars"> Work on characters instead of bytes (a common mistake)</label></div>
+    <div class="radios"><button id="pe-ex1">Example: the test's unseen text</button><button id="pe-ex2">Example: " the "</button><button id="pe-ex3">Example: "tokenizers turn text into tokens"</button></div>
+    <div id="pe-chips" style="margin:8px 0;line-height:2.1"></div>
+    <div class="stats"><div class="stat"><div class="v" id="pe-b"></div><div class="l">bytes</div></div><div class="stat"><div class="v" id="pe-t"></div><div class="l">tokens</div></div><div class="stat"><div class="v" id="pe-d"></div><div class="l">tokens that differ from the reference</div></div><div class="stat" id="pe-rt-box"><div class="v" id="pe-rt"></div><div class="l">decode(encode(text)) == text</div></div></div>
+    <div class="say" id="pe-say"></div>
+  </div>
+
+  <h2 id="turn">7. Your turn</h2>
+  <p>Write the two helpers and the three methods below. The bodies are empty. <b>Run tests</b> runs the challenge file's own tests in your browser, plus one extra check this page adds (explained in section 8). The first run downloads Python, which takes a few seconds.</p>
+  <div id="yt" data-activity></div>
+  <div data-activity>
+    <p><button id="h1">Show hint 1</button> <button id="h2">Show hint 2</button> <button id="h3">Show hint 3</button> <button id="showsol">Show the solution, line by line</button></p>
+    <div class="hintbox" id="hb1"><b>Hint 1.</b> Start every method with <code>list(text.encode("utf-8"))</code>. Count pairs with <code>zip(ids, ids[1:])</code>. In <code>_merge</code>, use a while loop with an index i so you can jump by 2 after a match.</div>
+    <div class="hintbox" id="hb2"><b>Hint 2.</b> In train, pick the pair with <code>min(counts, key=lambda p: (-counts[p], p))</code>. The new id is <code>len(self.vocab)</code>, and its bytes are <code>self.vocab[a] + self.vocab[b]</code>.</div>
+    <div class="hintbox" id="hb3"><b>Hint 3.</b> In encode, loop: <code>best = min(pairs, key=lambda p: self.merges.get(p, float("inf")))</code>. Stop when best is not in the merges. Decode with <code>b"".join(...).decode("utf-8", errors="replace")</code>.</div>
+    <div class="hintbox" id="solbox"></div>
+  </div>
+
+  <h2 id="bugs">8. Spot the bug <span class="score" id="bug-score"></span></h2>
+  <p>Each version below has one mistake. Three come from the source's "common mistakes". The overlap bug breaks the rule in the reference's own description of <code>_merge</code>. Click the line you think is wrong, then run the tests on that version and see which check catches it. Bug 4 is special: the file's own tests all pass on it, so this page adds a check for it.</p>
+  <div id="buglist"></div>
+
+  <h2 id="cost">9. Complexity analysis</h2>
+  <p>Let n be the number of bytes in the training text and M the number of merges.</p>
+  <p><b>Training time.</b> Every round counts all pairs and then rewrites the whole token list, so one round costs about as much as the current list length. The list starts at n and shrinks, so M rounds cost at most n × M. For the test corpus, n = 3,240 and M = 44. The upper bound is 3,240 × 44 = 142,560 token visits. The real total, measured by adding up the list length at every round, is 83,009, because the list shrinks from 3,240 to 1,004 tokens.</p>
+  <p><b>Encoding time.</b> Each loop builds the set of pairs, which is O(n), and applies one merge. At most M merges can apply, so encoding is O(n × M) as well.</p>
+  <p><b>Space.</b> The token list is O(n), the pair counts are O(n), and the merges and vocabulary are O(M).</p>
+  <p><b>The faster version.</b> The source says the full rescan per merge is fine here but times out on a big corpus. The fix it names: after each merge, update the pair counts only around the places where the merge happened, and pick the next merge from a <b>priority queue</b>, a structure that always hands you the largest item quickly.</p>
+  <div class="box" data-activity id="cx">
+    <h4>How many token visits?</h4>
+    <p class="sub">Both sliders are example values. The figure is the upper bound n × M for the full rescan.</p>
+    <div class="row"><label>Training text size, n bytes</label><input type="range" id="cx-n" min="3" max="10" step="1" value="6"><span class="val" id="cx-n-v"></span></div>
+    <div class="row"><label>Merges, M</label><input type="range" id="cx-m" min="1" max="6" step="1" value="4"><span class="val" id="cx-m-v"></span></div>
+    <div class="say" id="cx-say"></div>
+  </div>
+
+  <h2 id="follow">10. Follow-up questions</h2>
+  <p>The source lists these follow-up questions. Click each tab.</p>
+  <div class="box tabs" data-activity>
+    <div class="tabbar"><button class="on">Bytes or characters?</button><button>Splitting text first</button><button>Special tokens</button><button>Numbers and code</button></div>
+    <div class="tabpane on"><p>Working on bytes means the starting alphabet is exactly 256 symbols, and nothing is ever out of vocabulary (OOV), meaning missing from the vocabulary. A character-level start would need one token for every character that might ever appear, and Python's own Unicode table (version 15.0) lists 149,251 assigned characters, leaving out private-use and surrogate code points. Any character missing from training would have no token. Playground 6.2 shows this: tick "characters instead of bytes" and type 世.</p></div>
+    <div class="tabpane"><p>The test file notes that without splitting, merges cross word boundaries, so it learns the token " the " with spaces on both sides. GPT-2 and tiktoken encodings first split text into word, number and punctuation chunks with a regular expression, and BPE runs inside each chunk only. Then a merge never glues the end of one word to the start of the next. The box below uses a simplified split rule written for this page. It is not GPT-2's exact rule.</p>
+      <div class="row"><span>Text: <input id="rx-in" value="the dog. the dogs, 2024!" style="width:320px;font-size:15px;padding:4px 8px"></span></div>
+      <div id="rx-out" style="line-height:2.1"></div></div>
+    <div class="tabpane"><p>A <b>special token</b> is a marker such as an end-of-text marker. It gets its own token number and is inserted outside BPE. One reason: if it went through BPE, a user could type the same characters and produce the marker, and the marker's characters could also be merged with their neighbours into ordinary tokens.</p></div>
+    <div class="tabpane"><p>How numbers are cut changes how hard arithmetic is for the model. Splitting numbers into single digits turns "12345" into 1, 2, 3, 4, 5. Chunks of up to 3 digits give 123, 45. For code, runs of spaces matter: if 8 spaces of indentation become one token, a file costs far fewer tokens than with one token per space.</p></div>
+  </div>
+
+  <h2 id="quiz">11. Check yourself <span class="score" id="mcq-score"></span></h2>
+  <div id="mcq" data-activity></div>
+
+  <h2>Summary</h2>
+  <ul>
+    <li>Work on UTF-8 bytes. The 256 byte values cover every text, so any string round-trips.</li>
+    <li>Training repeats: count neighbouring pairs, pick the most common (ties go to the smallest pair), give it the next number, and merge it everywhere.</li>
+    <li>Encoding applies the merge with the lowest rank among the pairs present, again and again. Merging from the left gives different tokens.</li>
+    <li>Decoding joins the tokens' bytes and uses <code>errors="replace"</code> so a cut character does not crash.</li>
+    <li>Both training and encoding are O(n × M) with a full rescan. Updating counts locally with a priority queue is the faster version.</li>
+  </ul>
+</div>
+</div>
+
+<script id="py-harness" type="text/plain">
+# Runs the reader's code, then each named check, and reports in plain words.
+import json, traceback, warnings, linecache
+
+class EmptyBody(Exception):
+    pass
+
+def _explain(e):
+    if isinstance(e, EmptyBody):
+        return str(e)
+    if isinstance(e, AssertionError):
+        msg = "The answer was wrong: the result did not match what this check expects."
+        return msg + (f" The check's own message: {e}." if str(e) else "")
+    if isinstance(e, RuntimeError):
+        return "Skipped: " + str(e) + "."
+    if isinstance(e, NameError):
+        return f"Python could not find a name: {e}. Check the spelling, or that the function exists."
+    return f"Python stopped with an error, {type(e).__name__}: {e}"
+
+def _where(e):
+    tb = traceback.extract_tb(e.__traceback__)
+    mine = [f for f in tb if f.filename == "your_code.py"]
+    if mine:
+        return f"In your code, line {mine[-1].lineno}: {mine[-1].line.strip()}"
+    t = [f for f in tb if f.filename == "tests.py"]
+    return f"Failed at: {t[-1].line.strip()}" if t else ""
+
+def _wrap(ns, name):
+    # "Class.method" wraps a method; a plain name wraps a module function.
+    owner, attr = (ns.get(name.split(".")[0]), name.split(".")[1]) if "." in name else (None, name)
+    fn = getattr(owner, attr, None) if owner is not None else ns.get(name)
+    if not callable(fn):
+        return
+    def inner(*a, **k):
+        r = fn(*a, **k)
+        if r is None:
+            raise EmptyBody(f"{name} returned nothing (None). Its body is probably still empty.")
+        return r
+    if owner is not None:
+        setattr(owner, attr, inner)
+    else:
+        ns[name] = inner
+
+def run_all(user_code, tests_src, names):
+    warnings.simplefilter("ignore")
+    for fname, text in (("your_code.py", user_code), ("tests.py", tests_src)):
+        linecache.cache[fname] = (len(text), None, text.splitlines(True), fname)
+    ns = {"__name__": "your_code"}
+    try:
+        exec(compile(user_code, "your_code.py", "exec"), ns)
+    except Exception as e:
+        line = getattr(e, "lineno", None)
+        return json.dumps({"load_error": f"Your code could not run, {type(e).__name__}: {e}" + (f" (line {line})" if line else "")})
+    for n in names:
+        _wrap(ns, n)
+    exec(compile(tests_src, "tests.py", "exec"), ns)
+    out = []
+    for title, what, fn in ns["CHECKS"]:
+        try:
+            fn()
+            out.append({"title": title, "what": what, "ok": True})
+        except Exception as e:
+            out.append({"title": title, "what": what, "ok": False, "why": _explain(e), "where": _where(e)})
+    return json.dumps({"results": out})
+</script>
+<script id="py-tests" type="text/plain">
+# The challenge file's own tests, split into named checks so each one reports on its own.
+# The asserts are copied word for word from 02_bpe_tokenizer.py.
+CHECKS = []
+def check(title, what):
+    def deco(fn):
+        CHECKS.append((title, what, fn))
+        return fn
+    return deco
+
+corpus = (
+    "the quick brown fox jumps over the lazy dog. "
+    "the quicker brown foxes jump over the lazier dogs. "
+    "tokenizers turn text into tokens; the best tokenizers are boring. "
+) * 20
+unseen = "Héllo, 世界! Zebras quiz vexed jockeys - 🚀 naïve café №42"
+tok = None
+
+
+def _need_tok():
+    if tok is None:
+        raise RuntimeError("this check needs the tokenizer trained in check 1, which did not finish")
+
+
+@check("Training reaches the vocabulary size",
+       "Training on the corpus with vocab_size=300 gives 300 vocabulary entries, 44 merges, and every new token is at least 2 bytes long.")
+def _t1():
+    global tok
+    t = BPETokenizer()
+    t.train(corpus, vocab_size=300)
+    tok = t
+    assert len(tok.vocab) == 300
+    assert len(tok.merges) == 44  # 300 - 256
+    assert all(len(tok.vocab[i]) >= 2 for i in range(256, 300))
+
+
+@check("Round trip on the training text",
+       "decode(encode(corpus)) gives back the corpus exactly.")
+def _t2():
+    _need_tok()
+    assert tok.decode(tok.encode(corpus)) == corpus
+
+
+@check("encode applies merges in the order they were learned",
+       "For the corpus and for 'the lazier fox quizzed the boring tokenizers', encode must equal replaying every merge in rank order with _merge.")
+def _t3():
+    _need_tok()
+    for text in (corpus, "the lazier fox quizzed the boring tokenizers"):
+        replay = list(text.encode("utf-8"))
+        for pair, new_id in tok.merges.items():
+            replay = _merge(replay, pair, new_id)
+        assert tok.encode(text) == replay, "encode must apply merges by rank"
+
+
+@check("Round trip on text never seen in training",
+       "decode(encode(s)) == s for a string with accents, Chinese characters, an emoji and the № sign.")
+def _t4():
+    _need_tok()
+    assert tok.decode(tok.encode(unseen)) == unseen
+
+
+@check("The trained text compresses",
+       "The corpus needs fewer than 60% as many tokens as it has bytes.")
+def _t5():
+    _need_tok()
+    n_bytes = len(corpus.encode("utf-8"))
+    n_tokens = len(tok.encode(corpus))
+    assert n_tokens < 0.6 * n_bytes, f"weak compression: {n_tokens}/{n_bytes}"
+
+
+@check("' the ' is a single token",
+       "Encoding ' the ' (with both spaces) gives exactly one token, whose bytes are b' the '.")
+def _t6():
+    _need_tok()
+    the_ids = tok.encode(" the ")
+    assert len(the_ids) == 1 and tok.vocab[the_ids[0]] == b" the "
+    assert tok.decode(the_ids) == " the "
+
+
+@check("Training twice gives the same result",
+       "A second tokenizer trained on the same corpus has identical merges and encodes the unseen text identically.")
+def _t7():
+    _need_tok()
+    tok2 = BPETokenizer()
+    tok2.train(corpus, vocab_size=300)
+    assert tok2.merges == tok.merges
+    assert tok2.encode(unseen) == tok.encode(unseen)
+
+
+@check("Edge cases: empty text and a lone byte",
+       "encode('') is [], decode([]) is '', and the byte 0 round-trips.")
+def _t8():
+    _need_tok()
+    assert tok.encode("") == []
+    assert tok.decode([]) == ""
+    single = "\x00"  # raw byte outside any merge
+    assert tok.decode(tok.encode(single)) == single
+
+
+@check("An untrained tokenizer gives plain UTF-8 bytes",
+       "A fresh tokenizer encodes 'ab' as [97, 98] and decodes [97, 98] as 'ab'.")
+def _t9():
+    fresh = BPETokenizer()
+    assert fresh.encode("ab") == [97, 98]
+    assert fresh.decode([97, 98]) == "ab"
+
+
+@check("Extra check added by this page: ties go to the smallest pair",
+       "Not in the source file. In 'cdab' every pair appears once, so the reference's rule picks the smallest pair, (97, 98) = 'ab', as merge 256.")
+def _t10():
+    t = BPETokenizer()
+    t.train("cdab", vocab_size=257)
+    assert t.merges == {(97, 98): 256}
+</script>
+<script id="py-solution" type="text/plain">
+from __future__ import annotations
+
+
+def _pair_counts(ids: list[int]) -> dict[tuple[int, int], int]:
+    counts: dict[tuple[int, int], int] = {}
+    for pair in zip(ids, ids[1:]):
+        counts[pair] = counts.get(pair, 0) + 1
+    return counts
+
+
+def _merge(ids: list[int], pair: tuple[int, int], new_id: int) -> list[int]:
+    """Replace every non-overlapping occurrence of `pair` with `new_id`."""
+    out: list[int] = []
+    i = 0
+    while i < len(ids):
+        if i + 1 < len(ids) and (ids[i], ids[i + 1]) == pair:
+            out.append(new_id)
+            i += 2
+        else:
+            out.append(ids[i])
+            i += 1
+    return out
+
+
+class BPETokenizer:
+    def __init__(self) -> None:
+        self.merges: dict[tuple[int, int], int] = {}  # pair -> new token id
+        self.vocab: dict[int, bytes] = {i: bytes([i]) for i in range(256)}
+
+    def train(self, text: str, vocab_size: int) -> None:
+        assert vocab_size >= 256, "byte-level BPE needs at least 256 tokens"
+        self.merges = {}
+        self.vocab = {i: bytes([i]) for i in range(256)}
+        ids = list(text.encode("utf-8"))
+        while len(self.vocab) < vocab_size:
+            counts = _pair_counts(ids)
+            if not counts:
+                break
+            # Highest count wins; ties broken by smallest pair -> deterministic.
+            pair = min(counts, key=lambda p: (-counts[p], p))
+            new_id = len(self.vocab)
+            self.merges[pair] = new_id
+            self.vocab[new_id] = self.vocab[pair[0]] + self.vocab[pair[1]]
+            ids = _merge(ids, pair, new_id)
+
+    def encode(self, text: str) -> list[int]:
+        ids = list(text.encode("utf-8"))
+        while len(ids) >= 2:
+            # Merge the pair that was learned EARLIEST among pairs present.
+            # Token ids double as merge ranks (lower id == learned earlier).
+            pairs = set(zip(ids, ids[1:]))
+            best = min(pairs, key=lambda p: self.merges.get(p, float("inf")))
+            if best not in self.merges:
+                break  # nothing left to merge
+            ids = _merge(ids, best, self.merges[best])
+        return ids
+
+    def decode(self, ids: list[int]) -> str:
+        data = b"".join(self.vocab[i] for i in ids)
+        # errors="replace": a token sequence sliced mid-codepoint shouldn't crash
+        return data.decode("utf-8", errors="replace")
+</script>
+<script id="py-starter" type="text/plain">
+from __future__ import annotations
+
+
+def _pair_counts(ids: list[int]) -> dict[tuple[int, int], int]:
+    """Count how often each adjacent pair (ids[i], ids[i + 1]) appears."""
+    pass
+
+
+def _merge(ids: list[int], pair: tuple[int, int], new_id: int) -> list[int]:
+    """Replace every non-overlapping occurrence of `pair` with `new_id`."""
+    pass
+
+
+class BPETokenizer:
+    def __init__(self) -> None:
+        self.merges: dict[tuple[int, int], int] = {}  # pair -> new token id
+        self.vocab: dict[int, bytes] = {i: bytes([i]) for i in range(256)}
+
+    def train(self, text: str, vocab_size: int) -> None:
+        """Start from the 256 raw bytes. Repeatedly find the most frequent
+        adjacent token pair in the corpus and merge it into a new token,
+        until the vocab reaches `vocab_size` (or no pairs remain).
+        Break frequency ties deterministically."""
+        pass
+
+    def encode(self, text: str) -> list[int]:
+        """Apply the learned merges to arbitrary text. Merges must be applied
+        in the ORDER they were learned (lowest merge rank first), not
+        greedily left-to-right."""
+        pass
+
+    def decode(self, ids: list[int]) -> str:
+        """Invert encode. decode(encode(s)) == s for ANY string s, including
+        text never seen in training (byte-level means no <unk>)."""
+        pass
+</script>
+<script id="bugs-data" type="application/json">[
+ {
+  "id": "chars",
+  "fn": "encode",
+  "all": true,
+  "find": "ids = list(text.encode(\"utf-8\"))",
+  "replace": "ids = [ord(c) for c in text]",
+  "mark": "ids = [ord(c) for c in text]"
+ },
+ {
+  "id": "greedy",
+  "fn": "encode",
+  "find": "        while len(ids) >= 2:\n            # Merge the pair that was learned EARLIEST among pairs present.\n            # Token ids double as merge ranks (lower id == learned earlier).\n            pairs = set(zip(ids, ids[1:]))\n            best = min(pairs, key=lambda p: self.merges.get(p, float(\"inf\")))\n            if best not in self.merges:\n                break  # nothing left to merge\n            ids = _merge(ids, best, self.merges[best])\n        return ids",
+  "replace": "        i = 0\n        while i < len(ids) - 1:\n            pair = (ids[i], ids[i + 1])\n            if pair in self.merges:  # first known pair from the left\n                ids = ids[:i] + [self.merges[pair]] + ids[i + 2:]\n                i = 0  # start scanning again from the left\n            else:\n                i += 1\n        return ids",
+  "mark": "if pair in self.merges:"
+ },
+ {
+  "id": "overlap",
+  "fn": "_merge",
+  "find": "            out.append(new_id)\n            i += 2",
+  "replace": "            out.append(new_id)\n            i += 1",
+  "mark": "i += 1"
+ },
+ {
+  "id": "tie",
+  "fn": "train",
+  "find": "            pair = min(counts, key=lambda p: (-counts[p], p))",
+  "replace": "            pair = max(counts, key=counts.get)",
+  "mark": "pair = max(counts, key=counts.get)"
+ }
+]</script>
+<script>
+/* ================= shared helpers ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const MINUS='\u2212';
+// number formatting: integers stay short, everything else gets 4 decimals
+function n(v,d=4){if(v===-Infinity)return MINUS+'∞';if(v===Infinity)return '∞';if(Number.isNaN(v))return 'NaN';
+  if(Math.abs(v-Math.round(v))<1e-12&&Math.abs(v)<1e9)return (v<0?MINUS:'')+Math.abs(Math.round(v));
+  const s=Math.abs(v).toFixed(d);return (v<0&&+s!==0?MINUS:'')+s}
+const p=(v,d)=>(v<0||v===-Infinity)?`(${n(v,d)})`:n(v,d);   // wrap negatives in brackets inside sums
+const fmtInt=x=>Math.round(x).toLocaleString('en-US');
+
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+const SPEEDS=[['Slow',4200],['Normal',2600],['Fast',1300]];
+function makeWalk(id,title,W,H,code,slides){
+  const root=document.getElementById(id); root.className='wrap'; root.dataset.activity='';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next or Play, or press the arrow keys while the pointer is over this illustration. The pink code line is the one running. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="side"><div class="srcbox"><div class="srcbar">${esc(code.name)}</div><pre class="src"></pre></div><div class="work"></div></div></div><div class="caption"></div>
+   <footer><span><button class="restart">&#8635; Start again</button> <button class="play">&#9654; Play</button> <select class="speed" aria-label="Play speed">${SPEEDS.map(([l,ms])=>`<option value="${ms}"${l==='Normal'?' selected':''}>${l}</option>`).join('')}</select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0,timer=null;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${s.svg.replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`;
+    const hl=new Set(s.hl||[]);
+    q('.src').innerHTML=code.lines.map((l,k)=>`<span class="ln${hl.has(k+1)?' hl':''}"><i>${k+1}</i>${esc(l)||' '}</span>`).join('');
+    q('.work').innerHTML=s.math||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  function stop(){if(timer)clearInterval(timer);timer=null;q('.play').innerHTML='&#9654; Play'}
+  function play(){if(cur>=slides.length-1)show(0);q('.play').innerHTML='&#10074;&#10074; Pause';
+    timer=setInterval(()=>{show(cur+1);if(cur>=slides.length-1)stop()},+q('.speed').value)}
+  const api={next:()=>show(cur+1),prev:()=>show(cur-1),stop,get cur(){return cur},get n(){return slides.length},get playing(){return !!timer}};
+  q('.next').onclick=()=>{ACTIVE.w=api;show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;show(cur-1)};q('.restart').onclick=()=>{stop();show(0)};
+  q('.play').onclick=()=>{ACTIVE.w=api;timer?stop():play()};
+  q('.speed').onchange=()=>{if(timer){clearInterval(timer);timer=setInterval(()=>{show(cur+1);if(cur>=slides.length-1)stop()},+q('.speed').value)}};
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  const m=location.hash.match(/^#([\w-]+)-s(\d+)$/); show(m&&m[1]===id?(+m[2])-1:0);
+  if(m&&m[1]===id) setTimeout(()=>root.scrollIntoView(),0);
+  root._api=api; return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+
+/* ================= SVG drawing helpers ================= */
+// grid of cells. o: {x,y,v:2D array,cw,ch,label,rl,cl,hot:Set('r,c'|'r1'|'c2'|'*'),fly:(r,c)=>[dx,dy],fill:(r,c,v)=>[fill,stroke],txt:(v,r,c)=>string,fs}
+function isHot(h,r,c){return !!h&&(h.has('*')||h.has(r+','+c)||h.has('r'+r)||h.has('c'+c))}
+function grid(o){const cw=o.cw||48,ch=o.ch||26,fs=o.fs||12;let g='';
+  if(o.label)g+=`<text x="${o.x}" y="${o.y-(o.cl?20:7)}" font-weight="600" fill="#333" font-size="12">${o.label}</text>`;
+  if(o.cl)o.cl.forEach((l,c)=>{g+=`<text x="${o.x+c*cw+cw/2}" y="${o.y-5}" text-anchor="middle" fill="#777" font-size="10.5">${esc(l)}</text>`});
+  if(o.rl)o.rl.forEach((l,r)=>{g+=`<text x="${o.x-5}" y="${o.y+r*ch+ch/2+4}" text-anchor="end" fill="#777" font-size="10.5">${esc(l)}</text>`});
+  o.v.forEach((row,r)=>row.forEach((v,c)=>{const X=o.x+c*cw,Y=o.y+r*ch,h=isHot(o.hot,r,c);
+    let [fill,stroke]=(o.fill&&o.fill(r,c,v))||['#f5f3ff','#9c8fe0'];
+    if(v===-Infinity&&!o.fill){fill='#e5e7eb';stroke='#c7c9d1'}
+    if(h){fill='#ffc9de';stroke='#e91e63'}
+    const t=o.txt?o.txt(v,r,c):(typeof v==='string'?v:n(v));
+    const fl=h&&o.fly?o.fly(r,c):null;
+    const cls=h?(fl?'fly':(o.hotCls||'pop')):'';
+    g+=`<g class="${cls}"${fl?` style="--dx:${fl[0]}px;--dy:${fl[1]}px"`:''}><rect x="${X}" y="${Y}" width="${cw}" height="${ch}" fill="${fill}" stroke="${stroke}" stroke-width="${h?2:1}"/><text x="${X+cw/2}" y="${Y+ch/2+4}" text-anchor="middle" font-family="Menlo,monospace" font-size="${fs}" fill="${v===-Infinity?'#888':'#222'}">${esc(t)}</text></g>`}));
+  return g}
+function label(x,y,t,o={}){return `<text x="${x}" y="${y}" font-size="${o.fs||12}" fill="${o.fill||'#444'}" font-weight="${o.bold?600:400}" text-anchor="${o.anchor||'start'}" class="${o.cls||''}">${t}</text>`}
+function arrow(x1,y1,x2,y2,hot,dash){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.4:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+const ENC=(k,v)=>v===-Infinity?'__NINF__':v===Infinity?'__INF__':(typeof v==='number'&&Number.isNaN(v))?'__NAN__':v;
+const DEC=(k,v)=>v==='__NINF__'?-Infinity:v==='__INF__'?Infinity:v==='__NAN__'?NaN:v;
+function builder(){const S={};const out=[];return {S,out,snap(caption,hot,hl,math){out.push({S:JSON.parse(JSON.stringify(S,ENC)),caption,hot:new Set(hot||[]),hl,math})}}}
+function revive(o){return JSON.parse(JSON.stringify(o),DEC)}
+const F=(lines,hotIdx)=>lines.map((t,i)=>`<div class="f${hotIdx==='*'||(hotIdx||[]).includes(i)?' hot':''}">${t}</div>`).join('');
+
+/* ================= HTML matrix helper ================= */
+function mtable(M,o={}){let h=`<table class="mx">${o.cap?`<caption>${o.cap}</caption>`:''}`;
+  if(o.cl)h+=`<tr>${o.rl?'<th></th>':''}${o.cl.map(c=>`<th>${esc(c)}</th>`).join('')}</tr>`;
+  M.forEach((r,i)=>{h+=`<tr>${o.rl?`<th>${esc(o.rl[i])}</th>`:''}${r.map((v,j)=>{const cls=(v===-Infinity||(o.blk&&o.blk(i,j)))?'blk':'';const st=o.heat&&!cls?` style="background:rgba(124,58,237,${(0.06+0.55*Math.max(0,Math.min(1,v))).toFixed(3)})"`:'';
+    return `<td class="${cls}"${st}>${o.txt?o.txt(v,i,j):n(v)}</td>`}).join('')}</tr>`});return h+'</table>'}
+function editTable(id,M,cap,rl,cl){let h=`<table class="mx" id="${id}"><caption>${cap}</caption>`;if(cl)h+=`<tr><th></th>${cl.map(c=>`<th>${c}</th>`).join('')}</tr>`;
+  M.forEach((r,i)=>{h+=`<tr>${rl?`<th>${rl[i]}</th>`:'<th></th>'}${r.map((v,j)=>`<td><input type="number" step="0.5" value="${v}" data-r="${i}" data-c="${j}"></td>`).join('')}</tr>`});return h+'</table>'}
+function readTable(id){const t=document.getElementById(id);const M=[];$$('input',t).forEach(inp=>{const r=+inp.dataset.r,c=+inp.dataset.c;(M[r]=M[r]||[])[c]=Number.isFinite(parseFloat(inp.value))?parseFloat(inp.value):0});return M}
+
+/* ================= Python in the browser ================= */
+let PY=null,PYLOAD=null;
+function loadPy(status,pkgs){if(PY)return Promise.resolve(PY);if(PYLOAD)return PYLOAD;
+  status('Loading Python in your browser. The first time takes 10 to 20 seconds…');
+  PYLOAD=(async()=>{await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js';s.onload=ok;s.onerror=()=>bad(new Error('Could not load Python. Check your internet connection.'));document.head.appendChild(s)});
+    const py=await loadPyodide();if(pkgs&&pkgs.length)await py.loadPackage(pkgs);py.runPython(document.getElementById('py-harness').textContent);PY=py;return py})();
+  return PYLOAD}
+async function runTests(code,outEl,cfg){const status=t=>outEl.innerHTML=`<div>${esc(t)}</div>`;
+  try{const py=await loadPy(status,cfg.pkgs);status('Running the tests…');
+    py.globals.set('USER_CODE',code);py.globals.set('TESTS_SRC',document.getElementById('py-tests').textContent);py.globals.set('FN_NAMES',py.toPy(cfg.names));
+    const r=JSON.parse(py.runPython('run_all(USER_CODE, TESTS_SRC, FN_NAMES)'));
+    if(r.load_error){outEl.innerHTML=`<div class="t bad">❌ ${esc(r.load_error)}</div>`;return r}
+    const ok=r.results.filter(x=>x.ok).length;
+    outEl.innerHTML=`<div class="sum">${ok} of ${r.results.length} checks passed.${ok===r.results.length?' 🎉':''}</div>`+r.results.map((x,i)=>`<div class="t ${x.ok?'ok':'bad'}">${x.ok?'✅ Passed':'❌ Failed'}: <b>Check ${i+1}. ${esc(x.title)}</b><div class="w">${esc(x.what)}</div>${x.ok?'':`<div class="y">${esc(x.why)}</div>${x.where?`<div class="y"><code>${esc(x.where)}</code></div>`:''}`}</div>`).join('');
+    return r}catch(err){outEl.innerHTML=`<div class="t bad">${esc(String(err.message||err))}</div>`}}
+
+/* ================= page-wide interactive basics ================= */
+function initBasics(){
+  const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+  window.markDone=function(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}};
+  document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input,select'))markDone(e.target)});
+  document.addEventListener('input',e=>markDone(e.target));
+  $$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+  $$('.tabs').forEach(root=>{const bs=$$('.tabbar button',root),ps=$$('.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})});
+}
+function quiz(rootSel,scoreSel,Q){let right=0,done=0;const root=$(rootSel);
+  Q.forEach(([q,opts,ans,why],qi)=>{const d=document.createElement('div');d.className='mcq';d.innerHTML=`<div class="q">${qi+1}. ${q}</div>`+opts.map(o=>`<button class="opt">${o}</button>`).join('')+`<div class="fb"></div>`;
+    $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');done++;if(i===ans)right++;b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');
+      d.querySelector('.fb').innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;$(scoreSel).textContent=`(${right} of ${done} right)`});root.appendChild(d)})}
+// "Your turn" editor: starter in a textarea, Run tests, hints, solution reveal
+function yourTurn(cfg){const root=$(cfg.root);const starter=$('#py-starter').textContent.replace(/^\n/,'');const sol=$('#py-solution').textContent.replace(/^\n/,'');
+  root.innerHTML=`<div class="code"><div class="bar"><span>your_code.py · Python 3 with numpy</span><span><button class="reset">Reset to the starter</button> <button class="usesol">Put the solution in the editor</button> <button class="run primary">Run tests</button></span></div><textarea spellcheck="false" rows="${cfg.rows||30}"></textarea><div class="results">Press Run tests to check your code against the challenge's tests.</div></div>`;
+  const ta=$('textarea',root),out=$('.results',root),run=$('.run',root);ta.value=starter;
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end')}});
+  $('.reset',root).onclick=()=>{ta.value=starter;out.textContent='Back to the starter code. Press Run tests to check it.'};
+  $('.usesol',root).onclick=()=>{ta.value=sol;out.textContent='The reference solution is in the editor. Press Run tests to check it.'};
+  run.onclick=async()=>{run.disabled=true;await runTests(ta.value,out,cfg);run.disabled=false};
+  return {ta,out,run}}
+// spot-the-bug game
+function bugGame(cfg){const root=$(cfg.root);const sol=$('#py-solution').textContent.replace(/^\n/,'');let score=0,tried=0;
+  cfg.bugs.forEach((b,bi)=>{if(!sol.includes(b.find))console.error('bug find text missing',b.id);
+    const buggy=b.all?sol.split(b.find).join(b.replace):sol.replace(b.find,b.replace);const lines=buggy.split('\n');
+    const ind=l=>l.length-l.trimStart().length;
+    const start=lines.findIndex(l=>l.trimStart().startsWith('def '+b.fn+'('));const i0=ind(lines[start]);let end=start+1;
+    while(end<lines.length&&!(lines[end].trim()&&ind(lines[end])<=i0&&!lines[end].trimStart().startsWith(')')))end++;
+    const fnLines=lines.slice(start,end).map(l=>l.slice(Math.min(i0,ind(l)||i0)));while(fnLines.length&&fnLines[fnLines.length-1].trim()==='')fnLines.pop();
+    const bad=fnLines.findIndex(l=>l.includes(b.mark));
+    const d=document.createElement('div');d.className='box';d.dataset.activity='';
+    d.innerHTML=`<h4>Bug ${bi+1}: ${b.title}</h4><p class="sub">${b.story} Click the line you think is wrong.</p><div class="bugcode">${fnLines.map((l,i)=>`<button class="bugline" data-i="${i}">${esc(l)||' '}</button>`).join('')}</div><div class="say" style="display:none"></div><p style="margin:8px 0 0"><button class="runbug">Run the tests on this buggy version</button></p><div class="results" style="display:none"></div>`;
+    let answered=false;
+    $$('.bugline',d).forEach(btn=>btn.onclick=()=>{const i=+btn.dataset.i;const say=$('.say',d);say.style.display='block';
+      if(i===bad){btn.classList.add('right');say.className='say';say.innerHTML='✅ Yes, that is the bug. '+b.right;if(!answered){score++;}}
+      else{btn.classList.add('wrong');say.className='say bad';say.innerHTML='❌ That line is fine. '+(b.nudge||'Look again.')}
+      if(!answered){answered=i===bad;tried+=(i===bad)?1:0;$(cfg.score).textContent=`(${score} found)`}});
+    const rb=$('.runbug',d),res=$('.results',d);
+    rb.onclick=async()=>{rb.disabled=true;res.style.display='block';await runTests(buggy,res,cfg);res.insertAdjacentHTML('afterbegin',`<div class="say" style="margin:0 0 8px">${b.caught}</div>`);rb.disabled=false};
+    root.appendChild(d)})}
+
+</script>
+<script>
+/* ================= BPE in JavaScript, mirroring the reference ================= */
+const ENCODER=new TextEncoder();const DECODER=new TextDecoder('utf-8');
+const utf8=s=>[...ENCODER.encode(s)];
+function pairCounts(ids){const m=new Map();for(let i=0;i+1<ids.length;i++){const k=ids[i]+','+ids[i+1];m.set(k,(m.get(k)||0)+1)}return m}
+const unk=k=>k.split(',').map(Number);
+// sort key of the reference: (-count, pair)
+const cmpPair=(x,y)=>y[1]-x[1]||x[0][0]-y[0][0]||x[0][1]-y[0][1];
+function sortedPairs(counts){return [...counts].map(([k,c])=>[unk(k),c]).sort(cmpPair)}
+function mergeIds(ids,a,b,nid){const o=[];let i=0;while(i<ids.length){if(i+1<ids.length&&ids[i]===a&&ids[i+1]===b){o.push(nid);i+=2}else{o.push(ids[i]);i++}}return o}
+function trainBPE(text,vocabSize,chars){const vocab=[];for(let i=0;i<256;i++)vocab.push([i]);const merges=new Map();const rounds=[];
+  let ids=chars?[...text].map(c=>c.codePointAt(0)):utf8(text);
+  while(vocab.length<vocabSize){const counts=pairCounts(ids);if(!counts.size)break;const sp=sortedPairs(counts);const [pair,c]=sp[0];const nid=vocab.length;
+    merges.set(pair.join(','),nid);vocab.push([...(vocab[pair[0]]||[]),...(vocab[pair[1]]||[])]);rounds.push({ids,sp,pair,count:c,nid});ids=mergeIds(ids,pair[0],pair[1],nid)}
+  return {vocab,merges,rounds,ids}}
+function encodeRank(T,ids){ids=ids.slice();const steps=[];
+  while(ids.length>=2){const present=[];const seen=new Set();for(let i=0;i+1<ids.length;i++){const k=ids[i]+','+ids[i+1];if(!seen.has(k)){seen.add(k);const r=T.merges.get(k);present.push([[ids[i],ids[i+1]],r===undefined?Infinity:r])}}
+    const best=present.reduce((a,b)=>b[1]<a[1]?b:a);steps.push({ids,present,best});if(best[1]===Infinity)break;ids=mergeIds(ids,best[0][0],best[0][1],best[1])}
+  return {ids,steps}}
+function encodeGreedy(T,ids){ids=ids.slice();const steps=[];let i=0;
+  while(i<ids.length-1){const k=ids[i]+','+ids[i+1];if(T.merges.has(k)){steps.push({ids,at:i,id:T.merges.get(k)});ids=[...ids.slice(0,i),T.merges.get(k),...ids.slice(i+2)];i=0}else i++}
+  return {ids,steps}}
+function decodeBPE(T,ids){const bytes=[];for(const i of ids){const v=T.vocab[i];if(!v)throw new Error(`KeyError: ${i}`);bytes.push(...v)}return DECODER.decode(new Uint8Array(bytes))}
+const tokText=(T,i)=>{const v=T.vocab[i];if(!v)return '?';return DECODER.decode(new Uint8Array(v)).replace(/ /g,'␣').replace(/\n/g,'⏎')};
+function pyBytes(arr){return "b'"+arr.map(b=>b===39?"\\'":b===92?'\\\\':(b>=32&&b<127)?String.fromCharCode(b):'\\x'+b.toString(16).padStart(2,'0')).join('')+"'"}
+const ch=b=>b===32?'␣':String.fromCharCode(b);
+window.__nums={};
+
+/* ================= the tiny example ================= */
+const TINY=trainBPE('banana bandana',260);window.__nums.tiny={merges:[...TINY.merges],ids:TINY.ids};
+const tname=i=>`"${tokText(TINY,i).replace(/␣/g,' ')}"`;
+
+/* ================= 3.1 bytes ================= */
+(function(){function up(){const s=$('#cb-in').value;const cs=[...s];let h='<table class="mx"><tr><th>character</th>'+cs.map(c=>`<td>${esc(c===' '?'␣':c)}</td>`).join('')+'</tr><tr><th>code point</th>'+cs.map(c=>`<td>${c.codePointAt(0)}</td>`).join('')+'</tr><tr><th>UTF-8 bytes</th>'+cs.map(c=>`<td>${utf8(c).join(' ')}</td>`).join('')+'</tr></table>';
+    $('#cb-out').innerHTML=h;const nb=utf8(s).length;$('#cb-say').innerHTML=`${cs.length} characters become ${nb} bytes: ${utf8(s).join(', ')}. A <b>code point</b> is the number Unicode gives each character. Characters with code points above 127 take more than one byte.`}
+  $('#cb-in').addEventListener('input',up);up()})();
+
+/* ================= 3.3 pair counter ================= */
+(function(){function up(){const ids=utf8($('#cp-in').value);const sp=sortedPairs(pairCounts(ids));const say=$('#cp-say');
+    if(!sp.length){$('#cp-bars').innerHTML='';say.className='say bad';say.textContent='Type at least 2 characters to have a pair.';return}
+    const mx=sp[0][1];$('#cp-bars').innerHTML=sp.slice(0,8).map(([p,c],i)=>`<div class="br"><span>${i===0?'⭐ ':''}"${ch(p[0])}${ch(p[1])}" (${p[0]}, ${p[1]})</span><span class="track"><i style="width:${(100*c/mx).toFixed(0)}%;${i===0?'background:#e91e63':''}"></i></span><span>${c} time${c>1?'s':''}</span></div>`).join('')+(sp.length>8?`<div class="note">…and ${sp.length-8} more pairs.</div>`:'');
+    const ties=sp.filter(x=>x[1]===mx);say.className='say';
+    say.innerHTML=ties.length>1?`${ties.length} pairs tie with ${mx} each: ${ties.map(([p])=>`(${p[0]}, ${p[1]})`).join(', ')}. The smallest pair wins: (${ties[0][0][0]}, ${ties[0][0][1]}), which is "${ch(ties[0][0][0])}${ch(ties[0][0][1])}". ${ties[0][0][0]===ties[1][0][0]?`Both start with ${ties[0][0][0]}, so the second numbers decide: ${ties[0][0][1]} < ${ties[1][0][1]}.`:`Its first number ${ties[0][0][0]} is smaller than ${ties[1][0][0]}.`}`:`The pair "${ch(sp[0][0][0])}${ch(sp[0][0][1])}" (${sp[0][0][0]}, ${sp[0][0][1]}) is the most common, with ${mx}. It would become token 256.`}
+  $('#cp-in').addEventListener('input',up);up()})();
+
+/* ================= 3.4 merge one pair ================= */
+(function(){function fill(){const ids=utf8($('#cm-in').value);const sp=sortedPairs(pairCounts(ids));const sel=$('#cm-pair');const old=sel.value;
+    sel.innerHTML=sp.map(([p])=>`<option value="${p.join(',')}">"${ch(p[0])}${ch(p[1])}" (${p.join(', ')})</option>`).join('');if(sp.some(([p])=>p.join(',')===old))sel.value=old;up()}
+  function up(){const ids=utf8($('#cm-in').value);const say=$('#cm-say');if(!$('#cm-pair').value){$('#cm-out').innerHTML='';say.textContent='Type at least 2 characters.';return}
+    const [a,b]=unk($('#cm-pair').value);const out=mergeIds(ids,a,b,256);const lab=i=>i===256?`${ch(a)}${ch(b)}`:ch(i);
+    const row=(arr,hl)=>arr.map(i=>`<span style="display:inline-block;padding:2px 8px;margin:2px;border-radius:5px;font-family:Menlo,monospace;border:1px solid ${hl&&i===256?'#e91e63':'#c9cdf6'};background:${hl&&i===256?'#ffc9de':'#f5f3ff'}">${esc(lab(i))}<sub style="color:#777"> ${i}</sub></span>`).join('');
+    $('#cm-out').innerHTML=`<div>Before: ${row(ids)}</div><div>After merging into 256: ${row(out,true)}</div>`;
+    const k=out.filter(x=>x===256).length;const cnt=pairCounts(ids).get(a+','+b);
+    say.innerHTML=`${ids.length} tokens became ${out.length}. The pair was counted ${cnt} time${cnt>1?'s':''} and replaced ${k} time${k>1?'s':''}.${k<cnt?' Fewer replacements than the count, because some of the pairs overlapped. After one replacement, its second token is used up.':''}`}
+  $('#cm-in').addEventListener('input',fill);$('#cm-pair').addEventListener('change',up);fill()})();
+
+/* ================= 3.6 decode ================= */
+(function(){const fresh=trainBPE('',256);function up(){const say=$('#cd-say');const ids=$('#cd-in').value.trim().split(/[\s,]+/).filter(Boolean).map(Number);
+    if(ids.some(x=>!Number.isInteger(x)||x<0||x>255)){say.className='say bad';say.textContent='A fresh tokenizer only knows tokens 0 to 255. Python would stop with a KeyError here.';return}
+    const t=decodeBPE(fresh,ids);let ok=true;try{new TextDecoder('utf-8',{fatal:true}).decode(new Uint8Array(ids))}catch(e){ok=false}
+    say.className='say'+(ok?'':' bad');say.innerHTML=`Bytes ${ids.join(', ')} decode to "<b>${esc(t)}</b>".${ok?'':' These bytes are not complete UTF-8, so errors="replace" put "�" where the broken character was. Without errors="replace", Python would raise a UnicodeDecodeError.'}`}
+  $('#cd-in').addEventListener('input',up);$('#cd-cut').onclick=()=>{const v=$('#cd-in').value.trim().split(/\s+/);$('#cd-in').value=v.slice(0,Math.max(0,v.length-2)).join(' ');up()};$('#cd-full').onclick=()=>{$('#cd-in').value='240 159 154 128';up()};up()})();
+
+/* ================= shared drawing: a row of tokens ================= */
+const TC=['#dbeafe','#dcfce7','#fef3c7','#fce7f3','#e0e7ff','#ccfbf1','#ffedd5','#ede9fe'];
+function tokRow(T,ids,x0,y,o={}){const bw=o.bw||30;let x=x0,g='';
+  if(o.label)g+=label(x0,y-8,o.label,{bold:true});
+  ids.forEach((id,i)=>{const w=bw*T.vocab[id].length;const h=o.hot&&o.hot.has(i);const big=id>=256;
+    g+=`<g class="${h?'growx':''}"><rect x="${x}" y="${y}" width="${w-2}" height="30" rx="5" fill="${h?'#ffc9de':big?TC[id%8]:'#f8f8fb'}" stroke="${h?'#e91e63':big?'#9c8fe0':'#ccc'}" stroke-width="${h?2:1}"/><text x="${x+w/2-1}" y="${y+19}" text-anchor="middle" font-family="Menlo,monospace" font-size="12.5">${esc(tokText(T,id))}</text></g>`;
+    g+=`<text x="${x+w/2-1}" y="${y+44}" text-anchor="middle" font-size="10" fill="${h?'#e91e63':'#777'}">${id}</text>`;x+=w});return g}
+
+/* ================= 5.1 walkthrough: UTF-8 ================= */
+(function(){const code={name:'from BPETokenizer in 02_bpe_tokenizer.py',lines:[
+ 'def __init__(self) -> None:','    self.merges: dict[tuple[int, int], int] = {}  # pair -> new token id','    self.vocab: dict[int, bytes] = {i: bytes([i]) for i in range(256)}','',
+ '# first line of train() and of encode():','ids = list(text.encode("utf-8"))']};
+  const TEXT='café 🚀';const cs=[...TEXT];const bs=cs.map(c=>utf8(c));const b=builder(),S=b.S;S.n=0;S.joined=false;
+  function svg(st,hot){let g=label(20,40,'characters',{bold:true});let x=120,bx=120;const BW=38;
+    cs.forEach((c,i)=>{const w=BW*bs[i].length;const h=hot.has('c'+i);g+=`<rect x="${x}" y="22" width="${w-4}" height="34" rx="6" fill="${h?'#ffc9de':'#f5f3ff'}" stroke="${h?'#e91e63':'#9c8fe0'}"/><text x="${x+w/2-2}" y="45" text-anchor="middle" font-size="16">${c===' '?'␣':esc(c)}</text>`;
+      if(i<st.n){bs[i].forEach((v,j)=>{const hb=hot.has('c'+i);g+=`<g class="${hb?'fly':''}" style="--dx:${x+w/2-(bx+j*BW)-BW/2}px;--dy:-70px"><rect x="${bx+j*BW}" y="${st.joined?200:120}" width="${BW-4}" height="30" rx="4" fill="${hb||hot.has('all')?'#ffc9de':'#f8f8fb'}" stroke="${hb||hot.has('all')?'#e91e63':'#bbb'}"/><text x="${bx+j*BW+BW/2-2}" y="${(st.joined?200:120)+19}" text-anchor="middle" font-family="Menlo,monospace" font-size="12">${v}</text></g>`});
+        if(!st.joined)g+=`<line x1="${x+w/2-2}" y1="58" x2="${x+w/2-2}" y2="116" stroke="${h?'#e91e63':'#bbb'}" stroke-width="${h?2:1}" class="${h?'draw':''}"/>`}
+      x+=w;bx+=w});
+    g+=label(20,st.joined?220:140,st.joined?'ids':'bytes',{bold:true});
+    if(st.joined)g+=label(120,270,`ids = [${bs.flat().join(', ')}]`,{fs:13})+label(120,300,`${cs.length} characters → ${bs.flat().length} bytes, each from 0 to 255`,{fill:'#555'});
+    return g}
+  const M=(t,lines,hi)=>`<h3>${t}</h3>${F(lines,hi)}`;
+  b.snap('The text "café 🚀" has 6 characters: c, a, f, é, a space, and a rocket emoji.',['c0','c1','c2','c3','c4','c5'],[6],M('The input',['text = "café 🚀"','len(text) = 6 characters']));
+  S.n=1;b.snap('"c" has code point 99. Code points 0 to 127 take one byte with the same value, so "c" becomes the byte 99.',['c0'],[6],M('"c"',['code point 99 ≤ 127 → 1 byte: 99'],[0]));
+  S.n=2;b.snap('"a" is also a plain letter: code point 97, so one byte, 97.',['c1'],[6],M('"a"',['code point 97 ≤ 127 → 1 byte: 97'],[0]));
+  S.n=3;b.snap('"f" is code point 102, one byte, 102.',['c2'],[6],M('"f"',['code point 102 ≤ 127 → 1 byte: 102'],[0]));
+  S.n=4;b.snap('"é" has code point 233, which is above 127. UTF-8 writes it as 2 bytes: 195 and 169.',['c3'],[6],M('"é" = 233, the 2-byte form',['233 = 3 × 64 + 41','first byte  = 192 + 3  = 195','second byte = 128 + 41 = 169'],'*'));
+  S.n=5;b.snap('The space is code point 32, one byte.',['c4'],[6],M('" "',['code point 32 → 1 byte: 32'],[0]));
+  S.n=6;b.snap('The rocket "🚀" has code point 128,640. UTF-8 needs 4 bytes for it: 240, 159, 154, 128.',['c5'],[6],M('"🚀" = 128640, the 4-byte form',['128640 = 0×262144 + 31×4096 + 26×64 + 0','byte 1 = 240 + 0  = 240','byte 2 = 128 + 31 = 159','byte 3 = 128 + 26 = 154','byte 4 = 128 + 0  = 128'],'*'));
+  S.joined=true;b.snap('<code>list(text.encode("utf-8"))</code> returns these 10 bytes as a list of numbers. This list is where training and encoding start.',['all'],[6],M('Line 6',['list("café 🚀".encode("utf-8"))',`= [${bs.flat().join(', ')}]`,'6 characters → 10 numbers'],[1]));
+  b.snap('Every number is from 0 to 255, and the starting vocabulary has exactly those 256 tokens. So any text at all can be written with them, and no "unknown" token is ever needed.',['all'],[3],M('Line 3: the starting vocabulary',['vocab[0]   = bytes([0])','vocab[99]  = bytes([99])  = b\'c\'','vocab[195] = bytes([195]) = b\'\\xc3\'','… one entry for each of 0 … 255'],[1,2]));
+  b.snap('Decoding later runs this backwards. The bytes 195, 169 together give "é" again, because UTF-8 reads the first byte, 195, as "a 2-byte character starts here".',['c3'],[3],M('Backwards',['195 = 192 + 3,  169 = 128 + 41','3 × 64 + 41 = 233 → "é"','bytes([195, 169]).decode("utf-8") = "é"'],'*'));
+  makeWalk('w-utf','From characters to bytes, step by step',540,330,code,b.out.map(s=>({svg:svg(s.S,s.hot),caption:s.caption,hl:s.hl,math:s.math})));
+})();
+
+/* ================= 5.2 walkthrough: training ================= */
+(function(){const code={name:'train, from BPETokenizer in 02_bpe_tokenizer.py',lines:[
+ 'def train(self, text: str, vocab_size: int) -> None:','    assert vocab_size >= 256, "byte-level BPE needs at least 256 tokens"','    self.merges = {}','    self.vocab = {i: bytes([i]) for i in range(256)}','    ids = list(text.encode("utf-8"))',
+ '    while len(self.vocab) < vocab_size:','        counts = _pair_counts(ids)','        if not counts:','            break','        # Highest count wins; ties broken by smallest pair -> deterministic.','        pair = min(counts, key=lambda p: (-counts[p], p))',
+ '        new_id = len(self.vocab)','        self.merges[pair] = new_id','        self.vocab[new_id] = self.vocab[pair[0]] + self.vocab[pair[1]]','        ids = _merge(ids, pair, new_id)']};
+  const T=TINY;const b=builder(),S=b.S;S.r=-1;S.phase='start';
+  const pn=p=>`${tname(p[0])}+${tname(p[1])}`;
+  function svg(st,hot){let g='';const R=T.rounds;const ids=st.phase==='end'?T.ids:st.r<0?R[0].ids:(st.phase==='merge'?(R[st.r+1]?R[st.r+1].ids:T.ids):R[st.r].ids);
+    const mergedIdx=new Set();if(st.phase==='merge'){const nid=R[st.r].nid;ids.forEach((v,i)=>{if(v===nid)mergedIdx.add(i)})}
+    g+=tokRow(T,ids,20,34,{label:`tokens (${ids.length})`,hot:st.phase==='merge'?mergedIdx:(hot.has('toks')?new Set(ids.map((_,i)=>i)):null),bw:36});
+    if(st.r>=0&&(st.phase==='count'||st.phase==='pick')){const sp=R[st.r].sp.slice(0,8);const mx=sp[0][1];g+=label(20,112,`pair counts, round ${st.r+1} (sorted by the rule: most common, then smallest pair)`,{bold:true});
+      sp.forEach(([p,c],i)=>{const y=124+i*23;const win=st.phase==='pick'&&i===0;const tie=st.phase==='pick'&&c===mx&&i>0;
+        g+=label(20,y+13,`${pn(p)}`,{fs:11.5})+label(150,y+13,`(${p[0]}, ${p[1]})`,{fs:11,fill:'#777'});
+        g+=`<rect x="230" y="${y+2}" width="${c*70}" height="15" fill="${win?'#e91e63':tie?'#f8a5c2':'#7e57c2'}" class="${st.phase==='count'?'growx':''}"/>`+label(236+c*70,y+14,`${c}${win?'  ← wins':tie?'  tie, loses':''}`,{fs:11.5,bold:win})});
+      if(R[st.r].sp.length>8)g+=label(20,124+8*23+12,`…and ${R[st.r].sp.length-8} more pairs with count 1`,{fs:11,fill:'#777'})}
+    const done=st.phase==='end'?R.length:st.phase==='merge'?st.r+1:Math.max(0,st.r);
+    g+=label(20,352,'merges learned so far',{bold:true});
+    for(let i=0;i<done;i++){const h=st.phase==='merge'&&i===st.r;g+=`<g class="${h?'pop':''}">`+label(20,372+i*20,`${R[i].nid} = (${R[i].pair.join(', ')}) = ${pn(R[i].pair)} → ${tname(R[i].nid)}`,{fs:12,fill:h?'#e91e63':'#333',bold:h})+'</g>'}
+    if(!done)g+=label(20,372,'none yet',{fill:'#999'});
+    return g}
+  const M=(t,lines,hi,note)=>`<h3>${t}</h3>${F(lines,hi)}${note?`<div class="note">${note}</div>`:''}`;
+  b.snap('Training text "banana bandana", vocab_size = 260. The text becomes 14 bytes, one token each. The vocabulary starts with the 256 byte tokens.',['toks'],[2,3,4,5],M('Setup',['260 ≥ 256 → the assert passes','vocab = 256 single bytes, merges = {}','ids = [98, 97, 110, 97, 110, 97, 32,','       98, 97, 110, 100, 97, 110, 97]','260 − 256 = 4 rounds of merging'],[2,3]));
+  T.rounds.forEach((R,r)=>{S.r=r;S.phase='count';const sp=R.sp;
+    b.snap(`Round ${r+1}. The vocabulary has ${R.nid} entries, which is less than 260, so the loop runs. <code>_pair_counts</code> counts every neighbouring pair in the ${R.ids.length} tokens.`,[],[6,7],M(`Round ${r+1}: count pairs`,grp(sp.map(([p,c])=>`(${p[0]}, ${p[1]}) ${pn(p)}: ${c}`),3),'*',`${R.ids.length} tokens give ${R.ids.length-1} pairs, ${sp.length} of them different.`));
+    S.phase='pick';const mx=sp[0][1];const ties=sp.filter(x=>x[1]===mx);
+    const why=ties.length===1?`${pn(R.pair)} is the most common pair, with ${mx}.`:`${ties.length} pairs tie with ${mx}. The key (−count, pair) is smallest for (${R.pair.join(', ')}), so ${pn(R.pair)} wins.`;
+    b.snap(`${why}`,[],[10,11],M('Pick with min(counts, key=(−count, pair))',ties.map(([p,c])=>`key of (${p[0]}, ${p[1]}) = (−${c}, (${p[0]}, ${p[1]}))`).concat([`smallest key → pair = (${R.pair.join(', ')})`]),[ties.length],ties.length>1?'Keys are compared left to right. The counts are equal, so the pair decides: compare first numbers, then second numbers.':''));
+    S.phase='merge';const after=(T.rounds[r+1]||{ids:T.ids}).ids;
+    b.snap(`The pair becomes token ${R.nid}, ${tname(R.nid)}. <code>_merge</code> replaces it everywhere, so ${R.ids.length} tokens become ${after.length}.`,[],[12,13,14,15],M(`Round ${r+1}: merge`,[`new_id = len(self.vocab) = ${R.nid}`,`self.merges[(${R.pair.join(', ')})] = ${R.nid}`,`vocab[${R.nid}] = vocab[${R.pair[0]}] + vocab[${R.pair[1]}]`,`         = ${pyBytes(T.vocab[R.pair[0]])} + ${pyBytes(T.vocab[R.pair[1]])} = ${pyBytes(T.vocab[R.nid])}`,`${R.ids.length} tokens → ${after.length} tokens`],'*'))});
+  S.phase='end';b.snap('The vocabulary now has 260 entries, so the loop stops. Training learned 4 merges and turned 14 bytes into 5 tokens: "ban", "ana", " ban", "d", "ana".',['toks'],[6],M('Done',['len(vocab) = 260 → loop ends','merges, in rank order:','  (97, 110) → 256,  (98, 256) → 257','  (256, 97) → 258,  (32, 257) → 259'],[0]));
+  makeWalk('w-train','Training on "banana bandana", step by step',560,460,code,b.out.map(s=>({svg:svg(s.S,s.hot),caption:s.caption,hl:s.hl,math:s.math})));
+})();
+function grp(L,k){const o=[];for(let i=0;i<L.length;i+=k)o.push(L.slice(i,i+k).join('\n'));return o}
+
+/* ================= 5.3 walkthrough: encoding ================= */
+(function(){const code={name:'encode, from BPETokenizer, and the greedy mistake',lines:[
+ 'def encode(self, text: str) -> list[int]:','    ids = list(text.encode("utf-8"))','    while len(ids) >= 2:','        # Merge the pair that was learned EARLIEST among pairs present.','        # Token ids double as merge ranks (lower id == learned earlier).',
+ '        pairs = set(zip(ids, ids[1:]))','        best = min(pairs, key=lambda p: self.merges.get(p, float("inf")))','        if best not in self.merges:','            break  # nothing left to merge','        ids = _merge(ids, best, self.merges[best])','    return ids','',
+ '# the common mistake: merge the first known pair from the left','def encode_greedy(self, text):','    ids = list(text.encode("utf-8")); i = 0','    while i < len(ids) - 1:','        if (ids[i], ids[i + 1]) in self.merges:','            ids = ids[:i] + [self.merges[(ids[i], ids[i + 1])]] + ids[i + 2:]','            i = 0','        else:','            i += 1','    return ids']};
+  const T=TINY;const b=builder(),S=b.S;S.rows=[];S.present=null;S.best=null;S.hotRow=-1;S.hotIdx=[];
+  const pn=p=>`${tname(p[0])}+${tname(p[1])}`;
+  function svg(st,hot){let g='';st.rows.forEach((r,i)=>{g+=tokRow(T,r.ids,20,34+i*88,{label:r.label,hot:i===st.hotRow?new Set(st.hotIdx):null,bw:36})});
+    if(st.present){const y0=34+st.rows.length*88+6;g+=label(20,y0,'pairs present, and their rank (∞ = not a merge)',{bold:true});
+      st.present.forEach(([p,r],i)=>{const y=y0+12+i*22;const best=st.best&&p[0]===st.best[0]&&p[1]===st.best[1];
+        g+=`<rect x="20" y="${y}" width="330" height="19" rx="3" fill="${best?'#ffc9de':'#fafafa'}" stroke="${best?'#e91e63':'#eee'}" class="${best?'pop':''}"/>`+label(28,y+14,`(${p[0]}, ${p[1]}) ${pn(p)}`,{fs:11.5})+label(340,y+14,r===Infinity?'∞':`rank ${r}`,{fs:11.5,anchor:'end',bold:best})})}
+    return g}
+  const M=(t,lines,hi,note)=>`<h3>${t}</h3>${F(lines,hi)}${note?`<div class="note">${note}</div>`:''}`;
+  const E=encodeRank(T,utf8('bandanas'));
+  S.rows=[{label:'encode("bandanas"): 8 bytes',ids:utf8('bandanas')}];
+  b.snap('Encode "bandanas". It was not in the training text. First it becomes its 8 UTF-8 bytes.',[],[2],M('Line 2',[`ids = [${utf8('bandanas').join(', ')}]`]));
+  E.steps.forEach((st,k)=>{S.rows=[{label:`ids (${st.ids.length} tokens)`,ids:st.ids}];S.present=st.present;S.best=null;S.hotRow=-1;
+    b.snap(`Collect the pairs present and look up each one's rank. A pair that was never learned gets infinity.`,[],[6],M(`Loop ${k+1}: pairs and ranks`,grp(st.present.map(([p,r])=>`(${p[0]}, ${p[1]}) ${pn(p)} → ${r===Infinity?'∞':r}`),3),'*'));
+    S.best=st.best[0];
+    if(st.best[1]===Infinity){b.snap('Every pair has rank infinity, so <code>best</code> is not a merge and the loop stops.',[],[7,8,9],M('Stop',['lowest rank = ∞','best not in self.merges → break']));return}
+    const after=(E.steps[k+1]||E).ids;
+    b.snap(`The lowest rank present is ${st.best[1]}, the pair ${pn(st.best[0])}. That is the merge learned earliest among these pairs.`,[],[7],M('Pick the lowest rank',[`min rank = ${st.best[1]} → best = (${st.best[0].join(', ')})`]));
+    S.rows=[{label:`ids (${after.length} tokens)`,ids:after}];S.hotRow=0;S.hotIdx=after.map((v,i)=>v===st.best[1]?i:-1).filter(i=>i>=0);S.present=null;S.best=null;
+    b.snap(`Merge it everywhere into token ${st.best[1]}, ${tname(st.best[1])}. ${st.ids.length} tokens become ${after.length}.`,[],[10],M('Merge',[`_merge(ids, (${st.best[0].join(', ')}), ${st.best[1]})`,`[${st.ids.join(', ')}]`,`→ [${after.join(', ')}]`],[2]))});
+  S.present=null;S.best=null;S.hotRow=-1;S.rows=[{label:'encode("bandanas") = 4 tokens',ids:E.ids}];
+  b.snap(`The result is [${E.ids.join(', ')}]: "ban", "d", "ana", "s". 8 bytes became 4 tokens, using merges learned from other words.`,[],[11],M('Result',[`[${E.ids.join(', ')}]`,'= "ban" + "d" + "ana" + "s"']));
+  const A=utf8('anan');const ER=encodeRank(T,A),EG=encodeGreedy(T,A);window.__nums.anan={rank:ER.ids,greedy:EG.ids,bandanas:E.ids};
+  S.rows=[{label:'by rank: "anan"',ids:A}];
+  b.snap('Now "anan". Its bytes are a, n, a, n. Its pairs are (a, n) with rank 256 and (n, a) with rank ∞.',[],[2,6],M('Pairs of "anan"',['(97, 110) "a"+"n" → 256','(110, 97) "n"+"a" → ∞']));
+  S.rows=[{label:'by rank: "anan"',ids:ER.ids}];S.hotRow=0;S.hotIdx=[0,1];
+  b.snap('By rank, 256 is the lowest, so both "an" pairs merge at once. The only pair left is ("an", "an"), which is not a merge. Result: "an", "an".',[],[7,10],M('By rank',['merge 256 everywhere: [97,110,97,110] → [256, 256]','(256, 256) → ∞ → stop',`result = [${ER.ids.join(', ')}]`],[0,2]));
+  S.rows.push({label:'greedy from the left: "anan"',ids:A});S.hotRow=-1;
+  b.snap('The greedy version scans from the left and merges the first known pair it meets. At position 0 it finds (a, n).',[],[16,17],M('Greedy, scan 1',['position 0: (97, 110) is a merge → merge it here only']));
+  S.rows[1].ids=EG.steps[1].ids;S.hotRow=1;S.hotIdx=[0];
+  b.snap('It merged only that one place, and starts again from the left. Now position 0 holds the pair ("an", "a"), which is merge 258.',[],[18,19],M('Greedy, scan 2',[`ids = [${EG.steps[1].ids.join(', ')}]`,'position 0: (256, 97) is merge 258 → merge it'],[1]));
+  S.rows[1].ids=EG.ids;S.hotIdx=[0];
+  b.snap(`Greedy ends with "ana", "n". The reference gives "an", "an". Training never produced "ana" here, because merge 256 is always applied everywhere before 258 is considered.`,[],[22],M('Compare',[`by rank:  [${ER.ids.join(', ')}]  "an" "an"`,`greedy:   [${EG.ids.join(', ')}]  "ana" "n"`,'the test "encode applies merges in the','order they were learned" catches this'],[0,1]));
+  makeWalk('w-enc','Encoding by merge rank, step by step',560,400,code,b.out.map(s=>({svg:svg(s.S,s.hot),caption:s.caption,hl:s.hl,math:s.math})));
+})();
+
+/* ================= 5.4 walkthrough: decoding ================= */
+(function(){const code={name:'decode, from BPETokenizer in 02_bpe_tokenizer.py',lines:[
+ 'def decode(self, ids: list[int]) -> str:','    data = b"".join(self.vocab[i] for i in ids)','    # errors="replace": a token sequence sliced mid-codepoint shouldn\'t crash','    return data.decode("utf-8", errors="replace")']};
+  const T=TINY;const IDS=[257,100,258,115];const b=builder(),S=b.S;S.mode='ban';S.k=0;S.joined=false;S.text=null;S.err=null;
+  function svg(st,hot){let g='';const BW=36;
+    if(st.mode==='ban'){g+=label(20,36,'ids',{bold:true});let x=90,bx=90;
+      IDS.forEach((id,i)=>{const w=BW*T.vocab[id].length;const h=hot.has('t'+i);g+=`<rect x="${x}" y="20" width="${w-4}" height="28" rx="5" fill="${h?'#ffc9de':TC[id%8]}" stroke="${h?'#e91e63':'#9c8fe0'}"/><text x="${x+w/2-2}" y="38" text-anchor="middle" font-size="12" font-family="Menlo,monospace">${id}</text>`;
+        if(i<st.k)T.vocab[id].forEach((v,j)=>{const hb=h;g+=`<g class="${hb?'fly':''}" style="--dx:${x-bx}px;--dy:-80px"><rect x="${bx+j*BW}" y="100" width="${BW-4}" height="30" rx="4" fill="${hb?'#ffc9de':'#f8f8fb'}" stroke="${hb?'#e91e63':'#bbb'}"/><text x="${bx+j*BW+BW/2-2}" y="114" text-anchor="middle" font-size="12" font-family="Menlo,monospace">${ch(v)}</text><text x="${bx+j*BW+BW/2-2}" y="126" text-anchor="middle" font-size="9" fill="#777">${v}</text></g>`});
+        x+=w;bx+=w});
+      g+=label(20,120,'bytes',{bold:true});
+      if(st.joined)g+=label(90,170,`data = ${pyBytes(IDS.flatMap(i=>T.vocab[i]))}  (${IDS.flatMap(i=>T.vocab[i]).length} bytes)`,{fs:13,fill:hot.has('data')?'#e91e63':'#222',cls:hot.has('data')?'pop':''});
+      if(st.text)g+=label(20,230,'text',{bold:true})+`<g class="pop"><rect x="90" y="210" width="200" height="34" rx="6" fill="#ffc9de" stroke="#e91e63"/><text x="190" y="233" text-anchor="middle" font-size="16">${esc(st.text)}</text></g>`}
+    else{const R=[240,159,154,128];g+=label(20,36,'ids (a fresh tokenizer)',{bold:true});
+      R.forEach((v,j)=>{const cut=j>=2;g+=`<rect x="${200+j*44}" y="20" width="40" height="28" rx="4" fill="${cut&&st.k>=1?'#f3f4f6':'#f8f8fb'}" stroke="${cut&&st.k>=1?'#ddd':'#bbb'}" ${cut&&st.k>=1?'class="dim" opacity="0.35"':''}/><text x="${220+j*44}" y="38" text-anchor="middle" font-family="Menlo,monospace" font-size="12" ${cut&&st.k>=1?'opacity="0.35"':''}>${v}</text>`});
+      if(st.k>=1)g+=label(200,66,'only the first 2 are kept: [240, 159]',{fill:'#e91e63'});
+      g+=label(20,110,'what the 4 bytes mean',{bold:true})+label(200,110,'🚀 needs all 4 bytes',{fs:13});
+      if(st.k>=2)g+=label(20,160,'errors="replace"',{bold:true})+`<g class="pop"><rect x="200" y="142" width="60" height="30" rx="5" fill="#ffc9de" stroke="#e91e63"/><text x="230" y="163" text-anchor="middle" font-size="16">�</text></g>`;
+      if(st.k>=3)g+=label(20,210,'without it',{bold:true})+`<g class="pop"><rect x="200" y="192" width="330" height="30" rx="5" fill="#fee2e2" stroke="#ef4444"/><text x="210" y="211" font-size="11.5" fill="#b91c1c">UnicodeDecodeError: … unexpected end of data</text></g>`}
+    return g}
+  const M=(t,lines,hi)=>`<h3>${t}</h3>${F(lines,hi)}`;
+  b.snap('Decode [257, 100, 258, 115], the encoding of "bandanas" from the previous walkthrough.',['t0','t1','t2','t3'],[1],M('Input',['ids = [257, 100, 258, 115]']));
+  IDS.forEach((id,i)=>{S.k=i+1;b.snap(`Look up token ${id} in the vocabulary: ${pyBytes(T.vocab[id])}, which is ${T.vocab[id].length} byte${T.vocab[id].length>1?'s':''}.`,['t'+i],[2],M(`self.vocab[${id}]`,[`vocab[${id}] = ${pyBytes(T.vocab[id])} = [${T.vocab[id].join(', ')}]`].concat(id>=256?[`(built in training as ${T.rounds.find(r=>r.nid===id).pair.map(p=>pyBytes(T.vocab[p])).join(' + ')})`]:[]),[0]))});
+  S.joined=true;b.snap('<code>b"".join(...)</code> glues the four pieces into one bytes object of 8 bytes.',['data'],[2],M('Join',[IDS.map(i=>pyBytes(T.vocab[i])).join(' + '),`= ${pyBytes(IDS.flatMap(i=>T.vocab[i]))}`],[1]));
+  S.text='bandanas';b.snap('UTF-8 turns the 8 bytes back into the text "bandanas". This is exactly the text that was encoded.',['text'],[4],M('data.decode("utf-8", errors="replace")',['= "bandanas"','decode(encode("bandanas")) == "bandanas" ✓'],[1]));
+  S.mode='cut';S.k=0;S.text=null;S.joined=false;
+  b.snap('A second case. A fresh tokenizer encodes "🚀" as its 4 bytes: 240, 159, 154, 128.',[],[1],M('A fresh tokenizer',['encode("🚀") = [240, 159, 154, 128]','4 bytes for one character']));
+  S.k=1;b.snap('Suppose a program keeps only the first 2 tokens, for example to fit a length limit. Half a character is left.',[],[1],M('Cut the list',['ids = [240, 159]','b\'\\xf0\\x9f\' is not complete UTF-8'],[1]));
+  S.k=2;b.snap('With <code>errors="replace"</code>, the broken bytes become the replacement character "�" and decode returns normally.',[],[3,4],M('With errors="replace"',['b\'\\xf0\\x9f\'.decode("utf-8", errors="replace")','= "�"'],[1]));
+  S.k=3;b.snap('Without it, Python raises an error and the program crashes. The test file does not cut tokens like this, so this behaviour comes from the reference code and its comment.',[],[3],M('Without errors="replace"',['b\'\\xf0\\x9f\'.decode("utf-8")','UnicodeDecodeError: \'utf-8\' codec can\'t decode','bytes in position 0-1: unexpected end of data'],[1,2]));
+  makeWalk('w-dec','Decoding, step by step',540,280,code,b.out.map(s=>({svg:svg(s.S,s.hot),caption:s.caption,hl:s.hl,math:s.math})));
+})();
+
+/* ================= 6.1 training playground ================= */
+function chips(T,ids,ref){return ids.map((id,i)=>{const diff=ref&&ref[i]!==id;const t=T.vocab[id]?tokText(T,id):'?';return `<span title="token ${id}" style="display:inline-block;padding:1px 6px;margin:1px;border-radius:5px;font-family:Menlo,monospace;font-size:13px;background:${!T.vocab[id]?'#fee2e2':diff?'#ffc9de':id>=256?TC[id%8]:'#f3f4f6'};border:1px solid ${diff?'#e91e63':'#ddd'}">${esc(t)}<sub style="color:#888;font-size:9px"> ${id}</sub></span>`}).join('')}
+(function(){function up(){const text=$('#pt-in').value,k=+$('#pt-k').value;$('#pt-k-v').textContent=k;const T=trainBPE(text,256+k);
+    $('#pt-chips').innerHTML=chips(T,T.ids);const nb=utf8(text).length;$('#pt-b').textContent=nb;$('#pt-t').textContent=T.ids.length;$('#pt-r').textContent=nb?(100*T.ids.length/nb).toFixed(0)+'%':'–';$('#pt-m').textContent=T.rounds.length;
+    $('#pt-lines').textContent=(T.rounds.length?T.rounds.map(r=>{const ties=r.sp.filter(x=>x[1]===r.count).length;return `${r.nid} = (${r.pair.join(', ')}) "${tokText(T,r.pair[0])}"+"${tokText(T,r.pair[1])}" → "${tokText(T,r.nid)}", count ${r.count}${ties>1?`, won a ${ties}-way tie`:''}`}).join('\n'):'No merges yet.')+(T.rounds.length<k?`\nStopped after ${T.rounds.length} merges: no pairs were left.`:'')}
+  $('#pg-train').addEventListener('input',up);up()})();
+
+/* ================= 6.2 encode playground ================= */
+const CORPUS=('the quick brown fox jumps over the lazy dog. the quicker brown foxes jump over the lazier dogs. tokenizers turn text into tokens; the best tokenizers are boring. ').repeat(20);
+const TEST=trainBPE(CORPUS,300);
+window.__nums.test={merges:[...TEST.merges],corpusTokens:encodeRank(TEST,utf8(CORPUS)).ids.length,unseen:encodeRank(TEST,utf8('Héllo, 世界! Zebras quiz vexed jockeys - 🚀 naïve café №42')).ids,lazier:encodeRank(TEST,utf8('the lazier fox quizzed the boring tokenizers')).ids,lazierGreedy:encodeGreedy(TEST,utf8('the lazier fox quizzed the boring tokenizers')).ids};
+(function(){function up(){const text=$('#pe-in').value,m=$('input[name=pe-m]:checked').value,cm=$('#pe-chars').checked;
+    const start=cm?[...text].map(c=>c.codePointAt(0)):utf8(text);const ref=encodeRank(TEST,utf8(text)).ids;
+    const ids=(m==='rank'?encodeRank:encodeGreedy)(TEST,start).ids;
+    $('#pe-chips').innerHTML=chips(TEST,ids,cm?null:ref);$('#pe-b').textContent=utf8(text).length;$('#pe-t').textContent=ids.length;
+    let diff=0;if(!cm){const L=Math.max(ids.length,ref.length);for(let i=0;i<L;i++)if(ids[i]!==ref[i])diff++}$('#pe-d').textContent=cm?'–':diff;
+    let rt,err='';try{rt=decodeBPE(TEST,ids)===text}catch(e){rt=false;err=e.message}
+    $('#pe-rt').textContent=rt?'✓ yes':'✗ no';$('#pe-rt-box').className='stat'+(rt?'':' warn');const say=$('#pe-say');
+    const bad=[...text].filter(c=>c.codePointAt(0)>255);const mid=[...text].filter(c=>{const p=c.codePointAt(0);return p>127&&p<256});
+    if(cm&&err){say.className='say bad';say.innerHTML=`Decode crashed with <code>${esc(err)}</code>. "${esc(bad[0])}" has code point ${bad[0].codePointAt(0)}, and no token has that number. This is the source's first common mistake: decode crashes on unseen characters.`}
+    else if(cm&&!rt){say.className='say bad';say.innerHTML=`The round trip failed. "${esc(mid[0]||'')}" has code point ${mid[0]?mid[0].codePointAt(0):''}, which was used as a byte, but in UTF-8 that character is ${mid[0]?utf8(mid[0]).length:''} bytes. Decoding the single byte gives "�".`}
+    else if(m==='greedy'&&diff){say.className='say bad';say.innerHTML=`${diff} token position${diff>1?'s':''} differ from the reference (pink). Greedy merging from the left produces tokens training never made from this text. The round trip can still work, which is why only the rank test catches it.`}
+    else{say.className='say';say.innerHTML=`${utf8(text).length} bytes became ${ids.length} token${ids.length===1?'':'s'}${utf8(text).length?`, ${(100*ids.length/utf8(text).length).toFixed(0)}% of the bytes`:''}. Coloured tokens were made by merges. Grey ones are single bytes the tokenizer had no merge for.${m==='greedy'?' Greedy merging happens to give the same tokens for this text. Try the "tokenizers turn text into tokens" example.':''}${cm?' Plain ASCII text gives the same tokens either way, because each such character is one byte.':''}`}}
+  $('#pg-enc').addEventListener('input',up);
+  $('#pe-ex1').onclick=()=>{$('#pe-in').value='Héllo, 世界! Zebras quiz vexed jockeys - 🚀 naïve café №42';up()};
+  $('#pe-ex2').onclick=()=>{$('#pe-in').value=' the ';up()};
+  $('#pe-ex3').onclick=()=>{$('#pe-in').value='tokenizers turn text into tokens';up()};up()})();
+
+/* ================= 7. your turn ================= */
+const CFG={pkgs:[],names:['_pair_counts','_merge','BPETokenizer.encode','BPETokenizer.decode']};
+yourTurn(Object.assign({root:'#yt',rows:40},CFG));
+['1','2','3'].forEach(i=>$('#h'+i).onclick=()=>$('#hb'+i).classList.add('on'));
+(function(){const EXPL=[
+ ['from __future__','Lets the type hints such as <code>dict[tuple[int, int], int]</code> work on older Python versions.'],
+ ['def _pair_counts','Counts every neighbouring pair.'],
+ ['counts: dict','An empty dictionary from pair to count.'],
+ ['for pair in zip(ids, ids[1:])','<code>zip(ids, ids[1:])</code> pairs each token with the next one: (ids[0], ids[1]), (ids[1], ids[2]), and so on.'],
+ ['counts[pair] = counts.get','Add 1 to this pair\'s count, starting from 0 the first time.'],
+ ['return counts','The finished counts.'],
+ ['def _merge','Replaces a pair with one new token.'],
+ ['"""Replace every','Its description: the replacements must not overlap.'],
+ ['out: list','The new token list is built here.'],
+ ['i = 0','Start at the first token.'],
+ ['while i < len(ids)','Walk until every token has been handled.'],
+ ['if i + 1 < len(ids) and','Is there a next token, and do these two equal the pair?'],
+ ['out.append(new_id)','Yes: write the new token…'],
+ ['i += 2','…and jump past both tokens, so they cannot be used again. This is what makes it non-overlapping.'],
+ ['else:','No match here.'],
+ ['out.append(ids[i])','Copy the token unchanged…'],
+ ['i += 1','…and move on by one.'],
+ ['return out','The merged list.'],
+ ['class BPETokenizer','The tokenizer.'],
+ ['def __init__','Before training, there are no merges.'],
+ ['self.merges: dict','Maps a pair to the token number it became. Python dictionaries keep insertion order, so this is also the rank order.'],
+ ['self.vocab: dict','Maps every token number to its bytes. It starts with the 256 single bytes.'],
+ ['def train','Learns merges from the text.'],
+ ['assert vocab_size >= 256','Fewer than 256 tokens could not cover every byte.'],
+ ['self.merges = {}','Training starts from scratch each time.'],
+ ['self.vocab = {i','Reset to the 256 single bytes.'],
+ ['ids = list(text.encode("utf-8"))','Work on UTF-8 bytes, never on characters.'],
+ ['while len(self.vocab) < vocab_size','One merge per round, until the vocabulary is big enough.'],
+ ['counts = _pair_counts(ids)','Count the pairs in the current token list.'],
+ ['if not counts','No pairs left: the text is one token, or empty.'],
+ ['break','Stop the loop.'],
+ ['pair = min(counts','Highest count first. Ties go to the smallest pair, so two runs always agree.'],
+ ['new_id = len(self.vocab)','The next free number: 256, then 257, and so on. It doubles as the rank.'],
+ ['self.merges[pair] = new_id','Record the merge.'],
+ ['self.vocab[new_id] =','The new token\'s bytes are its two parts\' bytes joined.'],
+ ['ids = _merge(ids, pair, new_id)','Replace the pair everywhere before the next round.'],
+ ['def encode','Applies the merges to any text.'],
+ ['while len(ids) >= 2','With fewer than 2 tokens there is no pair to merge.'],
+ ['pairs = set(zip','The distinct pairs present right now.'],
+ ['best = min(pairs','The pair with the lowest rank. Pairs that are not merges get infinity.'],
+ ['if best not in self.merges','Even the best pair is not a merge…'],
+ ['break  # nothing','…so encoding is finished.'],
+ ['ids = _merge(ids, best','Apply that merge everywhere, then look again.'],
+ ['return ids','The token numbers.'],
+ ['def decode','Turns token numbers back into text.'],
+ ['data = b"".join','Look up each token\'s bytes and glue them together.'],
+ ['return data.decode','Turn the bytes into text. <code>errors="replace"</code> writes "�" for a cut character instead of crashing.']];
+  const sol=$('#py-solution').textContent.replace(/^\n/,'').split('\n');
+  $('#showsol').onclick=()=>{const box=$('#solbox');box.innerHTML='<b>The reference solution, line by line.</b> Comment lines are left out of the explanations.<table class="plain expl">'+sol.filter(l=>l.trim()).map(l=>{const e=EXPL.find(([k])=>l.trim().startsWith(k));return `<tr><td>${esc(l)}</td><td>${e&&!l.trim().startsWith('#')?e[1]:''}</td></tr>`}).join('')+'</table>';box.classList.add('on')}})();
+
+/* ================= 8. spot the bug ================= */
+const BUGS=JSON.parse($('#bugs-data').textContent);
+const BUGTEXT={
+ chars:{title:'characters or bytes?',story:'This version works fine on English text.',nudge:'Look at how the text becomes numbers.',
+  right:'It uses one number per character, its code point, instead of the UTF-8 bytes. Train has the same line. "世" has code point 19990, and no token has that number, so decode crashes.',
+  caught:'Check 4 fails with KeyError: 19990, which is "世" in the unseen text. The training corpus is plain English, so every other check passes: there, one character is one byte.'},
+ greedy:{title:'the order of merges',story:'This encode merges, but in the wrong order.',nudge:'How does it choose which pair to merge?',
+  right:'It merges the first known pair from the left, whatever its rank. Walkthrough 5.3 shows "anan" becoming "ana", "n" this way instead of "an", "an".',
+  caught:'Check 3 fails with the message "encode must apply merges by rank". The round-trip checks still pass, because the greedy tokens still decode to the same text.'},
+ overlap:{title:'the merge loop',story:'This _merge sometimes writes too many tokens.',nudge:'Look at what happens after a match.',
+  right:'After writing the new token it moves only 1 place, so the second token of the pair is used again. In "aaa" with the pair (a, a) it writes 2 new tokens, which decode to "aaaa".',
+  caught:'Check 2 fails, because the corpus no longer round-trips. Checks 5 and 6 also fail. Check 3 passes, because the test\'s replay uses the same broken _merge.'},
+ tie:{title:'ties',story:'This version picks a pair with the highest count, but which one?',nudge:'Look at how the pair is chosen.',
+  right:'<code>max(counts, key=counts.get)</code> returns the first pair it meets among equal counts, which is the first one seen in the text. The source names dict order as a cause of nondeterministic tie-breaking.',
+  caught:'All nine of the file\'s checks pass, including "training twice gives the same result". Python dictionaries keep insertion order, so the same text gives the same order every run. The extra check fails: in "cdab" every pair appears once, and the first-seen pair (99, 100) wins instead of the smallest, (97, 98).'}};
+bugGame(Object.assign({root:'#buglist',score:'#bug-score',bugs:BUGS.map(b=>Object.assign({},b,BUGTEXT[b.id]))},CFG));
+
+/* ================= 9. complexity ================= */
+(function(){const big=x=>x>=1e12?(x/1e12).toFixed(1)+' trillion':x>=1e9?(x/1e9).toFixed(1)+' billion':x>=1e6?(x/1e6).toFixed(1)+' million':fmtInt(x);
+  function up(){const n=10**(+$('#cx-n').value),m=10**(+$('#cx-m').value)/(+$('#cx-m').value>=5?2:1);$('#cx-n-v').textContent=big(n);$('#cx-m-v').textContent=fmtInt(m);
+    $('#cx-say').innerHTML=`${big(n)} bytes × ${fmtInt(m)} merges = <b>${big(n*m)}</b> token visits at most for a full rescan. For comparison, the test corpus is 3,240 × 44 = 142,560. The incremental version only touches the places where each merge happens, so it does not reread all ${big(n)} bytes for every merge.`}
+  $('#cx').addEventListener('input',up);up()})();
+
+/* ================= 10. split rule demo ================= */
+(function(){const RX=/ ?[A-Za-z]+| ?[0-9]{1,3}| ?[^\sA-Za-z0-9]+|\s+/g;function up(){const s=$('#rx-in').value;const parts=s.match(RX)||[];
+    $('#rx-out').innerHTML=parts.map((p,i)=>`<span style="display:inline-block;padding:1px 6px;margin:1px;border-radius:5px;font-family:Menlo,monospace;background:${TC[i%8]};border:1px solid #ddd">${esc(p.replace(/ /g,'␣'))}</span>`).join('')+`<div class="say">${parts.length} chunks. BPE would run inside each chunk on its own, so no token could contain the end of one chunk and the start of the next, such as "e␣d" in " the dog". Numbers are cut into chunks of at most 3 digits by this example rule.</div>`}
+  $('#rx-in').addEventListener('input',up);up()})();
+
+/* ================= 11. quiz ================= */
+quiz('#mcq','#mcq-score',[
+ ['Why does a byte-level tokenizer never need an "unknown" token?',['It is trained on every language','Every text is made of the 256 byte values, and all 256 are in the starting vocabulary','It skips characters it does not know','UTF-8 has only 256 characters'],1,'Any text becomes bytes from 0 to 255, and tokens 0 to 255 are exactly those bytes. So encode always works, and decode gives the text back.'],
+ ['Two pairs both appear 3 times: (111, 119) and (108, 111). Which does the reference merge?',['(111, 119), because it is seen first','(108, 111), because 108 < 111','Both at once','Neither, ties are skipped'],1,'The key is (−count, pair). The counts are equal, so the smaller pair wins: 108 is smaller than 111. This is "lo" against "ow" in "low lower lowest", from section 3.3.'],
+ ['The merges are 256 = (a, n) and 258 = (an, a). How does the reference encode "anan"?',['"ana", "n"','"an", "an"','"a", "nan"','"anan" as one token'],1,'Rank 256 is lowest, so both (a, n) pairs merge first. Then ("an", "an") is not a merge. Greedy merging from the left would give "ana", "n".'],
+ ['What does _merge([97, 97, 97], (97, 97), 256) return?',['[256, 256]','[256, 97]','[97, 256]','[256]'],1,'The first two 97s become 256, and the loop jumps past both. The third 97 has no partner, so it is copied.'],
+ ['Why does decode use errors="replace"?',['To remove unknown tokens','So that a token list cut in the middle of a character returns "�" instead of crashing','To make decoding faster','Because UTF-8 needs it for every emoji'],1,'Cutting the rocket\'s 4 bytes to [240, 159] leaves bytes that are not complete UTF-8. With errors="replace" decode returns "�".'],
+ ['Training does a full rescan per merge on n = 3,240 bytes with M = 44 merges. What is the upper bound on token visits?',['3,284','142,560','83,009','10,497,600'],1,'3,240 × 44 = 142,560. The measured total, 83,009, is lower because the token list shrinks as merges happen.']]);
+
+initBasics();
+
+</script>
+</body>
+</html>
