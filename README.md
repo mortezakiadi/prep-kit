@@ -6,6 +6,8 @@ Interactive lessons for AI engineer interviews. Each lesson is a single HTML pag
 
 Clicking an .html file in the GitHub file list shows its source code. Use the link above to see the pages as a website.
 
+The diagrams in `drawio/` are listed in the AI Engineering Patterns catalog, [drawio/index.html](https://mortezakiadi.github.io/prep-kit/drawio/index.html), where each one opens in the free diagrams.net viewer.
+
 Every lesson teaches the idea in plain English, one step at a time:
 
 - **Animated walkthroughs.** Click Next, or press Play, to see one step at a time. Whatever changed turns pink, and one sentence explains it.
