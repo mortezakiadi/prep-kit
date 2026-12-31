@@ -165,25 +165,25 @@
   <div class="toc"><a href="#why">1. Why it matters</a><a href="#problem">2. The problem</a><a href="#concepts">3. Concepts</a><a href="#algo">4. The algorithm</a><a href="#walk">5. Step by step</a><a href="#try">6. Try it</a><a href="#yourturn">7. Your turn</a><a href="#bugs">8. Spot the bug</a><a href="#cx">9. Complexity</a><a href="#follow">10. Follow-ups</a><a href="#quiz">11. Quiz</a></div>
 
   <h2 id="why">1. Why this matters</h2>
-  <p>A KV cache is what keeps long answers affordable to generate. Without one, writing the 1,000th word would mean re-reading the 999 words before it from scratch. The cache also costs memory, and that memory bill limits how long a conversation can be and how many users one GPU can serve. Click each card.</p>
+  <p>A KV cache is what keeps long answers affordable to generate. Without one, writing the 1,000th word would mean re-reading the 999 words before it from scratch. The cache also costs memory, and that memory bill limits how long a conversation can be and how many users one GPU can serve. A GPU is the graphics chip that runs these models, and its memory is where the cache lives. Click each card.</p>
   <div class="cards" data-activity>
     <div class="flip"><div class="front"><div class="icon">🔁</div><div class="t">Decoding without a cache</div>Each new token re-runs the whole model over the whole text.</div>
       <div class="back">At length T, attention compares every token with every earlier token: about <b>T × T</b> score calculations, every single step.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🗄️</div><div class="t">Decoding with a cache</div>Keep each token's key and value. Only the new token is processed.</div>
-      <div class="back">The new token compares itself with the T stored keys: <b>T</b> score calculations per step. In the file's test that is 276 instead of 3,790.</div><span class="hint">click to flip</span></div>
+      <div class="back">The new token compares itself with the T stored keys: <b>T</b> score calculations per step. In the file's test that is 276 instead of 3,790. Section 9 works out both totals.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">✅</div><div class="t">It is exact</div>The cached answer equals the slow answer.</div>
       <div class="back">Each token only looks at earlier tokens, so a stored key and value never change when a later token arrives. <b>Same tokens, same logits</b>, much less work.</div><span class="hint">click to flip</span></div>
   </div>
 
   <h2 id="problem">2. The problem in plain English</h2>
-  <p>You are given a toy language model with one attention layer. Its parts (the embedding matrix and the weight matrices Wq, Wk, Wv, Wo and the unembedding) are already filled with random numbers. You write greedy decoding two ways:</p>
+  <p>You are given a toy language model with one attention layer. Its parts (the embedding matrix and the weight matrices Wq, Wk, Wv, Wo and the unembedding) are already filled with random numbers. You write <b>greedy decoding</b>, which means always picking the most likely next token, in two ways. Both use the model's <b>forward pass</b>: one run of the model from token ids to logits, the raw scores for each possible next token. Section 3 explains each of these parts.</p>
   <table class="plain">
     <tr><th>Function</th><th>What it does each step</th><th>Attention work per step</th></tr>
     <tr><td><code>generate_no_cache(model, prompt_ids, n_new)</code></td><td>Runs the full forward pass over the whole sequence and takes the last position's logits.</td><td>T × T score dot products</td></tr>
     <tr><td><code>generate_with_cache(model, prompt_ids, n_new)</code></td><td>Processes only the newest token, adds its key and value to the cache, and compares its query with every cached key.</td><td>T score dot products</td></tr>
   </table>
   <p>Both return the prompt followed by the new token ids. They must return identical token lists, and their logits must match to within 0.0000000001. The model counts every query-key dot product in <code>score_dots</code>, so you can show the cached path does less work.</p>
-  <p>The tiny example used on this page has a vocabulary of 6 tokens and vectors of 2 numbers (example values, built with the file's own model class and seed 0). Given the prompt [1, 4] and 3 new tokens, both decoders return [1, 4, 2, 5, 4].</p>
+  <p>The tiny example used on this page has a vocabulary of 6 tokens and vectors of 2 numbers (example values, built with the file's own model class and seed 0; a seed is the starting number for the random number generator, so the same seed always gives the same "random" weights). Given the prompt [1, 4] and 3 new tokens, both decoders return [1, 4, 2, 5, 4].</p>
 
   <h2 id="concepts">3. Concepts, one at a time</h2>
   <h3 class="sub">3.1 Tokens and embeddings</h3>
@@ -268,7 +268,7 @@
 
   <div class="box" data-activity id="p-mem">
     <h4>Playground 3: the cache's memory bill</h4>
-    <p class="sub">Per token, the cache stores 2 × layers × KV heads × head size values (a key and a value for each). The starting numbers are example values for a mid-sized model.</p>
+    <p class="sub">Real models split attention into several <b>heads</b>, separate attention units that each have their own queries, keys and values of "head size" numbers. KV heads are the heads that store keys and values. Per token, the cache stores 2 × layers × KV heads × head size values (a key and a value for each). The starting numbers are example values for a mid-sized model.</p>
     <div class="row"><label>Layers</label><input type="range" id="pm-l" min="1" max="128" value="32"><span class="val" id="pm-lv"></span></div>
     <div><span class="toggle" id="pm-h"><button data-v="32">32 KV heads (one per query head)</button><button class="on" data-v="8">8 KV heads (GQA)</button><button data-v="1">1 KV head (MQA)</button></span></div>
     <div class="row"><label>Head size (numbers per head)</label><input type="range" id="pm-d" min="32" max="256" step="32" value="128"><span class="val" id="pm-dv"></span></div>
@@ -308,8 +308,8 @@
   </div>
 
   <h2 id="cx">9. Complexity analysis</h2>
-  <p>Let T be the current sequence length and d the vector size. A <b>FLOP</b> is one floating-point addition or multiplication; the file counts score dot products as a stand-in for them.</p>
-  <p><b>Without a cache.</b> Each step computes T × T scores, so attention costs O(T²·d) per step. Over a whole generation the steps add up: for the file's test, 3² + 4² + … + 22² = 3,790 dot products. The projections (x times Wq, Wk, Wv) are also redone for all T tokens, which is O(T·d²) per step.</p>
+  <p>Let T be the current sequence length and d the vector size. A <b>FLOP</b> is one floating-point addition or multiplication; the file counts score dot products as a stand-in for them. <b>Big-O notation</b>, written O(…) and read "order of", says how the work grows with the sizes: O(T²) means that doubling T makes the work about 2 × 2 = 4 times as large.</p>
+  <p><b>Without a cache.</b> Each step computes T × T scores, so attention costs O(T²·d) per step. Over a whole generation the steps add up. The file's test has a 3-token prompt and 20 new tokens, so the uncached loop runs at lengths 3, 4, … 22: 3² + 4² + … + 22² = 9 + 16 + … + 484 = 3,790 dot products. The projections (x times Wq, Wk, Wv) are also redone for all T tokens, which is O(T·d²) per step.</p>
   <p><b>With a cache.</b> Each step computes T scores, so attention costs O(T·d) per step, and the projections run for one token only, O(d²). For the file's test the total is 1 + 2 + … + 23 = 276. The cached loop scores 23 positions, not 22, because it also runs <code>forward_step</code> on the last generated token, whose logits are never used.</p>
   <p><b>Worked numbers at scale.</b> At T = 4,096, one uncached step computes 4,096 × 4,096 = 16,777,216 scores, while one cached step computes 4,096. That is 4,096 times fewer for that step.</p>
   <p><b>Space.</b> The cache holds 2 × T × d numbers for this one-layer model: one key and one value per token. For the file's test, that is 2 × 23 × 16 = 736 numbers. A real model multiplies this by its layers and KV heads, which is what Playground 3 computes. The interview notes call long-context decoding <b>memory-bound</b>: each step must read the whole cache from GPU memory, and that reading takes longer than the arithmetic.</p>
@@ -318,14 +318,19 @@
   <div class="box" id="fu-tabs">
     <div class="tabbar"><button class="on" data-t="0">Prefill and decode</button><button data-t="1">Batching and paging</button><button data-t="2">Prefix caching</button><button data-t="3">Shrinking the cache</button><button data-t="4">Evicting old tokens</button><button data-t="5">Positions (RoPE)</button><button data-t="6">Speculative decoding</button></div>
     <div class="tabpane on"><p><b>Prefill</b> is the first phase: the whole prompt is processed. All prompt tokens can be processed together, so the GPU is busy with arithmetic, and the notes call this phase compute-bound. <b>Decode</b> is the second phase: one token per step, reading the whole cache each time, which the notes call memory-bandwidth-bound.</p><p>Because the two phases stress different parts of the hardware, some systems run them on separate pools of GPUs. This is called <b>prefill/decode disaggregation</b>. In the toy solution the prefill runs one token at a time to keep the code short.</p></div>
-    <div class="tabpane"><p><b>Continuous batching</b> means the server adds new requests to the running batch and removes finished ones at every decode step, instead of waiting for a whole batch to finish.</p><p><b>PagedAttention</b>, from the vLLM project, stores each request's cache in small fixed-size blocks instead of one long piece of memory. That avoids <b>fragmentation</b>, which is memory wasted in gaps between caches of different lengths.</p></div>
-    <div class="tabpane"><p>Many requests start with the same system prompt. <b>Prefix caching</b> keeps the keys and values for that shared start and reuses them across requests, so the prefill for it runs once instead of every time. It is exact for the same reason the KV cache is exact: the keys and values of earlier tokens do not depend on what comes after.</p></div>
-    <div class="tabpane"><p>The per-token bill is 2 × layers × KV heads × head size × bytes per value. Each factor can shrink.</p><ul><li><b>GQA</b> (grouped-query attention) lets several query heads share one key/value head, and <b>MQA</b> (multi-query attention) shares one across all of them. Both lower the number of KV heads.</li><li><b>MLA</b>, used by DeepSeek-V2 and V3, caches a compressed <b>latent</b> vector per token instead of full keys and values.</li><li><b>Cache quantization</b>, such as an fp8 KV cache, stores each value in fewer bytes.</li></ul></div>
+    <div class="tabpane"><p><b>Continuous batching</b> means the server adds new requests to the running batch and removes finished ones at every decode step, instead of waiting for a whole batch to finish.</p><p><b>PagedAttention</b>, from the vLLM project (an open-source program for serving language models), stores each request's cache in small fixed-size blocks instead of one long piece of memory. That avoids <b>fragmentation</b>, which is memory wasted in gaps between caches of different lengths.</p></div>
+    <div class="tabpane"><p>Many requests start with the same system prompt, the fixed instructions a service puts in front of every user's message. <b>Prefix caching</b> keeps the keys and values for that shared start and reuses them across requests, so the prefill for it runs once instead of every time. It is exact for the same reason the KV cache is exact: the keys and values of earlier tokens do not depend on what comes after.</p></div>
+    <div class="tabpane"><p>The per-token bill is 2 × layers × KV heads × head size × bytes per value. Each factor can shrink.</p><ul><li><b>GQA</b> (grouped-query attention) lets several query heads share one key/value head, and <b>MQA</b> (multi-query attention) shares one across all of them. Both lower the number of KV heads.</li><li><b>MLA</b>, used by DeepSeek-V2 and V3, caches a compressed <b>latent</b> vector per token instead of full keys and values.</li><li><b>Cache quantization</b>, such as an fp8 KV cache, stores each value in fewer bytes. fp8 is an 8-bit number format, so each value takes 1 byte instead of 2 for float16: the cache halves.</li></ul></div>
     <div class="tabpane"><p><b>Sliding-window attention</b> lets each token look only at the most recent W tokens, so older keys and values can be dropped from the cache. <b>Attention sinks</b> keep a few of the very first tokens as well, alongside the recent window. Both are ways to decide what to <b>evict</b>, meaning remove, from the cache.</p></div>
     <div class="tabpane"><p>This toy model has no position information, to keep the code focused on caching. Real models usually add it with <b>RoPE</b>, which rotates each query and key by an angle that depends on the token's position.</p><p>The common mistake from the interview notes: in the cached path, the new token must be rotated by its true absolute position, for example position 4 for the fifth token, and never by 0. The cached keys were rotated by their own positions when they were stored.</p></div>
     <div class="tabpane"><p><b>Speculative decoding</b> lets a small, fast model guess several next tokens, and the large model checks all of the guesses in one pass. It is listed in the notes as a follow-up because it changes the decode loop that this challenge builds.</p></div>
   </div>
 
+  <h3 class="sub">10.1 Where the KV cache sits in a serving system</h3>
+  <p>The follow-ups above name the parts of a system that serves a model to many users: prefill and decode on separate GPU pools, continuous batching, PagedAttention and prefix caching. This walkthrough builds that system one part at a time, then traces two requests through it. The sizes in it are example values.</p>
+</div>
+<div id="w-arch"></div>
+<div class="text">
   <h2 id="quiz">11. Check yourself <span class="score" id="mcq-score"></span></h2>
   <div id="mcq" data-activity></div>
 
@@ -759,6 +764,69 @@ const mulLine=(xv,W,c)=>`${f6(xv[0])} × ${f6(W[0][c])} + ${f6(xv[1])} × ${f6(W
   S.cur=null;S.L=null;S.s=[];S.a=[];
   b.snap(`Done: [${S.ids.join(', ')}], the same tokens as without a cache, with 1 + 2 + 3 + 4 + 5 = <b>15</b> dot products instead of 29. In the file's test it is 276 instead of 3,790.`,['dots'],CG(10,['cache: 1 + 2 + 3 + 4 + 5 = 15','no cache: 4 + 9 + 16 = 29','file test: 276 against 3,790'],[0,2]));
   makeWidget('w-cache','Greedy decoding with a KV cache: [1, 4] plus 3 new tokens',650,440,b.out.map(s=>({st:s.S,svg:svg(s.S,s.hot),caption:s.caption,panel:s.panel})));
+})();
+
+</script>
+<script>
+/* ================= architecture walkthrough helper (added) ================= */
+function archSlides(def){
+  // def: {zones:{id:{x,y,w,h,t,c}}, nodes:{id:{x,y,w,h,t:[..],c}}, edges:{id:{p:[[x,y],...],l,lx,ly,la}}, steps:[{add:[], hot:[], pill:{t,from:[x,y],to:[x,y]}, cap, panel:[lines], title}]}
+  const COL={blue:['#eef2ff','#6366f1'],green:['#ecfdf5','#10b981'],amber:['#fff7ed','#f59e0b'],purple:['#f5f3ff','#8b5cf6'],grey:['#f8fafc','#94a3b8'],pink:['#fdf2f8','#ec4899'],teal:['#f0fdfa','#14b8a6'],red:['#fef2f2','#ef4444']};
+  const E=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const vis=new Set();const out=[];
+  def.steps.forEach(st=>{const added=new Set(st.add||[]);(st.add||[]).forEach(a=>vis.add(a));const hot=new Set([...(st.hot||[]),...added]);
+    let g='';
+    for(const [id,z] of Object.entries(def.zones||{})){if(!vis.has(id))continue;const [f,s]=COL[z.c||'grey'];const h=hot.has(id);
+      g+=`<g class="${added.has(id)?'pop':''}"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="14" fill="${f}" fill-opacity="0.5" stroke="${h?'#e91e63':s}" stroke-dasharray="6 4" stroke-width="${h?2:1.3}"/><text x="${z.x+10}" y="${z.y+16}" font-size="11.5" font-weight="600" fill="${h?'#c2185b':'#555'}">${E(z.t)}</text></g>`}
+    for(const [id,e] of Object.entries(def.edges||{})){if(!vis.has(id))continue;const h=hot.has(id);const d='M '+e.p.map(q=>q.join(' ')).join(' L ');
+      g+=`<path d="${d}" fill="none" stroke="${h?'#e91e63':'#888'}" stroke-width="${h?2.4:1.4}" ${e.dash?'stroke-dasharray="5 4"':''} marker-end="url(#${h?'AHH':'AH'})" class="${h?'draw':''}"/>`;
+      if(e.l)[].concat(e.l).forEach((t,i)=>{g+=`<text x="${e.lx}" y="${e.ly+i*12}" font-size="10.5" text-anchor="${e.la||'middle'}" fill="${h?'#c2185b':'#555'}">${E(t)}</text>`})}
+    for(const [id,n] of Object.entries(def.nodes)){if(!vis.has(id))continue;const [f,s]=COL[n.c||'blue'];const h=hot.has(id);const L=[].concat(n.t);const fs=n.fs||12;const lh=fs+3;const y0=n.y+n.h/2-(L.length-1)*lh/2+fs*0.35;
+      g+=`<g class="${h?'pop':''}"><rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="9" fill="${h?'#ffc9de':f}" stroke="${h?'#e91e63':s}" stroke-width="${h?2.2:1.5}"/>`+L.map((t,i)=>`<text x="${n.x+n.w/2}" y="${(y0+i*lh).toFixed(1)}" text-anchor="middle" font-size="${i?fs-1:fs}" font-weight="${i?400:600}" fill="#222">${E(t)}</text>`).join('')+`</g>`}
+    if(st.pill){const p=st.pill;const w=p.w||(E(p.t).length*6.4+18);const x=p.to[0]-w/2,y=p.to[1]-11;const dx=p.from[0]-p.to[0],dy=p.from[1]-p.to[1];
+      const inner=`<rect x="${x}" y="${y}" width="${w}" height="22" rx="11" fill="#e91e63"/><text x="${p.to[0]}" y="${y+15}" text-anchor="middle" font-size="11" font-weight="600" fill="#fff">${E(p.t)}</text>`;
+      g+=(dx||dy)?`<g>${inner}<animateTransform attributeName="transform" type="translate" from="${dx} ${dy}" to="0 0" dur="0.9s" fill="freeze" calcMode="spline" keySplines="0.3 0 0.2 1" keyTimes="0;1"/></g>`:`<g class="pop">${inner}</g>`}
+    const panel=(st.title?`<h3>${st.title}</h3>`:'')+(st.panel||[]).map((t,i)=>`<div class="f${i===(st.hotLine??-1)?' hot':''}">${t}</div>`).join('');
+    out.push({svg:g,caption:st.cap,panel})});
+  return out;
+}
+
+(function(){
+  const def={
+    zones:{zp:{x:370,y:8,w:262,h:112,t:'Prefill (compute-bound)',c:'amber'},zk:{x:170,y:146,w:462,h:134,t:'KV cache in GPU memory',c:'purple'},zd:{x:370,y:306,w:262,h:112,t:'Decode (memory-bandwidth-bound)',c:'green'}},
+    nodes:{req:{x:8,y:40,w:132,h:58,t:['Requests','system prompt','+ user text'],c:'grey',fs:11.5},
+      srv:{x:172,y:40,w:166,h:58,t:['Server','continuous batching'],c:'blue'},
+      pre:{x:388,y:38,w:226,h:66,t:['Prefill GPU pool','whole prompt at once','writes its keys and values'],c:'amber',fs:11.5},
+      blk:{x:186,y:176,w:206,h:88,t:['Cache blocks','fixed-size pieces','(PagedAttention)','one set per request'],c:'purple',fs:11.5},
+      pfx:{x:408,y:176,w:208,h:88,t:['Prefix cache','keys and values of the','shared system prompt'],c:'purple',fs:11.5},
+      dec:{x:388,y:336,w:226,h:66,t:['Decode GPU pool','one new token per step','reads the whole cache'],c:'green',fs:11.5},
+      outn:{x:8,y:350,w:150,h:58,t:['Tokens back','to the user'],c:'grey'}},
+    edges:{e1:{p:[[140,69],[170,69]]},e2:{p:[[338,69],[386,69]]},
+      e3:{p:[[440,104],[330,174]],l:'write K, V',lx:350,ly:136,la:'end'},
+      e4:{p:[[520,174],[520,106]],l:'reuse',lx:526,ly:144,la:'start',dash:true},
+      e5:{p:[[232,264],[232,372],[386,372]],l:'read all K, V',lx:238,ly:320,la:'start'},
+      e6:{p:[[440,334],[372,266]],l:'append 1 K, V',lx:418,ly:296,la:'start'},
+      e7:{p:[[386,394],[160,394]],l:'new token',lx:300,ly:410}},
+    steps:[
+      {add:['req'],cap:'Requests arrive from users. Each one starts with the same system prompt, 96 tokens here, followed by the user\'s own text.',title:'Requests',panel:['system prompt = 96 tokens (example value)','each request = 96 + its own text']},
+      {add:['srv','e1'],cap:'The server runs continuous batching: at every decode step it adds new requests to the running batch and removes finished ones.',title:'Server',panel:['continuous batching:','join and leave at every decode step']},
+      {add:['zp','pre','e2'],cap:'Prefill processes a whole prompt in one go, so the GPUs are busy with arithmetic. The notes call this phase compute-bound.',title:'Prefill',panel:['all prompt tokens at once','compute-bound']},
+      {add:['zk','blk','e3'],cap:'Prefill writes the key and value of every prompt token into the KV cache, which PagedAttention stores in fixed-size blocks of 16 tokens here.',title:'Cache blocks',panel:['block size = 16 tokens (example value)','no gaps between caches of different lengths']},
+      {add:['pfx','e4'],cap:'The prefix cache keeps the keys and values of the shared system prompt, so later requests reuse them instead of running prefill on those 96 tokens again.',title:'Prefix cache',panel:['exact for the same reason the KV cache is:','earlier keys and values never depend on later tokens']},
+      {add:['zd','dec','e5','e6'],cap:'Decode makes one new token per step. Each step appends one key and value and reads every cached one, so the notes call it memory-bandwidth-bound.',title:'Decode',panel:['per step: append 1 K and V, read all of them','memory-bandwidth-bound']},
+      {add:['outn','e7'],cap:'Each new token goes back to the user. Running prefill and decode on separate GPU pools like this is called prefill/decode disaggregation.',title:'The whole system',panel:['prefill pool + decode pool','= prefill/decode disaggregation']},
+      {hot:['req','e1','srv'],pill:{t:'A: 96 + 24 tokens',from:[74,69],to:[255,24]},cap:'Trace 1. Request A arrives with the 96-token system prompt and 24 tokens of its own.',title:'Request A',panel:['96 + 24 = 120 prompt tokens']},
+      {hot:['e2','pre'],pill:{t:'120 tokens',from:[255,24],to:[501,133]},cap:'No prefix is stored yet, so prefill runs on all 96 + 24 = 120 tokens of request A.',title:'Prefill for A',panel:['prefix cache empty → prefill all 120 tokens']},
+      {hot:['e3','blk'],pill:{t:'120 keys and values',from:[501,133],to:[305,292]},cap:'Prefill writes 120 keys and values. At 16 tokens per block that is 120 ÷ 16 = 7.5, so 8 blocks.',title:'Writing A\'s cache',panel:['blocks = 120 ÷ 16 = 7.5 → 8 blocks','per token, with playground 3\'s default sizes:','2 × 32 layers × 8 KV heads × 128 × 2 bytes','= 131,072 bytes = 128 KiB','A\'s cache = 120 × 128 KiB = 15,360 KiB = 15 MiB']},
+      {hot:['pfx'],cap:'The first 96 of those tokens are the system prompt, so their keys and values are also kept as the shared prefix.',title:'Keeping the prefix',panel:['prefix = tokens 1 to 96']},
+      {hot:['dec','e6','e5'],pill:{t:'token 121',from:[305,292],to:[565,293]},cap:'Prefill\'s last logits pick token 121. Decode feeds it in: its key and value are appended, so the cache holds 121, and its query is scored against all 121 keys.',title:'Decode step 1 for A',panel:['cache: 120 + 1 = 121 keys and values','score dot products this step = 121']},
+      {hot:['e7','outn'],pill:{t:'token 121',from:[565,293],to:[83,330]},cap:'The new token goes back to the user, and decode keeps going one token per step.',title:'Streaming A',panel:['step 2 will score 122 keys, step 3 123, and so on']},
+      {hot:['req','e1','srv'],pill:{t:'B: 96 + 16 tokens',from:[74,69],to:[255,24]},cap:'Trace 2. Request B arrives while A is still decoding, and continuous batching adds it at the next step instead of waiting for A to finish.',title:'Request B',panel:['96 + 16 = 112 prompt tokens']},
+      {hot:['pfx','e4','pre','e2'],pill:{t:'only 16 tokens',from:[255,24],to:[501,133]},cap:'B starts with the same 96-token system prompt, so those keys and values come from the prefix cache. Prefill runs only on B\'s own 16 tokens.',title:'Prefix cache hit',panel:['prefill skipped for 96 of 112 tokens','96 ÷ 112 = 0.857, so 86% of B\'s prefill is saved']},
+      {hot:['e3','blk'],pill:{t:'16 keys and values',from:[501,133],to:[305,292]},cap:'B\'s 16 new keys and values fill 16 ÷ 16 = 1 new block, next to A\'s 8 blocks.',title:'Writing B\'s cache',panel:['new blocks = 16 ÷ 16 = 1','B reads 96 shared + 16 own = 112 keys']},
+      {hot:['dec','e5','e6','e7','outn'],cap:'Now one decode step serves both requests: each newest token reads its own request\'s cached keys and values, and a request leaves the batch when it finishes.',title:'One step, two requests',panel:['A at its decode step n: scores 120 + n keys','B at its first decode step: scores 112 + 1 = 113 keys','both in the same batch']}
+    ]};
+  makeWidget('w-arch','A serving system around the KV cache, step by step',640,425,archSlides(def));
 })();
 
 </script>

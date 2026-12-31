@@ -228,12 +228,12 @@
   <div class="toc"><a href="#why">Why it matters</a><a href="#problem">The problem</a><a href="#concepts">Concepts</a><a href="#algo">Algorithm</a><a href="#walk1">Walkthroughs</a><a href="#try">Try it</a><a href="#yourturn">Your turn</a><a href="#bugs">Spot the bug</a><a href="#complexity">Complexity</a><a href="#followups">Follow-ups</a><a href="#check">Quiz</a></div>
 
   <h2 id="why">1. Why this matters</h2>
-  <p><b>RAG</b> (retrieval-augmented generation) means fetching documents that match a question and giving them to a language model together with the question, so the model answers from those documents. The search step decides what the model gets to read. If the right document is never fetched, the model cannot use it. Click each card for one idea this challenge checks.</p>
+  <p><b>RAG</b> (retrieval-augmented generation) means fetching documents that match a question and giving them to a language model (a program trained to write text) together with the question, so the model answers from those documents. The search step decides what the model gets to read. If the right document is never fetched, the model cannot use it. Click each card for one idea this challenge checks.</p>
   <div class="cards" data-activity>
     <div class="flip"><div class="front"><div class="icon">📏</div><div class="t">Length-1 vectors</div>Every text becomes a vector of length 1.</div>
       <div class="back">Then <b>cosine similarity is just a dot product</b>, and searching every document is one matrix-times-vector multiply. The interview notes list this first.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🎲</div><div class="t">Same text, same vector</div>Run the program twice and get the same numbers.</div>
-      <div class="back">The notes warn that Python's built-in <code>hash()</code> is salted per process (the PYTHONHASHSEED setting), so it changes between runs. The file uses <b>crc32</b>, which always gives the same number for the same bytes.</div><span class="hint">click to flip</span></div>
+      <div class="back">The notes warn that Python's built-in <code>hash()</code> is salted per process (the PYTHONHASHSEED setting): Python mixes a new random number into it every time a program starts, so it changes between runs. The file uses <b>crc32</b>, which always gives the same number for the same bytes.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">📊</div><div class="t">Measure the search on its own</div>Check retrieval before any model writes an answer.</div>
       <div class="back"><b>recall@k</b> asks: of the documents that should have been found, what share was in the top k? The notes say real RAG systems test retrieval separately from generation.</div><span class="hint">click to flip</span></div>
   </div>
@@ -243,7 +243,7 @@
   <ul>
     <li><code>HashedNGramEmbedder</code> turns a text into a vector of <code>dim</code> numbers with length 1. Its methods are <code>embed(text)</code> for one text and <code>embed_batch(texts)</code> for a list.</li>
     <li><code>VectorIndex</code> stores documents. <code>add(docs)</code> adds some, and <code>search(query, k)</code> returns the <code>k</code> closest as a list of (document number, score) pairs, highest score first.</li>
-    <li><code>build_prompt(query, docs)</code> writes a prompt that lists the documents as [1], [2], … and asks the model to cite them.</li>
+    <li><code>build_prompt(query, docs)</code> writes a <b>prompt</b>, the text that is sent to the language model, that lists the documents as [1], [2], … and asks the model to cite them.</li>
     <li><code>recall_at_k(retrieved, relevant, k)</code> scores a search against a list of known right answers, called a <b>golden set</b>.</li>
   </ul>
   <p>Everything runs on the computer with no outside service. A real system would get its vectors from a trained embedding model. The file uses a simple stand-in, a <b>mock embedder</b>, so the tests always give the same result.</p>
@@ -295,7 +295,7 @@
   </div>
 
   <h3 class="sub">3.6 Picking the top k</h3>
-  <p>Sorting all n scores takes about n × log₂(n) comparisons. We only need the best k. <code>np.argpartition</code> finds the k best in about n steps without putting them in order. Sorting just those k then costs about k × log₂(k). For n = 1,000,000 and k = 3, a full sort is about 1,000,000 × 19.93 ≈ 19,931,569 comparisons, against about 1,000,000 + 3 × 1.58 ≈ 1,000,005. The interview notes call this the strong answer. Section 11 shows the numbers for any n.</p>
+  <p>Sorting all n scores takes about n × log₂(n) comparisons. log₂(n) is how many times you halve n to reach 1: log₂(1,000,000) ≈ 19.93, because 2<sup>19.93</sup> ≈ 1,000,000. We only need the best k. <code>np.argpartition</code> finds the k best in about n steps without putting them in order. Sorting just those k then costs about k × log₂(k). For n = 1,000,000 and k = 3, a full sort is about 1,000,000 × 19.93 ≈ 19,931,569 comparisons, against about 1,000,000 + 3 × 1.58 ≈ 1,000,005. The interview notes call this the strong answer. Section 11 shows the numbers for any n.</p>
 
   <h3 class="sub">3.7 Recall@k</h3>
   <p>For one question, <b>recall@k</b> is the number of right documents found in the top k, divided by the number of right documents. The file then averages over questions. If a question has right documents {1, 4} and the top 2 results are [3, 1], one of the two was found, so recall@2 is 1 ÷ 2 = 0.5. Section 8 has a calculator.</p>
@@ -309,6 +309,11 @@
     <li><b>Measure:</b> for each question, share of right documents found in the top k. Average the shares. Raise an error if a question has no right documents.</li>
   </ol>
 
+  <h3 class="sub">4.1 Where each piece sits in a RAG system</h3>
+  <p>The notes say a strong solution keeps embed, index, prompt and evaluation separate, the way real RAG systems are tested. This walkthrough draws that system box by box from the file's own parts and follow-ups, then traces the example question "cat sat" through it with <code>dim = 8</code>.</p>
+</div>
+<div id="w-arch"></div>
+<div class="text">
   <h2 id="walk1">5. Walkthrough 1: embedding one text</h2>
   <p>Each slide runs one line of the reference solution on the text "A cat  NAPS" (note the capital letters and the two spaces) with <code>dim = 8</code>. Type hints are left out of the code so the lines fit.</p>
 </div>
@@ -393,8 +398,8 @@
   </ul>
 
   <h2 id="complexity">11. Complexity</h2>
-  <p><b>Embedding</b> a text of L characters makes L + 2 − n + 1 n-grams (the + 2 is the two added spaces), so it takes O(L) time and O(dim) memory. "a cat naps" has 10 characters, so with n = 3 it makes 10 + 2 − 3 + 1 = 10 n-grams.</p>
-  <p><b>Searching</b> N documents is one (N × dim) by (dim) multiply: N × dim multiply-adds. For the file's corpus that is 5 × 256 = 1,280. Picking the top k then costs about N + k × log₂(k), instead of N × log₂(N) for a full sort. <b>Memory</b> for the matrix is N × dim numbers of 8 bytes each (numpy's default float64). The notes say brute force like this is fine up to about 1 million vectors. Past that, they suggest an approximate nearest-neighbour index such as HNSW or IVF-PQ, and measuring how much recall you give up for the speed.</p>
+  <p><b>Embedding</b> a text of L characters makes L + 2 − n + 1 n-grams (the + 2 is the two added spaces), so it takes O(L) time and O(dim) memory. <b>Big-O notation</b>, written O(…) and read "order of", says how the cost grows: O(L) means a text twice as long takes about twice as long. "a cat naps" has 10 characters, so with n = 3 it makes 10 + 2 − 3 + 1 = 10 n-grams.</p>
+  <p><b>Searching</b> N documents is one (N × dim) by (dim) multiply: N × dim multiply-adds. For the file's corpus that is 5 × 256 = 1,280. Picking the top k then costs about N + k × log₂(k), instead of N × log₂(N) for a full sort. <b>Memory</b> for the matrix is N × dim numbers of 8 bytes each (numpy's default float64). The notes say brute force like this is fine up to about 1 million vectors. Past that, they suggest an approximate nearest-neighbour (ANN) index such as HNSW or IVF-PQ, and measuring how much recall you give up for the speed. An ANN index is a structure that finds close vectors without comparing the question against every one, at the cost of sometimes missing the true best match. HNSW and IVF-PQ are the names of two common kinds.</p>
   <div class="box" data-activity id="cx">
     <h4>Brute-force search cost</h4>
     <div class="row"><label>Documents N</label><input type="range" id="cx-n" min="1" max="7" step="1" value="6"><span class="val" id="cx-n-v"></span></div>
@@ -410,7 +415,7 @@
     <div class="tabs" id="fu-tabs">
       <div class="tabbar"><button class="on">MMR re-ranking</button><button>MRR and nDCG</button><button>Keyword search + fusion</button><button>Cross-encoder re-rank</button><button>Metadata filters</button></div>
       <div class="tabpane on"><p><b>MMR</b> (maximal marginal relevance) picks results one at a time. Each pick balances a high score against the question with a low similarity to the documents already picked, so the top k are not near-copies of each other. Challenge 17 in the same folder builds it.</p></div>
-      <div class="tabpane"><p>Recall@k ignores where in the top k the right document appears. <b>MRR</b> (mean reciprocal rank) averages 1 ÷ (rank of the first right document): rank 1 scores 1, rank 2 scores 0.5, rank 4 scores 0.25. <b>nDCG</b> gives each right document credit that shrinks the lower it appears, then divides by the best possible total, so a perfect order scores 1.</p></div>
+      <div class="tabpane"><p>Recall@k ignores where in the top k the right document appears. <b>MRR</b> (mean reciprocal rank) averages 1 ÷ (rank of the first right document): rank 1 scores 1, rank 2 scores 0.5, rank 4 scores 0.25. For two questions whose first right documents are at ranks 1 and 4, MRR = (1 + 0.25) ÷ 2 = 0.625. <b>nDCG</b> gives each right document credit that shrinks the lower it appears, then divides by the best possible total, so a perfect order scores 1.</p></div>
       <div class="tabpane"><p>Add a keyword scorer such as <b>BM25</b>, which rewards documents that contain the question's exact words, especially rare ones. Then merge the two ranked lists with <b>reciprocal rank fusion</b>: each document gets the sum of 1 ÷ (c + its rank) over both lists, for a constant c. Fusing ranks avoids comparing two kinds of score that are on different scales. Challenge 17 builds this too.</p></div>
       <div class="tabpane"><p>The vector search compares two vectors made separately. A <b>cross-encoder</b> is a model that reads the question and one document together and outputs a single relevance score. It is slower, so the notes suggest using it only on the top 50 from the vector search and re-ordering those.</p></div>
       <div class="tabpane"><p>Real documents belong to a tenant (a customer), have access rules (ACLs) and dates. The notes say to filter by these <b>before or during</b> the vector search. If you filter after taking the top k, you can throw away most of the k and return fewer results than asked, or none.</p></div>
@@ -1858,6 +1863,70 @@ quiz([
  ['Why are the sources numbered [1], [2] in the prompt?',['To make the prompt shorter','So the model can cite which source each claim came from','Because the model cannot read text without numbers','To sort the sources'],1,'The instruction "Cite sources inline like [1]" needs anchors to point at. Test 3 checks for them.'],
  ['When should you filter by tenant or access rules?',['After taking the top k','Before or during the vector search','Never, the embedding handles it','Only in the prompt'],1,'Filtering after the top k can leave fewer than k results, or none. The notes say before or during.']]);
 
+/* ================= architecture walkthrough helper (added) ================= */
+function archSlides(def){
+  // def: {zones:{id:{x,y,w,h,t,c}}, nodes:{id:{x,y,w,h,t:[..],c}}, edges:{id:{p:[[x,y],...],l,lx,ly,la}}, steps:[{add:[], hot:[], pill:{t,from:[x,y],to:[x,y]}, cap, panel:[lines], title}]}
+  const COL={blue:['#eef2ff','#6366f1'],green:['#ecfdf5','#10b981'],amber:['#fff7ed','#f59e0b'],purple:['#f5f3ff','#8b5cf6'],grey:['#f8fafc','#94a3b8'],pink:['#fdf2f8','#ec4899'],teal:['#f0fdfa','#14b8a6'],red:['#fef2f2','#ef4444']};
+  const E=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const vis=new Set();const out=[];
+  def.steps.forEach(st=>{const added=new Set(st.add||[]);(st.add||[]).forEach(a=>vis.add(a));const hot=new Set([...(st.hot||[]),...added]);
+    let g='';
+    for(const [id,z] of Object.entries(def.zones||{})){if(!vis.has(id))continue;const [f,s]=COL[z.c||'grey'];const h=hot.has(id);
+      g+=`<g class="${added.has(id)?'pop':''}"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="14" fill="${f}" fill-opacity="0.5" stroke="${h?'#e91e63':s}" stroke-dasharray="6 4" stroke-width="${h?2:1.3}"/><text x="${z.x+10}" y="${z.y+16}" font-size="11.5" font-weight="600" fill="${h?'#c2185b':'#555'}">${E(z.t)}</text></g>`}
+    for(const [id,e] of Object.entries(def.edges||{})){if(!vis.has(id))continue;const h=hot.has(id);const d='M '+e.p.map(q=>q.join(' ')).join(' L ');
+      g+=`<path d="${d}" fill="none" stroke="${h?'#e91e63':'#888'}" stroke-width="${h?2.4:1.4}" ${e.dash?'stroke-dasharray="5 4"':''} marker-end="url(#${h?'AHH':'AH'})" class="${h?'draw':''}"/>`;
+      if(e.l)[].concat(e.l).forEach((t,i)=>{g+=`<text x="${e.lx}" y="${e.ly+i*12}" font-size="10.5" text-anchor="${e.la||'middle'}" fill="${h?'#c2185b':'#555'}">${E(t)}</text>`})}
+    for(const [id,n] of Object.entries(def.nodes)){if(!vis.has(id))continue;const [f,s]=COL[n.c||'blue'];const h=hot.has(id);const L=[].concat(n.t);const fs=n.fs||12;const lh=fs+3;const y0=n.y+n.h/2-(L.length-1)*lh/2+fs*0.35;
+      g+=`<g class="${h?'pop':''}"><rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="9" fill="${h?'#ffc9de':f}" stroke="${h?'#e91e63':s}" stroke-width="${h?2.2:1.5}"/>`+L.map((t,i)=>`<text x="${n.x+n.w/2}" y="${(y0+i*lh).toFixed(1)}" text-anchor="middle" font-size="${i?fs-1:fs}" font-weight="${i?400:600}" fill="#222">${E(t)}</text>`).join('')+`</g>`}
+    if(st.pill){const p=st.pill;const w=p.w||(E(p.t).length*6.4+18);const x=p.to[0]-w/2,y=p.to[1]-11;const dx=p.from[0]-p.to[0],dy=p.from[1]-p.to[1];
+      const inner=`<rect x="${x}" y="${y}" width="${w}" height="22" rx="11" fill="#e91e63"/><text x="${p.to[0]}" y="${y+15}" text-anchor="middle" font-size="11" font-weight="600" fill="#fff">${E(p.t)}</text>`;
+      g+=(dx||dy)?`<g>${inner}<animateTransform attributeName="transform" type="translate" from="${dx} ${dy}" to="0 0" dur="0.9s" fill="freeze" calcMode="spline" keySplines="0.3 0 0.2 1" keyTimes="0;1"/></g>`:`<g class="pop">${inner}</g>`}
+    const panel=(st.title?`<h3>${st.title}</h3>`:'')+(st.panel||[]).map((t,i)=>`<div class="f${i===(st.hotLine??-1)?' hot':''}">${t}</div>`).join('');
+    out.push({svg:g,caption:st.cap,panel})});
+  return out;
+}
+
+(function(){
+  const def={
+    zones:{zoff:{x:8,y:12,w:512,h:102,t:'Offline: index the documents once',c:'amber'},zon:{x:8,y:132,w:512,h:214,t:'Online: answer one question',c:'blue'},zev:{x:352,y:356,w:284,h:82,t:'Evaluation (no model)',c:'green'}},
+    nodes:{docs:{x:20,y:38,w:120,h:58,t:['Documents','3 example texts'],c:'grey'},
+      emb1:{x:175,y:38,w:140,h:58,t:['Embedder','n-grams → crc32','→ unit vector'],c:'amber',fs:11.5},
+      idx:{x:355,y:38,w:150,h:58,t:['Vector index','one unit-length row','per document'],c:'purple',fs:11.5},
+      q:{x:20,y:166,w:120,h:58,t:['Question','"cat sat", k = 2'],c:'grey'},
+      emb2:{x:175,y:166,w:140,h:58,t:['Embedder','the same one'],c:'amber'},
+      srch:{x:355,y:166,w:150,h:58,t:['Search','matrix @ question','top k by argpartition'],c:'blue',fs:11.5},
+      prm:{x:355,y:270,w:150,h:62,t:['build_prompt','sources numbered','[1], [2], …'],c:'blue',fs:11.5},
+      llm:{x:175,y:270,w:140,h:62,t:['Language model','answers from','the sources'],c:'teal',fs:11.5},
+      ans:{x:20,y:270,w:120,h:62,t:['Answer','cites [1], [2]'],c:'grey'},
+      gold:{x:362,y:384,w:130,h:46,t:['Golden set','the right documents'],c:'green',fs:11.5},
+      rec:{x:510,y:384,w:118,h:46,t:['recall@k'],c:'green'},
+      flt:{x:530,y:146,w:100,h:52,t:['Metadata filter','(follow-up)'],c:'grey',fs:11},
+      rr:{x:530,y:222,w:100,h:52,t:['Cross-encoder','re-rank (follow-up)'],c:'grey',fs:11}},
+    edges:{a1:{p:[[140,67],[173,67]]},a2:{p:[[315,67],[353,67]]},a3:{p:[[430,96],[430,164]],l:'matrix',lx:436,ly:127,la:'start'},
+      b1:{p:[[140,195],[173,195]]},b2:{p:[[315,195],[353,195]]},
+      c1:{p:[[430,224],[430,268]],l:'top k',lx:436,ly:250,la:'start'},c2:{p:[[355,301],[317,301]]},c3:{p:[[175,301],[142,301]]},
+      d1:{p:[[492,407],[508,407]]},d2:{p:[[505,214],[518,214],[518,368],[569,368],[569,382]]},
+      f1:{p:[[530,172],[507,180]],dash:true},f2:{p:[[507,208],[528,240]],dash:true},f3:{p:[[530,262],[507,286]],dash:true}},
+    steps:[
+      {add:['zoff','docs'],cap:'Offline, the documents are prepared once. Here they are the 3 example texts.',title:'Documents',panel:['0: the cat sat on the mat','1: dogs run fast','2: a cat naps']},
+      {add:['emb1','a1'],cap:'The embedder turns each document into a vector of length 1: clean the text, cut it into n-grams, hash each one into a signed bucket, and divide by the length.',title:'Embedder',panel:['HashedNGramEmbedder(dim = 8, n = 3)']},
+      {add:['idx','a2'],cap:'The vector index stores those vectors as the rows of one matrix, one row per document.',title:'Vector index',panel:['VectorIndex.add(docs)','matrix shape (3, 8)']},
+      {add:['zon','q','emb2','b1'],cap:'Online, a question arrives and goes through the same embedder, so its vector can be compared with the documents\' vectors.',title:'Question',panel:['embed("cat sat") → 8 numbers, length 1']},
+      {add:['srch','a3','b2'],cap:'Search multiplies the matrix by the question\'s vector to get one score per document, then keeps the top k with argpartition.',title:'Search',panel:['scores = matrix @ question','(3, 8) @ (8,) → 3 scores']},
+      {add:['prm','c1'],cap:'build_prompt puts the top k documents under "Sources:" with the numbers [1], [2], … so the model can cite them.',title:'Prompt',panel:['numbered citations = the "grounded prompt"']},
+      {add:['llm','ans','c2','c3'],cap:'A language model reads the prompt and answers from those sources. The challenge stops before this step, because it builds the retrieval part with no outside services.',title:'Generation',panel:['not part of this challenge\'s code']},
+      {add:['zev','gold','rec','d1','d2'],cap:'Evaluation checks the search on its own: recall@k compares the returned ids with a golden set, and no model is involved.',title:'Evaluation',panel:['retrieval metrics are tested','independently of generation']},
+      {add:['flt','rr','f1','f2','f3'],cap:'Two follow-ups from the notes fit here: a metadata filter applied before or during the search, and a cross-encoder that re-ranks the top 50 before the prompt is built.',title:'Follow-ups',panel:['filter before or during the search','filtering afterwards can leave fewer than k results','re-rank only the top 50']},
+      {hot:['docs','emb1','idx','a1','a2'],pill:{t:'3 rows × 8 numbers',from:[80,67],to:[430,124]},cap:'Trace. The 3 example documents become a 3 × 8 matrix, because dim = 8.',title:'Trace: indexing',panel:['3 documents × dim 8 = 24 numbers','each row has length 1']},
+      {hot:['q','emb2','b1'],pill:{t:'8 numbers, length 1',from:[80,195],to:[245,150]},cap:'The question "cat sat" becomes one vector of 8 numbers with length 1.',title:'Trace: the question',panel:['" cat sat " → n-grams " ca", "cat", "at ", "t s", " sa", "sat", "at "']},
+      {hot:['srch','a3','b2'],pill:{t:'0.7309, −0.3491, 0.8199',from:[245,150],to:[430,248]},cap:'Each score is the dot product of a document row with the question vector. With length-1 vectors that is the cosine similarity.',title:'Trace: scores',panel:['document 0: 0.7309','document 1: −0.3491','document 2: 0.8199']},
+      {hot:['srch'],pill:{t:'top 2: [2, 0]',from:[430,248],to:[430,248]},cap:'With k = 2, argpartition keeps documents 2 and 0, and sorting those two puts 2 first.',title:'Trace: top k',panel:['best: document 2, score 0.8199','second: document 0, score 0.7309','document 1 is dropped']},
+      {hot:['prm','c1'],cap:'The prompt lists "a cat naps" as [1] and "the cat sat on the mat" as [2], then asks the question.',title:'Trace: prompt',panel:['Sources:','[1] a cat naps','[2] the cat sat on the mat','Question: cat sat']},
+      {hot:['llm','ans','c2','c3'],cap:'A language model would answer from these two sources and cite them as [1] and [2]. This page does not run a model.',title:'Trace: answer',panel:['the answer can only use the fetched sources']},
+      {hot:['gold','rec','d1','d2'],cap:'With the file\'s test 4 at k = 2, question 1 finds its one right document and question 2 finds one of its two, so recall@2 = (1 + 0.5) ÷ 2 = 0.75.',title:'Trace: recall@2',panel:['question 1: top 2 [0, 2], right {0} → 1 ÷ 1 = 1','question 2: top 2 [3, 1], right {1, 4} → 1 ÷ 2 = 0.5','mean = (1 + 0.5) ÷ 2 = 0.75']}
+    ]};
+  makeWidget('w-arch','A RAG system around this challenge, step by step',640,445,archSlides(def));
+})();
 </script>
 </body>
 </html>
