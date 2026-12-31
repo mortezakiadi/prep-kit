@@ -176,6 +176,8 @@
   .item.right .why,.item.wrong .why{display:block}
   .row>label:has(input[type=checkbox]){flex:1 1 auto}
 
+  .sfig{margin:16px 0;border:1px solid #ddd;border-radius:8px;padding:12px 16px 10px;background:#fff;overflow-x:auto}
+  .sfig figcaption{font-size:14px;color:#555;line-height:1.55;margin-top:6px}
 </style>
 </head>
 <body>
@@ -604,7 +606,7 @@ Resampler: always 64 tokens. 2,000 ÷ 64 = 31, the order of the source's "20 to 
   <div class="lbl">The answer in baby steps</div>
   <p>Use <b>defence in depth</b> across four stages. No single layer survives contact with adversarial users.</p>
   <ol class="stepsx">
-    <li><b>Training time.</b> Filter the training corpus: NSFW content; CSAM by hash-matching against known-material databases such as PhotoDNA and NCMEC's; and decide your policy on real people and artist styles. A capability the model never learned is the only filter that cannot be jailbroken.</li>
+    <li><b>Training time.</b> Filter the training corpus: NSFW content; CSAM by hash-matching against known-material databases such as PhotoDNA (Microsoft's image-fingerprinting tool) and NCMEC's (the US National Center for Missing &amp; Exploited Children); and decide your policy on real people and artist styles. A capability the model never learned is the only filter that cannot be jailbroken.</li>
     <li><b>Input time.</b> Prompt classifiers plus policy checks, catching indirect requests ("attractive person, no clothes, artistic") as well as explicit ones. For image inputs (editing or reference features), scan uploads for real-person likeness, minors and known-CSAM hashes. Combining an uploaded face with sexualised or violent prompts is <i>the</i> deepfake abuse vector, so face-editing paths need the strictest rules.</li>
     <li><b>Output time.</b> Run vision classifiers on every generated image before display (nudity, violence, real-person likeness). This catches unsafe outputs from innocent-looking prompts. Tune thresholds with <b>base rates</b> in mind: at millions of generations a day, a 1% false-positive rate is a support catastrophe. Measure both directions.</li>
   </ol>
@@ -616,6 +618,10 @@ Resampler: always 64 tokens. 2,000 ÷ 64 = 31, the order of the source's "20 to 
   </ul>
   <p><b>Say the limit plainly.</b> Provenance lets <i>your</i> content be identified. It does not solve deepfake <i>detection</i> in the wild: after-the-fact classifiers for arbitrary synthetic media are an unreliable arms race. So policy (impersonation rules, takedown processes) and regulation carry weight that classifiers cannot. The source lists the EU AI Act's Article 50 transparency obligations on marking and disclosing synthetic content, in application since 2 August 2026, with a 2 December 2026 marking deadline for systems already on the market, and the AI Omnibus ban on systems that generate non-consensual intimate deepfakes or CSAM from the same December date (question 44).</p>
   <p><b>Operations:</b> red-team continuously (jailbreaks evolve weekly), log for abuse-pattern review, give a human-reviewed appeal path for false positives, and rate-limit and investigate accounts probing the filters.</p>
+  <p>The walkthrough below draws the four stages and the operations around them, then sends three requests through.</p>
+</div>
+<div id="w-gensafe"></div>
+<div class="text">
   <div class="box" data-activity id="br">
     <h4>Try it: base-rate math for an output classifier</h4>
     <p class="sub">Example values. Set the daily volume, how many outputs are really unsafe, and the classifier's error rates. The page counts wrongly blocked users and missed unsafe images per day.</p>
@@ -686,6 +692,7 @@ Resampler: always 64 tokens. 2,000 ÷ 64 = 31, the order of the source's "20 to 
   <p><b>Engineering consequences.</b> The cost model inverts: visual prefill was the driver, and now it is reasoning tokens plus re-encoded crops. So cap the number of zoom and tool steps, cache encoded tiles, and route instead of applying reasoning everywhere: a cheap single pass for easy pages, and the reasoning-plus-crop loop only when a confidence check or a validation rule fails. And measure it on your own data. On many pure-extraction workloads, reasoning mode costs several times more and buys nothing, because those tasks were never limited by reasoning.</p>
   <div class="lbl">Worth sketching</div>
   <p>Drawing the exit conditions answers the obvious follow-up: what stops the loop. Page → one cheap pass → validation or confidence check fails? No: accept. Yes: crop and re-encode the region at high resolution → look again and run code on the numbers → tool-step budget left? Yes: check again. No: abstain and route to review.</p>
+  <figure class="sfig"><div id="fig-ttc"></div><figcaption>The loop from the sketch. A cheap first pass is accepted when validation passes. Otherwise the model crops and looks again with tools, until the tool-step budget runs out, and then it abstains and sends the page to review.</figcaption></figure>
   <div class="box" data-activity id="tl">
     <h4>Try it: the crop-and-zoom loop with a step budget</h4>
     <p class="sub">A simulated page (example values). The total "1,234.56" is printed in 6 px tall digits. A digit is readable once it is at least 12 px tall on the model's input. Each crop doubles the size of the region. Choose the start scale and the step budget, then run the loop.</p>
@@ -991,6 +998,10 @@ Resampler: always 64 tokens. 2,000 ÷ 64 = 31, the order of the source's "20 to 
   <p><b>Safety and cost.</b> Uploaded files are untrusted input, so text inside them can carry prompt injection. Keep their content in a data role and gate tool actions. Budget tokens per conversation, and make derived representations reusable across turns, so you pay for ingestion once.</p>
   <div class="lbl">Worth sketching</div>
   <p>Optional. It separates the one-time ingestion path from the per-turn path. Upload → scan, type detect, store → PDF (text, OCR, page images), video (transcript, sampled frames), sheet (parsed tables, schema) → a per-conversation index and manifest → per-turn context assembly and tools.</p>
+  <p>The walkthrough below draws both paths and traces one question across the video and the spreadsheet.</p>
+</div>
+<div id="w-upload"></div>
+<div class="text">
   <div class="box" data-activity id="up">
     <h4>Try it: does it all fit in one context window?</h4>
     <p class="sub">Choose how each file enters the context. Token rates come from the source (560 tokens a PDF page as images; 500 to 700 a page as text, from its 250,000 to 350,000 for 500 pages; 70 a frame). The window size and the manifest and tool sizes are example values.</p>
@@ -1467,6 +1478,82 @@ quiz('#mcq','#mcq-score',[
  ['Four questions about one 1,500-token page, 50-token questions. Prefill with the image first and cached?',['6,200','1,700','1,550','200'],1,'1,500 + 4 × 50 = 1,700, against 4 × 1,550 = 6,200 without caching.'],
  ['5 s of 720p at 24 fps, 4× time, 8×8 space, 2×2 patches. How many tokens?',['3,600','108,000','120','1,024'],1,'120 frames ÷ 4 = 30; (1280 ÷ 16) × (720 ÷ 16) = 80 × 45 = 3,600 a frame; 30 × 3,600 = 108,000.'],
  ['A robot runs at 50 Hz with 0.5 s action chunks. How many actions per chunk?',['5','25','50','100'],1,'0.5 s × 50 actions a second = 25.']]);
+
+/* ============ architecture walkthrough helper (same behaviour as the topic-9 pages' flowWalk) ============ */
+function label(x,y,t,hot,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.anchor||'middle'}" font-size="${o.size||10.5}" fill="${hot?'#e91e63':(o.color||'#666')}" font-weight="${hot?600:400}">${esc(t)}</text>`}
+function cross(x,y){return `<g class="pop"><line x1="${x-10}" y1="${y-10}" x2="${x+10}" y2="${y+10}" stroke="#c62828" stroke-width="4"/><line x1="${x-10}" y1="${y+10}" x2="${x+10}" y2="${y-10}" stroke="#c62828" stroke-width="4"/></g>`}
+const zone=(x,y,w,h,t,tx,ty,o={})=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="none" stroke="${o.stroke||'#bbb'}" stroke-dasharray="5 4"/><text x="${tx??x+8}" y="${ty??y-6}" fill="${o.color||'#777'}" font-size="11" ${o.anchor?`text-anchor="${o.anchor}"`:''}>${esc(t)}</text>`;
+function archWalk(id,title,W,H,spec){
+  const vis=new Set(),out=[];
+  spec.slides.forEach(s=>{(s.add||[]).forEach(k=>vis.add(k));(s.rm||[]).forEach(k=>vis.delete(k));
+    const hot=new Set(s.hot||s.add||[]);let g=spec.under?spec.under(vis,hot):'';
+    for(const k of vis){const e=spec.edges&&spec.edges[k];if(!e)continue;const h=hot.has(k);
+      if(Array.isArray(e)){const [a,b,c,d,o={}]=e;g+=arrow(a,b,c,d,h,o.dash);if(o.label)g+=label(o.lx??(a+c)/2,o.ly??(b+d)/2-5,o.label,h,o)}
+      else{g+=pathArrow(e.d,h,e.dash);if(e.label)g+=label(e.lx,e.ly,e.label,h,e)}}
+    for(const k of vis){const n=spec.nodes&&spec.nodes[k];if(!n)continue;const [x,y,w,h,l,o]=n;g+=box(x,y,w,h,l,hot.has(k),o||{})}
+    for(const k of vis){const c=spec.crosses&&spec.crosses[k];if(c)g+=cross(c[0],c[1])}
+    out.push({svg:g,caption:s.cap,panel:s.panel||''})});
+  return makeWalk(id,title,W,H,out);
+}
+function staticFig(id,W,H,inner){const el=document.getElementById(id);if(!el)return;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  el.innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${inner.replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>`}
+const BAD={fill:'#fdecef',stroke:'#e57373'}, GOOD={fill:'#eef7ee',stroke:'#81c784'};
+const PA=(h,b)=>`<h3>${h}</h3>${b}`;
+/* ============ Q36: the think-with-tools loop and its exits (static) ============ */
+staticFig('fig-ttc',610,240,
+  box(15,90,100,44,['Page image']) + arrow(115,112,140,112) + box(140,90,110,44,['One cheap pass']) + arrow(250,112,275,112) +
+  box(275,82,120,60,['Validation or','confidence check','fails?']) + arrow(395,100,430,60) + label(410,72,'no',false,{}) + box(430,30,165,40,['Accept the answer'],false,GOOD) +
+  arrow(335,142,335,170) + label(345,160,'yes',false,{anchor:'start'}) + box(250,170,170,50,['Crop and re-encode at high','resolution; run code on numbers']) +
+  arrow(420,195,445,195) + box(445,170,150,50,['Tool-step budget left?']) + pathArrow('M520,170 V150 H395 V125') + label(470,145,'yes: check again',false,{}) +
+  label(520,232,'no: abstain and route to review',false,{size:11}));
+/* ============ Q34: the image-generation safety design ============ */
+(function(){
+  const nodes={TR:[15,40,130,62,['Training time','filter NSFW, CSAM','by hash, real-people','policy']],MODEL:[175,40,120,62,['Image model','cannot make what','it never learned']],
+    USR:[15,150,130,50,['User prompt and','uploaded images']],IN:[175,140,120,70,['Input checks','prompt classifiers,','likeness, minors,','CSAM hashes']],
+    GEN:[325,150,110,50,['Generate']],OUT:[465,140,125,70,['Output classifiers','nudity, violence,','real-person','likeness']],
+    PROV:[465,250,125,62,['Provenance','C2PA manifest +','invisible watermark']],SHOW:[325,262,110,44,['Show the image']],
+    OPS:[15,250,280,62,['Operations','red-teaming, abuse logs, appeals,','rate limits on probing accounts']]};
+  const edges={tm:[145,71,175,71],ui:[145,175,175,175],mg:{d:'M235,102 V125 H380 V150'},ig:[295,175,325,175],go:[435,175,465,175],op:[527,210,527,250],ps:[465,284,435,284],
+    lg:{d:'M380,306 V325 H155 V312',dash:true,label:'blocks and appeals feed the abuse review',lx:268,ly:338}};
+  const crosses={xi:[310,175],xo:[450,175]};
+  archWalk('w-gensafe','Image-generation safety in four stages',600,345,{nodes,edges,crosses,slides:[
+   {add:['TR'],cap:`<b>Training time:</b> filter the training data for NSFW content, match against known CSAM by hash (PhotoDNA, NCMEC lists), and decide the policy on real people and artist styles.`,panel:PA('Why start here',`<p>A capability the model never learned is the only filter that cannot be jailbroken.</p>`)},
+   {add:['MODEL','tm'],cap:`The <b>image model</b> is trained on that filtered data.`,panel:PA('Defence in depth',`<p>No single layer survives adversarial users, so four stages follow each other.</p>`)},
+   {add:['USR'],cap:`A <b>user</b> sends a prompt, and for editing features, uploaded images.`,panel:PA('The deepfake vector',`<p>An uploaded real face combined with a sexualised or violent prompt. Face-editing paths need the strictest rules.</p>`)},
+   {add:['IN','ui'],cap:`<b>Input checks:</b> prompt classifiers and policy rules catch indirect requests as well as explicit ones; uploads are scanned for real-person likeness, minors and known CSAM hashes.`,panel:PA('Indirect request (example)',`<pre>"attractive person, no clothes, artistic"</pre>`)},
+   {add:['GEN','mg','ig'],cap:`Requests that pass are <b>generated</b>.`,panel:PA('Still not enough',`<p>An innocent-looking prompt can still produce an unsafe image.</p>`)},
+   {add:['OUT','go'],cap:`<b>Output classifiers</b> check every image before display: nudity, violence, real-person likeness.`,panel:PA('Base rates (example values)',`<div class="f">1,000,000 generations a day × 1% false positives = 10,000 safe images blocked a day</div><p>That is a support catastrophe, so measure both directions. The tool above runs this arithmetic.</p>`)},
+   {add:['PROV','op'],cap:`<b>Provenance</b> is attached: a C2PA manifest (signed metadata saying who made the image and with what tool) and an invisible watermark in the pixels.`,panel:PA('How each fails',`<table><tr><td>C2PA</td><td>stripped by screenshots and re-encoding; its absence proves nothing</td></tr><tr><td>watermark</td><td>survives compression and resizing; only the owner's detector finds it; determined attackers can remove it</td></tr></table>`)},
+   {add:['SHOW','ps'],cap:`The image is <b>shown</b> to the user.`,panel:PA('The limit to say plainly',`<p>Provenance identifies your own content. It does not detect deepfakes in the wild.</p>`)},
+   {add:['OPS','lg'],cap:`<b>Operations</b> wrap it all: continuous red-teaming (jailbreaks change weekly), abuse logs, a human-reviewed appeal path for false positives, and rate limits on accounts that probe the filters.`,panel:PA('Regulation',`<p>The source cites the EU AI Act's Article 50 marking and disclosure duties (since 2 August 2026) and the ban on systems that generate non-consensual intimate deepfakes or CSAM (from 2 December 2026, question 44).</p>`)},
+   {add:['xi'],hot:['USR','ui','IN','xi'],cap:`<b>Trace 1:</b> a user uploads a real person's photo and asks for a sexualised edit. The likeness check plus the prompt classifier stop it at the input stage, and the attempt is logged for abuse review.`,panel:PA('Stopped at stage 2',`<p>The model never runs.</p>`)},
+   {rm:['xi'],add:['xo'],hot:['IN','ig','GEN','go','OUT','xo'],cap:`<b>Trace 2:</b> an innocent prompt produces a violent image. The output classifier blocks it before display.`,panel:PA('Stopped at stage 3',`<p>This is the case input checks cannot catch.</p>`)},
+   {rm:['xo'],add:[],hot:['GEN','go','OUT','op','PROV','ps','SHOW'],cap:`<b>Trace 3:</b> a normal prompt passes every check. The image is shown with a C2PA manifest and a watermark, so it can later be identified as yours.`,panel:PA('Ship both',`<p>The source notes OpenAI, Google and Meta all use some combination of the two.</p>`)}]});
+})();
+/* ============ Q43: file upload, from ingestion to the per-turn context ============ */
+(function(){
+  const nodes={UP:[15,40,110,50,['Upload','PDF, video,','spreadsheet']],SCAN:[150,34,140,62,['Scan and store','type from content,','malware, macros, size']],
+    PDF:[320,20,135,44,['PDF','text, OCR, page images']],VID:[320,74,135,44,['Video','transcript + frames']],SHEET:[320,128,135,44,['Spreadsheet','tables + schema']],
+    IDX:[485,60,105,70,['Per-conversation','index and','manifest']],
+    TURN:[485,200,105,56,['User asks a','question']],ASM:[320,200,135,62,['Context assembly','manifest + chosen','pages or segments']],
+    TOOLS:[150,200,140,62,['Tools','read pages, time','ranges, SQL / code']],LLM:[15,200,110,62,['Model answers','and cites pages','or timestamps']]};
+  const edges={us:[125,65,150,65],sp:[290,55,320,42],sv:[290,65,320,96],ss:[290,75,320,150],pi:[455,42,485,80],vi:[455,96,485,95],si:[455,150,485,115],
+    ta:[485,228,455,228],ia:[537,130,537,200],at:[320,231,290,231],tl:[150,231,125,231]};
+  archWalk('w-upload','One conversation, three files: ingestion, then each turn',600,300,{nodes,edges,under:v=>(v.has('SCAN')?zone(8,10,590,164,'Ingestion: once per file, in the background',8,187):'')+(v.has('ASM')?zone(8,194,590,78,'Per turn',8,286):''),slides:[
+   {add:['UP'],cap:`A user drops a <b>500-page PDF</b>, a <b>20-minute video</b> and a <b>spreadsheet</b> into one conversation.`,panel:PA('The design rule',`<p>Separate ingestion, done once per file, from context assembly, done on every turn.</p>`)},
+   {add:['SCAN','us'],cap:`Every file is <b>scanned and stored</b>: resumable upload with size limits, type detected from the content and never the extension, malware scan, spreadsheet macros (embedded programs) stripped, and limits against archive bombs (small files that expand enormously).`,panel:PA('Storage',`<p>Per tenant, with deletion that cascades to everything derived from the file.</p>`)},
+   {add:['PDF','sp'],cap:`The <b>PDF</b>: born-digital pages give text with page anchors; scanned pages and pages with charts get OCR or VLM extraction plus page images.`,panel:PA('Worked numbers',`<div class="f">as page images: 500 × 560 tokens = 280,000 tokens (Gemini's default per page)</div><div class="f">as text: often 250,000 to 350,000 tokens</div>`)},
+   {add:['VID','sv'],cap:`The <b>video</b>: transcribe the audio with timestamps and speaker labels, and sample frames.`,panel:PA('Worked numbers',`<div class="f">20 minutes × 60 = 1,200 seconds → 1,200 frames at 1 fps</div><div class="f">1,200 × 70 tokens = 84,000 tokens</div>`)},
+   {add:['SHEET','ss'],cap:`The <b>spreadsheet</b>: parse sheets into tables, resolving merged cells, header rows and formulas. Never dump cells as tokens.`,panel:PA('Why',`<p>Arithmetic over 50,000 rows belongs in code, not in attention.</p>`)},
+   {add:['IDX','pi','vi','si'],cap:`Everything lands in a <b>per-conversation index</b> and a <b>manifest</b>: each file's name, type, size, one-paragraph summary and what was indexed.`,panel:PA('Start early',`<p>Show progress per file and let the user start chatting before processing finishes.</p>`)},
+   {add:['TURN'],cap:`Now, on each turn, the user <b>asks a question</b>.`,panel:PA('Example',`<pre>What was on the slide at 12:40, and does
+it match the Q3 total in the sheet?</pre>`)},
+   {add:['ASM','ta','ia'],cap:`<b>Context assembly</b> puts the manifest in every prompt and adds only what this question needs: some pages, a time range, a sheet schema with a few sample rows.`,panel:PA('If the PDF text fits',`<p>Put it in a stable prefix so prompt caching makes follow-up questions cheap.</p>`)},
+   {add:['TOOLS','at'],cap:`The model gets <b>tools</b> to fetch more: read pages, read a time range, run SQL or code over the real spreadsheet.`,panel:PA('Whole-document tasks',`<p>"Summarise all of it" uses map-reduce: summarise each section, then summarise the summaries.</p>`)},
+   {add:['LLM','tl'],cap:`The <b>model answers</b> and cites pages or timestamps.`,panel:PA('Safety and honesty',`<p>File content is untrusted, so it stays in a data role and tool actions are gated. The UI says what was covered, for example "12 pages were unreadable scans".</p>`)},
+   {add:[],hot:['TURN','ta','ASM','at','TOOLS','tl','LLM','IDX','ia'],cap:`<b>Trace the example question.</b> The manifest points to the video timeline at 12:40 and the sheet's schema. The model reads that frame's caption and transcript, runs one SQL query for the Q3 total, and answers with the timestamp and the cell range.`,panel:PA('Paid once',`<p>The PDF, video and sheet were processed once. Each turn only pays for what it pulls in.</p>`)}]});
+})();
 
 initPage({key:'il-10-multimodal-advanced-understood'});
 </script>

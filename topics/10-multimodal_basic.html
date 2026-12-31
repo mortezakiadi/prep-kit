@@ -234,7 +234,7 @@ pred = classes[(img_emb @ text_embs.T).argmax()]                 # nearest capti
       <ul><li><b>Zero-shot classification</b>: about 76% ImageNet top-1 accuracy for the largest CLIP, without seeing a single ImageNet label. ImageNet is a standard photo dataset with 1,000 classes, and "top-1" means the first guess is right.</li>
       <li><b>Text-to-image retrieval</b> for free.</li>
       <li>The standard <b>vision backbone for VLMs</b>.</li></ul>
-      <p><b>SigLIP</b> uses a pairwise sigmoid loss in place of CLIP's batch-wide softmax loss, and it is the common modern replacement. SigLIP 2 (2025) added training goals for locating things and for dense per-patch features, plus a variant that keeps the image's native aspect ratio. That made it a default encoder for newer open VLMs.</p>
+      <p><b>SigLIP</b> uses a pairwise sigmoid loss in place of CLIP's batch-wide softmax loss (a softmax loss makes each image compete against every caption in the batch at once; a sigmoid loss scores each image-caption pair on its own as match or no match; question 10 goes through both), and it is the common modern replacement. SigLIP 2 (2025) added training goals for locating things and for dense per-patch features, plus a variant that keeps the image's native aspect ratio. That made it a default encoder for newer open VLMs.</p>
       <p>Know the caveats. CLIP behaves somewhat like a <b>bag of words</b>, meaning it mostly notices which words appear and is weak at word order, relations and counting. And image embeddings and text embeddings sit in separate cone-shaped regions of the shared space. That separation is called the <b>modality gap</b>.</p>
     </div>
     <div class="tabpane">
@@ -269,7 +269,7 @@ pred = classes[(img_emb @ text_embs.T).argmax()]                 # nearest capti
     <div class="tabpane">
       <p><b>Diffusion</b> in one screen. The <b>forward process</b> adds a little <b>Gaussian noise</b> (random values from a bell-shaped distribution) to an image over T steps, following a <b>noise schedule</b>, until only noise is left. A network is trained to <b>reverse</b> one step: given a noisy image and the step number, it predicts the noise that was added. Generation starts from pure noise and removes noise again and again. Each step is a small correction the network can learn, which is why training is stable: it is plain regression on noise (DDPM, 2020).</p>
       <ul>
-        <li><b>Latent diffusion</b> (Stable Diffusion, 2022). Running diffusion on 512×512×3 pixel values is wasteful. So a <b>VAE</b> (variational autoencoder, a network that compresses and decompresses images) first shrinks the image 8 times per side into a 64×64×4 <b>latent</b>, a smaller grid of numbers. Worked example: 512 × 512 × 3 = 786,432 values against 64 × 64 × 4 = 16,384 values, which is 48 times fewer. Diffusion runs on the latent, and the VAE decoder turns the final latent back into pixels. The parts are the VAE, a denoising U-Net (now usually a <b>DiT</b>, a diffusion transformer, as in SD3 and Flux), a text encoder (CLIP and/or T5) and a <b>sampler</b> (the rule for stepping from noise to image).</li>
+        <li><b>Latent diffusion</b> (Stable Diffusion, 2022). Running diffusion on 512×512×3 pixel values is wasteful. So a <b>VAE</b> (variational autoencoder, a network that compresses and decompresses images) first shrinks the image 8 times per side into a 64×64×4 <b>latent</b>, a smaller grid of numbers. Worked example: 512 × 512 × 3 = 786,432 values against 64 × 64 × 4 = 16,384 values, which is 48 times fewer. Diffusion runs on the latent, and the VAE decoder turns the final latent back into pixels. The parts are the VAE, a denoising U-Net (a network that shrinks the image grid step by step and then grows it back, with shortcuts between matching sizes) (now usually a <b>DiT</b>, a diffusion transformer, as in SD3 and Flux), a text encoder (CLIP and/or T5, a text model from Google) and a <b>sampler</b> (the rule for stepping from noise to image).</li>
         <li><b>Conditioning and classifier-free guidance (CFG).</b> The text enters through cross-attention. During training the text is dropped about 10 to 20% of the time, so one network learns to denoise both with and without text. At sampling time the two predictions are combined: <code>pred = uncond + s * (cond - uncond)</code>. The scale s is typically about 5 to 9 for classic latent-diffusion models and lower for many newer flow-matching models. A higher s follows the prompt more closely and gives less variety. Too high gives oversaturated, artifact-prone images. CFG doubles the compute per step. "Negative prompts" just replace the no-text branch with things you want to steer away from.</li>
         <li><b>Flow matching or rectified flow</b> (SD3, Flux). Define a straight path between data and noise, <code>x_t = (1 - t) * x_0 + t * noise</code>, and train the network to predict the <b>velocity</b> <code>noise - x_0</code>. Straighter paths need fewer sampling steps. The latents, the DiT, the text conditioning and CFG stay the same.</li>
         <li><b>Step counts</b>: about 1,000 training steps for DDPM-style models, 20 to 50 sampling steps with modern samplers, and 1 to 4 with <b>distilled</b> models (smaller or faster models trained to copy a bigger one).</li>
@@ -295,7 +295,7 @@ Worked total: lowest 100+100+200+100 = 500 ms, highest 300+200+500+300 = 1,300 m
       <p>Smarter sampling uses scene-change or <b>keyframe</b> detection (finding the frames where the picture changes), samples densely only around moments of interest, and transcribes the audio and lines it up with the frames. Weaknesses that persist: fine motion between sampled frames, counting events, exact order in time, and cause and effect over long stretches. The standard fix is <b>hierarchical</b>: a cheap pass to summarise and split the video into segments, then asking again about specific windows at more frames per second.</p>
     </div>
     <div class="tabpane">
-      <p><b>Text-to-image search.</b> CLIP-style <b>dual encoders</b> (one encoder per input type) give it almost for free. Embed the images ahead of time into an <b>ANN index</b> (approximate nearest neighbour search, such as HNSW or IVF), embed the text query when it arrives, and return the nearest neighbours. Practical gotchas: CLIP's text limit of 77 tokens and its bias toward caption-style text, the modality gap, and <b>domain shift</b> (your images differ from the web images it learned on). For product search, fine-tune with <b>hard negatives</b>, which are wrong answers that look very close to right. Re-rank the top candidates with a VLM when precision matters.</p>
+      <p><b>Text-to-image search.</b> CLIP-style <b>dual encoders</b> (one encoder per input type) give it almost for free. Embed the images ahead of time into an <b>ANN index</b> (approximate nearest neighbour search, such as HNSW, which searches a graph linking each vector to its neighbours, or IVF, which searches only the clusters closest to the query), embed the text query when it arrives, and return the nearest neighbours. Practical gotchas: CLIP's text limit of 77 tokens and its bias toward caption-style text, the modality gap, and <b>domain shift</b> (your images differ from the web images it learned on). For product search, fine-tune with <b>hard negatives</b>, which are wrong answers that look very close to right. Re-rank the top candidates with a VLM when precision matters.</p>
       <p><b>Multimodal RAG</b> over visually rich documents has three levels. <b>RAG</b> (retrieval-augmented generation) means finding relevant pieces and giving them to the model with the question.</p>
       <ol>
         <li>Parse to text and do normal RAG. This loses figures and charts entirely.</li>
@@ -305,7 +305,7 @@ Worked total: lowest 100+100+200+100 = 500 ms, highest 300+200+500+300 = 1,300 m
     </div>
     <div class="tabpane">
       <ul>
-        <li><b>Understanding</b>: VQA-style benchmarks (visual question answering), such as VQAv2, DocVQA (scored with the ANLS metric), ChartQA, TextVQA, OCRBench, and MMMU for expert-level reasoning. Treat public numbers with suspicion of <b>contamination</b> (the test data leaking into training). For products, build a labelled test set from your own traffic. For document AI, per-field extraction accuracy beats any public benchmark.</li>
+        <li><b>Understanding</b>: VQA-style benchmarks (visual question answering), such as VQAv2, DocVQA (scored with the ANLS metric, which gives partial credit for answers whose text is nearly right), ChartQA, TextVQA, OCRBench, and MMMU for expert-level reasoning. Treat public numbers with suspicion of <b>contamination</b> (the test data leaking into training). For products, build a labelled test set from your own traffic. For document AI, per-field extraction accuracy beats any public benchmark.</li>
         <li><b>Generation</b>: <b>FID</b> measures how realistic a set of images is as a whole, so it says nothing about one image. <b>CLIPScore</b> measures how well an image matches its prompt. Compositional checks (GenEval-style) test the right object counts, colours and positions. In the end, <b>human preference</b> decides: side-by-side arenas remain the gold standard.</li>
         <li><b>Judges</b>: LLM-as-judge works, but the judge must actually see the image, so use a strong VLM judge. It inherits VLM blind spots, so do not judge counting with a model that cannot count.</li>
       </ul>
@@ -335,7 +335,7 @@ Worked total: lowest 100+100+200+100 = 500 ms, highest 300+200+500+300 = 1,300 m
       <li><a href="https://arxiv.org/abs/2010.11929">An Image is Worth 16x16 Words (ViT)</a>. Patches as tokens.</li>
       <li><a href="https://arxiv.org/abs/2304.08485">Visual Instruction Tuning (LLaVA)</a>. The standard encoder, projector and LLM recipe.</li>
       <li><a href="https://arxiv.org/abs/2112.10752">High-Resolution Image Synthesis with Latent Diffusion Models</a>. The Stable Diffusion paper.</li>
-      <li><a href="https://arxiv.org/abs/2403.03206">Scaling Rectified Flow Transformers for High-Resolution Image Synthesis (SD3)</a>. Rectified flow plus the MMDiT architecture.</li>
+      <li><a href="https://arxiv.org/abs/2403.03206">Scaling Rectified Flow Transformers for High-Resolution Image Synthesis (SD3)</a>. Rectified flow plus the MMDiT architecture (a diffusion transformer with separate weights for the image tokens and the text tokens).</li>
       <li><a href="https://arxiv.org/abs/2502.14786">SigLIP 2: Multilingual Vision-Language Encoders</a>. The encoder behind many current open VLMs.</li>
       <li><a href="https://lilianweng.github.io/posts/2021-07-11-diffusion-models/">What are Diffusion Models? by Lilian Weng</a>. The README calls it the best single derivation with intuition.</li>
       <li><a href="https://arxiv.org/abs/2212.04356">Robust Speech Recognition via Large-Scale Weak Supervision (Whisper)</a>. Encoder-decoder ASR and why weak supervision scales.</li>
@@ -442,6 +442,10 @@ With 14×14 patches: 224 ÷ 14 = 16, and 16 × 16 = 256 patch embeddings</div>
     <div class="say" id="cl-say"></div>
     <p style="margin:8px 0 0"><button id="cl-hard">Make caption 2 almost as close to image 1 as caption 1</button> <button id="cl-reset">Reset</button></p>
   </div>
+  <p>The walkthrough below shows CLIP inside a working system: the text-to-image search that the answer calls "free", plus zero-shot classification on the same parts.</p>
+</div>
+<div id="w-search"></div>
+<div class="text">
   <div class="lbl">Follow-up questions (think, then click)</div>
   <div class="cards" data-activity>
     <div class="flip"><div class="front"><div class="t">Why do large batches matter so much for contrastive learning?</div></div><div class="back">Every other pair in the batch is a <b>negative</b>. A batch of 32,000 gives each image 31,999 wrong captions to beat, which makes the task harder and the embeddings sharper. With N = 3, each image only beats 2.</div><span class="hint">click</span></div>
@@ -590,7 +594,7 @@ OpenAI tiles, example with 4 tiles: 4 × 170 + 85 = 765 tokens
 <!-- ============ Q6 ============ -->
 <section class="qcard" id="q6"><div class="qhead"><span class="qn">Q6</span><span class="qt">How does Whisper work, and why does it cope with real-world audio so much better than earlier ASR systems?</span><span class="qstate"></span><span class="qarrow"></span></div><div class="qbody"><div class="text">
   <p style="font-size:13.5px;color:#666">The source asks why Whisper is "so robust". This page says "copes with real-world audio" for the same idea.</p>
-  <div class="think" data-activity><b>Think first.</b> Whisper's architecture is ordinary. So where would its advantage come from?<br><button>Show what a good answer covers</button><div class="hid"><ul><li>Encoder-decoder transformer: 16 kHz audio → log-Mel spectrogram in 30-second windows → encoder → text decoder.</li><li>Special tokens choose the task.</li><li>The advantage comes from about 680,000 hours of weakly supervised data, the same lesson as CLIP.</li><li>Failures: inventing text on silence, repetition loops, no diarization, chunking long audio.</li><li>WER, reported per domain.</li></ul></div></div>
+  <div class="think" data-activity><b>Think first.</b> Whisper's architecture is ordinary. So where would its advantage come from?<br><button>Show what a good answer covers</button><div class="hid"><ul><li>Encoder-decoder transformer: 16 kHz audio → log-Mel spectrogram in 30-second windows → encoder → text decoder.</li><li>Special tokens choose the task.</li><li>The advantage comes from about 680,000 hours of weakly supervised data, the same lesson as CLIP.</li><li>Failures: inventing text on silence, repetition loops, no diarization (labelling who spoke when), chunking long audio.</li><li>WER, reported per domain.</li></ul></div></div>
   <div class="lbl">The answer in baby steps</div>
   <ol class="stepsx">
     <li>Whisper is a plain <b>encoder-decoder transformer</b> applied to speech. The encoder reads the input, and the decoder writes the output while looking at what the encoder produced.</li>
@@ -1293,6 +1297,47 @@ quiz('#mcq','#mcq-score',[
  ['A model returns y1 = 300 on a 1000 square where the page was padded by 125 on top and scaled by 0.625. What is y1 on the original page?',['480','280','175','300'],1,'(300 − 125) ÷ 0.625 = 175 ÷ 0.625 = 280. Forgetting the padding gives 480.'],
  ['Why should a cosine threshold tuned for text-to-image not be reused for image-to-image?',['Image-to-image similarities are typically much higher, because of the modality gap','Images have more pixels','Text embeddings are longer','Cosine only works for text'],0,'Images and texts sit in separate cones, so same-modality similarities run far higher. Calibrate a threshold per modality pair.'],
  ['What does SigLIP\'s learnable bias help with?',['Making images smaller','The imbalance of one positive against N − 1 negatives in each row','Normalising over the batch','Counting objects'],1,'A negative bias makes the many non-matching pairs cheap at the start, so they do not swamp the few matches.']]);
+
+/* ============ architecture walkthrough helper (same behaviour as the topic-9 pages' flowWalk) ============ */
+function label(x,y,t,hot,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.anchor||'middle'}" font-size="${o.size||10.5}" fill="${hot?'#e91e63':(o.color||'#666')}" font-weight="${hot?600:400}">${esc(t)}</text>`}
+function cross(x,y){return `<g class="pop"><line x1="${x-10}" y1="${y-10}" x2="${x+10}" y2="${y+10}" stroke="#c62828" stroke-width="4"/><line x1="${x-10}" y1="${y+10}" x2="${x+10}" y2="${y-10}" stroke="#c62828" stroke-width="4"/></g>`}
+const zone=(x,y,w,h,t,tx,ty,o={})=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="none" stroke="${o.stroke||'#bbb'}" stroke-dasharray="5 4"/><text x="${tx??x+8}" y="${ty??y-6}" fill="${o.color||'#777'}" font-size="11" ${o.anchor?`text-anchor="${o.anchor}"`:''}>${esc(t)}</text>`;
+function archWalk(id,title,W,H,spec){
+  const vis=new Set(),out=[];
+  spec.slides.forEach(s=>{(s.add||[]).forEach(k=>vis.add(k));(s.rm||[]).forEach(k=>vis.delete(k));
+    const hot=new Set(s.hot||s.add||[]);let g=spec.under?spec.under(vis,hot):'';
+    for(const k of vis){const e=spec.edges&&spec.edges[k];if(!e)continue;const h=hot.has(k);
+      if(Array.isArray(e)){const [a,b,c,d,o={}]=e;g+=arrow(a,b,c,d,h,o.dash);if(o.label)g+=label(o.lx??(a+c)/2,o.ly??(b+d)/2-5,o.label,h,o)}
+      else{g+=pathArrow(e.d,h,e.dash);if(e.label)g+=label(e.lx,e.ly,e.label,h,e)}}
+    for(const k of vis){const n=spec.nodes&&spec.nodes[k];if(!n)continue;const [x,y,w,h,l,o]=n;g+=box(x,y,w,h,l,hot.has(k),o||{})}
+    for(const k of vis){const c=spec.crosses&&spec.crosses[k];if(c)g+=cross(c[0],c[1])}
+    out.push({svg:g,caption:s.cap,panel:s.panel||''})});
+  return makeWalk(id,title,W,H,out);
+}
+/* ============ Q2: CLIP inside a text-to-image search system ============ */
+(function(){
+  const nodes={IMG:[15,40,120,50,['Image collection','photos to search']],IE:[165,40,130,50,['CLIP image encoder','one vector per image']],
+    NRM:[325,40,110,50,['Normalise','length 1']],IDX:[465,40,125,56,['ANN index','HNSW or IVF']],
+    Q:[15,170,120,50,['Text query','"red running shoe"']],TE:[165,170,130,50,['CLIP text encoder','one vector']],
+    SRCH:[325,170,110,50,['Nearest','neighbours']],RR:[465,170,125,56,['Re-rank the top','results (optional)']],RES:[465,260,125,44,['Results to the user']],
+    CLS:[15,262,280,44,['Zero-shot classes: "a photo of a {class}"','embedded once with the text encoder']]};
+  const edges={ie:[135,65,165,65],en:[295,65,325,65],ni:[435,68,465,68],qt:[135,195,165,195],ts:[295,195,325,195],
+    is:[527,96,400,170,{label:'search the index',lx:500,ly:136,anchor:'start'}],sr:[435,195,465,195],rr:[527,226,527,260],cs:{d:'M295,284 H380 V220',dash:true,label:'same comparison, per class',lx:302,ly:302,anchor:'start'}};
+  const under=v=>(v.has('IE')?zone(8,26,590,82,'Offline: done once, ahead of time',8,122):'')+(v.has('TE')?zone(8,156,590,158,'Online: done for every query',8,328):'');
+  const P=(h,b)=>`<h3>${h}</h3>${b}`;
+  archWalk('w-search','CLIP as a system: text-to-image search, step by step',600,340,{nodes,edges,under,slides:[
+   {add:['IMG'],cap:`Start with an <b>image collection</b> you want people to search with words, for example a product catalogue.`,panel:P('The idea',`<p>CLIP puts images and captions in one shared space, so "find images for this text" becomes "find the nearest vectors".</p>`)},
+   {add:['IE','ie'],cap:`<b>Offline</b>, ahead of time, the CLIP <b>image encoder</b> turns every image into one embedding.`,panel:P('Why offline',`<p>Images change rarely, so each one is encoded once and stored.</p>`)},
+   {add:['NRM','en'],cap:`Each vector is <b>normalised</b> to length 1, so a dot product between two vectors equals their cosine similarity.`,panel:P('Example',`<div class="f">v = (3, 4), length = √(3² + 4²) = 5</div><div class="f">normalised = (3 ÷ 5, 4 ÷ 5) = (0.6, 0.8)</div>`)},
+   {add:['IDX','ni'],cap:`The vectors go into an <b>ANN index</b> (approximate nearest neighbour). HNSW searches a graph that links each vector to its neighbours; IVF searches only the clusters closest to the query.`,panel:P('Why approximate',`<p>Comparing a query with every stored vector gets slow for millions of images. An ANN index checks only a small part and still finds nearly the same top results.</p>`)},
+   {add:['Q'],cap:`<b>Online</b>, a user types a <b>text query</b>.`,panel:P('A limit to know',`<p>CLIP's text encoder reads at most 77 tokens and prefers caption-style text.</p>`)},
+   {add:['TE','qt'],cap:`The CLIP <b>text encoder</b> turns the query into one vector in the same shared space as the images.`,panel:P('Same space',`<p>That is what contrastive training bought: a caption and its matching image land close together.</p>`)},
+   {add:['SRCH','ts','is'],cap:`The query vector searches the index for its <b>nearest neighbours</b>, the image vectors with the highest cosine similarity.`,panel:P('Example scores (example values)',`<table><tr><th>Image</th><th>cosine</th></tr><tr class="hot"><td>red running shoe</td><td class="num">0.31</td></tr><tr><td>red sandal</td><td class="num">0.27</td></tr><tr><td>blue running shoe</td><td class="num">0.25</td></tr></table>`)},
+   {add:['RR','sr'],cap:`Optionally, a stronger model <b>re-ranks</b> the top results, because CLIP is weak at word order and which colour belongs to which object.`,panel:P('Why re-rank',`<p>A bag-of-words model may score "blue shoe with red laces" close to "red shoe with blue laces".</p>`)},
+   {add:['RES','rr'],cap:`The <b>results</b> go back to the user.`,panel:P('Practical gotchas',`<ul><li>the modality gap</li><li>domain shift: your images differ from web images</li><li>fine-tune with hard negatives for product search</li></ul>`)},
+   {add:['CLS','cs'],cap:`<b>Zero-shot classification</b> is the same machinery: embed one caption per class, "a photo of a {class}", and pick the class whose caption is nearest to the image.`,panel:P('Why it needs no training',`<p>The classes are written as text, and CLIP already knows how text and images line up.</p>`)},
+   {add:[],hot:['Q','qt','TE','ts','SRCH','is','IDX','sr','RR','rr','RES'],cap:`<b>Trace one query.</b> "red running shoe" → text vector → nearest image vectors in the index → re-rank → results. The images were encoded long before the query arrived.`,panel:P('Work per query',`<p>One text encoding and one index search. No image is encoded at query time.</p>`)}]});
+})();
 
 initPage({key:'il-10-multimodal-basic-understood'});
 </script>
