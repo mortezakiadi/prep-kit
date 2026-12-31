@@ -165,6 +165,10 @@
   .score{font-weight:700;color:#3730a3}
   @media (max-width:900px){.cards,.chips,.two,.stats{grid-template-columns:1fr}.stage{flex-direction:column}.row label{flex-basis:100%}}
 
+  /* static pictures (added) */
+  .figbox{border:1px solid #ddd;border-radius:10px;padding:12px 16px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04);overflow-x:auto}
+  .figbox .fig-t{font-weight:700;font-size:15.5px;margin:0 0 8px}
+  .figbox .fig-c{font-size:14.5px;color:#555;line-height:1.6;margin-top:8px}
 </style>
 </head>
 <body data-key="il-07-eval-intermediate-understood">
@@ -178,6 +182,7 @@
 
 <h2 id="intro">What this topic is</h2>
 <p>An <dfn>LLM</dfn> (large language model) is the kind of AI model that reads and writes text. An <dfn>eval</dfn> is a repeatable test that runs your LLM feature on a set of example inputs and scores the answers with a <dfn>grader</dfn>: code, another model acting as a <dfn>judge</dfn>, or a person. <b>Observability</b> means recording what the feature actually did on each real request as a <dfn>trace</dfn> (a tree of <dfn>spans</dfn>, one per model call, tool call or retrieval). The intermediate questions ask how to make those measurements trustworthy, and how to act on them safely.</p>
+<p>A few words used on the cards below, before the lessons explain them in full. <dfn>RAG</dfn> (retrieval-augmented generation) means the system first fetches pieces of documents, called chunks, and the model then writes its answer from them. <dfn>Recall@k</dfn> is the share of questions where a relevant chunk is among the top k fetched. <dfn>Faithfulness</dfn> asks whether every claim in the answer is supported by those chunks. <dfn>CI</dfn> (continuous integration) is the automatic check that runs on every code change before it is merged. A <dfn>token</dfn> is the unit models read and write, roughly three quarters of an English word, and providers charge per token.</p>
 <p>Anyone can demo an LLM feature. Only people who have shipped one can explain how they knew it worked, kept working, and got better. That is why eval questions come up in every serious interview loop: as concept questions, as the backbone of system design rounds, and as debugging scenarios such as "quality dropped after a model update, go". Interviewers at frontier labs, big tech and startups all use them, because eval maturity is the best single sign of real production experience.</p>
 <p>Click each card for one of the main ideas from the topic's crash course that this page builds on.</p>
 <div class="cards" data-activity>
@@ -188,7 +193,8 @@
 <div class="flip"><div class="front"><div class="icon">👥</div><div class="t">Pair your comparisons</div>How many examples for 3 points?</div><div class="back">Two independent runs need about <b>2,800 examples</b> to see 3 points. Running both versions on the same examples and looking only at the ones that flip cuts that several-fold.</div><span class="hint">click to flip</span></div>
 <div class="flip"><div class="front"><div class="icon">🪜</div><div class="t">Shadow, canary, A/B</div>How do you roll out a model swap?</div><div class="back"><b>Shadow</b> (mirrored traffic, nobody sees it), then <b>canary</b> (a small slice, watching guardrails), then <b>A/B</b> for the actual quality decision.</div><span class="hint">click to flip</span></div>
 </div>
-<p>The crash course describes how teams grow up: from <b>vibes</b> ("looks good to me"), to <b>spot checks</b> (a document of 10 favourite prompts), to an <b>offline eval suite</b> in CI, to <b>online measurement</b> (A/B tests and implicit feedback), to a <b>closed loop</b> where production failures automatically become eval candidates. Placing a team on that ladder and saying what you would build next shows seniority.</p>
+<p>The crash course describes how teams grow up: from <b>vibes</b> ("looks good to me"), to <b>spot checks</b> (a document of 10 favourite prompts), to an <b>offline eval suite</b> in CI, to <b>online measurement</b> (A/B tests, which show two versions to different users and compare them, and implicit feedback, which is what users do without being asked), to a <b>closed loop</b> where production failures automatically become eval candidates. Placing a team on that ladder and saying what you would build next shows seniority.</p>
+<div id="fig-ladder"></div>
 
 <h2 id="nav">The questions on this page</h2>
 <div class="nav">
@@ -213,11 +219,11 @@
 <li>Scores drift across runs and across judge versions.</li>
 <li>Scores vary with irrelevant context.</li>
 </ul>
-<p>A comparison only requires detecting a <i>difference</i>, which is an easier task for models and for humans. The same idea is why <dfn>RLHF</dfn> (reinforcement learning from human feedback, the training step that teaches a model what people prefer) collects preference pairs instead of single number scores, and why Chatbot Arena is built on pairwise votes.</p>
+<p>A comparison only requires detecting a <i>difference</i>, which is an easier task for models and for humans. The same idea is why <dfn>RLHF</dfn> (reinforcement learning from human feedback, the training step that teaches a model what people prefer) collects preference pairs instead of single number scores, and why Chatbot Arena (a public website where visitors compare two anonymous models and vote for the better answer) is built on pairwise votes.</p>
 <h4>When to use which</h4>
 <p><b>Pairwise, for A/B decisions:</b> prompt v1 against v2, a model swap, a candidate against the baseline. Add up win rates, or fit a <dfn>Bradley-Terry model</dfn> (a statistical model that turns many pairwise wins and losses into one strength score per variant) when you compare many variants. Three caveats:</p>
 <ul>
-<li>Comparing every system with every other grows as O(n²), meaning the number of pairs grows with the square of the number of systems. Five systems need 10 pairs, 10 systems need 45. The fix is to compare everything against one fixed baseline.</li>
+<li>Comparing every system with every other grows as O(n²), meaning the number of pairs grows with the square of the number of systems. The number of pairs among n systems is n × (n − 1) ÷ 2. Five systems need 5 × 4 ÷ 2 = 10 pairs, and 10 systems need 10 × 9 ÷ 2 = 45. The fix is to compare everything against one fixed baseline.</li>
 <li>Pairwise inherits <b>position bias</b>. Always judge both orders, and keep only consistent verdicts or average them (question 16 steps through this).</li>
 <li>A win rate hides <i>how much</i> better one side is.</li>
 </ul>
@@ -255,7 +261,7 @@
 <h4>Second-order biases worth naming</h4>
 <ul>
 <li><b>Sycophancy toward stated positions.</b> <dfn>Sycophancy</dfn> means agreeing with whatever the prompt seems to want. Never reveal which response is "ours" or which one you hope wins.</li>
-<li><b>Format and style bias.</b> Markdown, bullets and a confident tone score higher. Judges can prefer polished but wrong over plain but right.</li>
+<li><b>Format and style bias.</b> Markdown (the plain-text formatting that shows up as headings and bold text), bullets and a confident tone score higher. Judges can prefer polished but wrong over plain but right.</li>
 <li><b>Limited grading ability on hard content.</b> A judge cannot reliably check maths or niche facts it cannot solve itself. For reasoning-heavy tasks, give the judge the reference answer, so its job shrinks to comparing with the reference instead of solving the task.</li>
 </ul>
 <h4>Fixes that help against every bias</h4>
@@ -282,8 +288,8 @@
 <li><b>Build a labelled calibration set.</b> Sample 50 to 100 real outputs spread across difficulty levels and segments. Include borderline cases, not only clear passes and fails. Have humans grade them, ideally 2 or 3 independent labellers using one shared rubric. Record human-human agreement first. That is your ceiling: if humans agree only 70% of the time, the rubric is ambiguous and no judge can do better. Fix the rubric before blaming the judge.</li>
 <li><b>Run the judge and measure agreement.</b> Percent agreement is easy to read. <dfn>Cohen's kappa</dfn> corrects for the agreement you would get by chance, and it is what to quote when the classes are imbalanced. Example: a judge that always says "pass" gets 90% agreement on a dataset where 90% pass, with kappa ≈ 0. For scored outputs, use a <dfn>rank correlation</dfn> (Spearman or Kendall, which check whether two graders put the items in the same order) instead of comparing raw scores.</li>
 <li><b>Look at the confusion matrix, not just the rate.</b> A <dfn>confusion matrix</dfn> is the 2×2 table of judge verdict against human verdict. False passes (the judge approves a bad output) are usually far more costly than false fails in a CI gate. Read every disagreement transcript. Half the time the <i>human</i> label is wrong or the rubric is underspecified, which is itself useful to know.</li>
-<li><b>Improve the judge prompt</b> (rubric wording, reasoning before verdict, anchor examples, reference answers) against the calibration set. The judge is a prompt-engineering artifact like any other, so give it its own dev and test split, and do not overfit to the calibration labels.</li>
-<li><b>Recalibrate on triggers:</b> a judge model version change, a rubric change, task drift, or any period where judge scores and online metrics disagree. Keep a small "judge regression suite" of past disagreements.</li>
+<li><b>Improve the judge prompt</b> (rubric wording, reasoning before verdict, anchor examples, reference answers) against the calibration set. The judge is a prompt-engineering artifact like any other, so give it its own dev and test split (a dev slice you tune the prompt on, and a separate test slice you only check at the end), and do not overfit to the calibration labels.</li>
+<li><b>Recalibrate on triggers:</b> a judge model version change, a rubric change, task drift (the kind of requests users send changing over time), or any period where judge scores and online metrics disagree. Keep a small "judge regression suite" of past disagreements.</li>
 </ol>
 <p>Step through the kappa calculation on 100 example labels:</p>
 <div id="w-kappa"></div>
@@ -299,7 +305,8 @@
 <div class="say" id="kp-say"></div>
 </div>
 <p>A reference point: the MT-Bench work found strong judges reach about 80% agreement with humans on chat quality, roughly the human-human rate. Matching human-human agreement is the realistic bar. Requiring 100% makes no sense, because your ground truth does not reach it either.</p>
-<div class="callout"><b>Worth sketching.</b> Draw the human-human rate in a box of its own: sample 50 to 100 outputs, 2 or 3 humans label them, their agreement is the ceiling, run the judge and compute kappa, and if it is below the ceiling, read the disagreements and fix the rubric or judge prompt. That box stops the conversation drifting toward "get the judge to 95%".</div>
+<div id="fig-calib"></div>
+<div class="callout"><b>Worth sketching.</b> The picture above draws this. Draw the human-human rate in a box of its own: sample 50 to 100 outputs, 2 or 3 humans label them, their agreement is the ceiling, run the judge and compute kappa, and if it is below the ceiling, read the disagreements and fix the rubric or judge prompt. That box stops the conversation drifting toward "get the judge to 95%".</div>
 </div>
 <h4 style="font-size:16px;margin:22px 0 4px">Follow-up questions interviewers ask</h4>
 <p style="font-size:14.5px;margin:0;color:#555">Try to answer each one out loud, then click the card to compare.</p>
@@ -343,7 +350,7 @@ Anyone can see exactly why the answer lost 0.2: the format check failed.</div>
 <div class="lesson">
 <p>A <dfn>benchmark</dfn> is a public, fixed test set that everyone runs so models can be compared.</p>
 <table class="plain"><tr><th>Benchmark</th><th>What it measures</th><th>Status</th></tr>
-<tr><td><b>MMLU</b></td><td>A 57-subject multiple-choice exam (STEM, humanities, law, medicine): broad knowledge recall and light reasoning.</td><td>Frontier models cluster in the high 80s and 90s, so it is saturated. Heavily contaminated after years inside every training corpus.</td></tr>
+<tr><td><b>MMLU</b></td><td>A 57-subject multiple-choice exam (STEM, meaning science, technology, engineering and maths; humanities; law, medicine): broad knowledge recall and light reasoning.</td><td>Frontier models cluster in the high 80s and 90s, so it is saturated. Heavily contaminated after years inside every training corpus.</td></tr>
 <tr><td><b>GSM8K</b></td><td>About 8,500 grade-school maths word problems: multi-step arithmetic reasoning.</td><td>Saturated at the frontier. Contamination and overfitting are well documented: studies that wrote fresh GSM8K-style problems (for example GSM1k) found drops of several points for some model families, so part of the headline score was memorisation.</td></tr>
 <tr><td><b>HumanEval</b></td><td>164 hand-written Python function-completion problems, graded by running them, reported as pass@k.</td><td>Tiny, Python only, single-function scope. Long saturated and unlike real software work.</td></tr>
 <tr><td><b>MT-Bench</b></td><td>80 multi-turn open-ended prompts graded by an LLM judge: conversational instruction-following.</td><td>Inherits all the judge biases.</td></tr>
@@ -351,13 +358,13 @@ Anyone can see exactly why the answer lost 0.2: the format check failed.</div>
 <p><b>SWE-bench Verified</b> is the human-checked subset of 500 issues, meant to remove broken or underspecified cases. It was the headline agentic-coding number through 2025. Then it went the way of the others: in 2026 OpenAI stopped reporting it, citing flawed tests on many of the remaining hard tasks and signs that frontier models had memorised some fixes, and pointed to the harder SWE-bench Pro instead. Even a "verified" benchmark ages into saturation and contamination.</p>
 <h4>Why benchmarks should not drive product decisions</h4>
 <ol>
-<li><b>Contamination.</b> Public test sets leak into pretraining data, so scores partly measure memorisation.</li>
+<li><b>Contamination.</b> Public test sets leak into pretraining data (the huge body of web text a model first learns from), so scores partly measure memorisation.</li>
 <li><b>Saturation.</b> When everyone scores 90% or more, ranking noise dominates.</li>
 <li><b>Goodhart's law</b> ("when a measure becomes a target, it ceases to be a good measure"). Labs explicitly optimise for headline benchmarks, so the score's link to general quality weakens.</li>
 <li><b>Distribution mismatch.</b> None of them contain your users, your domain, your tools or your latency and cost limits. A model two points "worse" on MMLU can be clearly better at your extraction task.</li>
 </ol>
 <div class="worked"><h5>Why saturation kills the signal (worked numbers)</h5>
-Suppose two models score 91% and 92% on a 1,000-question benchmark. The standard error of one score is sqrt(0.92 × 0.08 ÷ 1,000) = 0.0086, so about ±1.7 points at 95%. A 1-point gap sits inside that wobble, so the ranking could flip on a rerun.</div>
+Suppose two models score 91% and 92% on a 1,000-question benchmark. The standard error of one score is sqrt(0.92 × 0.08 ÷ 1,000) = 0.0086. The 95% range is 1.96 × 0.0086 = 0.017, which is about ±1.7 points. A 1-point gap sits inside that wobble, so the ranking could flip on a rerun.</div>
 <p><b>The right use:</b> coarse shortlisting and watching capability trends. Then run the shortlist through <i>your</i> eval suite. That comparison is the one that counts.</p>
 </div>
 <h4 style="font-size:16px;margin:22px 0 4px">Follow-up questions interviewers ask</h4>
@@ -372,7 +379,7 @@ Suppose two models score 91% and 92% on a 1,000-question benchmark. The standard
 <div class="lesson">
 <p><dfn>Contamination</dfn> is benchmark answers reaching the model by a route the benchmark did not intend.</p>
 <ul>
-<li><b>The classic route is training data.</b> The model has seen the benchmark's questions, or near-duplicates, during pretraining or fine-tuning. Its score then measures memorisation instead of ability.</li>
+<li><b>The classic route is training data.</b> The model has seen the benchmark's questions, or near-duplicates, during pretraining or fine-tuning (the later, smaller training step on chosen examples). Its score then measures memorisation instead of ability.</li>
 <li><b>For agents with web or code tools there is a second route, at test time:</b> the agent looks the answer up.</li>
 </ul>
 <p>Contamination is everywhere because benchmarks are published on the open web, quoted in blog posts and GitHub repositories, and pretraining corpora collect all of it. It can also be indirect: paraphrases, translated versions, or training on model outputs that themselves solved the benchmark.</p>
@@ -381,12 +388,12 @@ Suppose two models score 91% and 92% on a 1,000-question benchmark. The standard
 <li><b>Perturbation tests.</b> Rewrite questions with a new surface form and identical logic: renamed variables, different numbers, paraphrased wording. A big score drop on the rewritten versions indicates memorisation. The GSM1k study did exactly this for GSM8K with freshly written equivalent problems, and found drops of several points for some model families.</li>
 <li><b>N-gram or substring overlap</b> between the test set and the training corpus. This is the classic method labs report. Only whoever holds the corpus can run it, and it misses paraphrase-level contamination.</li>
 <li><b>Memorisation probes.</b> Give the model the start of a test question and see whether it completes the exact answer, or the exact next test items, word for word. Suspiciously high word-for-word completion of test data is a smoking gun.</li>
-<li><b>Temporal splits.</b> Evaluate on data created <i>after</i> the model's training cutoff: new competitive-programming problems, newly filed GitHub issues. This is the logic behind fresh, rolling benchmarks (LiveBench-style designs) and updated SWE-bench snapshots.</li>
+<li><b>Temporal splits.</b> Evaluate on data created <i>after</i> the model's training cutoff: new competitive-programming problems, newly filed GitHub issues. This is the logic behind fresh, rolling benchmarks (LiveBench-style designs, which keep adding new questions after models are released) and updated SWE-bench snapshots.</li>
 </ul>
 <div class="worked"><h5>Worked example of a perturbation test (example values)</h5>
 Original item: "Sam has 3 boxes of 12 pens and gives away 7. How many are left?" (3 × 12 − 7 = 29). Rewritten: "Priya has 4 crates of 15 bolts and uses 9. How many remain?" (4 × 15 − 9 = 51). Same logic, new surface.
 <div class="eq">model accuracy on 200 originals: 92%   on 200 rewrites: 84%   drop: 8 points</div>
-The standard error of each score is about sqrt(0.88 × 0.12 ÷ 200) ≈ 0.023, so an 8-point drop is far outside the noise, and part of the 92% was memorisation.</div>
+Take the average of the two scores, (92 + 84) ÷ 2 = 88%, as a rough rate for both. The standard error of each score is about sqrt(0.88 × 0.12 ÷ 200) ≈ 0.023. The gap between two such scores wobbles by about sqrt(0.023² + 0.023²) = 0.032, so its 95% range is 1.96 × 3.2 ≈ ±6.4 points. An 8-point drop is outside that range, so part of the 92% was memorisation.</div>
 <h4>Protecting your own evals</h4>
 <ul>
 <li><b>Keep the eval set private.</b> Never in a public repository, never in blog posts. Be careful about pasting it into third-party services whose terms allow training on inputs.</li>
@@ -415,7 +422,7 @@ The standard error of each score is about sqrt(0.88 × 0.12 ÷ 200) ≈ 0.023, s
 <h4>The four core parts</h4>
 <ol>
 <li><b>Task format.</b> Each case has a problem statement, a code context (a function signature, a snippet of the repository), <b>visible examples</b> the model may see, and <b>hidden tests</b> used only for grading. Hidden tests are essential. If the graders are visible, models (and your own prompt iteration) overfit to them: hardcoding the expected outputs passes visible tests and is worthless. HumanEval and SWE-bench both grade on held-out tests.</li>
-<li><b>Sandboxed execution.</b> Generated code is untrusted, so run it in isolation: containers or <dfn>microVMs</dfn> (very small virtual machines) with no network, CPU and memory caps, and wall-clock timeouts. Infinite loops are a common failure mode. Never run model output inside your CI runner's own environment.</li>
+<li><b>Sandboxed execution.</b> Generated code is untrusted, so run it in isolation: containers or <dfn>microVMs</dfn> (very small virtual machines) with no network, CPU and memory caps, and wall-clock timeouts. Infinite loops are a common failure mode. Never run model output inside your CI runner (the machine that runs your automatic checks)'s own environment.</li>
 <li><b>Grading logic.</b> Pass = all hidden tests green. Partial credit (the fraction of tests passed) is useful for error analysis, but keep the headline metric binary, because "80% of tests" often means "wrong". For repository-level tasks use SWE-bench's pattern: apply the patch, run the repository's own test suite, and require that the previously failing tests now pass (<dfn>fail-to-pass</dfn>) <i>and</i> the rest keep passing (<dfn>pass-to-pass</dfn>, which catches regressions).</li>
 <li><b>Metrics.</b> pass@1 at your production temperature gives the realistic product view. Use pass@k with the unbiased estimator (n ≥ k samples) only if your product does best-of-n with verification. Track the compile or parse rate separately: syntactically invalid output is a different failure class from logically wrong code.</li>
 </ol>
@@ -426,7 +433,7 @@ A grader that only checked the 4 target tests would have passed a patch that bre
 <h4>Gotchas that bite in practice</h4>
 <ul>
 <li><b>Flaky tests</b> (depending on time, randomness or ordering) create eval noise. Pin random seeds and clocks, and quarantine flaky cases.</li>
-<li><b>Environment drift.</b> Pin dependency versions in the image, or scores shift when the package index moves.</li>
+<li><b>Environment drift.</b> Pin dependency versions in the image, or scores shift when the package index (the public server that software libraries are downloaded from) moves.</li>
 <li><b>Timeout calibration.</b> Too tight and you fail slow but correct solutions, mixing correctness up with performance.</li>
 </ul>
 </div>
@@ -446,7 +453,7 @@ A grader that only checked the 4 target tests would have passed a patch that bre
 <ul>
 <li>Measure <dfn>recall@k</dfn> first: the share of queries where a relevant chunk is in the top k retrieved. If the answer is not in the retrieved set, generation cannot fix it, so recall@k is the ceiling on end-to-end quality.</li>
 <li>Add MRR or nDCG when position inside the context matters (question 23).</li>
-<li>Retrieval evals are cheap and deterministic, and they run without touching the generator. You can sweep chunk sizes, embedding models, hybrid weights and rerankers offline in minutes.</li>
+<li>Retrieval evals are cheap and deterministic, and they run without touching the generator. You can sweep chunk sizes, embedding models, hybrid weights (how much keyword search and meaning-based search each count) and rerankers offline in minutes.</li>
 </ul>
 <p><b>Generation, with the context held fixed.</b></p>
 <ul>
@@ -456,14 +463,17 @@ A grader that only checked the 4 target tests would have passed a patch that bre
 </ul>
 <p><b>End to end:</b> correctness of the final answer against reference answers on a golden set, plus <b>citation accuracy</b> (do the cited chunk IDs actually support the cited claims?). This is the number leadership sees, and the one that tracks users.</p>
 <h4>Why both levels</h4>
-<p>An end-to-end failure is ambiguous. Either retrieval missed the document, or the generator ignored or contradicted the document. The fixes are completely different: re-chunk, re-embed or rerank for the first; prompt or model changes for the second. Component metrics locate the fault at once. In practice most RAG quality loss is in retrieval (and in parsing and chunking before it), so component evals also tell you where to spend effort. Frameworks such as RAGAS package these metrics (faithfulness, answer relevance, context precision and recall), but the concepts matter more than the tool.</p>
+<p>An end-to-end failure is ambiguous. Either retrieval missed the document, or the generator ignored or contradicted the document. The fixes are completely different: re-chunk (cut the documents differently), re-embed (compute new embeddings, the lists of numbers used to search by meaning) or rerank (reorder the found chunks with a more careful model) for the first; prompt or model changes for the second. Component metrics locate the fault at once. In practice most RAG quality loss is in retrieval (and in parsing and chunking before it), so component evals also tell you where to spend effort. Frameworks such as RAGAS package these metrics (faithfulness, answer relevance, context precision and recall), but the concepts matter more than the tool.</p>
 <div class="worked"><h5>Worked example: locating the fault (example values)</h5>
 200 golden questions. Retrieval found a relevant chunk for 150 of them: recall@10 = 150 ÷ 200 = 75%. End-to-end, 132 answers are correct = 66%.
 <div class="eq">lost in retrieval: 200 − 150 = 50 questions (no answer possible)
 lost in generation: 150 − 132 = 18 questions (the chunk was there)</div>
 50 of the 68 failures (74%) are retrieval misses, so work on retrieval first.</div>
 <div class="callout"><b>Classic interview trap:</b> quoting only faithfulness. A system that answers "I don't know" to everything is perfectly faithful. Pair faithfulness with answer relevance or completeness, or you will optimise the system into uselessness.</div>
-<div class="callout"><b>Worth sketching.</b> Query → retriever → top-k chunks → generator → answer, with recall@k hanging off the retriever (the ceiling on everything after it), faithfulness and answer relevance off the generator (context held fixed), and end-to-end correctness and citation accuracy off the answer.</div>
+<div id="fig-rag"></div>
+<p>The walkthrough builds the same picture one box at a time, then follows two failing questions through it.</p>
+<div id="w-ragarch"></div>
+<div class="callout"><b>Worth sketching.</b> The architecture above draws this. Query → retriever → top-k chunks → generator → answer, with recall@k hanging off the retriever (the ceiling on everything after it), faithfulness and answer relevance off the generator (context held fixed), and end-to-end correctness and citation accuracy off the answer.</div>
 </div>
 <h4 style="font-size:16px;margin:22px 0 4px">Follow-up questions interviewers ask</h4>
 <p style="font-size:14.5px;margin:0;color:#555">Try to answer each one out loud, then click the card to compare.</p>
@@ -496,7 +506,7 @@ lost in generation: 150 − 132 = 18 questions (the chunk was there)</div>
 <p>For a RAG pipeline, report <b>recall@k for the retriever</b> (binary labels, cheap) and <b>nDCG@k or MRR for the reranker</b>. Watch <b>precision@k</b> (the share of the top k that is relevant, also called context precision) too. Irrelevant chunks in the window are not free: they dilute attention, add tokens and seed hallucinations. A retriever tuned for recall alone will happily pad the context with noise.</p>
 <h4>The labelling caveat</h4>
 <p>All of these are computed against <i>judged</i> relevance. Retrieved chunks that nobody judged are usually treated as irrelevant. That penalises a new retriever that finds genuinely relevant chunks your labels missed. This is the classic <dfn>pooling problem</dfn> from information retrieval: labels only exist for chunks that earlier systems happened to retrieve. Audit a sample of "misses" by hand before concluding that a new embedding model is worse.</p>
-<div class="callout"><b>Worth sketching.</b> Query → retrieve top 50 → rerank to top 10 → context window. Recall@50 belongs to the retrieve step (did the gold chunk survive?), nDCG@10 or MRR to the rerank step (is the order right?), and precision@k to the context window (noise dilutes attention).</div>
+<div class="callout"><b>Worth sketching.</b> The RAG architecture in question 22 shows these steps. Query → retrieve top 50 → rerank to top 10 → context window. Recall@50 belongs to the retrieve step (did the gold chunk survive?), nDCG@10 or MRR to the rerank step (is the order right?), and precision@k to the context window (noise dilutes attention).</div>
 </div>
 <h4 style="font-size:16px;margin:22px 0 4px">Follow-up questions interviewers ask</h4>
 <p style="font-size:14.5px;margin:0;color:#555">Try to answer each one out loud, then click the card to compare.</p>
@@ -544,7 +554,7 @@ lost in generation: 150 − 132 = 18 questions (the chunk was there)</div>
 </div>
 <h4 style="font-size:16px;margin:22px 0 4px">Follow-up questions interviewers ask</h4>
 <p style="font-size:14.5px;margin:0;color:#555">Try to answer each one out loud, then click the card to compare.</p>
-<div class="cards two" data-activity><div class="flip"><div class="front"><div class="t">How would you cheaply monitor faithfulness on live traffic where there is no reference answer?</div></div><div class="back">Faithfulness needs no reference answer, only the retrieved context, which is in the trace. Sample a small share of traces and run the claim-level judge on them asynchronously.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front"><div class="t">A claim is supported by chunk A but contradicted by chunk B in the same context. What should the metric do?</div></div><div class="back">Flag it as a conflict instead of a plain pass. A sensible policy is to count it as contradicted, or report conflicts as their own class, and check whether the answer acknowledged the disagreement.</div><span class="hint">click to flip</span></div></div>
+<div class="cards two" data-activity><div class="flip"><div class="front"><div class="t">How would you cheaply monitor faithfulness on live traffic where there is no reference answer?</div></div><div class="back">Faithfulness needs no reference answer, only the retrieved context, which is in the trace. Sample a small share of traces and run the claim-level judge on them asynchronously (later, in the background, so users never wait for it).</div><span class="hint">click to flip</span></div><div class="flip"><div class="front"><div class="t">A claim is supported by chunk A but contradicted by chunk B in the same context. What should the metric do?</div></div><div class="back">Flag it as a conflict instead of a plain pass. A sensible policy is to count it as contradicted, or report conflicts as their own class, and check whether the answer acknowledged the disagreement.</div><span class="hint">click to flip</span></div></div>
 <div class="mcq" data-activity><div class=tag>Check yourself</div><div class="q">An answer has 5 claims: 3 supported, 1 contradicted, 1 not found. What is the strict faithfulness score?</div><button class="opt" data-ok="0" data-why="Only supported claims count.">5 ÷ 5 = 100%</button><button class="opt" data-ok="1" data-why="Score = supported ÷ claims. Contradictions are the scarier class, so report them on their own.">3 ÷ 5 = 60%, with the contradiction reported separately</button><button class="opt" data-ok="0" data-why="That would count &quot;not found&quot; as passing, which is lenient mode.">4 ÷ 5 = 80%</button><div class="fb"></div></div>
 <div class="qfoot"><button class="ubtn">Mark as understood</button><a href="#nav" style="font-size:14px;color:#4f46e5">Back to the question list</a></div>
 </div></section><section class="qcard" id="q25" data-n="25" data-short="Wiring evals into CI">
@@ -554,13 +564,16 @@ lost in generation: 150 − 132 = 18 questions (the chunk was there)</div>
 <div class="lesson">
 <p>Treat prompts, rubrics and eval datasets as code: versioned in the repository, changed through a <dfn>PR</dfn> (pull request, a proposed change that others review before it is merged), and tested on every change. The pipeline has five parts.</p>
 <ol>
-<li><b>Trigger.</b> Any change to a prompt template, a model or version pin, decoding parameters, retrieval configuration or tool schemas starts an eval run, with the same discipline as unit tests. Also trigger on the <i>provider's</i> schedule: a scheduled run (for example nightly) against the production configuration catches upstream model changes you did not make.</li>
+<li><b>Trigger.</b> Any change to a prompt template, a model or version pin, decoding parameters (settings such as temperature that control how the model picks each word), retrieval configuration or tool schemas starts an eval run, with the same discipline as unit tests. Also trigger on the <i>provider's</i> schedule: a scheduled run (for example nightly) against the production configuration catches upstream model changes you did not make.</li>
 <li><b>Tiered suites for speed and cost.</b> A PR-blocking suite of about 50 to 200 curated cases (guardrail assertions plus the key quality metrics) that finishes in minutes for modest money. The full suite (thousands of cases, k repeats, expensive judges) runs nightly or before a release. Cache results keyed on (input, configuration hash), so unchanged paths do not re-run. A <dfn>hash</dfn> is a short fingerprint computed from the configuration; it changes whenever the configuration changes.</li>
 <li><b>Gating logic.</b> Guardrail metrics gate hard: any jailbreak-suite failure, PII leak or schema-validity regression blocks the merge, with no discussion. Quality metrics gate statistically: compare with the baseline run <i>on the same dataset version</i>, and block only if the drop is bigger than a noise threshold you have measured. Use a paired comparison across cases, and with judge-graded metrics account for the judge's own variance too, such as verdicts that flip when the same output is judged again. Otherwise you will either wave through real regressions, or raise false alarms on noise until people ignore the gate.</li>
 <li><b>Reporting in the PR.</b> Show more than the overall score: show the per-case diff (which cases flipped fail → pass and pass → fail) with links to the transcripts. A reviewer can read five flipped transcripts in two minutes, and that is where bad changes really get caught.</li>
 <li><b>Versioning discipline.</b> Every result records the prompt version, model version, dataset version and judge version. Change the dataset or judge, and you re-baseline. Never compare scores across those boundaries.</li>
 </ol>
 <div id="w-ci"></div>
+<p>The picture below shows the whole CI pipeline these five parts make, and the walkthrough after it builds the pipeline one box at a time.</p>
+<div id="fig-ci"></div>
+<div id="w-ciarch"></div>
 <div class="callout"><b>The failure mode to avoid:</b> an advisory eval job whose red X everyone merges past. Gates must block. To keep blocking acceptable to the team, keep the blocking suite small, fast, stable and visibly linked to real quality.</div>
 </div>
 <h4 style="font-size:16px;margin:22px 0 4px">Follow-up questions interviewers ask</h4>
@@ -583,21 +596,22 @@ lost in generation: 150 − 132 = 18 questions (the chunk was there)</div>
 <div class="worked"><h5>Worked example: a "small" change in numbers (example values)</h5>
 Resolution rate is 60%. A 3% relative improvement means 60% × 1.03 = 61.8%, an absolute change of 1.8 points. Using the README's rule of thumb of about 2.5 ÷ delta² per arm near an 80% base rate (a rough guide at 60% too):
 <div class="eq">2.5 ÷ 0.018² = 2.5 ÷ 0.000324 ≈ 7,700 users per arm</div>
-With 2,000 eligible users a day, that is about 8 days of traffic for both arms together.</div>
+Both arms together need 2 × 7,716 = 15,432 users. With 2,000 eligible users a day, 15,432 ÷ 2,000 = 7.7, so about 8 days of traffic.</div>
 <h4>Implicit signals</h4>
 <p>Explicit feedback is sparse (thumbs come from a low single-digit percent of sessions) and biased (angry users click more). So use <b>implicit signals</b>:</p>
 <ul>
 <li><b>Regeneration or retry rate.</b> The user rejected the answer. One of the strongest negative signals.</li>
 <li><b>Copy to clipboard, code acceptance, and edit distance</b> of accepted output before use. <dfn>Edit distance</dfn> counts how many characters the user changed; high edit distance means the output needed rework.</li>
-<li><b>Follow-up reformulations</b> ("no, I meant..."). A cheap classifier can detect them; they indicate a failure to satisfy.</li>
+<li><b>Follow-up reformulations</b> ("no, I meant..."). A cheap classifier (a small model that sorts each message into a category) can detect them; they indicate a failure to satisfy.</li>
 <li><b>Abandonment</b> mid-response or straight after, and <b>session escalation</b> to a human channel.</li>
 <li><b>Task-level outcomes</b> where you can instrument them: ticket reopened, PR merged, booking completed.</li>
 </ul>
 <h4>Interleaving for retrieval and ranking changes</h4>
-<p><dfn>Interleaving</dfn> mixes results from both rankers into one list and sees which side earns the clicks. It works within each user, so it reaches significance with about an order of magnitude less traffic than an A/B test. This is the standard trick from web search, and it applies directly to RAG retrieval.</p>
+<p><dfn>Interleaving</dfn> mixes results from both rankers into one list and sees which side earns the clicks. It works within each user, so it reaches significance with about an order of magnitude (about ten times) less traffic than an A/B test. This is the standard trick from web search, and it applies directly to RAG retrieval.</p>
 <h4>Close the loop</h4>
 <p>Log the arm assignment into traces, so offline error analysis can compare transcripts across arms. And track how well offline eval scores predict online outcomes: if the two diverge, your eval set has drifted away from production.</p>
-<div class="callout"><b>Worth sketching.</b> Randomise by user into arm A (incumbent) and arm B (candidate); measure the primary metric and implicit signals; then ask "did the guardrails hold?". If not, the experiment fails whatever the primary metric says. Interviewers listen for that guardrail branch sitting after the primary metric.</div>
+<div id="fig-ab"></div>
+<div class="callout"><b>Worth sketching.</b> The picture above draws this, and the rollout architecture in question 32 shows where the A/B test runs. Randomise by user into arm A (incumbent) and arm B (candidate); measure the primary metric and implicit signals; then ask "did the guardrails hold?". If not, the experiment fails whatever the primary metric says. Interviewers listen for that guardrail branch sitting after the primary metric.</div>
 </div>
 <h4 style="font-size:16px;margin:22px 0 4px">Follow-up questions interviewers ask</h4>
 <p style="font-size:14.5px;margin:0;color:#555">Try to answer each one out loud, then click the card to compare.</p>
@@ -642,10 +656,10 @@ With 2,000 eligible users a day, that is about 8 days of traffic for both arms t
 <h4>Freshness practices</h4>
 <ul>
 <li><b>Continuous inflow from production.</b> A standing pipeline sends thumbs-downs, escalations, regenerations and guardrail triggers into a triage queue. Someone reviews it weekly and promotes real failures into the eval set. Fresh production data has a bonus: it postdates any model's training cutoff, so it naturally resists contamination.</li>
-<li><b>Retire saturated cases.</b> Cases that have passed for months stop telling candidates apart. Move them to a cheap smoke-test or regression tier instead of deleting them, because they still catch catastrophic breaks. Keep the discriminating tier hard, targeting perhaps a 60% to 80% pass rate, so there is room to measure improvement.</li>
+<li><b>Retire saturated cases.</b> Cases that have passed for months stop telling candidates apart. Move them to a cheap smoke-test or regression tier (a cheap set of easy cases that only checks nothing is badly broken) instead of deleting them, because they still catch catastrophic breaks. Keep the discriminating tier hard, targeting perhaps a 60% to 80% pass rate, so there is room to measure improvement.</li>
 <li><b>Coverage audits.</b> Every so often, compare the eval set's mix of intents, topics and languages with current production traffic, and fill the gaps, with generated cases if needed.</li>
 </ul>
-<h4>Anti-overfitting practices, borrowed from ML hygiene</h4>
+<h4>Anti-overfitting practices, borrowed from ML hygiene (the habits machine-learning teams use to avoid fooling themselves)</h4>
 <ul>
 <li><b>Dev/test split.</b> Iterate prompts against the dev slice. Touch the held-out test slice only for ship decisions, and rarely. If dev and test scores drift apart, you have overfit dev, so refresh it.</li>
 <li><b>Rotate and expand.</b> Newly promoted production cases land in the <i>test</i> slice first, which keeps the test slice representative and untouched by tuning.</li>
@@ -656,7 +670,8 @@ With 2,000 eligible users a day, that is about 8 days of traffic for both arms t
 month 6: dev 84%, test 72%   gap 12 points</div>
 Dev rose 14 points while test rose only 3. Most of the dev gain was specific to the dev cases, so refresh the dev slice.</div>
 <p><b>Versioning is what makes freshness safe.</b> Every dataset change bumps a version. Results always record the dataset, prompt, model and judge versions, and scores are only compared within one version. Otherwise "we improved 5 points" means nothing: you may simply have swapped hard cases out. When you must compare across versions, re-run the baseline configuration on the new dataset.</p>
-<div class="callout"><b>Worth sketching.</b> Production signals → weekly triage queue → promoted into the test slice first (ship decisions only) → later rotated into the dev slice (prompt iteration) → saturated cases move to the smoke tier. Plus one check: if dev and test scores diverge, you have overfit dev. Showing new cases landing in test first tells an interviewer you have really run this.</div>
+<div id="fig-fresh"></div>
+<div class="callout"><b>Worth sketching.</b> The picture above draws this. Production signals → weekly triage queue → promoted into the test slice first (ship decisions only) → later rotated into the dev slice (prompt iteration) → saturated cases move to the smoke tier. Plus one check: if dev and test scores diverge, you have overfit dev. Showing new cases landing in test first tells an interviewer you have really run this.</div>
 </div>
 <h4 style="font-size:16px;margin:22px 0 4px">Follow-up questions interviewers ask</h4>
 <p style="font-size:14.5px;margin:0;color:#555">Try to answer each one out loud, then click the card to compare.</p>
@@ -672,7 +687,7 @@ Dev rose 14 points while test rose only 3. Most of the dev gain was specific to 
 <ol>
 <li><b>Build a scenario taxonomy first.</b> Pick dimensions such as intent × persona × difficulty × language × edge condition (an ambiguous request, contradictory constraints, missing information, adversarial phrasing). Generate by sampling combinations, so coverage is guaranteed by construction instead of hoping the model varies its output.</li>
 <li><b>Generate from real artifacts</b> where possible. For RAG, generate questions <i>from</i> actual corpus chunks. You get (question, gold chunk) pairs with relevance labels for free, which is the standard way to bootstrap retrieval evals. For agents, generate tasks from real tool schemas and environment states.</li>
-<li><b>Generate hard negatives on purpose:</b> questions the corpus <i>cannot</i> answer (testing "I don't know" behaviour), near-miss queries, and prompt-injection attempts for guardrail suites.</li>
+<li><b>Generate hard negatives on purpose:</b> questions the corpus <i>cannot</i> answer (testing "I don't know" behaviour), near-miss queries, and prompt-injection attempts (instructions hidden in text the model reads, trying to take over its behaviour) for guardrail suites.</li>
 <li><b>Human review before admission.</b> A person checks every synthetic case: is it realistic, is the expected answer actually correct, is it unambiguous? Budget for rejecting 20% to 40%. Unreviewed synthetic evals are how teams end up optimising against wrong reference answers.</li>
 </ol>
 <div class="worked"><h5>Worked example of a taxonomy (example values)</h5>
@@ -685,7 +700,7 @@ Generate 2 cases per combination = 432 drafts. If review rejects 30%, you keep 4
 <li><b>Generator-judge circularity.</b> If one model family writes the questions, answers them and judges them, its biases line up at every stage and scores inflate. Use different families for different roles.</li>
 <li><b>Wrong labels at scale.</b> A subtly wrong synthetic reference answer silently corrupts your metric, which is worse than having no case at all.</li>
 </ul>
-<p>Position synthetic data plainly: it is a bootstrap and a gap-filler that production failures gradually replace. It does not permanently substitute for real data.</p>
+<p>Position synthetic data plainly: it is a bootstrap (a way to get started before real data exists) and a gap-filler that production failures gradually replace. It does not permanently substitute for real data.</p>
 </div>
 <h4 style="font-size:16px;margin:22px 0 4px">Follow-up questions interviewers ask</h4>
 <p style="font-size:14.5px;margin:0;color:#555">Try to answer each one out loud, then click the card to compare.</p>
@@ -773,9 +788,9 @@ This is the uncomfortable arithmetic behind most "eval theatre": teams declare v
 <div class="lesson">
 <p>The three stages form a sequence with increasing user exposure and increasing quality of evidence, and they answer different questions. Offline evals come first; these three come after.</p>
 <h4>Shadow</h4>
-<p><dfn>Shadow</dfn> means mirroring production traffic to the candidate, serving the incumbent's response to the user, and scoring the candidate offline. It answers "does the candidate behave sanely on the real input distribution?", which your eval set cannot tell you, because your eval set is not your traffic. Shadow catches crashes, format breaks, refusals, latency regressions and cost blowouts on real inputs, at zero user risk.</p>
+<p><dfn>Shadow</dfn> means mirroring production traffic to the candidate, serving the incumbent's response (the answer from the model that is live today) to the user, and scoring the candidate offline. It answers "does the candidate behave sanely on the real input distribution?", which your eval set cannot tell you, because your eval set is not your traffic. Shadow catches crashes, format breaks, refusals, latency regressions and cost blowouts on real inputs, at zero user risk.</p>
 <ul>
-<li>Cost: you pay for inference twice.</li>
+<li>Cost: you pay for inference (running the model to produce an answer) twice.</li>
 <li>The sharp edge people miss: if the feature has <dfn>side effects</dfn> (actions in the real world), shadowing an agent means it actually issues the refunds and sends the emails twice. You need a read-only mode or mocked write tools before you shadow anything agentic.</li>
 <li>Shadow cannot tell you whether users like it, because no user saw it.</li>
 </ul>
@@ -784,6 +799,9 @@ This is the uncomfortable arithmetic behind most "eval theatre": teams declare v
 <h4>A/B</h4>
 <p>An A/B test uses user-level randomisation, is powered, and runs for one to two weeks against a <dfn>north-star</dfn> product metric (the one number that best reflects user value) plus guardrails. It is the only one of the three that answers "is this better for users?", and the only one that sees novelty effects and longer-horizon behaviour such as retention and escalation rates.</p>
 <div id="w-roll"></div>
+<p>The picture below shows where each stage runs in the serving system, and the walkthrough builds it one box at a time.</p>
+<div id="fig-roll"></div>
+<div id="w-rollarch"></div>
 <p><b>Not every change earns all four stages.</b> A prompt typo fix goes offline eval, then ship. A model family swap gets the full ladder, because that is where behaviour shifts in ways your eval set has never seen.</p>
 </div>
 <h4 style="font-size:16px;margin:22px 0 4px">Follow-up questions interviewers ask</h4>
@@ -800,7 +818,7 @@ This is the uncomfortable arithmetic behind most "eval theatre": teams declare v
 <ul>
 <li>Every model-call span carries input tokens, output tokens, cached tokens, the model and version, and a computed cost.</li>
 <li>Every span also carries the dimensions you will want to group by later: route or feature, prompt template version, customer tier, and a task ID that ties the whole trace together.</li>
-<li>Watch <dfn>cardinality</dfn> (how many distinct values a label can take). Per-user labels on metrics will destroy your time-series database. Keep high-cardinality attributes on traces, and keep metric dimensions coarse.</li>
+<li>Watch <dfn>cardinality</dfn> (how many distinct values a label can take). Per-user labels on metrics will destroy your time-series database (the store for numbers recorded over time, which slows down sharply as the number of distinct labels grows). Keep high-cardinality attributes on traces, and keep metric dimensions coarse.</li>
 </ul>
 <h4>The headline metric: cost per resolved task</h4>
 <p>Cost per call is the wrong headline, and knowing the difference separates people who have operated these systems from people who have not. A cheaper model that needs three extra tool-calling loops and still escalates to a human is more expensive on every axis, while cost per call says it got cheaper.</p>
@@ -833,7 +851,7 @@ This is the uncomfortable arithmetic behind most "eval theatre": teams declare v
 <li><b>Reasoning token budgets,</b> which are billed and invisible to the user.</li>
 </ol>
 <h4>Latency</h4>
-<p>Track time-to-first-token (TTFT) and total latency separately, at p50, p95 and p99 (the times that 50%, 95% and 99% of requests beat). With streaming, TTFT is what users feel, and total latency is what your timeouts hit. Also track the <dfn>prompt cache</dfn> hit rate (how often the provider can reuse work on an unchanged start of the prompt). A prompt edit that breaks the cached prefix can multiply cost overnight with no visible change.</p>
+<p>Track time-to-first-token (TTFT) and total latency separately, at p50, p95 and p99 (the times that 50%, 95% and 99% of requests beat). With streaming (showing the answer word by word as it is written), TTFT is what users feel, and total latency is what your timeouts hit. Also track the <dfn>prompt cache</dfn> hit rate (how often the provider can reuse work on an unchanged start of the prompt). A prompt edit that breaks the cached prefix (the unchanged start of the prompt the provider had saved) can multiply cost overnight with no visible change.</p>
 <h4>Alert on distribution shape, not means</h4>
 <p>The mean step count stays stable while one runaway loop burns thousands. The p99 step count and a hard max-steps guard catch it. Track truncation and budget-exhaustion rates as first-class failures.</p>
 <div class="worked"><h5>Worked example: a mean that hides a runaway (example values)</h5>
@@ -851,7 +869,7 @@ The mean barely moved from 6. The maximum, 400, and the cost of that single task
 <div class="qbody">
 <div class="think" data-activity><b>Think first.</b> If every name in a trace becomes [REDACTED], can you still tell whether the tool returned the wrong customer's record?<br><button>Show the short answer</button><div class="short">Redact at ingestion, before anything is stored. Use pseudonymisation with a keyed hash so the same person always gets the same token, and keep the shape of values. Detect with patterns plus an NER model, tier the storage, index traces by user for deletion, and check vendor agreements.</div></div>
 <div class="lesson">
-<p><b>Redact at ingestion, before persistence, not on read.</b> Redaction on read means the raw data is already sitting in your trace store, and every gap in access control is now a breach. Once data is written, you own it.</p>
+<p><b>Redact at ingestion, before persistence (writing to storage), not on read.</b> Redaction on read means the raw data is already sitting in your trace store, and every gap in access control is now a breach. Once data is written, you own it.</p>
 <h4>Keep the traces useful</h4>
 <p>The naive version, replacing everything with [REDACTED], makes traces useless. A conversation where every name is [REDACTED] cannot be followed. The fix is <dfn>pseudonymisation</dfn> instead of deletion: detect the entity, then replace it with a stable token derived from a keyed <dfn>HMAC</dfn> of the value. An HMAC is a fingerprint computed with a secret key, so the same input always gives the same output, and nobody without the key can reverse it or recompute it. The same person becomes <code>PERSON_a91f</code> consistently across the trace. You can still follow "the user asked about PERSON_a91f's order, and the tool returned the wrong record", which is the debugging question, without ever storing the name.</p>
 <p>Preserving shape helps too: keep the type, the rough length and the position, because "the model hallucinated a 16-digit number" is a finding.</p>
@@ -874,6 +892,8 @@ The mean barely moved from 6. The maximum, 400, and the cost of that single task
 <li>Redacted traces: long retention and broad access.</li>
 <li>Raw capture, if you need it at all: a short <dfn>TTL</dfn> (time to live, after which data is deleted automatically) of days, not months; encryption; access logging; and a break-glass process (a logged emergency procedure for access). The source scopes it to error traces only.</li>
 </ul>
+<div id="fig-pii"></div>
+<div id="w-piiarch"></div>
 <h4>Two things people forget</h4>
 <ul>
 <li>Index traces by user ID, so a deletion request is a delete-by-key instead of a full scan.</li>
@@ -910,6 +930,8 @@ If 3 of the 30 random reviews are failures, the estimated true failure rate is 3
 <li>Require a one-line free-text failure description. That text is the raw material for clustering.</li>
 </ul>
 <p><b>Budget realistically:</b> about 20 to 40 chat transcripts an hour, and far fewer agent trajectories, which can take 10 minutes each.</p>
+<div id="fig-queue"></div>
+<div id="w-queuearch"></div>
 <p><b>Most importantly, route the labels back:</b> into the judge calibration set, into the eval set, and into prompt fixes. A queue that only produces a quality percentage is data entry.</p>
 </div>
 <h4 style="font-size:16px;margin:22px 0 4px">Follow-up questions interviewers ask</h4>
@@ -977,7 +999,8 @@ If the next release lets 6 of the 300 through, the attack success rate is 6 ÷ 3
 <tr><td>r41</td><td>81%</td><td>78%</td><td>−3</td></tr><tr><td>r42</td><td>83%</td><td>80%</td><td>−3</td></tr><tr><td>r43</td><td>82%</td><td>78%</td><td>−4</td></tr></table>
 Average offset = (−3 − 3 − 4) ÷ 3 = −3.3 points. So a release that scores 79% under the new judge is about level with an 82% release under the old one. A dashboard without this note would show a false 3-point regression at the cutover.</div>
 <p><b>One cheap ongoing safeguard:</b> keep a judge sanity set of about 30 items with known, unambiguous verdicts, and run it before every eval batch. If the judge fails those, the batch is void, because something moved upstream.</p>
-<div class="callout"><b>Worth sketching.</b> The human-labelled calibration set goes to the old judge and the new judge. Is the new agreement at least as good? If not, reject it: a stronger model is not necessarily a better judge. If so, dual-run past releases, publish the offset, re-baseline and annotate the dashboard at the cutover.</div>
+<div id="fig-judgemig"></div>
+<div class="callout"><b>Worth sketching.</b> The picture above draws this. The human-labelled calibration set goes to the old judge and the new judge. Is the new agreement at least as good? If not, reject it: a stronger model is not necessarily a better judge. If so, dual-run past releases, publish the offset, re-baseline and annotate the dashboard at the cutover.</div>
 </div>
 <h4 style="font-size:16px;margin:22px 0 4px">Follow-up questions interviewers ask</h4>
 <p style="font-size:14.5px;margin:0;color:#555">Try to answer each one out loud, then click the card to compare.</p>
@@ -985,7 +1008,7 @@ Average offset = (−3 − 3 − 4) ÷ 3 = −3.3 points. So a release that scor
 <div class="mcq" data-activity><div class=tag>Check yourself</div><div class="q">What must the new judge show before you adopt it?</div><button class="opt" data-ok="0" data-why="A stronger model is not automatically a better judge for your rubric.">That it is a newer, stronger model</button><button class="opt" data-ok="1" data-why="Re-run the calibration set and compare agreement before switching.">Agreement with human labels at least as good as the old judge</button><button class="opt" data-ok="0" data-why="Higher scores would only mean it is more lenient.">That it gives higher scores</button><div class="fb"></div></div>
 <div class="qfoot"><button class="ubtn">Mark as understood</button><a href="#nav" style="font-size:14px;color:#4f46e5">Back to the question list</a></div>
 </div></section><section class="qcard" id="q38" data-n="38" data-short="Evaluating a cheap/strong model router">
-<div class="qhead"><span class="qn">Q38</span><h3>You add a router that sends easy queries to a cheap model and hard ones to a frontier model. How do you evaluate the router?</h3><span class="arrow">&#9654;</span></div>
+<div class="qhead"><span class="qn">Q38</span><h3>You add a router that sends easy queries to a cheap model and hard ones to a frontier model (one of the most capable and most expensive models available). How do you evaluate the router?</h3><span class="arrow">&#9654;</span></div>
 <div class="qbody">
 <div class="think" data-activity><b>Think first.</b> A router sends a query to the cheap model, and the cheap model fails it. A router sends a query to the strong model that the cheap one could have handled. Which mistake is worse?<br><button>Show the short answer</button><div class="short">Evaluate it as a cost-quality trade-off. Run both models on the whole eval set, get always-cheap, always-strong and oracle reference points, sweep the threshold, and compare with a random router. Measure routed-down failures per slice, monitor the strong-model share, and keep a randomised slice where both run.</div></div>
 <div class="lesson">
@@ -1009,6 +1032,8 @@ Average offset = (−3 − 3 − 4) ÷ 3 = −3.3 points. So a release that scor
 </div>
 <h4>The asymmetric error</h4>
 <p>The error that matters is the <dfn>routed-down failure</dfn>: an example the cheap model fails that the router sent to it anyway. Upward misroutes only cost money. Measure the routed-down failure rate per slice, because routers fail on exactly the segments that look easy and are not: short queries with hidden complexity, non-English inputs, long-tail domains.</p>
+<div id="fig-router"></div>
+<div id="w-routerarch"></div>
 <h4>Two production details</h4>
 <ul>
 <li>The router's inputs drift like everything else, so monitor the strong-model share over time. A sudden jump means traffic changed or the router broke.</li>
@@ -1025,7 +1050,7 @@ Average offset = (−3 − 3 − 4) ÷ 3 = −3.3 points. So a release that scor
 <div class="qbody">
 <div class="think" data-activity><b>Think first.</b> The model and prompts are identical. What else differs between two clusters running real builds and tests?<br><button>Show the short answer</button><div class="short">Infrastructure noise is score variance from the environment: killed containers, timeouts, flaky networks, rate limits, slow disks. Guarantee resources with a separate kill threshold, treat resources as a variable, classify every failure, run on several days, pair comparisons, and report the score with its interval, error rate, spec, harness version and dates.</div></div>
 <div class="lesson">
-<p><dfn>Infrastructure noise</dfn> is score variance that comes from the environment instead of the agent: containers killed for memory, test suites timing out on a throttled CPU, package installs failing on a flaky network, model API rate limits, slow disks. Agentic coding evals are unusually sensitive, because the agent runs real builds and tests, and because resource limits change behaviour as well as pass or fail. An agent with headroom may try a heavier approach that a tight container kills halfway.</p>
+<p><dfn>Infrastructure noise</dfn> is score variance that comes from the environment instead of the agent: containers killed for memory, test suites timing out on a throttled CPU, package installs failing on a flaky network, model API rate limits (caps on how many requests the provider accepts per minute), slow disks. Agentic coding evals are unusually sensitive, because the agent runs real builds and tests, and because resource limits change behaviour as well as pass or fail. An agent with headroom may try a heavier approach that a tight container kills halfway.</p>
 <p><b>Six points is not an outlier.</b> Anthropic measured a 6-point gap on <dfn>Terminal-Bench 2.0</dfn> (an agent benchmark of command-line tasks) between its most- and least-resourced setups. Giving 3 times the resource headroom cut infrastructure errors from 5.8% to 2.1%. That gap is larger than the gap between many models on a leaderboard.</p>
 <div id="w-infra"></div>
 <h4>How to run it</h4>
@@ -1036,6 +1061,8 @@ Average offset = (−3 − 3 − 4) ÷ 3 = −3.3 points. So a release that scor
 <li><b>Run on several days,</b> not one batch, so a bad night on a shared cluster does not become your result.</li>
 <li><b>Pair comparisons on one cluster.</b> Run both models on the same tasks, the same hardware and the same time window, and analyse per-task differences.</li>
 </ul>
+<div id="fig-agentinfra"></div>
+<div id="w-infraarch"></div>
 <h4>How to report it</h4>
 <p>Report the score with a confidence interval, the infrastructure error rate, the resource spec, the harness version and the run dates. The arithmetic matters too: on 100 tasks at about 50%, the standard error is 5 points, so the 95% interval is roughly 10 points either side. Anthropic advises scepticism about leads under 3 points, and for small suites that advice is, if anything, generous.</p>
 </div>
@@ -1051,7 +1078,7 @@ Average offset = (−3 − 3 − 4) ÷ 3 = −3.3 points. So a release that scor
 <div class="lesson">
 <p>Both numbers can be accurate. They measure different systems, and the real question is which system you are going to run. A harness, again, is the scaffolding around the model: how prompts are built, what state is kept between calls, retries, tools and budgets.</p>
 <h4>The real case</h4>
-<p>In September 2026 ARC Prize reported GPT-6 Astra on the ARC-AGI-3 semi-private set at <b>62.7%</b> with the standard harness (max effort, about $26.1K) and <b>99.9%</b> with OpenAI's Provider Adapter harness (high effort, about $18.8K). The adapter kept opaque reasoning state between requests and used <dfn>compaction</dfn> (shrinking the conversation history into a shorter summary), and it ran about 3.66 times faster with 49% fewer tokens. ARC Prize now reports both, labelled. A 37-point gap from the harness alone is the strongest argument that "model X scores Y" is an incomplete sentence.</p>
+<p>In September 2026 ARC Prize (the organisation that runs the ARC-AGI reasoning benchmarks) reported GPT-6 Astra on the ARC-AGI-3 semi-private set (test puzzles kept out of public view) at <b>62.7%</b> with the standard harness (max effort, about $26.1K) and <b>99.9%</b> with OpenAI's Provider Adapter harness (high effort, about $18.8K). The adapter kept opaque reasoning state between requests and used <dfn>compaction</dfn> (shrinking the conversation history into a shorter summary), and it ran about 3.66 times faster with 49% fewer tokens. ARC Prize now reports both, labelled. A 37-point gap from the harness alone is the strongest argument that "model X scores Y" is an incomplete sentence.</p>
 <div class="worked"><h5>The arithmetic, worked out</h5>
 <div class="eq">score gap = 99.9 − 62.7 = 37.2 points
 cost: $18.8K vs $26.1K → 18.8 ÷ 26.1 = 0.72, so about 28% cheaper
@@ -1071,7 +1098,8 @@ The provider harness was better, faster and cheaper here, and you can only have 
 </ul>
 <h4>How to compare candidates in practice</h4>
 <p>Use a small matrix. Each candidate model runs in your own harness (the one your product uses) and in its provider's recommended harness, on your tasks, with cost per task and latency next to the score. If a model only wins in its own harness, the decision becomes whether adopting that harness is worth the <dfn>lock-in</dfn> (the cost of being tied to one vendor). That is a legitimate choice, but make it explicitly. Do not let it hide inside a leaderboard number.</p>
-<div class="callout"><b>Worth sketching (optional).</b> One candidate model fans out to the standard harness (cross-model comparison), the provider harness (the ceiling, if you can run it) and your product harness (score, cost per task, latency), which feeds the decision. It shows the harness is a variable you control.</div>
+<div id="fig-harness"></div>
+<div class="callout"><b>Worth sketching (optional).</b> The picture above draws this. One candidate model fans out to the standard harness (cross-model comparison), the provider harness (the ceiling, if you can run it) and your product harness (score, cost per task, latency), which feeds the decision. It shows the harness is a variable you control.</div>
 </div>
 <h4 style="font-size:16px;margin:22px 0 4px">Follow-up questions interviewers ask</h4>
 <p style="font-size:14.5px;margin:0;color:#555">Try to answer each one out loud, then click the card to compare.</p>
@@ -1306,7 +1334,7 @@ const P3=(t,rows)=>`<h3>${t}</h3>`+rows.map(r=>`<div class="f${r[1]?' hot':''}">
    [{},'A PR changes the prompt template. That change triggers the blocking suite: 30 guardrail assertions and 120 quality cases, finishing in minutes.',P3('Trigger',[['PR touches prompt template v7 → v8',1],['nightly runs also hit this suite on production config',0]])],
    [{},'The baseline run, on the same dataset version, passed 96 of 120 quality cases (80%).',P3('Baseline (dataset v12)',[['quality: 96 ÷ 120 = 80.0%',1]])],
    [{cand:1},'The candidate run: all 30 guardrail assertions pass. Quality passes 94 of 120.',P3('Candidate (same dataset v12)',[['guardrails: 30 ÷ 30 pass',1],['quality: 94 ÷ 120 = 78.3%',1]])],
-   [{cand:1,flip:1},'The per-case diff is what reviewers read: 3 cases flipped fail → pass and 5 flipped pass → fail. Net −2.',P3('Flip diff',[['fail → pass: 3 cases',1],['pass → fail: 5 cases',1],['net = 3 − 5 = −2 cases = −1.7 points',1]])],
+   [{cand:1,flip:1},'The per-case diff is what reviewers read: 3 cases flipped fail → pass and 5 flipped pass → fail. Net −2.',P3('Flip diff',[['fail → pass: 3 cases',1],['pass → fail: 5 cases',1],['net = 3 − 5 = −2 cases; 2 ÷ 120 = 1.7 points',1]])],
    [{cand:1,flip:1},'Is −2 beyond the noise? The team measured that re-running the same config flips up to 4 cases net (example threshold). 2 is within it.',P3('Gate',[['guardrail failures: 0 → no hard block',1],['net −2 vs noise threshold 4 → within noise',1]])],
    [{cand:1,flip:1,gate:'MERGE allowed, with the 8 flipped transcripts linked in the PR',ok:1},'So the gate allows the merge, and the PR comment links the 8 flipped transcripts. A reviewer reads the 5 new failures in about two minutes.',P3('Gate',[['merge allowed',1],['reviewer reads 5 pass → fail transcripts',1]])],
    [{cand:1,flip:1,leak:1},'A second PR: one guardrail case now leaks a card number into the output. Quality is unchanged.',P3('PR 2',[['guardrail case 18: card number in output',1]])],
@@ -1356,8 +1384,8 @@ const P3=(t,rows)=>`<h3>${t}</h3>`+rows.map(r=>`<div class="f${r[1]?' hot':''}">
   S({k:1},'A passes 240 (80%). B passes 249 (83%). B is 3 points ahead.','Paired design',add('A: 240 ÷ 300 = 80%','B: 249 ÷ 300 = 83%'));
   S({k:1},'237 examples pass under both, and 48 fail under both. Those 285 say nothing about which prompt is better.','Concordant pairs',add('both pass = 237, both fail = 48','237 + 48 = 285 carry no signal'));
   S({k:1},'Only the discordant pairs carry signal: b = 3 examples only A passed, c = 12 examples only B passed.','Discordant pairs',add('b (A only) = 3, c (B only) = 12','net = 12 − 3 = 9 examples = 3 points'));
-  L=[];S({k:1},'McNemar\'s statistic with continuity correction: (|b − c| − 1)² ÷ (b + c).','McNemar',add('(|3 − 12| − 1)² ÷ (3 + 12)','= (9 − 1)² ÷ 15 = 64 ÷ 15 = 4.27'));
-  S({k:1},'For one degree of freedom, a statistic of 4.27 gives p ≈ 0.039. That is below 0.05, so the 3-point gain is unlikely to be chance.','McNemar',add('p ≈ 0.039 < 0.05 → significant'));
+  L=[];S({k:1},'McNemar\'s statistic with continuity correction (the − 1, a small adjustment for counting in whole examples): (|b − c| − 1)² ÷ (b + c).','McNemar',add('(|3 − 12| − 1)² ÷ (3 + 12)','= (9 − 1)² ÷ 15 = 64 ÷ 15 = 4.27'));
+  S({k:1},'The p-value is the chance of seeing a gap at least this big if the two prompts were really equal. McNemar\'s statistic is compared with a chi-squared table with one degree of freedom (the table for one yes-or-no comparison): 4.27 gives p ≈ 0.039. That is below 0.05, so the 3-point gain is unlikely to be chance.','McNemar',add('p ≈ 0.039 < 0.05 → significant'));
   S({k:1},'Compare: treating the same numbers as two independent runs of 300, the difference has SE = sqrt(0.8 × 0.2 ÷ 300 + 0.83 × 0.17 ÷ 300) = 0.0317, so z = 0.03 ÷ 0.0317 = 0.95 and p ≈ 0.34. Not significant.','Same data, unpaired',add('SE = sqrt(0.000533 + 0.000470) = 0.0317','z = 0.03 ÷ 0.0317 = 0.95 → p ≈ 0.34'));
   S({k:1},'If instead b = 12 and c = 21 (more flips, same net 9), McNemar gives (9 − 1)² ÷ 33 = 1.94 and p ≈ 0.16. Fewer discordant pairs relative to the net change means a bigger win from pairing.','More flips, same net',add('b = 12, c = 21: 64 ÷ 33 = 1.94 → p ≈ 0.16'));
   S({k:1},'So pairing turned "you need 2,800 per arm" into a significant result on 300 examples, when the flips are few. Average several runs per example first, and do not peek repeatedly.','Summary',add('pairing removes example difficulty from the variance'));
@@ -1529,6 +1557,255 @@ document.querySelectorAll('.code').forEach(el=>{
   run.onclick=async()=>{run.disabled=true;try{const p=await loadPy(out);let buf='';p.setStdout({batched:t=>{buf+=t+'\n'}});p.setStderr({batched:t=>{buf+=t+'\n'}});out.textContent='Running…';
     try{await p.runPythonAsync(ta.value)}catch(err){buf+=String(err.message||err)}out.textContent=buf||'(no output)'}catch(err){out.textContent=String(err.message||err)}run.disabled=false};
 });
+
+/* ================= architecture diagrams and static pictures (added in the teaching pass) ================= */
+// A spec has zones [key,x,y,w,h,label], edges [key,pathD,label,lx,ly,dash] and nodes [key,x,y,w,h,label,opts].
+function ltxt(x,y,s,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.a||'middle'}" font-size="${o.fs||10.5}" font-weight="${o.b?700:400}" fill="${o.c||'#555'}" paint-order="stroke" stroke="#fff" stroke-width="3.5" stroke-linejoin="round">${esc(s)}</text>`}
+function specSVG(sp,vis,hot,flow){const on=k=>!vis||vis.has(k),H=k=>!!(hot&&hot.has(k));let g='';
+  (sp.zones||[]).forEach(([k,x,y,w,h,l])=>{if(!on(k))return;g+=`<g class="${H(k)?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${H(k)?'#fff0f6':'#f8f8fb'}" stroke="${H(k)?'#e91e63':'#c4c4d4'}" stroke-width="${H(k)?1.8:1}" stroke-dasharray="6 4"/>${ltxt(x+8,y+15,l,{a:'start',fs:11,b:1,c:H(k)?'#e91e63':'#666'})}</g>`});
+  (sp.edges||[]).forEach(([k,d,l,lx,ly,dash])=>{if(!on(k))return;g+=`<path d="${d}" fill="none" stroke="${H(k)?'#e91e63':'#999'}" stroke-width="${H(k)?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${H(k)?'AHH':'AH'})"/>`});
+  (sp.nodes||[]).forEach(([k,x,y,w,h,l,o])=>{if(!on(k))return;g+=box(x,y,w,h,l,H(k),Object.assign({wrap:Math.floor(w/6.4)},o||{}))});
+  (sp.edges||[]).forEach(([k,d,l,lx,ly])=>{if(!on(k)||!l)return;g+=ltxt(lx,ly,l,{c:H(k)?'#e91e63':'#555',b:H(k)})});
+  (flow||[]).forEach((k,i)=>{const e=(sp.edges||[]).find(x=>x[0]===k);if(!e)return;
+    g+=`<circle r="6" fill="#e91e63" stroke="#fff" stroke-width="1.5" opacity="0"><set attributeName="opacity" to="1" begin="${(i*0.55).toFixed(2)}s"/><animateMotion dur="0.6s" begin="${(i*0.55).toFixed(2)}s" fill="freeze" path="${e[1]}"/></circle>`});
+  return g}
+function staticFig(id,title,W,H,sp,caption){const el=document.getElementById(id);if(!el)return;el.className='figbox';
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  el.innerHTML=`<div class="fig-t">${title}</div><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="max-width:100%;height:auto" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${specSVG(sp).replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>${caption?`<div class="fig-c">${caption}</div>`:''}`}
+// steps: {add:[keys], hot:[keys] (defaults to add), flow:[edge keys a pink dot travels along, in order], caption, panel}
+function archWalk(id,title,W,H,sp,steps){const vis=new Set();
+  const slides=steps.map(s=>{(s.add||[]).forEach(k=>vis.add(k));const hot=new Set(s.hot||s.add||[]);(s.flow||[]).forEach(k=>hot.add(k));
+    return {svg:specSVG(sp,new Set(vis),hot,s.flow),caption:s.caption,panel:s.panel||''}});
+  return makeWidget(id,title,W,H,slides)}
+function archAll(sp){return [...(sp.zones||[]),...(sp.edges||[]),...(sp.nodes||[])].map(x=>x[0])}
+/* ================= added pictures and architectures (teaching pass) ================= */
+const TB=(h,rows)=>`<h3>${h}</h3><table>${rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>`;
+// linear or branching flow picture from a list of boxes and arrows
+(function(){
+  const L=['1. Vibes: "looks good to me"','2. Spot checks: a doc of 10 favourite prompts','3. Offline eval suite: versioned set, graders in CI','4. Online measurement: A/B tests and implicit feedback','5. Closed loop: production failures become eval candidates'];
+  const sp={nodes:L.map((l,i)=>['s'+i,10+i*152,150-i*32,140,62,l]),edges:L.slice(1).map((l,i)=>['a'+i,`M${80+i*152},${150-i*32} C${80+i*152},${126-i*32} ${120+i*152},${118-i*32} ${160+i*152},${128-i*32}`,'',0,0])};
+  sp.nodes[0][6]={fill:'#ffebee',stroke:'#e57373'};sp.nodes[4][6]={fill:'#e8f5e9',stroke:'#66bb6a'};
+  staticFig('fig-ladder','The eval maturity ladder, from least to most mature',770,222,sp,'Each step adds something the step before lacked. Spot checks add a fixed list of prompts. The offline suite adds versioning and automatic graders. Online measurement adds real users. The closed loop makes production failures flow back into the suite without anyone having to remember.');
+})();
+// Q17 calibration flow
+(function(){
+  const Y='#fff8e6',YS='#e0b54a';
+  const sp={nodes:[['a',10,20,150,50,'Sample 50 to 100 real outputs'],['b',190,20,150,50,'2 or 3 humans label them with one rubric'],['c',370,10,160,70,'Human-human agreement: the ceiling',{fill:'#e8f5e9',stroke:'#66bb6a'}],
+     ['d',190,120,150,50,'Run the judge on the same outputs'],['e',370,120,160,50,'Judge-human kappa'],['f',570,115,130,60,'At the ceiling?',{fill:Y,stroke:YS}],
+     ['g',570,220,130,50,'Yes: use the judge in CI'],['h',330,220,200,50,'No: read the disagreements, fix the rubric or judge prompt']],
+   edges:[['1','M160,45 H188','',0,0],['2','M340,45 H368','',0,0],['3','M265,70 V118','',0,0],['4','M340,145 H368','',0,0],['5','M530,145 H568','',0,0],['6','M450,80 C450,100 600,95 620,113','compare',540,100],
+     ['7','M635,175 V218','yes',650,200],['8','M570,170 C550,200 540,230 532,240','no',552,205],['9','M330,245 C250,245 265,190 265,172','re-measure',270,215,1]]};
+  staticFig('fig-calib','Calibrating a judge against humans',712,282,sp,'The green box is the most important one. Humans never agree with each other 100% of the time, so their agreement is the best any judge can reach. The judge is ready when its kappa against humans is about as high as the humans\' kappa against each other.');
+})();
+// Q26 A/B flow
+(function(){
+  const sp={nodes:[['u',10,90,110,50,'Users'],['r',150,85,130,60,'Randomise by user'],['a',320,30,140,50,'Arm A: incumbent'],['b',320,150,140,50,'Arm B: candidate'],
+     ['m',500,80,170,70,'Measure the primary metric and implicit signals'],['g',500,190,170,50,'Did the guardrails hold?',{fill:'#fff8e6',stroke:'#e0b54a'}],
+     ['ok',440,285,125,50,'Yes: decide on the primary metric',{fill:'#e8f5e9',stroke:'#66bb6a'}],['no',585,285,110,50,'No: the experiment fails',{fill:'#ffebee',stroke:'#e57373'}]],
+   edges:[['1','M120,115 H148','',0,0],['2','M280,105 C300,105 300,55 318,55','50%',300,72],['3','M280,125 C300,125 300,175 318,175','50%',300,160],['4','M460,55 C480,55 480,105 498,105','',0,0],['5','M460,175 C480,175 480,125 498,125','',0,0],
+     ['6','M585,150 V188','',0,0],['7','M545,240 C530,255 510,265 505,283','yes',512,258],['8','M625,240 C635,255 640,265 640,283','no',648,258]]};
+  staticFig('fig-ab','An online A/B test, with the guardrail check after the primary metric',700,346,sp,'The guardrail check comes last on purpose. Even a clear win on the primary metric cannot ship if a guardrail such as p95 latency, cost or safety got worse.');
+})();
+// Q28 freshness flow
+(function(){
+  const sp={nodes:[['p',10,30,140,60,'Production signals: thumbs-down, escalations, regenerations'],['t',180,30,120,60,'Weekly triage queue'],['test',330,30,150,60,'Test slice: used only for ship decisions'],
+     ['dev',330,150,150,60,'Dev slice: used for prompt iteration'],['smoke',330,260,150,50,'Smoke tier: saturated cases'],['chk',520,140,170,80,'Check: if dev and test scores drift apart, dev is overfit',{fill:'#fff8e6',stroke:'#e0b54a'}]],
+   edges:[['1','M150,60 H178','',0,0],['2','M300,60 H328','promote',314,50],['3','M405,90 V148','rotate later',445,122],['4','M405,210 V258','after months of passing',465,236],['5','M480,60 C520,60 560,100 580,138','',0,0,1],['6','M480,180 H518','',0,0,1]]};
+  staticFig('fig-fresh','How cases move through a fresh eval set',700,322,sp,'New production failures land in the test slice first, so the test slice keeps looking like this week\'s traffic and nobody has tuned a prompt on it yet.');
+})();
+// Q37 judge migration flow
+(function(){
+  const sp={nodes:[['c',10,90,150,60,'Human-labelled calibration set'],['o',200,30,140,46,'Old judge'],['n',200,160,140,46,'New judge'],['q',380,85,160,70,'Is the new judge\'s agreement with humans at least as good?',{fill:'#fff8e6',stroke:'#e0b54a'}],
+     ['rej',580,30,120,60,'No: reject it',{fill:'#ffebee',stroke:'#e57373'}],['dual',580,130,120,60,'Yes: dual-run past releases'],['off',580,230,120,50,'Publish the offset'],['base',380,230,160,50,'Re-baseline and annotate the dashboard']],
+   edges:[['1','M160,110 C180,110 180,53 198,53','',0,0],['2','M160,130 C180,130 180,183 198,183','',0,0],['3','M340,53 C360,53 360,105 378,105','agreement',360,72],['4','M340,183 C360,183 360,135 378,135','agreement',360,170],
+     ['5','M540,105 C560,105 560,60 578,60','no',556,76],['6','M540,135 C560,135 560,160 578,160','yes',556,152],['7','M640,190 V228','',0,0],['8','M580,255 H542','',0,0]]};
+  staticFig('fig-judgemig','Moving to a new judge version',712,292,sp,'A stronger model is not automatically a better judge. The only test that counts is agreement with the same human labels the old judge was checked against.');
+})();
+// Q40 harness fan-out
+(function(){
+  const sp={nodes:[['m',10,110,130,60,'One candidate model'],['s',190,20,190,60,'Standard harness: fair cross-model comparison'],['p',190,110,190,60,'Provider harness: the ceiling, if you can run it'],['y',190,200,190,60,'Your product harness: score, cost per task, latency'],
+     ['d',430,110,150,60,'The decision',{fill:'#e8f5e9',stroke:'#66bb6a'}]],
+   edges:[['1','M140,130 C165,130 165,50 188,50','',0,0],['2','M140,140 H188','',0,0],['3','M140,150 C165,150 165,230 188,230','',0,0],['4','M380,50 C405,50 405,130 428,130','',0,0],['5','M380,140 H428','',0,0],['6','M380,230 C405,230 405,150 428,150','',0,0]]};
+  staticFig('fig-harness','One model, three harnesses',592,272,sp,'The harness is a variable you control. Running the same model three ways shows how much of a score comes from the model and how much from the scaffolding around it.');
+})();
+
+/* ---------- A1: RAG pipeline and its eval checks (Q22, Q23, Q24) ---------- */
+(function(){
+  const sp={zones:[['z1',10,10,680,160,'Online pipeline: one question'],['z2',10,188,680,196,'Eval checks, run offline on the golden set']],
+   nodes:[['q',20,40,110,52,'User question'],['idx',20,110,110,44,'Chunk index'],['retr',150,40,130,56,'Retriever: top 50 chunks'],['rer',305,40,120,56,'Reranker keeps the best 10'],['gen',450,40,110,56,'Generator writes the answer'],['ans',585,40,95,56,'Answer with chunk IDs'],
+     ['mRec',150,222,130,62,'recall@50: did a relevant chunk survive?',{fill:'#fff8e6',stroke:'#e0b54a'}],['mRank',305,222,120,62,'nDCG@10, MRR and precision@10',{fill:'#fff8e6',stroke:'#e0b54a'}],['mFaith',450,222,110,62,'faithfulness and answer relevance',{fill:'#fff8e6',stroke:'#e0b54a'}],['mE2E',585,222,95,62,'correctness and citation accuracy',{fill:'#fff8e6',stroke:'#e0b54a'}],
+     ['lab',150,320,275,50,'Labelled question → relevant chunk pairs'],['judge',450,320,110,50,'LLM judge, claim by claim'],['gold',585,320,95,50,'Reference answers']],
+   edges:[['eQ','M130,66 H148','',0,0],['eIdx','M130,132 C140,132 140,82 148,82','',0,0],['eR','M280,68 H303','top 50',291,60],['eG','M425,68 H448','10 chunks',437,60],['eA','M560,68 H583','',0,0],
+     ['dRec','M215,96 V220','',0,0,1],['dRank','M365,96 V220','',0,0,1],['dFaith','M505,96 V220','',0,0,1],['dE2E','M632,96 V220','',0,0,1],
+     ['lRec','M215,320 V286','',0,0],['lRank','M365,320 V286','',0,0],['lFaith','M505,320 V286','',0,0],['lE2E','M632,320 V286','',0,0]]};
+  staticFig('fig-rag','A RAG pipeline with an eval check on every part',700,392,sp,'The top row answers one question. The bottom zone grades each part on its own: recall@50 grades the retriever, nDCG@10 and MRR grade the reranker, faithfulness grades the generator with the chunks held fixed, and correctness grades the final answer. Dashed lines show which part each check measures.');
+  archWalk('w-ragarch','A RAG pipeline and its evals, built box by box',700,392,sp,[
+   {add:['z1','q'],caption:'A <b>user question</b> arrives at the RAG system.',panel:TB('Example question',[['question','Can I return a sale item?']])},
+   {add:['idx','retr','eQ','eIdx'],caption:'The <b>retriever</b> searches the <b>chunk index</b> (every document, parsed and cut into chunks) and returns the 50 chunks that look most relevant.',panel:TB('Retriever settings you can sweep',[['chunk size','for example 500 words'],['embedding model','which model turns text into numbers'],['hybrid weights','keyword versus meaning search']])},
+   {add:['rer','eR'],caption:'The <b>reranker</b> scores those 50 chunks again with a more careful model and keeps the best 10 for the context window.',panel:TB('Why rerank',[['retriever','fast, rough order'],['reranker','slower, better order']])},
+   {add:['gen','eG'],caption:'The <b>generator</b>, the LLM, reads the 10 chunks and writes the answer.',panel:'<p>The context window holds only these 10 chunks, so a relevant chunk that did not survive the first two steps can never reach the answer.</p>'},
+   {add:['ans','eA'],caption:'The <b>answer</b> cites the chunk IDs it used, so code can later check that every cited ID was really retrieved.',panel:TB('Example answer',[['text','Sale items can be returned within 30 days.'],['cites','policy-12']])},
+   {add:['z2','mRec','lab','dRec','lRec'],caption:'Now the eval checks. <b>recall@50</b> grades the retriever alone, against labelled pairs of question and relevant chunk. It is the ceiling: what is not retrieved cannot be used.',panel:TB('Where the labels come from',[['humans','label which chunks answer each question'],['LLM-assisted','humans audit the labels'],['generated','questions written from known chunks']])},
+   {add:['mRank','dRank','lRank'],caption:'<b>nDCG@10 and MRR</b> grade the reranker: is the best chunk near the top? <b>precision@10</b> counts how much of the window is noise.',panel:TB('Metrics (question 23)',[['nDCG@10','order of graded chunks'],['MRR','rank of the first relevant chunk'],['precision@10','share of the 10 that are relevant']])},
+   {add:['mFaith','judge','dFaith','lFaith'],caption:'<b>Faithfulness</b> grades the generator with the chunks held fixed. An LLM judge splits the answer into claims and checks each one against the chunks. <b>Answer relevance</b> checks that the answer addresses the question.',panel:TB('Faithfulness (question 24)',[['claims','5'],['supported','3'],['score','3 ÷ 5 = 0.60']])},
+   {add:['mE2E','gold','dE2E','lE2E'],caption:'<b>End-to-end correctness</b> grades the final answer against reference answers, and <b>citation accuracy</b> checks that the cited chunks really support the claims. This is the number leadership sees.',panel:'<p>Component checks say where to fix. The end-to-end check says how users fare.</p>'},
+   {flow:['eIdx','eR','dRec'],hot:['idx','retr','mRec'],caption:'<b>Failure 1: a retrieval miss.</b> The relevant chunk sits at rank 80, so it never makes the top 50. recall@50 marks a miss. The fix is in retrieval: re-chunk, re-embed or tune the reranker. No prompt change can help.',panel:TB('Locating the fault',[['recall@50','miss'],['fix','retrieval']])},
+   {flow:['eQ','eR','eG','dFaith'],hot:['retr','rer','gen','mFaith'],caption:'<b>Failure 2: a generation miss.</b> The right chunk reached the window, but the answer contradicts it. recall@50 is a hit and faithfulness fails. The fix is in the prompt or the model.',panel:TB('Locating the fault',[['recall@50','hit'],['faithfulness','contradicted claim'],['fix','prompt or model']])},
+   {hot:['mRec','mE2E'],caption:'Counting both kinds on 200 golden questions: retrieval found a relevant chunk for 150 and 132 answers were correct. 200 − 150 = 50 were lost in retrieval and 150 − 132 = 18 in generation, so retrieval is the first thing to fix.',panel:TB('The worked example from the lesson',[['recall@10','150 ÷ 200 = 75%'],['correct','132 ÷ 200 = 66%'],['retrieval share of failures','50 ÷ 68 = 74%']])},
+  ]);
+})();
+
+/* ---------- A2: evals in CI (Q25) ---------- */
+(function(){
+  const sp={nodes:[['chg',10,15,200,60,'PR changes a prompt, model pin, decoding setting, retrieval config or tool schema'],['nite',10,100,200,44,'Nightly run on the production config'],
+     ['trig',250,40,110,50,'Eval trigger'],['cache',250,130,110,62,'Result cache: skips unchanged input and config'],
+     ['blk',405,15,135,52,'Blocking suite: 50 to 200 cases, minutes'],['full',405,95,135,52,'Full suite: thousands of cases, nightly'],
+     ['grad',580,40,110,80,'Graders: code checks and a pinned judge'],['gate',405,190,135,62,'Gate: guardrails hard, quality vs noise threshold',{fill:'#fff8e6',stroke:'#e0b54a'}],
+     ['rep',580,190,110,62,'PR comment: per-case flips with transcript links'],['store',250,220,110,62,'Results store: all versions per row'],
+     ['ok',405,300,135,42,'Merge allowed',{fill:'#e8f5e9',stroke:'#66bb6a'}],['no',580,300,110,42,'Merge blocked',{fill:'#ffebee',stroke:'#e57373'}]],
+   edges:[['e1','M210,45 C230,45 230,58 248,58','',0,0],['e2','M210,122 C230,122 230,76 248,76','',0,0],['e3','M305,90 V128','same hash?',274,112],['e4','M360,52 C383,52 383,41 403,41','PR',382,38],['e5','M360,76 C383,76 383,121 403,121','nightly',382,104],
+     ['e6','M540,41 C560,41 560,65 578,65','',0,0],['e7','M540,121 C560,121 560,95 578,95','',0,0],['e8','M610,120 C610,165 520,160 500,188','scores',580,162],['e9','M540,221 H578','flips',559,213],
+     ['e10','M405,240 H362','versions',384,232],['e11','M472,252 V298','pass',490,280],['e12','M530,252 C560,270 600,280 625,298','fail',590,272]]};
+  staticFig('fig-ci','Evals wired into CI',700,350,sp,'Two things start a run: a pull request (PR) that touches anything the model sees, and a nightly schedule that catches changes on the provider\'s side. The gate decides, the PR comment shows which cases flipped, and every result is stored with all of its versions.');
+  archWalk('w-ciarch','Evals in CI, built box by box',700,350,sp,[
+   {add:['chg','trig','e1'],caption:'A <b>PR</b> changes something the model sees: a prompt, the model version pin, a decoding setting, the retrieval config or a tool schema. That starts the <b>eval trigger</b>, just as a code change starts unit tests.',panel:TB('Example',[['PR','prompt template v7 → v8']])},
+   {add:['nite','e2'],caption:'A <b>nightly run</b> on the production config also starts the trigger. It catches changes the team did not make, such as a provider updating a model.',panel:'<p>Nothing in the repository changed, yet the score can move. Only a scheduled run notices.</p>'},
+   {add:['cache','e3'],caption:'The <b>result cache</b> is keyed on the input and a hash (short fingerprint) of the configuration. Cases whose input and config are unchanged reuse their old result and do not re-run.',panel:TB('Cache key',[['input','case 41 text'],['config hash','a41f… changes whenever the config changes']])},
+   {add:['blk','e4'],caption:'A PR runs the <b>blocking suite</b>: about 50 to 200 curated cases, guardrail assertions plus the key quality metrics, finishing in minutes.',panel:TB('Blocking suite (example)',[['guardrail cases','30'],['quality cases','120']])},
+   {add:['full','e5'],caption:'The nightly run uses the <b>full suite</b>: thousands of cases, repeated k times, with the expensive judges.',panel:'<p>Too slow and costly for every PR, so it runs nightly or before a release.</p>'},
+   {add:['grad','e6','e7'],caption:'The <b>graders</b> score every case: code checks where the criterion is exact, and a judge with a pinned version where it is not.',panel:TB('Graders',[['code','JSON valid, no card number'],['judge','faithfulness, pinned version']])},
+   {add:['gate','e8'],caption:'The <b>gate</b> applies two rules. Any guardrail failure blocks. A quality drop blocks only if it is bigger than the noise threshold measured on the same dataset version.',panel:TB('Gate rules',[['guardrail failures','any → block'],['quality','paired, vs measured noise']])},
+   {add:['rep','e9'],caption:'The <b>PR comment</b> lists the cases that flipped from fail to pass and pass to fail, with links to their transcripts. Reading five flipped transcripts takes about two minutes.',panel:'<p>This is where reviewers really catch bad changes.</p>'},
+   {add:['store','e10'],caption:'The <b>results store</b> records the prompt, model, dataset and judge versions on every row. If the dataset or judge changes, the baseline is re-run instead of compared.',panel:TB('One result row',[['prompt','v8'],['dataset','v12'],['judge','v3'],['score','78.3%']])},
+   {add:['ok','no','e11','e12'],caption:'The gate ends in <b>merge allowed</b> or <b>merge blocked</b>. A gate that only warns gets ignored, so it must block.',panel:'<p>Keep the blocking suite small, fast and stable, so blocking stays acceptable to the team.</p>'},
+   {flow:['e1','e4','e6','e8','e9','e11'],hot:['chg','trig','blk','grad','gate','rep','ok'],caption:'<b>PR 1.</b> All 30 guardrails pass. Quality is 94 of 120 against a baseline of 96: net −2 cases, inside the measured noise of 4. The merge is allowed, and the comment links the 8 flipped transcripts.',panel:TB('PR 1',[['guardrails','30 of 30'],['net change','3 − 5 = −2 cases'],['noise threshold','4 cases']])},
+   {flow:['e1','e4','e6','e8','e12'],hot:['chg','trig','blk','grad','gate','no'],caption:'<b>PR 2.</b> Guardrail case 18 now leaks a card number. The merge is blocked, whatever the quality score says.',panel:TB('PR 2',[['guardrail case 18','card number in output'],['result','blocked']])},
+   {flow:['e2','e5','e7','e8','e10'],hot:['nite','trig','full','grad','gate','store'],caption:'<b>A nightly run.</b> Nobody changed the code, but the score moves. The stored versions show the model version reported by the provider changed, so the team knows where to look.',panel:'<p>Without the nightly run and the stored versions, this change would stay invisible.</p>'},
+  ]);
+})();
+
+/* ---------- A3: model rollout: shadow, canary, A/B (Q32, Q26) ---------- */
+(function(){
+  const sp={nodes:[['u',10,170,80,50,'Users'],['rt',115,160,125,70,'Router: assigns each user to an arm'],['inc',285,30,150,50,'Incumbent model answers'],
+     ['sh',285,110,150,60,'Candidate in shadow: read-only or mocked writes'],['can',285,250,150,60,'Candidate serving a slice of users'],['rb',285,340,150,46,'Automatic rollback'],
+     ['sc',480,110,200,52,'Offline scorer: format breaks, refusals, latency, cost'],['tr',480,200,200,44,'Traces tagged with each user\'s arm'],['mon',480,264,200,44,'Guardrail monitor: errors, latency, cost, safety'],
+     ['an',480,330,200,56,'A/B analysis: primary metric and implicit signals, then guardrails'],['dec',480,404,200,34,'Ship, or stop the experiment',{fill:'#e8f5e9',stroke:'#66bb6a'}]],
+   edges:[['eU','M90,195 H113','',0,0],['eInc','M240,178 C262,178 262,55 283,55','most users',258,120],['eSh','M240,190 C262,190 262,140 283,140','mirrored copy',236,152,1],['eCan','M240,212 C262,212 262,280 283,280','canary or arm B',300,240],
+     ['eSc','M435,140 H478','scored',456,132],['eT1','M435,70 C460,70 455,210 478,214','',0,0],['eT2','M435,268 C458,268 458,232 478,232','',0,0],['eMon','M580,244 V262','',0,0],
+     ['eRb','M480,290 C458,290 458,363 437,363','breach',462,330],['eBack','M285,363 C190,363 178,300 178,232','everyone back to the incumbent',165,330,1],['eAn','M680,222 H692 V358 H682','',0,0],['eDec','M580,386 V402','',0,0]]};
+  staticFig('fig-roll','Where shadow, canary and A/B run',700,446,sp,'The router decides which model each user gets. Shadow sends a copy of real traffic to the candidate without showing its answers to anyone. Canary and A/B send real users to the candidate, and the guardrail monitor can roll everyone back automatically.');
+  archWalk('w-rollarch','A model rollout, built box by box',700,446,sp,[
+   {add:['u','rt','eU'],caption:'Every request passes a <b>router</b>, which decides which model each user gets. It assigns whole users, never single requests, because a conversation carries state from turn to turn.',panel:TB('Why by user (question 26)',[['by request','one user sees both versions'],['by user','each user sees one version']])},
+   {add:['inc','eInc'],caption:'Most users go to the <b>incumbent</b>, the model that is live today.',panel:TB('Before the rollout',[['incumbent','100% of users']])},
+   {add:['sh','sc','eSh','eSc'],caption:'<b>Shadow.</b> A copy of each request is mirrored to the candidate. Users only ever see the incumbent\'s answer, and an <b>offline scorer</b> grades the candidate\'s answers.',panel:TB('Shadow findings (example values)',[['users exposed','0%'],['format breaks','0.4%'],['p95 latency','1.9 s vs 1.7 s'],['inference paid','twice']])},
+   {hot:['sh'],caption:'The sharp edge: if the feature acts in the real world, a shadowed agent really issues refunds and sends emails a second time. So the shadow copy runs read-only, or with mocked write tools that only record what they would have done.',panel:'<p>Compare the recorded actions with the incumbent\'s real actions.</p>'},
+   {add:['can','eCan'],caption:'<b>Canary.</b> The router sends a small slice, about 1% to 5% of users, to the candidate.',panel:TB('Canary (example values)',[['users a day','100,000'],['canary share','2%'],['canary users a day','2% × 100,000 = 2,000']])},
+   {add:['tr','eT1','eT2'],caption:'Every trace records which <b>arm</b> its user was in, so later analysis can compare transcripts from the two versions.',panel:TB('On every trace',[['arm','A (incumbent) or B (candidate)'],['trace ID','t-81c2']])},
+   {add:['mon','eMon'],caption:'The <b>guardrail monitor</b> watches error rate, latency, cost and safety for the candidate\'s users.',panel:'<p>A canary is about blast radius: how many users a failure can reach. It rarely has the statistical power to see a 2-point quality change.</p>'},
+   {add:['rb','eRb','eBack'],caption:'If a guardrail is breached, <b>automatic rollback</b> tells the router to send everyone back to the incumbent, with no human in the loop.',panel:TB('Rollback triggers',[['error rate','above its limit'],['p95 latency','above its limit'],['safety flags','any rise']])},
+   {add:['an','dec','eAn','eDec'],caption:'<b>A/B.</b> The router splits users 50/50 for one to two weeks. The <b>analysis</b> checks the primary metric and implicit signals, then the guardrails. A guardrail breach fails the experiment whatever the primary metric says.',panel:TB('A/B power (example values)',[['2 points needs','2.5 ÷ 0.02² = 6,250 per arm'],['users per arm a day','50,000'],['the rest of the weeks','novelty and retention']])},
+   {flow:['eU','eSh','eSc'],hot:['u','rt','sh','sc'],caption:'<b>Trace 1, shadow week.</b> A user\'s request is answered by the incumbent. A mirrored copy reaches the candidate, which returns broken JSON. The scorer counts it, and the user never sees it.',panel:'<p>Caught at zero user risk.</p>'},
+   {flow:['eU','eCan','eT2','eMon','eRb','eBack'],hot:['rt','can','tr','mon','rb'],caption:'<b>Trace 2, canary.</b> A user in the 2% slice gets the candidate. Its p95 latency jumps past the limit, the monitor fires, and the rollback sends everyone back to the incumbent.',panel:'<p>Only 2% of users were ever exposed.</p>'},
+   {flow:['eU','eInc','eT1','eAn','eDec'],hot:['rt','inc','can','tr','an','dec'],caption:'<b>Trace 3, A/B.</b> Users in both arms leave traces tagged with their arm. After two weeks the analysis shows the candidate resolves more tasks and every guardrail held, so it ships.',panel:'<p>Only the A/B stage answers "is this better for users?".</p>'},
+  ]);
+})();
+
+/* ---------- A4: PII redaction at ingestion (Q34) ---------- */
+(function(){
+  const sp={zones:[['zi',170,10,300,236,'Ingestion: before anything is stored']],
+   nodes:[['app',10,30,140,62,'LLM app sends the trace with prompt and completion'],['pat',185,40,130,56,'Patterns: emails, cards with a Luhn check, IDs'],['ner',185,112,130,50,'NER model: names, addresses'],
+     ['ps',330,62,125,76,'Pseudonymiser: keyed HMAC gives PERSON_a91f'],['key',330,180,125,42,'Secret key, kept apart'],
+     ['red',500,30,180,56,'Redacted trace store: long retention, broad access'],['idx',500,108,180,40,'Index by user ID'],['raw',500,180,180,62,'Raw capture, error traces only: short TTL, encrypted'],
+     ['bg',500,268,180,42,'Break-glass access, logged'],['ven',500,334,180,50,'Third-party judge: only if the data agreement allows']],
+   edges:[['eP','M150,56 C165,56 168,68 183,68','',0,0],['eN','M150,74 C165,74 168,137 183,137','',0,0],['eP2','M315,68 C322,68 322,90 328,90','matches',322,58],['eN2','M315,137 C322,137 322,112 328,112','names',322,152],['eK','M392,180 V140','key',408,162,1],
+     ['eR','M455,100 C478,100 478,58 498,58','redacted',478,92],['eI','M590,86 V106','',0,0],['eRaw','M80,92 V262 H485 C492,262 492,211 498,211','error traces only, raw',300,256],['eB','M590,242 V266','',0,0],['eV','M680,58 H692 V359 H682','',0,0]]};
+  staticFig('fig-pii','Redacting PII before a trace is stored',700,392,sp,'Detection and pseudonymisation happen at ingestion, so only redacted text reaches the long-lived store. The raw copy, if you keep one at all, holds only error traces for a few days and is opened only through a logged break-glass process.');
+  archWalk('w-piiarch','PII redaction, built box by box',700,392,sp,[
+   {add:['app'],caption:'The <b>LLM app</b> sends each trace, including the prompt and the completion, to be stored. That text contains user data.',panel:TB('Example text',[['message','Dana Lee asked why order A-1007 was refunded to Omar Khan.']])},
+   {add:['zi','pat','eP'],caption:'At <b>ingestion</b>, before anything is written, <b>pattern detectors</b> find structured data: emails, card numbers that pass the Luhn checksum, national IDs.',panel:TB('Patterns',[['email','name@host'],['card','16 digits passing the Luhn check']])},
+   {add:['ner','eN'],caption:'An <b>NER model</b> (named entity recognition) finds names and addresses that no pattern can catch.',panel:TB('NER finds',[['Dana Lee','person'],['Omar Khan','person']])},
+   {add:['ps','key','eP2','eN2','eK'],caption:'The <b>pseudonymiser</b> replaces each found value with a token computed by a keyed HMAC. The same name always gives the same token, and nobody without the <b>secret key</b> can reverse it.',panel:TB('Tokens',[['Dana Lee','PERSON_15fa'],['Omar Khan','PERSON_13c1'],['card number','CARD_16digits']])},
+   {add:['red','eR'],caption:'Only the redacted text reaches the <b>redacted trace store</b>, which can keep data for a long time and give broad access.',panel:'<p>PERSON_15fa asked why order A-1007 was refunded to PERSON_13c1.</p>'},
+   {add:['idx','eI'],caption:'Traces are <b>indexed by user ID</b>, so a deletion request is one delete by key instead of a scan of every trace.',panel:TB('Deletion request',[['user','u-5591'],['action','delete every trace under u-5591']])},
+   {add:['raw','eRaw'],caption:'A <b>raw capture</b>, if you need one at all, holds error traces only, with a short TTL of days, encryption and access logging.',panel:TB('Raw capture rules',[['scope','error traces only'],['TTL','days, not months'],['storage','encrypted']])},
+   {add:['bg','eB'],caption:'Opening the raw capture goes through <b>break-glass access</b>: a logged emergency procedure.',panel:'<p>Every raw read leaves a record of who opened what and why.</p>'},
+   {add:['ven','eV'],caption:'Sending traces to a <b>third-party judge</b> or eval vendor needs a data agreement that covers it.',panel:'<p>Check the agreement before any prompt text leaves your systems.</p>'},
+   {flow:['eN','eN2','eR'],hot:['app','ner','ps','red'],caption:'<b>Trace 1, a normal request.</b> Two names are detected and replaced with stable tokens, and only the redacted text is stored. Debugging still works: the trace shows the tool returned PERSON_13c1\'s record to PERSON_15fa.',panel:'<p>The debugging question stays answerable without storing either name.</p>'},
+   {flow:['eRaw','eB'],hot:['app','raw','bg'],caption:'<b>Trace 2, an error.</b> A raw copy goes to the short-TTL capture. An engineer who needs the exact text uses break-glass access, which is logged.',panel:'<p>The raw copy is deleted automatically when its TTL runs out.</p>'},
+  ]);
+})();
+
+/* ---------- A5: human review queue (Q35) ---------- */
+(function(){
+  const S=['Suspected failures: low judge scores, guardrail hits, tool errors','Implicit negatives: regenerations, thumbs-down, escalations','High-risk routes, such as billing actions','Uniform random sample, about 5%'];
+  const sp={nodes:[['prod',10,140,100,56,'Production traces'],...S.map((l,i)=>['s'+i,145,15+i*78,200,60,l,i===3?{fill:'#e8f5e9',stroke:'#66bb6a'}:{}]),
+     ['q',385,135,125,66,'Review queue: trace plus the context the model saw'],['rev',545,135,145,66,'Reviewers: binary verdict per criterion, one-line note'],
+     ['rate',545,20,145,56,'Failure rate from the random stream only'],['cal',385,265,95,62,'Judge calibration set'],['ev',492,265,90,62,'Eval set'],['fix',594,265,96,62,'Prompt fixes from clustered notes']],
+   edges:[...S.map((l,i)=>['ep'+i,`M110,168 C128,168 125,${45+i*78} 143,${45+i*78}`,'',0,0]),...S.map((l,i)=>['eq'+i,`M345,${45+i*78} C365,${45+i*78} 360,168 383,168`,'',0,0]),
+     ['eRev','M510,168 H543','',0,0],['eRate','M617,135 V78','random stream verdicts',617,108],['eCal','M580,201 C580,235 432,232 432,263','',0,0],['eEv','M610,201 C610,240 537,235 537,263','',0,0],['eFix','M650,201 V263','',0,0]]};
+  staticFig('fig-queue','A human review queue',700,336,sp,'Three filtered streams find failures cheaply. The green random stream is the only one not filtered by what you already believe failure looks like, so it alone gives an honest failure rate. Every label flows back into the judge, the eval set and the prompt.');
+  archWalk('w-queuearch','A human review queue, built box by box',700,336,sp,[
+   {add:['prod'],caption:'Start with <b>production traces</b>. Random sampling alone would waste the budget: at a 90% success rate, 90% of reviews would confirm things that worked.',panel:TB('Why not only random',[['success rate','90%'],['random reviews wasted','90%']])},
+   {add:['s0','ep0'],caption:'Stream 1: <b>suspected failures</b>, flagged by low judge scores, guardrail hits, tool errors and retries. This stream has the highest yield.',panel:''},
+   {add:['s1','ep1'],caption:'Stream 2: <b>implicit negative signals</b>: regenerations, abandonment, thumbs-down, escalation to a human agent and heavy editing.',panel:''},
+   {add:['s2','ep2'],caption:'Stream 3: <b>high-risk routes</b>, whatever their signals, because a rare failure on a billing action costs more than a common one on a summary.',panel:''},
+   {add:['s3','ep3'],caption:'Stream 4: a <b>uniform random sample</b> of about 5%. It is never dropped, because the other three are filtered by what you already expect failure to look like.',panel:'<p>Teams cut this stream first when budgets tighten, and then they can no longer say how often the product works.</p>'},
+   {add:['q','eq0','eq1','eq2','eq3'],caption:'All four streams feed one <b>review queue</b>. Each item is a whole trace plus the context the model saw, never a bare string.',panel:TB('A week\'s split (example values)',[['suspected failures','240'],['implicit negatives','180'],['high-risk routes','150'],['random','30']])},
+   {add:['rev','eRev'],caption:'<b>Reviewers</b> give a binary verdict per criterion and write a one-line failure note. Two reviewers × 10 hours × 30 transcripts an hour = 600 reviews a week.',panel:TB('Budget',[['chat transcripts','20 to 40 an hour'],['agent trajectories','about 10 minutes each']])},
+   {add:['rate','eRate'],caption:'Only the random stream gives the <b>true failure rate</b>. 3 failures in 30 random reviews is 3 ÷ 30 = 10%, with a standard error of sqrt(0.1 × 0.9 ÷ 30) ≈ 5.5 points.',panel:'<p>Rough, but the only unbiased estimate you have.</p>'},
+   {add:['cal','ev','fix','eCal','eEv','eFix'],caption:'The labels flow back into the <b>judge calibration set</b>, the <b>eval set</b> and <b>prompt fixes</b> built from the clustered notes. A queue that only produces a percentage is just data entry.',panel:''},
+   {flow:['ep0','eq0','eRev','eEv'],hot:['s0','q','rev','ev'],caption:'<b>Trace 1.</b> The judge gave a refund answer a low score. A reviewer confirms the failure, notes "old 14-day window", and the trace becomes a new eval case.',panel:''},
+   {flow:['ep3','eq3','eRev','eRate','eCal'],hot:['s3','q','rev','rate','cal'],caption:'<b>Trace 2.</b> A randomly sampled trace that the judge scored as fine turns out to be wrong. It counts toward the true failure rate, and it goes into the judge calibration set, because the judge missed it.',panel:'<p>No filtered stream would ever have shown this trace to a person.</p>'},
+  ]);
+})();
+
+/* ---------- A6: evaluating a router (Q38) ---------- */
+(function(){
+  const sp={zones:[['z1',10,10,680,196,'Online: every query'],['z2',10,222,680,120,'Offline: the eval set']],
+   nodes:[['q',20,80,90,50,'Query'],['rt',140,70,130,70,'Router: difficulty score vs threshold'],['ch',320,32,130,46,'Cheap model, $0.001'],['st',320,120,130,46,'Strong model, $0.010'],
+     ['an',490,75,80,50,'Answer'],['mon',590,30,90,74,'Monitor the strong-model share'],['sl',470,140,210,50,'Randomised slice: both models run'],
+     ['es',20,258,130,60,'Eval set: every example'],['both',180,258,150,60,'Run both models on every example'],['sw',360,258,140,60,'Sweep the threshold'],['cv',530,250,150,76,'Quality-cost curve vs random line and oracle',{fill:'#fff8e6',stroke:'#e0b54a'}]],
+   edges:[['eQ','M110,105 H138','',0,0],['eCh','M270,95 C295,95 295,55 318,55','below',296,72],['eSt','M270,115 C295,115 295,143 318,143','at or above',296,135],['eA1','M450,55 C470,55 470,95 488,95','',0,0],['eA2','M450,143 C470,143 470,110 488,110','',0,0],
+     ['eMon','M205,70 C205,18 600,16 625,28','share sent to the strong model',420,22],['eSl','M205,140 C205,190 400,180 468,170','a small random share',330,190,1],
+     ['eB','M150,288 H178','',0,0],['eSw','M330,288 H358','',0,0],['eCv','M500,288 H528','',0,0]]};
+  staticFig('fig-router','A cheap-or-strong router and how it is evaluated',700,350,sp,'Online, the router picks one model per query, so you only see that model\'s result. The randomised slice runs both models on a few queries so the router\'s quality cost stays measurable. Offline, both models run on every eval example, which gives the always-cheap, always-strong and oracle reference points.');
+  archWalk('w-routerarch','A router and its evaluation, built box by box',700,350,sp,[
+   {add:['z1','q','rt','eQ'],caption:'A <b>query</b> reaches the <b>router</b>, which gives it a difficulty score and compares the score with a threshold.',panel:TB('Example',[['query #5','score 0.30'],['threshold','0.60']])},
+   {add:['ch','eCh'],caption:'Scores below the threshold go to the <b>cheap model</b>, at $0.001 a query in the example.',panel:''},
+   {add:['st','eSt'],caption:'Scores at or above the threshold go to the <b>strong model</b>, at $0.010 a query.',panel:''},
+   {add:['an','eA1','eA2'],caption:'Either way the user gets one <b>answer</b>. In production you only observe the model you actually called.',panel:''},
+   {add:['mon','eMon'],caption:'A <b>monitor</b> tracks the share of traffic sent to the strong model. A sudden jump means traffic changed or the router broke.',panel:TB('Example',[['usual share','30%'],['alarm','a jump to 55%']])},
+   {add:['sl','eSl'],caption:'A small <b>randomised slice</b> runs both models on the same query. Without it you can never measure how much quality the router costs you.',panel:''},
+   {add:['z2','es','both','eB'],caption:'Offline, <b>both models run on every eval example</b>, so every example has a cheap result and a strong result.',panel:TB('Reference points (10 example queries)',[['always-cheap','6 of 10, $0.010'],['always-strong','9 of 10, $0.100'],['oracle','9 of 10, $0.046']])},
+   {add:['sw','cv','eSw','eCv'],caption:'<b>Sweeping the threshold</b> traces a <b>quality-cost curve</b>. A useful router sits above the straight random line between always-cheap and always-strong.',panel:TB('At threshold 0.60',[['quality','8 of 10'],['cost','7 × $0.001 + 3 × $0.010 = $0.037'],['random router','6 + 0.3 × 3 = 6.9']])},
+   {flow:['eQ','eCh','eA1'],hot:['q','rt','ch','an'],caption:'<b>Trace 1, query #5.</b> It scores 0.30, goes to the cheap model, and the cheap model fails it. That is a routed-down failure, the error that loses quality.',panel:'<p>Measure routed-down failures per slice, such as short-but-hard or non-English queries.</p>'},
+   {flow:['eQ','eSt','eA2'],hot:['q','rt','st','an'],caption:'<b>Trace 2, query #8.</b> It scores 0.70 and goes to the strong model, which passes. An upward misroute would only have cost money.',panel:''},
+  ]);
+})();
+
+/* ---------- A7: running agent evals so infrastructure noise is visible (Q39) ---------- */
+(function(){
+  const sp={zones:[['zc',300,10,240,226,'Task container']],
+   nodes:[['tk',10,30,120,46,'Benchmark tasks'],['sch',10,110,120,60,'Scheduler: runs on several days'],['h',155,60,125,60,'Eval harness, pinned version'],
+     ['ag',315,40,210,46,'Agent under test'],['res',315,100,210,40,'Guaranteed CPU and memory; kill only at a higher ceiling',{fs:10.5}],['ts',315,160,210,56,'Builds and tests run here'],
+     ['api',570,40,120,56,'Model API, with rate limits'],['cl',300,262,240,56,'Failure classifier: exit codes, OOM, timeouts, API errors'],
+     ['inf',570,250,120,40,'Infrastructure failures',{fill:'#ffebee',stroke:'#e57373'}],['agf',570,310,120,40,'Agent failures'],['rp',10,250,270,86,'Report: score ± interval, infra error rate, resource spec, harness version, run dates',{fill:'#e8f5e9',stroke:'#66bb6a'}]],
+   edges:[['e1','M130,53 C142,53 142,80 153,80','',0,0],['e2','M130,140 C142,140 142,100 153,100','',0,0],['e3','M280,80 C298,80 298,63 313,63','task',297,60],['e4','M525,63 H568','model calls',547,55],
+     ['e5','M420,86 V98','',0,0],['e6','M420,140 V158','',0,0],['e7','M420,216 V260','exit code, logs',460,240],['e8','M540,280 C553,280 553,270 568,270','',0,0],['e9','M540,298 C553,298 553,330 568,330','',0,0],['e10','M300,290 H282','counts',291,282]]};
+  staticFig('fig-agentinfra','Running an agent eval so infrastructure noise shows up',700,358,sp,'The container guarantees resources and kills a task only at a higher ceiling, so a brief spike during a build does not count as a failure. Every failure is classified as infrastructure or agent, and the report carries the infrastructure error rate next to the score.');
+  archWalk('w-infraarch','An agent eval run, built box by box',700,358,sp,[
+   {add:['tk','h','e1'],caption:'The <b>eval harness</b>, at a pinned version, reads the <b>benchmark tasks</b>.',panel:''},
+   {add:['sch','e2'],caption:'A <b>scheduler</b> spreads runs over several days, so one bad night on a shared cluster does not become the result.',panel:''},
+   {add:['zc','ag','e3'],caption:'Each task runs in its own <b>task container</b>, where the <b>agent under test</b> works.',panel:''},
+   {add:['res','e5'],caption:'The container <b>guarantees</b> the CPU and memory the task is promised, and kills only at a <b>higher ceiling</b>. A single hard limit at the nominal value turns an ordinary spike into a failure.',panel:TB('Measured by Anthropic on Terminal-Bench 2.0',[['infra errors, tight resources','5.8%'],['with 3× headroom','2.1%']])},
+   {add:['api','e4'],caption:'The agent calls the <b>model API</b>, which has rate limits. A rate-limit error is the environment\'s fault, not the agent\'s.',panel:''},
+   {add:['ts','e6'],caption:'The agent\'s <b>builds and tests</b> run inside the same container, which is why coding agents are so sensitive to resources.',panel:''},
+   {add:['cl','inf','agf','e7','e8','e9'],caption:'A <b>failure classifier</b> sorts every failure using exit codes, out-of-memory (OOM) events, timeouts and API errors.',panel:TB('Rules',[['OOM kill or exit code from the container','infrastructure'],['timeout or API error','infrastructure'],['tests ran and failed','agent']])},
+   {add:['rp','e10'],caption:'The <b>report</b> gives the score with its interval, the infrastructure error rate, the resource spec, the harness version and the run dates.',panel:TB('Error bars',[['100 tasks at 50%','SE = sqrt(0.5 × 0.5 ÷ 100) = 0.05'],['95% interval','±1.96 × 5 ≈ ±10 points']])},
+   {flow:['e3','e5','e6','e7','e8','e10'],hot:['h','ag','res','ts','cl','inf','rp'],caption:'<b>Trace 1.</b> A build spikes past the memory ceiling and the container is killed. The classifier sees the OOM event and counts an infrastructure failure, which the report shows separately from the score.',panel:''},
+   {flow:['e3','e4','e6','e7','e9','e10'],hot:['h','ag','api','ts','cl','agf','rp'],caption:'<b>Trace 2.</b> The agent finishes, the tests run and two of them fail. That is an agent failure, and it counts against the score.',panel:'<p>If you retry only infrastructure failures, report both the raw and the retried score.</p>'},
+  ]);
+})();
 
 /* ================= page interactions (shared) ================= */
 (function(){

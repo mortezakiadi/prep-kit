@@ -157,6 +157,10 @@
   .markrow{display:flex;justify-content:flex-end;margin-top:14px}
   .markrow button.mark.on{background:#e8f5e9;border-color:#43a047;color:#1b5e20}
   @media (max-width:900px){.stage{flex-direction:column}.cards,.cards.three,.chips{grid-template-columns:1fr}.row label{flex:1 1 100%}}
+  /* static pictures (added) */
+  .figbox{border:1px solid #ddd;border-radius:10px;padding:12px 16px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04);overflow-x:auto}
+  .figbox .fig-t{font-weight:700;font-size:15.5px;margin:0 0 8px}
+  .figbox .fig-c{font-size:14.5px;color:#555;line-height:1.6;margin-top:8px}
 </style>
 </head>
 <body data-key="t08-basic">
@@ -169,6 +173,7 @@
   <p class="source">Adapted from AI Engineer Interview Questions by Om, MIT licence (<a href="https://github.com/mortezakiadi/prep-kit/blob/main/NOTICE.md">licence notice</a>).</p>
   <p>This page covers <b>inference</b>, which means running a trained model to answer requests, and <b>serving</b>, which means running it for many users at once in production. The source says this topic separates "I call the API" from "I can own an LLM feature in production", and that it dominates system-design rounds for AI Engineer roles. Teams that build infrastructure ask about KV cache maths and batching. Teams that build products ask about latency targets, cost and reliability. Either way you are expected to reason with numbers: bytes, tokens per second and dollars.</p>
 <p>The 14 basic questions below each open into a lesson card. Each card has a "think first" prompt, the answer in small steps, worked numbers, follow-up questions and a one-question check. Eight cards have a step-by-step animation, and most have a calculator you can change. Start with these five ideas from the topic's crash course. Click each card.</p>
+<p>The cards use a few words that the lessons explain later. <b>P50</b> and <b>P99</b> are the times that 50 and 99 of every 100 requests beat. <b>Prompt caching</b> reuses the work already done on a prompt start that was sent before. A <b>batch API</b> takes jobs that can wait hours, at a lower price. <b>Semantic caching</b> returns a stored answer to a question that means the same thing as an earlier one. A <b>429</b> is the HTTP error "too many requests", and a <b>5xx</b> is any server-side error. <b>Exponential backoff</b> doubles the wait before each retry, and <b>full jitter</b> picks a random wait up to that limit. A <b>circuit breaker</b> stops sending requests to a provider that keeps failing.</p>
   <div class="cards three" data-activity><div class="flip"><div class="front"><div class="icon">⚙️</div><div class="t">Two phases</div>Every request has two very different phases.</div><div class="back"><b>Prefill</b> reads the whole prompt in one parallel pass and is limited by compute; it sets the time to first token. <b>Decode</b> writes one token at a time, reading all the weights each time, so it is limited by memory bandwidth; it sets the time per output token.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front"><div class="icon">🧠</div><div class="t">The KV cache</div>The memory that eats your GPU.</div><div class="back">For every token, every layer stores a key and a value. For a 70B-shaped model that is about 320 KB per token, so about 41 GB for one 128K-token sequence. Usually KV memory is what caps how many users run at once. Compute is rarely the limit.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front"><div class="icon">📦</div><div class="t">Batching</div>Why serving many users at once is cheap.</div><div class="back">The same weight read serves every sequence in the batch, so decode throughput grows almost in step with batch size. Most serving tricks exist to keep decode batches large.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front"><div class="icon">⏱️</div><div class="t">TTFT and TPOT</div>Two latency numbers, two sets of levers.</div><div class="back"><b>TTFT</b>: queue wait plus prefill. <b>TPOT</b>: the gap between streamed tokens, set by bandwidth and batch contention. Total ≈ TTFT + TPOT × output tokens. Report P50 and P99, never only the average.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front"><div class="icon">💵</div><div class="t">Cost levers</div>Output tokens cost about 4–8× input tokens.</div><div class="back">In rough order of payback: prompt caching, cheaper models with escalation, trimming context, batch APIs (about 50% off for work that can wait) and semantic caching. Reasoning tokens bill as output.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front"><div class="icon">🛡️</div><div class="t">Reliability</div>Calls to a provider fail in normal operation.</div><div class="back">Retry 429s and 5xx with exponential backoff and full jitter, cap retries, use circuit breakers per provider, set separate timeouts, and keep a fallback model ready.</div><span class="hint">click to flip</span></div></div>
   
   <h2 id="questions">The questions</h2>
@@ -197,6 +202,7 @@
 <li>Each decode step still has to read <b>every weight in the model, plus the KV cache, from HBM</b> to make that one token. Very little arithmetic happens per byte moved. So decode is <b>memory-bandwidth-bound</b>: the GPU spends most of its time moving weights and little of it calculating.</li>
 </ol>
 <h4>Worked numbers</h4>
+<p>FP16 is a 16-bit number format, so each weight takes 2 bytes. The bandwidth figure is for an H100, a common NVIDIA data-centre GPU.</p>
 <div class="eq">70B model in FP16: 70 billion × 2 bytes ≈ 140 GB of weights
 GPU memory bandwidth ≈ 3.35 TB/s = 3,350 GB/s
 batch-1 decode ≤ 3,350 ÷ 140 ≈ 24 tokens per second</div>
@@ -245,7 +251,7 @@ batch-1 decode ≤ 3,350 ÷ 140 ≈ 24 tokens per second</div>
 2 × 80 × 8 × 128 × 2 = 327,680 bytes ≈ 320 KB per token
 8K context:   320 KB × 8,192   ≈ 2.6 GB per sequence
 128K context: 320 KB × 131,072 ≈ 41 GB per sequence</div>
-<p>That is already <i>with</i> <b>GQA</b> (grouped-query attention, where many query heads share a few KV heads). With full multi-head attention, 64 KV heads, it would be 8× larger. That is exactly why GQA, <b>MQA</b> (one shared KV head) and <b>MLA</b> (storing a compressed, low-rank KV) exist.</p>
+<p>That is already <i>with</i> <b>GQA</b> (grouped-query attention, where many query heads share a few KV heads). With full multi-head attention, 64 KV heads, it would be 8× larger. That is exactly why GQA, <b>MQA</b> (one shared KV head) and <b>MLA</b> (storing a compressed, low-rank KV, meaning each key and value is squeezed into a much shorter list of numbers) exist.</p>
 <h4>Why it matters when you run a service</h4>
 <ul>
 <li>On an 80 GB GPU, after about 40 GB of 4-bit weights, the KV cache is the budget that decides <b>how many sequences you can serve at once</b>. That is your batch size, and so your throughput.</li>
@@ -265,7 +271,7 @@ batch-1 decode ≤ 3,350 ÷ 140 ≈ 24 tokens per second</div>
 <div class="say" id="k2-say"></div></div>
     <h4>Follow-up questions interviewers ask</h4>
     <p style="font-size:14.5px;color:#555;margin:0">Try to answer each one out loud, then click the card to compare.</p>
-    <div class="cards" data-activity><div class="flip"><div class="front">Why does GQA shrink the KV cache but not the weight count meaningfully?</div><div class="back">GQA lowers the number of KV heads, for example 64 to 8, so 8× less K and V is stored per token. Only the key and value projections get smaller. The rest of each layer keeps its size, so the total weight count barely changes.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front">What happens in vLLM when the KV cache fills up mid-generation?</div><div class="back">The scheduler preempts: it evicts a running sequence's KV blocks, either recomputing them later or swapping them to CPU memory, and restores the sequence afterwards. The user sees a latency spike, so watch the preemption count.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front">How would the math change for a mixture-of-experts model?</div><div class="back">The KV formula depends on attention layers, KV heads and head size, so the experts do not change it. Experts change the weight memory and compute per token instead.</div><span class="hint">click to flip</span></div></div>
+    <div class="cards" data-activity><div class="flip"><div class="front">Why does GQA shrink the KV cache but not the weight count meaningfully?</div><div class="back">GQA lowers the number of KV heads, for example 64 to 8, so 8× less K and V is stored per token. Only the key and value projections get smaller. The rest of each layer keeps its size, so the total weight count barely changes.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front">What happens in vLLM when the KV cache fills up mid-generation?</div><div class="back">vLLM is a popular open-source serving engine, the program that runs a model for many users at once. The scheduler preempts: it evicts a running sequence's KV blocks, either recomputing them later or swapping them to CPU memory, and restores the sequence afterwards. The user sees a latency spike, so watch the preemption count.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front">How would the math change for a mixture-of-experts model?</div><div class="back">A mixture-of-experts (MoE) model has many sub-networks, called experts, and sends each token to only a few of them. The KV formula depends on attention layers, KV heads and head size, so the experts do not change it. Experts change the weight memory and compute per token instead.</div><span class="hint">click to flip</span></div></div>
     <h4>Check yourself</h4>
     <div class="mcq" data-activity data-mcq="q2"></div>
     <div class="markrow"><button class="mark">Mark as understood</button></div>
@@ -297,7 +303,7 @@ batch-1 decode ≤ 3,350 ÷ 140 ≈ 24 tokens per second</div>
 <div class="say" id="k3-say"></div></div>
     <h4>Follow-up questions interviewers ask</h4>
     <p style="font-size:14.5px;color:#555;margin:0">Try to answer each one out loud, then click the card to compare.</p>
-    <div class="cards" data-activity><div class="flip"><div class="front">Your P99 TTFT doubled but P50 is flat. What are your top hypotheses?</div><div class="back">Something hits only some requests: queue spikes at peak, a few very long prompts with long prefills, or preemptions under KV memory pressure. Split TTFT by prompt-length bucket and check queue depth and preemption counts.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front">Which metric does speculative decoding improve, and which can it hurt?</div><div class="back">It improves TPOT and ITL by producing several tokens per target-model pass. At high batch sizes it can hurt aggregate throughput, and with a poorly matched drafter it can make latency worse.</div><span class="hint">click to flip</span></div></div>
+    <div class="cards" data-activity><div class="flip"><div class="front">Your P99 TTFT doubled but P50 is flat. What are your top hypotheses?</div><div class="back">Something hits only some requests: queue spikes at peak, a few very long prompts with long prefills, or preemptions under KV memory pressure. Split TTFT by prompt-length bucket and check queue depth and preemption counts.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front">Which metric does speculative decoding improve, and which can it hurt?</div><div class="back">Speculative decoding lets a small, fast "drafter" model guess several tokens, which the big model then checks in one pass. It improves TPOT and ITL by producing several tokens per target-model pass. At high batch sizes it can hurt aggregate throughput, and with a poorly matched drafter it can make latency worse.</div><span class="hint">click to flip</span></div></div>
     <h4>Check yourself</h4>
     <div class="mcq" data-activity data-mcq="q3"></div>
     <div class="markrow"><button class="mark">Mark as understood</button></div>
@@ -336,9 +342,10 @@ data: [DONE]</pre>
 <div class="lines" id="k4-log" style="background:#1e1e2e;color:#e4e4ef">Press Start.</div>
 <div class="stats"><div class="stat"><div class="v" id="k4-gen"></div><div class="l">tokens generated</div></div><div class="stat"><div class="v" id="k4-after"></div><div class="l">after the tab closed</div></div><div class="stat"><div class="v" id="k4-cost"></div><div class="l">output cost</div></div></div>
 <div class="say" id="k4-say">Press Start to open the stream.</div></div>
+<p>Question 13 shows the whole path a stream takes, from the engine to the browser tab, as an architecture picture.</p>
 <h4>Production problems to mention</h4>
 <ul>
-<li><b>Proxies and load balancers that buffer</b> the response hold the stream back. Turn off buffering and watch their idle timeouts.</li>
+<li><b>Proxies and load balancers that buffer</b> the response hold the stream back. A proxy or load balancer is a server that sits between the user and your app and passes requests on. Turn off buffering and watch their idle timeouts.</li>
 <li><b>Reconnects</b>: most LLM APIs cannot resume a stream. A retry starts the generation over, so the client must replace what it showed.</li>
 <li><b>Heartbeats</b> (small keep-alive messages) are needed during long pauses while a tool runs.</li>
 <li>Usage and cost numbers usually arrive in the final event, so billing code cannot assume they exist if the stream was cut off.</li>
@@ -346,7 +353,7 @@ data: [DONE]</pre>
 </ul>
     <h4>Follow-up questions interviewers ask</h4>
     <p style="font-size:14.5px;color:#555;margin:0">Try to answer each one out loud, then click the card to compare.</p>
-    <div class="cards" data-activity><div class="flip"><div class="front">How would you design retry behaviour for a stream that dies at token 400 of 600?</div><div class="back">Most APIs cannot resume, so a retry restarts the generation. The client must replace the 400 tokens it showed instead of appending. For long jobs, generate server-side into a durable stream the client can resume with a resume token (Q13).</div><span class="hint">click to flip</span></div><div class="flip"><div class="front">What breaks when you put a naive CDN or proxy in front of SSE?</div><div class="back">It may buffer the response, so tokens arrive in big lumps or only at the end. Its idle timeout may cut long pauses, and it can hide client disconnects from the server. Disable buffering for streaming routes and send heartbeats.</div><span class="hint">click to flip</span></div></div>
+    <div class="cards" data-activity><div class="flip"><div class="front">How would you design retry behaviour for a stream that dies at token 400 of 600?</div><div class="back">Most APIs cannot resume, so a retry restarts the generation. The client must replace the 400 tokens it showed instead of appending. For long jobs, generate server-side into a durable stream the client can resume with a resume token (Q13).</div><span class="hint">click to flip</span></div><div class="flip"><div class="front">What breaks when you put a naive CDN or proxy in front of SSE?</div><div class="back">A CDN (content delivery network) is a set of servers near users that cache and forward web traffic. It may buffer the response, so tokens arrive in big lumps or only at the end. Its idle timeout may cut long pauses, and it can hide client disconnects from the server. Disable buffering for streaming routes and send heartbeats.</div><span class="hint">click to flip</span></div></div>
     <h4>Check yourself</h4>
     <div class="mcq" data-activity data-mcq="q4"></div>
     <div class="markrow"><button class="mark">Mark as understood</button></div>
@@ -370,8 +377,9 @@ FP32: 4 B   FP16/BF16: 2 B   INT8/FP8: 1 B   INT4: about 0.5–0.6 B (including 
       + KV cache (bytes per token × all cached tokens across all sequences)
       + activations and work buffers (grow with batch and sequence length, a few GB)
       + CUDA context and framework overhead (about 1–2 GB)</div>
+<p>The CUDA context is the memory NVIDIA's GPU software reserves when a program starts using the card.</p>
 <ul>
-<li>Inference does <i>not</i> need optimizer states or gradients. Those are a training cost, about 16+ bytes per parameter for full fine-tuning.</li>
+<li>Inference does <i>not</i> need optimizer states or gradients, the extra numbers that training keeps for every weight to work out how to change it. Those are a training cost, about 16+ bytes per parameter for full fine-tuning.</li>
 <li>The common interview trap is forgetting the KV cache. A model that "fits" with 2 GB to spare can serve a batch of about zero.</li>
 <li>Serving frameworks make this explicit. vLLM reserves a share of GPU memory (<code>gpu_memory_utilization</code>, default about 0.9) and gives whatever is left after the weights to the paged KV pool.</li>
 </ul>
@@ -380,7 +388,7 @@ FP32: 4 B   FP16/BF16: 2 B   INT8/FP8: 1 B   INT4: about 0.5–0.6 B (including 
 <p class="sub">The KV cache here uses the 70B-shaped 320 KB per token. Starting values are the source's follow-up: a 4-bit 70B model serving 32 sequences at 8K on one 80 GB GPU, with vLLM's default 90% memory share.</p>
 <div class="row"><label>Model size (billions of parameters)</label><input type="range" id="k5-p" min="1" max="400" step="1" value="70"><span class="val" id="k5-p-v"></span></div>
 <div class="row"><label>Bytes per parameter</label><select id="k5-bp"><option value="2">2 (FP16)</option><option value="1">1 (FP8 / INT8)</option><option value="0.57" selected>about 0.57 (INT4 with scales)</option></select></div>
-<div class="row"><label>Memory per GPU</label><select id="k5-gpu"><option value="24">24 GB consumer card</option><option value="80" selected>80 GB</option><option value="180">about 180 GB Blackwell-class</option></select></div>
+<div class="row"><label>Memory per GPU</label><select id="k5-gpu"><option value="24">24 GB consumer card</option><option value="80" selected>80 GB</option><option value="180">about 180 GB Blackwell-class (NVIDIA's newer GPU generation)</option></select></div>
 <div class="row"><label>Number of GPUs (tensor parallel)</label><input type="range" id="k5-ng" min="1" max="8" step="1" value="1"><span class="val" id="k5-ng-v"></span></div>
 <div class="row"><label>Share of memory the server may use</label><input type="range" id="k5-util" min="50" max="95" step="1" value="90"><span class="val" id="k5-util-v"></span></div>
 <div class="row"><label>Context per sequence (tokens)</label><input type="range" id="k5-ctx" min="512" max="131072" step="512" value="8192"><span class="val" id="k5-ctx-v"></span></div>
@@ -412,7 +420,7 @@ FP32: 4 B   FP16/BF16: 2 B   INT8/FP8: 1 B   INT4: about 0.5–0.6 B (including 
 The 1K of output costs more than the 4K of input.</div>
 <h4>What this means for how you build</h4>
 <ul>
-<li><b>Be short on output and generous on input.</b> Moving work from generation into context is usually cheaper. Few-shot examples, retrieved documents and schemas in the prompt are input-priced, and they can be cached. Long generated prose is output-priced.</li>
+<li><b>Be short on output and generous on input.</b> Moving work from generation into context is usually cheaper. Few-shot examples (worked examples of the task placed in the prompt), retrieved documents and schemas in the prompt are input-priced, and they can be cached. Long generated prose is output-priced.</li>
 <li><b>Cap <code>max_tokens</code> for each feature</b> and tune prompts to answer briefly. Drop "let me explain step by step" boilerplate where you do not need it. On reasoning models, tune the reasoning-effort setting per task.</li>
 <li><b>Prefer small, structured output formats</b>: a JSON object with short fields instead of a markdown essay, or an enum or ID instead of restated content.</li>
 <li><b>Do not make the model echo its input.</b> The classic waste is "return the full document with edits" when a diff or a list of edits would do.</li>
@@ -447,7 +455,7 @@ The 1K of output costs more than the 4K of input.</div>
 <li>Weights are stored in 4 or 8 bits, turned back into FP16 on the fly, and the math still runs in FP16.</li>
 <li>Batch-1 decode is limited by streaming weight bytes from HBM. Shrinking weights 4× raises the decode speed limit up to about 4×, and cuts memory about 4×, which frees room for the KV cache.</li>
 <li>It does little for prefill or large-batch serving, which are compute-bound.</li>
-<li><b>GPTQ</b> and <b>AWQ</b> are the standard 4-bit post-training methods. <b>GGUF</b> k-quants serve the llama.cpp and Ollama ecosystem.</li>
+<li><b>GPTQ</b> and <b>AWQ</b> are the standard 4-bit post-training methods, which quantize a model after it has been trained without training it again. <b>GGUF</b> k-quants are the file format and 4-bit schemes used by llama.cpp and Ollama, two tools for running models on laptops and desktops.</li>
 </ol>
 <div class="eq">70B FP16: 140 GB → 3,350 ÷ 140 ≈ 24 tokens/s ceiling
 70B 4-bit: 35 GB  → 3,350 ÷ 35  ≈ 96 tokens/s ceiling (4× the bytes saved, up to 4× faster)</div>
@@ -456,7 +464,7 @@ The 1K of output costs more than the 4K of input.</div>
 <li>Both inputs to each multiply are low precision, so the matrix multiplies run on INT8 or FP8 <b>tensor cores</b> (the GPU's matrix-multiply units), at roughly 2× the FP16 rate.</li>
 <li>This helps <i>compute-bound</i> work: prefill and high-batch throughput serving.</li>
 <li>The hard part is the activations, which have extreme <b>outlier channels</b> (a few positions with very large values). Methods like <b>SmoothQuant</b> move that difficulty into the weights.</li>
-<li><b>FP8</b> (built into GPUs from Hopper onward) is the mainstream production format. FP4-family formats (<b>NVFP4</b>, <b>MXFP4</b>) are accelerated natively on Blackwell-class GPUs and increasingly used there, and some open-weight models ship in MXFP4. FP4 is more quality-sensitive than FP8, so it needs the same task-level testing.</li>
+<li><b>FP8</b> (built into NVIDIA GPUs from the Hopper generation, which includes the H100, onward) is the mainstream production format. FP4-family formats (<b>NVFP4</b>, <b>MXFP4</b>) are accelerated natively on Blackwell-class GPUs and increasingly used there, and some open-weight models (models whose weights anyone can download) ship in MXFP4. FP4 is more quality-sensitive than FP8, so it needs the same task-level testing.</li>
 </ol>
 <h4>Quality cost</h4>
 <p>8-bit is about free. Well-done 4-bit weights cost a small but real amount: often about 1–2% on benchmarks, but sometimes much worse on specific skills such as math, code or low-resource languages. <b>Always evaluate the quantized model on your own task suite.</b> <b>Perplexity</b> (a general measure of how well the model predicts text) is not enough on its own. KV-cache quantization is a separate lever that combines with these (Q21 on the intermediate page).</p>
@@ -483,7 +491,7 @@ The 1K of output costs more than the 4K of input.</div>
 <li><b>Arrival mismatch</b>: you either wait to fill a batch, which adds latency, or run part-empty batches, which wastes throughput.</li>
 </ol>
 <h4>Continuous (in-flight) batching</h4>
-<p>It was introduced by Orca (OSDI 2022) and is now standard in vLLM, TGI, TensorRT-LLM and SGLang.</p>
+<p>It was introduced by Orca, a research system presented at the OSDI 2022 systems conference, and is now standard in vLLM, TGI, TensorRT-LLM and SGLang, the main serving engines.</p>
 <ol class="stepsl">
 <li>Scheduling happens at the <i>iteration</i> level, meaning every decode step, instead of once per request.</li>
 <li>At each step the engine gathers whichever sequences are active. A sequence that emits its <b>EOS</b> (end-of-sequence) token leaves the batch that step.</li>
@@ -583,6 +591,8 @@ with cache: 600,000 tokens, mostly at the discounted read price
 <li>Add a <b>fallback chain</b> (the same model on another provider or cloud, or a smaller model) behind a <b>circuit breaker</b>, which stops sending to a backend that keeps failing.</li>
 <li>Smooth bursts with a queue, and tell users plainly about the wait for features that are not interactive.</li>
 </ul>
+<div id="fig-rate"></div>
+<div id="w-ratearch"></div>
 <p>Also measure it: the 429 rate, retry rate, queue depth and time-to-success belong on a dashboard. Chronic 429s tell you to plan more capacity. Better error handling will not fix them.</p>
 <div class="box" data-activity><h4>Try it: retry storm simulator</h4>
 <p class="sub">Every client got a 429 at time 0. The chart counts retries in each quarter-second over the next 8 seconds. Untick "full jitter" to see the waves.</p>
@@ -692,7 +702,9 @@ with cache: 600,000 tokens, mostly at the discounted read price
 <div class="eq">sequence: browser tab closed, socket drops → proxy (disconnect surfaces only on the next flush)
 → app server → engine aborts the request → KV slot freed, decoding stops
 If any hop fails: generation continues to max_tokens, and it is still billed.</div>
-<p>The simulator in Q4 lets you close the tab with and without cancellation reaching the engine.</p>
+<p>The simulator in Q4 lets you close the tab with and without cancellation reaching the engine. The picture below shows every hop as one architecture, including the durable stream described further down.</p>
+<div id="fig-stream"></div>
+<div id="w-streamarch"></div>
 <h4>Correctness</h4>
 <p>If the generation has side effects, such as tool calls or writes, being killed part way leaves partial state. So steps need to be <b>idempotent</b> (safe to run twice) and <b>checkpointed</b> (progress saved).</p>
 <h4>The better design for anything long-running</h4>
@@ -763,7 +775,7 @@ If any hop fails: generation continues to max_tokens, and it is still billed.</d
 <div class="flip"><div class="front"><div class="t">🚩 KV numbers</div>No feel for KV cache sizes.</div><div class="back">Cannot ballpark bytes per token, or explain why long contexts and big batches fight for the same memory.</div><span class="hint">click to flip</span></div>
 <div class="flip"><div class="front"><div class="t">🚩 "We'll use vLLM"</div>Naming a tool without knowing what it does.</div><div class="back">Cannot say what PagedAttention or continuous batching actually do.</div><span class="hint">click to flip</span></div>
 <div class="flip"><div class="front"><div class="t">🚩 Free lunches</div>Believing speed tricks never cost quality.</div><div class="back">Believing speculative decoding changes output quality, or that quantization is free, with no instinct to test on the real task.</div><span class="hint">click to flip</span></div>
-<div class="flip"><div class="front"><div class="t">🚩 Averages only</div>Latency targets built on the mean.</div><div class="back">Never mentioning P99, TTFT versus ITL, or goodput, and unable to sketch the throughput–latency trade-off.</div><span class="hint">click to flip</span></div>
+<div class="flip"><div class="front"><div class="t">🚩 Averages only</div>Latency targets built on the mean.</div><div class="back">Never mentioning P99, TTFT versus ITL, or goodput (the share of requests that meet their latency targets), and unable to sketch the throughput–latency trade-off.</div><span class="hint">click to flip</span></div>
 <div class="flip"><div class="front"><div class="t">🚩 Cost and reliability</div>Blind spots in production.</div><div class="back">Not knowing output costs more than input; never mentioning caching, batch APIs or model tiers; retries without jitter or budget; one timeout for a streaming call; no fallback plan; self-hosting "for cost" with no utilisation maths.</div><span class="hint">click to flip</span></div>
 </div>
 <p style="font-size:14px;color:#555">Next: the intermediate page goes deeper into the roofline model, PagedAttention, chunked prefill, speculative decoding, quantization formats and serving stacks.</p>
@@ -1327,6 +1339,82 @@ o = 4.8848 + 0.0183×5 + 0.2231×6 = 6.3152</div>`);
  ['r','a','t'].forEach(i=>$('#k13-'+i).addEventListener('input',up));$('#k13-c').addEventListener('change',up);up()})();
 </script>
 <script>
+/* ================= architecture diagrams and static pictures (added in the teaching pass) ================= */
+// A spec has zones [key,x,y,w,h,label], edges [key,pathD,label,lx,ly,dash] and nodes [key,x,y,w,h,label,opts].
+function _wrapL(s,max){const w=String(s).split(' ');const out=[];let l='';w.forEach(x=>{if((l+' '+x).trim().length>max&&l){out.push(l);l=x}else l=(l+' '+x).trim()});if(l)out.push(l);return out}
+function abox(x,y,w,h,label,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  const lines=_wrapL(label,Math.max(8,Math.floor(w/6.9)));const fs=o.fs||11.5,lh=14,y0=y+h/2-(lines.length-1)*lh/2+4;
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"/>`;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${fs}" fill="#222">${esc(l)}</text>`});return t+'</g>'}
+function ltxt(x,y,s,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.a||'middle'}" font-size="${o.fs||10.5}" font-weight="${o.b?700:400}" fill="${o.c||'#555'}" paint-order="stroke" stroke="#fff" stroke-width="3.5" stroke-linejoin="round">${esc(s)}</text>`}
+function specSVG(sp,vis,hot,flow){const on=k=>!vis||vis.has(k),H=k=>!!(hot&&hot.has(k));let g='';
+  (sp.zones||[]).forEach(([k,x,y,w,h,l])=>{if(!on(k))return;g+=`<g class="${H(k)?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${H(k)?'#fff0f6':'#f8f8fb'}" stroke="${H(k)?'#e91e63':'#c4c4d4'}" stroke-width="${H(k)?1.8:1}" stroke-dasharray="6 4"/>${ltxt(x+8,y+15,l,{a:'start',fs:11,b:1,c:H(k)?'#e91e63':'#666'})}</g>`});
+  (sp.edges||[]).forEach(([k,d,l,lx,ly,dash])=>{if(!on(k))return;g+=`<path d="${d}" fill="none" stroke="${H(k)?'#e91e63':'#999'}" stroke-width="${H(k)?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${H(k)?'AHH':'AH'})"/>`});
+  (sp.nodes||[]).forEach(([k,x,y,w,h,l,o])=>{if(!on(k))return;g+=abox(x,y,w,h,l,H(k),o||{})});
+  (sp.edges||[]).forEach(([k,d,l,lx,ly])=>{if(!on(k)||!l)return;g+=ltxt(lx,ly,l,{c:H(k)?'#e91e63':'#555',b:H(k)})});
+  (flow||[]).forEach((k,i)=>{const e=(sp.edges||[]).find(x=>x[0]===k);if(!e)return;
+    g+=`<circle r="6" fill="#e91e63" stroke="#fff" stroke-width="1.5" opacity="0"><set attributeName="opacity" to="1" begin="${(i*0.55).toFixed(2)}s"/><animateMotion dur="0.6s" begin="${(i*0.55).toFixed(2)}s" fill="freeze" path="${e[1]}"/></circle>`});
+  return g}
+function staticFig(id,title,W,H,sp,caption){const el=document.getElementById(id);if(!el)return;el.className='figbox';
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  el.innerHTML=`<div class="fig-t">${title}</div><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="max-width:100%;height:auto" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${specSVG(sp).replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>${caption?`<div class="fig-c">${caption}</div>`:''}`}
+// steps: {add:[keys], hot:[keys] (defaults to add), flow:[edge keys a pink dot travels along, in order], caption, panel}
+function archWalk(id,title,W,H,sp,steps){const vis=new Set();
+  const slides=steps.map(s=>{(s.add||[]).forEach(k=>vis.add(k));const hot=new Set(s.hot||s.add||[]);(s.flow||[]).forEach(k=>hot.add(k));
+    return {svg:specSVG(sp,new Set(vis),hot,s.flow),caption:s.caption,panel:s.panel||''}});
+  return makeWidget(id,title,W,H,slides)}
+function archAll(sp){return [...(sp.zones||[]),...(sp.edges||[]),...(sp.nodes||[])].map(x=>x[0])}
+/* ================= added architectures (teaching pass) ================= */
+const TB=(h,rows)=>`<h3>${h}</h3><table>${rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>`;
+const YEL={fill:'#fff8e6',stroke:'#e0b54a'},GRN={fill:'#e8f5e9',stroke:'#66bb6a'},RED={fill:'#ffebee',stroke:'#e57373'};
+/* ---------- Q10 handling rate limits ---------- */
+(function(){
+  const sp={nodes:[['inter',10,30,140,50,'Interactive user requests'],['bg',10,110,140,56,'Background jobs: evals, data enrichment'],['batch',10,206,140,62,'Batch API: about 50% off, for work that can wait',GRN],
+     ['gate',185,55,150,74,'Client-side gate: a token bucket tracks your RPM and TPM'],['q',185,165,150,60,'Internal priority queue: interactive first'],
+     ['retry',370,55,145,84,'Retry layer: 429 and 5xx only, full jitter, 2–3 attempts, a retry budget'],['cb',550,20,140,56,'Circuit breaker per provider',YEL],['pa',550,104,140,44,'Provider A'],['pb',550,176,140,62,'Fallback: same model elsewhere, or a smaller model'],
+     ['dash',370,262,320,48,'Dashboard: 429 rate, retry rate, queue depth, time to success']],
+   edges:[['e1','M150,55 C168,55 168,82 183,82','',0,0],['e2','M150,138 C168,138 168,105 183,105','',0,0],['e3','M80,166 V204','can wait',108,186],['e4','M260,129 V163','over the limit',300,147],
+     ['e5','M335,90 H368','within limits',351,82],['e6','M335,195 C354,195 354,122 368,122','released in order',350,212],['e7','M515,80 C532,80 532,48 548,48','',0,0],['e8','M620,76 V102','closed: send',650,90],
+     ['e9','M690,48 H698 V207 H692','open: failing',672,166,1],['e10','M550,138 C532,138 532,118 517,118','429',532,150,1],['e11','M442,139 V260','',0,0]]};
+  staticFig('fig-rate','Handling rate limits, from your app to the provider',704,318,sp,'Most 429s are prevented before any request leaves: the gate tracks your own usage, the queue lets interactive traffic go first, and work that can wait goes to the batch API. The retry layer handles the 429s that still happen, and the circuit breaker switches to a fallback when a provider keeps failing.');
+  archWalk('w-ratearch','Rate-limit handling, built box by box',704,318,sp,[
+   {add:['inter','bg'],caption:'Two kinds of traffic call the model: <b>interactive user requests</b>, where someone is waiting, and <b>background jobs</b> such as evaluations and data enrichment.',panel:''},
+   {add:['gate','e1','e2'],caption:'A <b>client-side gate</b> tracks your own usage against the limits, RPM (requests per minute) and TPM (tokens per minute), before anything is sent. A token bucket is a counter that refills at the allowed rate.',panel:TB('Example limits',[['RPM','500'],['TPM','400,000']])},
+   {add:['q','e4'],caption:'A request over the limit waits in an <b>internal priority queue</b> instead of being sent and getting a 429. Interactive requests leave the queue first.',panel:''},
+   {add:['batch','e3'],caption:'Background work that can wait moves to the <b>batch API</b> at about half price. That is often the real fix, because offline work is what usually eats the quota.',panel:''},
+   {add:['retry','e5','e6'],caption:'The <b>retry layer</b> retries only 429 and 5xx errors, with exponential backoff and full jitter, at most 2–3 times, and stops retrying when more than a few percent of traffic is retrying.',panel:TB('Full jitter',[['attempt 0','random(0, 1 s)'],['attempt 1','random(0, 2 s)'],['attempt 2','random(0, 4 s)']])},
+   {add:['cb','pa','e7','e8','e10'],caption:'A <b>circuit breaker</b> sits in front of each provider. While the provider is healthy, the breaker is closed and requests go through to <b>provider A</b>.',panel:''},
+   {add:['pb','e9'],caption:'If provider A keeps failing, the breaker opens and requests go to the <b>fallback</b>: the same model on another provider or cloud, or a smaller model.',panel:''},
+   {add:['dash','e11'],caption:'The <b>dashboard</b> shows the 429 rate, retry rate, queue depth and time to success. Chronic 429s mean you need more capacity.',panel:''},
+   {flow:['e1','e5','e7','e8'],hot:['inter','gate','retry','cb','pa'],caption:'<b>Trace 1.</b> A user request is within the limits, so it goes straight through the gate, the retry layer and the closed breaker to provider A.',panel:''},
+   {flow:['e2','e3'],hot:['bg','batch'],caption:'<b>Trace 2.</b> A nightly evaluation job can wait, so it goes to the batch API and never touches the interactive quota.',panel:''},
+   {flow:['e5','e7','e8','e10'],hot:['retry','cb','pa'],caption:'<b>Trace 3.</b> At peak, provider A answers 429. The retry layer waits a random 0.6 s (example value), retries, and the second attempt succeeds.',panel:''},
+   {flow:['e5','e7','e9'],hot:['retry','cb','pb'],caption:'<b>Trace 4.</b> Provider A is down and keeps failing. The breaker opens, and requests go to the fallback until A recovers.',panel:''},
+  ]);
+})();
+/* ---------- Q4 and Q13 streaming and cancellation ---------- */
+(function(){
+  const sp={nodes:[['tab',10,40,120,56,'Browser tab'],['px',155,40,135,62,'Proxy, load balancer or CDN, buffering off'],['app',315,40,140,70,'App server: SSE response, heartbeats, watches for disconnect'],['eng',480,40,105,70,'Engine scheduler'],['gpu',605,40,87,70,'GPU: KV slot, decode'],
+     ['rt',10,176,280,62,'Client reconnects with a resume token, its last position'],['ds',315,176,150,62,'Durable stream: chunks saved with positions',GRN],['gen',490,176,202,62,'Server-side generation, independent of the browser',GRN],
+     ['met',315,284,377,44,'Metrics: aborted-request rate, tokens generated after a disconnect']],
+   edges:[['s1','M605,75 H587','',0,0],['s2','M480,75 H457','tokens',468,67],['s3','M315,72 H292','SSE events',303,64],['s4','M155,70 H132','',0,0],
+     ['cx','M70,96 V124 H648 V112','cancel: must reach the engine',360,138,1],['g1','M490,207 H467','chunks',478,199],['g2','M390,176 V112','client subscribes',440,150],['g3','M290,207 H313','resume token',302,226],['m1','M390,238 V282','',0,0],['m2','M590,238 V282','',0,0]]};
+  staticFig('fig-stream','The path of a streamed answer, and of a cancel',704,336,sp,'Tokens flow right to left, from the GPU to the browser tab. A cancel has to travel left to right along the dashed line, through every hop, or the GPU keeps generating tokens nobody reads. The green boxes are the better design for long jobs, where generation does not depend on the browser connection at all.');
+  archWalk('w-streamarch','Streaming and cancellation, built box by box',704,336,sp,[
+   {add:['tab'],caption:'The user\'s <b>browser tab</b> opens one long HTTP response and reads Server-Sent Events from it.',panel:''},
+   {add:['px','s4'],caption:'Between the tab and your app sits a <b>proxy, load balancer or CDN</b>. Its buffering must be off for streaming routes, or tokens arrive in lumps.',panel:''},
+   {add:['app','s3'],caption:'The <b>app server</b> writes each piece as an SSE event, sends heartbeats during long pauses, and watches for the connection dropping.',panel:'<pre>data: {"delta": {"text": "The"}}\n\ndata: [DONE]</pre>'},
+   {add:['eng','gpu','s1','s2'],caption:'The <b>engine scheduler</b> runs the request on the <b>GPU</b>, which holds a KV slot and decodes one token at a time.',panel:''},
+   {flow:['s1','s2','s3','s4'],hot:['gpu','eng','app','px','tab'],caption:'<b>Trace 1, a normal answer.</b> Each token travels from the GPU through the engine, the app server and the proxy to the tab. The user sees the first word after about the TTFT.',panel:''},
+   {add:['cx'],flow:['cx'],hot:['tab','px','app','eng','gpu'],caption:'<b>Trace 2, the tab closes.</b> The disconnect must travel along the dashed line: the app notices it, closes the generator, and the engine aborts the request. The KV slot is freed and decoding stops.',panel:''},
+   {hot:['px','gpu'],caption:'<b>Trace 3, a broken chain.</b> If the proxy buffers, the app may not see the disconnect until it next flushes, so the GPU keeps decoding to max_tokens, and against an API you are still billed.',panel:TB('The cost (example values)',[['abandoned streams a day','1,000,000 × 5% = 50,000'],['wasted tokens','50,000 × 400 = 20,000,000'],['at $15 per million','$300 a day']])},
+   {add:['gen','ds','g1','g2'],caption:'For long jobs, the better design runs <b>generation on the server</b>, independent of the browser, and writes each chunk to a <b>durable stream</b> with its position. The tab subscribes to that stream.',panel:''},
+   {add:['rt','g3'],caption:'After a refresh, the client <b>reconnects with a resume token</b>, its last position, and gets the rest. Generation stops only when the user presses stop.',panel:''},
+   {add:['met','m1','m2'],caption:'Two <b>metrics</b> show whether cancellation works: the aborted-request rate, and tokens generated after a disconnect, which should be near zero.',panel:''},
+   {flow:['g3','g1'],hot:['rt','ds','gen'],caption:'<b>Trace 4, a page refresh.</b> The client reconnects with resume token 412, and the durable stream sends chunk 413 onward. Nothing is lost and nothing is generated twice.',panel:'<p>The resume token 412 is an example value.</p>'},
+  ]);
+})();
+
 /* ================= page behaviour ================= */
 const PAGE_KEY=document.body.dataset.key;
 const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;

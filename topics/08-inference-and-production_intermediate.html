@@ -157,6 +157,10 @@
   .markrow{display:flex;justify-content:flex-end;margin-top:14px}
   .markrow button.mark.on{background:#e8f5e9;border-color:#43a047;color:#1b5e20}
   @media (max-width:900px){.stage{flex-direction:column}.cards,.cards.three,.chips{grid-template-columns:1fr}.row label{flex:1 1 100%}}
+  /* static pictures (added) */
+  .figbox{border:1px solid #ddd;border-radius:10px;padding:12px 16px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04);overflow-x:auto}
+  .figbox .fig-t{font-weight:700;font-size:15.5px;margin:0 0 8px}
+  .figbox .fig-c{font-size:14.5px;color:#555;line-height:1.6;margin-top:8px}
 </style>
 </head>
 <body data-key="t08-intermediate">
@@ -170,7 +174,7 @@
   <p>This page continues the topic of <b>inference</b> (running a trained model to answer requests) and <b>serving</b> (running it for many users at once in production). The source says this topic separates "I call the API" from "I can own an LLM feature in production", and that it dominates system-design rounds for AI Engineer roles. Infrastructure teams drill into KV cache maths and batching schedulers. Product teams drill into latency targets, cost engineering and reliability. Either way you must reason with numbers: bytes, tokens per second and dollars.</p>
 <p>These 23 intermediate questions build on the basic page. Each opens into a lesson card with a "think first" prompt, the answer in small steps, worked numbers, follow-ups and a check. Nine cards have step-by-step animations and most have a live calculator or simulator.</p>
 <div class="callout"><b>Words this page uses from the basic page.</b> A <b>token</b> is a word or piece of a word. <b>Prefill</b> reads the whole prompt in one pass; <b>decode</b> writes one token at a time. The <b>KV cache</b> stores a key and a value for every past token in every layer. <b>TTFT</b> is time to first token; <b>TPOT</b> or <b>ITL</b> is the gap between later tokens. A <b>batch</b> is the group of sequences the GPU advances together. <b>HBM</b> is the GPU card's memory. <b>P50</b> and <b>P99</b> are the latencies that half and 99% of requests beat. An <b>SLO</b> is a latency or quality target you promise. <b>Quantization</b> stores numbers in fewer bits, such as FP16 (16 bits), FP8 and INT8 (8 bits) or INT4 (4 bits).</div>
-<p>Start with five ideas from the topic's crash course. Click each card.</p>
+<p>Start with five ideas from the topic's crash course. Click each card. A FLOP is one arithmetic operation, such as a multiply. The ridge is the point where a GPU stops waiting on memory and starts waiting on arithmetic. GPTQ and AWQ are two ways to store weights in 4 bits, explained in Q20. A service tier is a price level at which a provider sells the same model, explained in Q36.</p>
   <div class="cards three" data-activity><div class="flip"><div class="front"><div class="icon">📈</div><div class="t">Roofline</div>Batching is nearly free for decode.</div><div class="back">Performance = min(peak FLOPs, FLOPs per byte × bandwidth). Batch-1 decode is about 1 FLOP per byte against an H100 ridge of about 300, so a batch of B gives about B times the work from the same weight read.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front"><div class="icon">🧱</div><div class="t">Paging and chunking</div>Scheduling tricks that keep batches big and streams smooth.</div><div class="back">PagedAttention stores the KV cache in 16-token blocks, ending most waste. Chunked prefill splits long prompts so they never freeze other users' streams.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front"><div class="icon">🎯</div><div class="t">Speculative decoding</div>Faster tokens, same distribution.</div><div class="back">A small drafter proposes tokens and the target checks them in one pass. The accept-or-resample rule keeps the output exactly the target model's. It wins at low batch with predictable text.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front"><div class="icon">🧮</div><div class="t">Quantization choices</div>Pick by the bottleneck.</div><div class="back">4-bit weights-only (GPTQ, AWQ) for low-batch latency; FP8 for high-batch throughput; GGUF for local; FP8 KV cache to double batch or context. Always test on your own tasks.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front"><div class="icon">✅</div><div class="t">Goodput</div>Throughput that meets the SLO.</div><div class="back">Past the knee of the throughput–latency curve, raw throughput plateaus while latency explodes and goodput falls to zero. Run at about 60–70% of the knee.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front"><div class="icon">💸</div><div class="t">Where traffic goes</div>Self-host, API, batch, tiers and caches.</div><div class="back">Self-hosting pays only at high, steady utilisation. Batch APIs are about half price. Service tiers sell either priority or speed. Prompt-cache writes pay back after (w − r) ÷ (1 − r) uses.</div><span class="hint">click to flip</span></div></div>
   
   <h2 id="questions">The questions</h2>
@@ -199,8 +203,8 @@
 <li><b>Prompt-length variance</b>: a 100K-token prefill takes orders of magnitude longer than a 500-token one. Without chunked prefill it also stalls other requests' decode. That <b>head-of-line blocking</b> spreads its latency to other users' ITL.</li>
 <li><b>Output-length variance</b>: total latency grows with generated tokens. Unbounded <code>max_tokens</code> means unbounded latency.</li>
 <li><b>Preemption</b>: when KV memory runs out, engines evict sequences and recompute or restore them later. It is a hidden latency cliff that appears only under memory pressure.</li>
-<li><b>Cold anything</b>: a cold prefix cache, a freshly scaled replica warming up, the first request compiling kernels or CUDA graphs.</li>
-<li><b>Provider-side variance</b> on APIs: you inherit someone else's multi-tenant tail.</li>
+<li><b>Cold anything</b>: a cold prefix cache, a freshly scaled replica warming up, the first request compiling kernels or CUDA graphs (a recorded sequence of GPU work that can be replayed in one go, explained in Q35).</li>
+<li><b>Provider-side variance</b> on APIs: you inherit someone else's multi-tenant tail (the slow requests of a server shared by many customers).</li>
 </ul>
 <h4>Mitigations, one per source</h4>
 <p>Admission control and headroom for queueing. Chunked prefill and separate long-context pools for prompt variance. <code>max_tokens</code> caps. Monitoring preemption counts and KV utilisation. Warm-up on deploy. <b>Hedged requests</b> for API tails: send a duplicate after about P95 and take the first response. That spends money to buy tail latency, so budget it.</p>
@@ -224,7 +228,7 @@
     <div class="term"><b>Arithmetic intensity</b>: FLOPs performed per byte moved from memory. A FLOP is one floating-point operation.</div>
 <div class="term"><b>Roofline model</b>: achievable performance = min(peak FLOPs, intensity × memory bandwidth). Below a ridge point you are memory-bound and performance grows linearly with intensity; above it you are compute-bound.</div>
 <div class="eq">H100 at BF16: ridge ≈ 989 TFLOPs ÷ 3.35 TB/s ≈ 300 FLOPs per byte
-A100: about 150</div>
+A100 (the GPU generation before the H100): about 150</div>
 <div id="w-roof"></div>
 <ol class="stepsl">
 <li><b>Batch-1 decode</b>: for each weight element (2 bytes in FP16) you do one multiply-add (2 FLOPs). Intensity ≈ 1 FLOP per byte, two orders of magnitude below the ridge. The GPU streams 140 GB of weights to emit one token while its tensor cores sit about 99% idle.</li>
@@ -245,7 +249,7 @@ A100: about 150</div>
 <div class="say" id="j2-say"></div></div>
     <h4>Follow-up questions interviewers ask</h4>
     <p style="font-size:14.5px;color:#555;margin:0">Try to answer each one out loud, then click the card to compare.</p>
-    <div class="cards" data-activity><div class="flip"><div class="front">Why doesn't the KV cache read amortise across the batch like weights do?</div><div class="back">Every sequence shares the same weights, so one weight read serves the whole batch. Each sequence has its own KV cache, so each one must be read separately. More sequences means more KV bytes in step.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front">Where does MoE sit on the roofline compared to a dense model at the same active-parameter count?</div><div class="back">Each token uses only its routed experts, but across a batch many different experts get loaded. So for the same active parameters, MoE reads more weight bytes per useful FLOP, which puts it further left (more memory-bound) at a given batch size.</div><span class="hint">click to flip</span></div></div>
+    <div class="cards" data-activity><div class="flip"><div class="front">Why doesn't the KV cache read amortise across the batch like weights do?</div><div class="back">Every sequence shares the same weights, so one weight read serves the whole batch. Each sequence has its own KV cache, so each one must be read separately. More sequences means more KV bytes in step.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front">Where does MoE sit on the roofline compared to a dense model at the same active-parameter count?</div><div class="back">An MoE (mixture-of-experts) model sends each token through only a few of its many expert sub-networks; a dense model uses every weight for every token. Each token uses only its routed experts, but across a batch many different experts get loaded. So for the same active parameters, MoE reads more weight bytes per useful FLOP, which puts it further left (more memory-bound) at a given batch size.</div><span class="hint">click to flip</span></div></div>
     <h4>Check yourself</h4>
     <div class="mcq" data-activity data-mcq="q16"></div>
     <div class="markrow"><button class="mark">Mark as understood</button></div>
@@ -280,7 +284,7 @@ A100: about 150</div>
 <div class="lines" id="j3-out" style="max-height:none"></div><div class="say" id="j3-say"></div></div>
     <h4>Follow-up questions interviewers ask</h4>
     <p style="font-size:14.5px;color:#555;margin:0">Try to answer each one out loud, then click the card to compare.</p>
-    <div class="cards" data-activity><div class="flip"><div class="front">What's the cost of paging, and why not make blocks 1 token each?</div><div class="back">The kernel must look up the block table to gather K and V, which costs some speed. Tiny blocks make the tables bigger and the reads scattered and small, which wastes bandwidth. 16 tokens keeps waste to under one block per sequence while keeping reads efficient.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front">How does copy-on-write work for beam search or n-best sampling?</div><div class="back">All candidates start by pointing at the same prompt blocks, with a count of how many share each one. When a candidate needs to write into a shared, partly filled block, it gets its own copy first, and the others keep the original.</div><span class="hint">click to flip</span></div></div>
+    <div class="cards" data-activity><div class="flip"><div class="front">What's the cost of paging, and why not make blocks 1 token each?</div><div class="back">The kernel must look up the block table to gather K and V, which costs some speed. Tiny blocks make the tables bigger and the reads scattered and small, which wastes bandwidth. 16 tokens keeps waste to under one block per sequence while keeping reads efficient.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front">How does copy-on-write work for beam search or n-best sampling?</div><div class="back">Beam search keeps several candidate answers alive at once and extends the best ones step by step. All candidates start by pointing at the same prompt blocks, with a count of how many share each one. When a candidate needs to write into a shared, partly filled block, it gets its own copy first, and the others keep the original.</div><span class="hint">click to flip</span></div></div>
     <h4>Check yourself</h4>
     <div class="mcq" data-activity data-mcq="q17"></div>
     <div class="markrow"><button class="mark">Mark as understood</button></div>
@@ -353,11 +357,11 @@ A100: about 150</div>
     <div class="think" data-activity><b>Think first.</b> Two of these names are algorithms, one is a file format, and two are number formats. Which bottleneck does each attack?<br><button>Show the short answer</button><div class="hintbox">GPTQ and AWQ are 4-bit weights-only post-training methods; GGUF is llama.cpp's file format with its k-quants; INT8 W8A8 and FP8 quantize weights and activations to speed up the matrix multiplies. Choose by the bottleneck (low batch → 4-bit weights; high batch → FP8), the hardware and stack, and your own eval suite.</div></div>
     <p>They are not interchangeable: they differ in what is quantized, how, and where they run.</p>
 <ul>
-<li><b>GPTQ</b>: post-training (applied after training), weights-only, usually 4-bit. It quantizes layer by layer with approximate second-order error compensation against a <b>calibration set</b> (a small sample of real inputs): later weights are rounded to absorb earlier rounding error. Mature GPU kernel support.</li>
-<li><b>AWQ</b>: post-training, weights-only 4-bit. Observation: a small fraction of weight channels matter disproportionately, and they can be found from <i>activation</i> sizes. AWQ rescales those important channels before quantizing to protect them. No backpropagation, light calibration, tends to be dependable and fast with good kernels, and works well for instruction-tuned models.</li>
-<li><b>GGUF</b>: not an algorithm. It is the llama.cpp <i>file format</i>, carrying its family of k-quants and i-quants (Q4_K_M, Q5_K_S, …) with per-block scales. It is the common format of CPU, Metal and edge inference through llama.cpp and Ollama, with per-layer mixed precision.</li>
+<li><b>GPTQ</b>: post-training (applied after training), weights-only, usually 4-bit. It quantizes layer by layer with approximate second-order error compensation (using how sensitive the output is to each weight to decide how to round the rest) against a <b>calibration set</b> (a small sample of real inputs): later weights are rounded to absorb earlier rounding error. Mature GPU kernel support.</li>
+<li><b>AWQ</b>: post-training, weights-only 4-bit. Observation: a small fraction of weight channels matter disproportionately, and they can be found from <i>activation</i> sizes. AWQ rescales those important channels before quantizing to protect them. No backpropagation (no training step that computes gradients), light calibration, tends to be dependable and fast with good kernels, and works well for instruction-tuned models (models trained further to follow instructions, as chat models are).</li>
+<li><b>GGUF</b>: not an algorithm. It is the llama.cpp <i>file format</i>, carrying its family of k-quants and i-quants (Q4_K_M, Q5_K_S, …) with per-block scales. It is the common format of CPU, Metal (Apple's GPU programming layer) and edge inference through llama.cpp and Ollama, with per-layer mixed precision.</li>
 <li><b>INT8 W8A8</b>: weights <i>and</i> activations in INT8 (the LLM.int8() and SmoothQuant line of work). It speeds up the matrix multiplies themselves. Activation outliers are the difficulty.</li>
-<li><b>FP8</b> (E4M3 and E5M2 layouts): Hopper-native W8A8. Its floating-point structure handles outliers more gracefully than INT8. Near-lossless in practice and the default for high-throughput production serving; also used for the KV cache. The FP4 family (NVFP4, MXFP4) is the Blackwell-native follow-on, now in production on Blackwell fleets, but with a larger and more task-dependent quality cost than FP8, so evaluate it carefully.</li>
+<li><b>FP8</b> (E4M3 and E5M2 layouts, which split the 8 bits differently between exponent and precision): Hopper-native W8A8. Its floating-point structure handles outliers more gracefully than INT8. Near-lossless in practice and the default for high-throughput production serving; also used for the KV cache. The FP4 family (NVFP4, MXFP4) is the Blackwell-native follow-on, now in production on Blackwell fleets, but with a larger and more task-dependent quality cost than FP8, so evaluate it carefully.</li>
 </ul>
 <h4>Choosing: ask three questions</h4>
 <ol class="stepsl">
@@ -426,7 +430,7 @@ FP8 KV:  160 KB per token → 8K context ≈ 1.3 GB per sequence
 </ol>
 <div id="w-good"></div>
 <h4>Goodput</h4>
-<p><b>Goodput</b>, the DistServe framing, corrects a classic misleading metric. It counts only throughput that <i>meets your SLOs</i>, for example requests per second served with P99 TTFT under 1 s and TPOT under 50 ms. Raw tokens per second can be gamed by running deep in saturation where every request misses its target; goodput goes to zero there. It is the right optimisation target and the right metric for comparing engines: two engines with equal maximum throughput can differ 2× in goodput under a tight SLO, because of scheduling quality (chunked prefill, preemption behaviour, admission control).</p>
+<p><b>Goodput</b>, the framing from DistServe (a 2024 research serving system), corrects a classic misleading metric. It counts only throughput that <i>meets your SLOs</i>, for example requests per second served with P99 TTFT under 1 s and TPOT under 50 ms. Raw tokens per second can be gamed by running deep in saturation where every request misses its target; goodput goes to zero there. It is the right optimisation target and the right metric for comparing engines: two engines with equal maximum throughput can differ 2× in goodput under a tight SLO, because of scheduling quality (chunked prefill, preemption behaviour, admission control).</p>
 <h4>Operationally</h4>
 <ul><li>Load-test each configuration to find the knee, then run at about 60–70% of knee capacity for headroom against bursts.</li>
 <li>Autoscale on leading signals (queue depth, KV utilisation) instead of the lagging latency metrics.</li>
@@ -452,9 +456,9 @@ FP8 KV:  160 KB per token → 8K context ≈ 1.3 GB per sequence
 <ul>
 <li><b>vLLM</b>: the default open-source choice. PagedAttention, continuous batching, chunked prefill, prefix caching, speculative decoding, quantization support, tensor and pipeline parallelism, an OpenAI-compatible server, broad model coverage (including day-one support for most open releases) and multi-hardware backends. Pick it unless you have a specific reason not to.</li>
 <li><b>SGLang</b>: strongest when requests share prefixes heavily (agent workloads, multi-turn chat, batteries of few-shot prompts), thanks to RadixAttention, which reuses a tree of cached prefixes automatically, and a scheduler that exploits it. Also known for very fast constrained (structured) generation. Often matches or beats vLLM on these patterns.</li>
-<li><b>TensorRT-LLM</b>: NVIDIA's maximum-performance path. It is moving to its PyTorch backend only: the TensorRT engine path is gone from the 1.3/1.4 release line and the current docs, so Hugging Face checkpoints load directly (<code>LLM(model=...)</code> or <code>trtllm-serve &lt;model&gt;</code>) with no engine build or checkpoint conversion. Its edge now comes from NVIDIA-tuned kernels (FP8/NVFP4, MLA, MoE) and serving features. Best raw numbers on NVIDIA hardware, but you pay in tuning effort, NVIDIA lock-in, and how quickly new models are supported. Choose it when serving cost at scale justifies dedicated inference engineers, often behind Triton or NVIDIA's Dynamo orchestration.</li>
+<li><b>TensorRT-LLM</b>: NVIDIA's maximum-performance path. It is moving to its PyTorch backend only: the TensorRT engine path is gone from the 1.3/1.4 release line and the current docs, so Hugging Face checkpoints load directly (<code>LLM(model=...)</code> or <code>trtllm-serve &lt;model&gt;</code>) with no engine build or checkpoint conversion. Its edge now comes from NVIDIA-tuned kernels (FP8/NVFP4, MLA, MoE) and serving features. Best raw numbers on NVIDIA hardware, but you pay in tuning effort, NVIDIA lock-in, and how quickly new models are supported. Choose it when serving cost at scale justifies dedicated inference engineers, often behind Triton or NVIDIA's Dynamo orchestration (NVIDIA's servers that route requests to model replicas).</li>
 <li><b>TGI</b> (Text Generation Inference): Hugging Face's former production server. It moved into maintenance mode in late 2025, and the GitHub repository was archived (read-only) on 21 March 2026. Its README recommends vLLM and SGLang, or llama.cpp and MLX for local use, so new model architectures will not land there. Treat it as a migration item. Do not choose it for a new deployment.</li>
-<li><b>llama.cpp / Ollama / MLX</b>: the edge and local tier. CPU, Apple silicon (Metal, MLX), consumer GPUs; GGUF quantized models; very easy to run. Right for on-device products, privacy-constrained local inference and dev laptops. It is the wrong tool for high-QPS datacentre serving (QPS = queries per second).</li>
+<li><b>llama.cpp / Ollama / MLX</b>: the edge and local tier. CPU, Apple silicon (Metal, MLX, Apple's machine-learning framework), consumer GPUs; GGUF quantized models; very easy to run. Right for on-device products, privacy-constrained local inference and dev laptops. It is the wrong tool for high-QPS datacentre serving (QPS = queries per second).</li>
 </ul>
 <p>Decision drivers to name: hardware (NVIDIA datacentre, AMD or TPU, or a laptop); workload (prefix-heavy agents → SGLang, general → vLLM, cost-obsessed at scale → TensorRT-LLM); features needed (structured output, multi-LoRA serving, speculative decoding); the team's operations maturity; and how fast the community supports new models. Also mention the "buy" option: managed endpoints (Bedrock, Vertex, Fireworks, Together and others) when you do not want to run the stack at all.</p>
 <div class="box" data-activity><h4>Try it: choose the stack <span class="score" id="j8-score"></span></h4><p class="sub">For each situation, pick the stack the source would choose.</p><div id="j8"></div></div>
@@ -473,14 +477,14 @@ FP8 KV:  160 KB per token → 8K context ≈ 1.3 GB per sequence
     <p>Both split a too-big model across GPUs. They cut along different directions, with different communication and latency.</p>
 <h4>Tensor parallelism (TP)</h4>
 <ul>
-<li>Shards <i>within</i> each layer: attention heads and MLP matrices are split across N GPUs. Each GPU computes its slice of every layer, and results are combined with <b>all-reduces</b>, typically two per transformer block (after attention's output projection and after the MLP).</li>
+<li>Shards <i>within</i> each layer: attention heads and MLP matrices are split across N GPUs. Each GPU computes its slice of every layer, and results are combined with <b>all-reduces</b> (a step where every GPU shares its partial result and all end up with the sum), typically two per transformer block (after attention's output projection and after the MLP).</li>
 <li>Every GPU works on every token, so TP really <b>reduces per-token latency</b>: each GPU does about 1/N of the FLOPs and streams about 1/N of the weight bytes.</li>
-<li>It is chatty: an all-reduce every layer, dozens of times per token, demands NVLink-class bandwidth. Rule of thumb: TP within a node (2, 4 or 8 GPUs), never across slow links. TP = 8 over NVLink is the standard way a 70B+ FP16 model gets served.</li>
+<li>It is chatty: an all-reduce every layer, dozens of times per token, demands NVLink-class bandwidth (NVLink is NVIDIA's fast GPU-to-GPU link inside one server). Rule of thumb: TP within a node (2, 4 or 8 GPUs), never across slow links. TP = 8 over NVLink is the standard way a 70B+ FP16 model gets served.</li>
 </ul>
 <h4>Pipeline parallelism (PP)</h4>
 <ul>
 <li>Shards <i>across</i> layers: GPU 0 holds layers 1–20, GPU 1 holds 21–40, and so on. Activations flow from stage to stage.</li>
-<li>Communication is tiny (one hidden-state tensor per stage boundary), so PP tolerates Ethernet or InfiniBand across nodes.</li>
+<li>Communication is tiny (one hidden-state tensor per stage boundary), so PP tolerates Ethernet or InfiniBand (the ordinary and the fast network links between servers) across nodes.</li>
 <li>It does <b>not</b> reduce per-token latency: each token still goes through all layers in order, plus hop overhead. Stages sit idle (<b>bubbles</b>) unless enough concurrent work keeps every stage busy.</li>
 </ul>
 <p>Interviewers like this stated plainly: TP is a latency <i>and</i> capacity tool; PP is a capacity tool whose throughput depends on keeping the pipeline full, which continuous batching provides.</p>
@@ -508,12 +512,14 @@ FP8 KV:  160 KB per token → 8K context ≈ 1.3 GB per sequence
     <ol class="stepsl">
 <li><b>Quality requirements</b>: if the task needs the very best frontier capability, APIs are usually the only option. The strongest open-weight models trail the closed frontier, and the closest ones are very large MoEs that are expensive to self-host well. If an open model (maybe fine-tuned) clears your eval bar, self-hosting is on the table. Evals decide this.</li>
 <li><b>Utilisation economics</b>: GPUs bill by the hour whether busy or idle; APIs bill per token. Self-hosting wins only with <b>high, steady utilisation</b>. An H100 at about $2–4 an hour serving a well-batched 70B-class model can produce a few thousand output tokens per second in total: about $0.10–0.50 per million tokens at good utilisation, against API prices often 5–20× that. At 10% utilisation your effective cost multiplies 10×, and spiky daily traffic makes steady utilisation hard. Include the hidden costs: engineers on call, capacity headroom, evals and upgrades.</li>
-<li><b>Privacy, compliance, residency</b>: hard requirements (regulated data, air-gapped systems, data residency) can force self-hosting, or at least VPC-deployed provider offerings (Bedrock, Vertex, Azure) as a middle path.</li>
-<li><b>Latency control</b>: self-hosting buys colocation with your services, no rate limits, and control over the whole tail. APIs give you someone else's multi-tenant P99.</li>
-<li><b>Customisation</b>: heavy fine-tuning, custom decoding (grammars, speculative decoding tricks), LoRA per tenant are much easier on your own stack.</li>
+<li><b>Privacy, compliance, residency</b>: hard requirements (regulated data, air-gapped systems that have no connection to the internet, data residency) can force self-hosting, or at least VPC-deployed provider offerings (Bedrock, Vertex, Azure) as a middle path. A VPC is a private network inside a cloud account.</li>
+<li><b>Latency control</b>: self-hosting buys colocation (the model running in the same data centre as your services), no rate limits, and control over the whole tail. APIs give you someone else's multi-tenant P99.</li>
+<li><b>Customisation</b>: heavy fine-tuning, custom decoding (grammars, speculative decoding tricks), LoRA per tenant (a small add-on fine-tune for each customer, explained in Q29) are much easier on your own stack.</li>
 <li><b>Team</b>: running inference infrastructure is a real operations commitment (GPU buying, driver and kernel issues, engine upgrades, incident response). A two-person team shipping product should almost always start on APIs.</li>
 </ol>
 <div id="w-host"></div>
+<div id="fig-hybrid"></div>
+<div id="w-hybrid"></div>
 <p>The mature answer is usually <b>hybrid</b>: a frontier API for the hard, low-volume reasoning paths; self-hosted small models for high-volume narrow tasks (classification, extraction, embeddings); and a review every quarter as models and prices move. Start with APIs to find product-market fit, then bring in-house the workloads whose token bills exceed the fully loaded cost of serving them.</p>
 <div class="box" data-activity><h4>Try it: self-host cost per million tokens</h4><p class="sub">Starting values are example values inside the source's ranges ($2–4 an hour, a few thousand tokens per second). The API price is an example value.</p>
 <div class="row"><label>GPU price per hour ($)</label><input type="range" id="j9-h" min="0.5" max="10" step="0.25" value="3"><span class="val" id="j9-h-v"></span></div>
@@ -544,10 +550,12 @@ FP8 KV:  160 KB per token → 8K context ≈ 1.3 GB per sequence
 <li><b>Idempotent request identity</b>: attach your own <code>custom_id</code> to each request. Results come back keyed by it, in no particular order. Make re-submission safe (dedupe on custom_id), because you <i>will</i> resubmit.</li>
 <li><b>Chunk jobs</b> into bounded batches (both providers cap requests and bytes per batch), and track job state in a durable store: submitted → in_progress → completed, expired or failed.</li>
 <li><b>Handle partial outcomes</b>: single requests inside a batch can fail, or the window can expire with only some done. Reconcile per request, and resubmit only the missing or failed ones, with a retry cap.</li>
-<li><b>Poll or use a webhook</b> for completion. Then download results, validate them (schema-check the outputs), and only then commit downstream.</li>
+<li><b>Poll or use a webhook</b> (a URL the provider calls when the job is done) for completion. Then download results, validate them (schema-check the outputs), and only then commit downstream.</li>
 <li><b>Combine with the other cost levers</b>: prompt caching applies to batch traffic too on some providers; dedupe identical requests before submitting.</li>
 <li><b>Backpressure</b>: a batch pipeline that fans out from user actions needs a queue with rate control, so a spike does not create a million-request batch storm.</li>
 </ul>
+<div id="fig-batch"></div>
+<div id="w-batcharch"></div>
 <div class="box" data-activity><h4>Try it: reconcile a batch that came back partly failed</h4><p class="sub">The page "submits" a batch, marks a random share of requests as failed or expired, and resubmits only those, up to the retry cap. The failure share is an example value.</p>
 <div class="row"><label>Requests in the batch</label><input type="range" id="j26-n" min="100" max="50000" step="100" value="10000"><span class="val" id="j26-n-v"></span></div>
 <div class="row"><label>Share that fails each round (%)</label><input type="range" id="j26-f" min="0" max="30" step="1" value="2"><span class="val" id="j26-f-v"></span></div>
@@ -569,7 +577,7 @@ FP8 KV:  160 KB per token → 8K context ≈ 1.3 GB per sequence
     <div class="term"><b>Embedding</b>: a list of numbers that describes what a text means, so similar texts get nearby lists. <b>Cosine similarity</b> scores how close two embeddings are, up to 1.0.</div>
 <ol class="stepsl">
 <li>Semantic caching stores earlier request→response pairs.</li>
-<li>It embeds each incoming query and runs a nearest-neighbour search over the cached query embeddings.</li>
+<li>It embeds each incoming query and runs a nearest-neighbour search (finding the stored embeddings closest to the new one) over the cached query embeddings.</li>
 <li>If the similarity clears a threshold (for example cosine about 0.95), it returns the stored answer without calling the model at all.</li>
 </ol>
 <h4>The contrast interviewers want</h4>
@@ -584,6 +592,8 @@ FP8 KV:  160 KB per token → 8K context ≈ 1.3 GB per sequence
 <div class="box" data-activity><h4>Try it: set the similarity threshold</h4><p class="sub">Each row is a cached question and a new question, with a similarity score. The scores are example values chosen to show the source's failure cases. Move the threshold and count the false hits.</p>
 <div class="row"><label>Similarity threshold</label><input type="range" id="j10-t" min="0.85" max="0.99" step="0.01" value="0.95"><span class="val" id="j10-t-v"></span></div>
 <div id="j10-list"></div><div class="say" id="j10-say"></div></div>
+<div id="fig-sem"></div>
+<div id="w-semarch"></div>
 <p>Where it shines: high-repetition, low-personalisation traffic such as FAQ-style support and public search-like queries, where 20–40%+ of traffic is near-duplicates. Avoid it for personalised, multi-turn or high-stakes answers. A reasonable middle path: treat a semantic hit as a <i>candidate</i> that a small verifier model confirms before serving. The source's sketch: query → embed and search → above threshold gives a candidate → check tenant scope, prompt version, corpus version and the optional verifier → serve, or else call the model and store the pair.</p>
     <h4>Follow-up questions interviewers ask</h4>
     <p style="font-size:14.5px;color:#555;margin:0">Try to answer each one out loud, then click the card to compare.</p>
@@ -615,6 +625,8 @@ FP8 KV:  160 KB per token → 8K context ≈ 1.3 GB per sequence
 <li><b>Streaming through your own API</b>: if your backend proxies to clients, re-emit clean, versioned events (text delta, tool started, tool result, done) instead of leaking provider formats. This is where normalising across providers pays off.</li>
 <li><b>Failure handling</b>: a stream dying mid-JSON leaves an unusable fragment. Treat it as a failed generation, retry idempotently, and make double execution of tools impossible with idempotency keys on tool side effects.</li>
 </ul>
+<div id="fig-tool"></div>
+<div id="w-toolarch"></div>
 <p>The source's sketch separates the display path (best-effort partial parse → progressive UI only) from the execution path (block stop → parse and validate → dispatch once with an idempotency key, or repair and retry, never execute when malformed).</p>
     <h4>Follow-up questions interviewers ask</h4>
     <p style="font-size:14.5px;color:#555;margin:0">Try to answer each one out loud, then click the card to compare.</p>
@@ -644,6 +656,8 @@ FP8 KV:  160 KB per token → 8K context ≈ 1.3 GB per sequence
 <li><b>Prefix cache does not cross adapters.</b> KV is adapter-specific, so a shared system prompt is cached separately per adapter. This surprises people.</li>
 <li><b>Evaluation.</b> You now own 200 quality surfaces to evaluate.</li>
 </ul>
+<div id="fig-lora"></div>
+<div id="w-loraarch"></div>
 <p>Expect a real throughput cost versus a base-only server, growing with distinct adapters per batch. Measure it on your traffic instead of trusting a headline number.</p>
 <div class="box" data-activity><h4>Try it: multi-LoRA memory and the rank tax</h4><p class="sub">Starting values are the source's 200 tenants on an 8B base (about 16 GB). The adapter size is an example value inside "tens of MB".</p>
 <div class="row"><label>Customer fine-tunes</label><input type="range" id="j12-n" min="1" max="1000" step="1" value="200"><span class="val" id="j12-n-v"></span></div>
@@ -683,6 +697,8 @@ async def open_loop(rate, duration, send, next_prompt):
 <p>Ramp the rate from idle to saturation and plot TTFT and ITL percentiles against throughput. You want the knee, and the maximum rate at which you still meet the SLO. Report <b>goodput</b> at the SLO, plus P50, P95 and P99, never the mean. Tools such as vLLM's serve benchmark and GuideLLM do the sweep and the Poisson arrivals for you.</p>
 <h4>4. Warm up and hold</h4>
 <p>Weight loading, CUDA graph capture and compilation make the first requests unrepresentative. Discard the warm-up window and measure at steady state for a fixed duration.</p>
+<div id="fig-load"></div>
+<div id="w-loadarch"></div>
 <p>Then test the ugly parts: behaviour past saturation (does it queue, shed, or fall over?), preemption rate, a mixed multi-tenant workload, and a long <b>soak</b> (a test that runs for hours) for leaks and fragmentation. Against a provider API you are mostly testing your own rate limits and their variance by time of day, so do not tune to a single run.</p>
     <h4>Follow-up questions interviewers ask</h4>
     <p style="font-size:14.5px;color:#555;margin:0">Try to answer each one out loud, then click the card to compare.</p>
@@ -704,6 +720,8 @@ async def open_loop(rate, duration, send, next_prompt):
 <li><b>Scheduling.</b> Do not mix long reasoning generations and fast chat in one queue; the long ones will wreck chat's P99. Use separate pools or priority classes, routed by effort.</li>
 <li><b>Design levers.</b> Route by difficulty: cheap non-reasoning model first, escalate on signs of hardness. Prompt caching does not help thinking tokens, since they are generated fresh every time. Whether earlier reasoning is carried forward differs by provider: some drop prior-turn thinking from context; others expect you to pass reasoning items or thinking blocks back within a tool-use loop, which keeps both continuity and cache hits. Read your provider's rules, because getting this wrong silently costs quality or cache hits. Speculative decoding often does well here because long traces contain predictable structure. For anything not interactive, a batch API path is the right answer.</li>
 </ul>
+<div id="fig-reason"></div>
+<div id="w-reasonarch"></div>
 <div class="box" data-activity><h4>Try it: what the switch does to the fleet</h4><p class="sub">Example values: request rate, tokens per request, and how long a 30K-token request holds a KV slot. The page computes decode tokens per second and the KV slot-seconds each request holds.</p>
 <div class="row"><label>Requests per second</label><input type="range" id="j31-r" min="1" max="500" step="1" value="100"><span class="val" id="j31-r-v"></span></div>
 <div class="row"><label>Output tokens per chat request</label><input type="range" id="j31-c" min="50" max="2000" step="50" value="300"><span class="val" id="j31-c-v"></span></div>
@@ -725,7 +743,7 @@ async def open_loop(rate, duration, send, next_prompt):
     <ol class="stepsl">
 <li>GPU HBM holds only a small working set of KV, so blocks get evicted and the next request re-prefills the same prefix from scratch.</li>
 <li><b>Offloading</b> adds tiers below HBM: host RAM first, then NVMe, then a shared network tier so any replica can pull a prefix another replica computed an hour ago.</li>
-<li>LMCache and vLLM's KV connector interface are the common implementations. The same machinery moves KV from prefill nodes to decode nodes under prefill/decode disaggregation.</li>
+<li>LMCache (an open-source KV cache store) and vLLM's KV connector interface are the common implementations. The same machinery moves KV from prefill nodes to decode nodes under prefill/decode disaggregation.</li>
 </ol>
 <h4>The decision is a bandwidth comparison</h4>
 <p>Recomputing a prefix costs prefill FLOPs; loading it costs bytes over a link. Work it out per model:</p>
@@ -737,7 +755,7 @@ load_tokens_per_s = link_bw / kv_bytes_per_token   # ~156K tokens/s
 against a few thousand tokens per second recomputed</div>
 <ul>
 <li>Host RAM wins by a wide margin, so offloading to CPU memory almost always beats recompute <i>when the hit is real</i>.</li>
-<li>NVMe at single-digit GB/s is a closer call, and a network tier closer still.</li>
+<li>NVMe (fast solid-state disk) at single-digit GB/s is a closer call, and a network tier closer still.</li>
 <li>The model architecture flips the answer: MLA-style attention with tiny KV per token makes loading trivially cheap, while a fat-KV model pushes you back toward recompute.</li>
 </ul>
 <div class="box" data-activity><h4>Try it: load the cached prefix, or recompute it?</h4><p class="sub">Starting values are the source's: 320 KB per token and about 50 GB/s over PCIe Gen5. Try 5 GB/s for an NVMe tier, or 32 KB per token for a small-KV model.</p>
@@ -753,6 +771,8 @@ against a few thousand tokens per second recomputed</div>
 <li><b>Interference.</b> Fetching and decompressing compete with inference for PCIe bandwidth and SMs (the GPU's compute units), so a naive implementation slows the requests it is trying to help.</li>
 <li><b>Correctness.</b> The cache key must include model version, quantization, adapter, TP layout and positional handling. Serving KV computed under a different config is a silent quality bug, and a classic outage.</li>
 </ul>
+<div id="fig-kvtier"></div>
+<div id="w-kvtier"></div>
 <p>Where it pays: multi-turn chat and agents with long stable prefixes, RAG over a repeated corpus, and document Q&amp;A where one long document is queried many times.</p>
     <h4>Follow-up questions interviewers ask</h4>
     <p style="font-size:14.5px;color:#555;margin:0">Try to answer each one out loud, then click the card to compare.</p>
@@ -777,7 +797,7 @@ against a few thousand tokens per second recomputed</div>
 <ul>
 <li>NVIDIA gets day-one support in vLLM, SGLang and TensorRT-LLM, plus the widest kernel coverage for speculative decoding, LoRA and structured output.</li>
 <li>ROCm (AMD's software stack) has closed a lot of ground: MI355X is in the main open stacks; MI450-based Helios racks are running production workloads for Anthropic, Meta, Microsoft, OpenAI and Oracle Cloud Infrastructure; ROCm 10 is out; and vLLM's Model Runner V2 is the default on ROCm.</li>
-<li>TPUs can now be served from PyTorch through TorchTPU with vLLM or SGLang, as well as through JAX, and can be excellent on price-performance.</li>
+<li>TPUs (Google's own AI chips) can now be served from PyTorch through TorchTPU with vLLM or SGLang, as well as through JAX, and can be excellent on price-performance.</li>
 <li>Trainium has the TorchNeuron PyTorch backend (beta on Trn2 and Trn3) alongside Neuron compilation.</li>
 <li>So the risk on non-NVIDIA silicon is less about a different framework and more about operator and kernel coverage, dynamic shapes and maturity. The payoff is unit cost, if your model and features are well supported.</li>
 </ul>
@@ -808,7 +828,7 @@ against a few thousand tokens per second recomputed</div>
 <h4>The constraints, in the order they bite</h4>
 <ul>
 <li><b>Memory.</b> A phone realistically gives an app a couple of GB. That puts you around 1B to 4B parameters at 4-bit (roughly 0.5 to 2.5 GB), with about 8B at 4-bit (about 4.5 GB) only on high-memory devices. KV cache competes for the same budget, so usable context is short. Laptops are far more generous, which is why the local-agent story is a laptop story first.</li>
-<li><b>Bandwidth.</b> You are at batch 1 forever, so decode is purely memory-bandwidth bound. Phone LPDDR5X memory gives tens of GB/s against a datacentre GPU's TB/s, so expect an order of magnitude fewer tokens per second. The batching trick that saves you in the cloud does not exist here.</li>
+<li><b>Bandwidth.</b> You are at batch 1 forever, so decode is purely memory-bandwidth bound. Phone LPDDR5X memory (the low-power memory type used in phones) gives tens of GB/s against a datacentre GPU's TB/s, so expect an order of magnitude fewer tokens per second. The batching trick that saves you in the cloud does not exist here.</li>
 <li><b>Thermals and battery.</b> Sustained generation throttles. A benchmark's first 30 seconds is a lie; measure a long run and measure power.</li>
 <li><b>Distribution.</b> Multi-GB model downloads hurt install rates and updates. OS-provided on-device models sidestep this, at the price of less control.</li>
 <li><b>Toolchain.</b> llama.cpp/GGUF, MLX on Apple silicon, ONNX Runtime, Core ML and vendor NPUs. NPU support is uneven, and operator coverage and supported quantization formats decide feasibility more often than raw TOPS (trillions of operations per second, the NPU spec number).</li>
@@ -820,6 +840,8 @@ against a few thousand tokens per second recomputed</div>
 <div class="row"><label>Memory bandwidth (GB/s)</label><input type="range" id="j14-bw" min="10" max="120" step="5" value="60"><span class="val" id="j14-bw-v"></span></div>
 <div class="say" id="j14-say"></div></div>
 <p>The design that usually wins is hybrid: a small local model handles classification, routing, redaction and drafting, and hard queries escalate to the cloud; offline degrades to local-only. Evaluate the small model on your own task. General leaderboards do not predict it. The quality drop from a frontier model to a 3B depends on the task: often acceptable for extraction and classification, poor for open-ended reasoning.</p>
+<div id="fig-edge"></div>
+<div id="w-edgearch"></div>
     <h4>Follow-up questions interviewers ask</h4>
     <p style="font-size:14.5px;color:#555;margin:0">Try to answer each one out loud, then click the card to compare.</p>
     <div class="cards" data-activity><div class="flip"><div class="front">How do you decide where the local/cloud routing boundary sits?</div><div class="back">Evaluate the small local model on each task type. Keep the tasks where it meets your quality bar (classification, extraction, redaction), escalate the rest, and use confidence or hardness signals at run time. Privacy rules can force some tasks to stay local whatever the quality.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front">What breaks about your evaluation and observability story when inference runs on the user's device?</div><div class="back">You cannot see prompts and outputs by default, device hardware varies, and thermal throttling changes speed. You need opt-in telemetry, on-device metrics such as latency and errors, and test runs across a range of real devices.</div><span class="hint">click to flip</span></div></div>
@@ -844,11 +866,13 @@ so the CPU sets the step time, and memory waits</div>
 <h4>The fixes, roughly in the order engines adopted them</h4>
 <ul>
 <li><b>CUDA graphs.</b> Capture the whole decode step once and replay it with a single launch, so launch overhead collapses. Graphs are static in shape: engines capture a set of batch-size <b>buckets</b> at startup and pad each step to the nearest bucket, which costs memory and startup time. Dynamic pieces, such as some attention backends, MoE routing or custom ops, can break capture and force eager mode (running kernels one by one).</li>
-<li><b>Compilation and fusion.</b> <code>torch.compile</code> and hand-fused kernels merge elementwise work (norms, activations, rotary embeddings) into fewer, larger kernels: fewer launches and fewer HBM round trips.</li>
+<li><b>Compilation and fusion.</b> <code>torch.compile</code> and hand-fused kernels merge elementwise work (norms, activations, rotary embeddings, the position encoding applied to every query and key) into fewer, larger kernels: fewer launches and fewer HBM round trips.</li>
 <li><b>Overlapped scheduling.</b> Prepare step N+1 on the CPU while the GPU runs step N, so the scheduler leaves the critical path. SGLang's overlap scheduler and vLLM's async scheduling do this. The subtlety: step N+1 needs the token sampled in step N, so everything else is prepared ahead and the token is filled in last.</li>
 <li><b>Move work off the hot loop.</b> Run tokenisation, detokenisation, streaming and HTTP handling in processes separate from the engine core.</li>
 </ul>
 <p>The interview point: this is why measured batch-1 tokens per second on a small model can sit well below the bandwidth ceiling, and why an engine upgrade sometimes buys more latency than a faster GPU. It matters most for small models, low batch, speculative decoding (many tiny verify steps), and architectures with weaker graph coverage. The source's sketch: eager step → hundreds of launches → GPU idles; CUDA graph per bucket → one replay; overlapped scheduling → a GPU timeline without gaps.</p>
+<div id="fig-host"></div>
+<div id="w-hostarch"></div>
 <div class="box" data-activity><h4>Try it: where a decode step's time goes</h4><p class="sub">Example values. The step takes the longer of the GPU's weight read and the CPU's work, unless the CPU work is overlapped. A CUDA graph turns all the launches into one.</p>
 <div class="row"><label>Model weights (GB)</label><input type="range" id="j35-w" min="0.5" max="140" step="0.5" value="2"><span class="val" id="j35-w-v"></span></div>
 <div class="row"><label>Kernel launches per step</label><input type="range" id="j35-k" min="50" max="1500" step="10" value="400"><span class="val" id="j35-k-v"></span></div>
@@ -879,6 +903,8 @@ so the CPU sets the step time, and memory waits</div>
 <h4>How to decide</h4>
 <p>Classify traffic by latency tolerance and business value. Fill provisioned capacity up to your sustained baseline, burst on standard, route the critical slice to priority, send long sequential agent runs where a person is waiting to a fast mode only if the task-level speedup justifies the price, and push everything deferrable to flex or batch. Review reserved-capacity utilisation weekly, because an unused commitment is pure waste.</p>
 <div class="box" data-activity><h4>Try it: route each workload to a tier <span class="score" id="j15-score"></span></h4><p class="sub">Send each workload to the cheapest tier that still meets its need.</p><div id="j15"></div></div>
+<div id="fig-tier"></div>
+<div id="w-tierarch"></div>
 <h4>Pitfalls</h4>
 <ul>
 <li>Tiers can differ in rate limits and feature support, so test prompt caching, tool use and structured output on each tier you route to. On Anthropic, requests at different speeds do not share cached prefixes, so falling back from fast to standard is also a cache miss.</li>
@@ -913,6 +939,7 @@ so the CPU sets the step time, and memory waits</div>
 <p>Choose from the spread of gaps between calls. The average gap hides the long ones. Anthropic's 5-minute TTL refreshes on every hit, so a busy agent stays warm indefinitely. What hurts is the long gap: a 20-minute human review step or a slow tool. Pay for the longer TTL only when <code>P(gap &gt; short TTL) × cost of a rewrite</code> exceeds the extra write premium. The 12-hour lifetime suits prefixes shared across many users all day, such as a large product catalogue or tool manual, where three uses are trivial. For one user's prefix it rarely pays.</p>
 <h4>Breakpoint placement</h4>
 <p>Stable to volatile: after tools and system prompt, after any large document, at the end of the conversation. OpenAI's explicit mode allows up to four writes per request. Anthropic's automatic mode moves one breakpoint forward as the conversation grows, which is right for chat. Anthropic also lets you pre-warm with <code>max_tokens: 0</code> when a user opens a document, taking the write off the critical path at the price of paying for it even if they never ask.</p>
+<div id="fig-bp"></div>
 <h4>When a write never pays</h4>
 <ul>
 <li>The prefix is unique per request, such as a timestamp or request ID near the top.</li>
@@ -1381,7 +1408,7 @@ P(gap > short TTL) × cost of a rewrite > extra write premium</div><p>The 12-hou
 (function(){const ids=['h','t','u','a'];function up(){const h=+$('#j9-h').value,t=+$('#j9-t').value,u=+$('#j9-u').value,a=+$('#j9-a').value;
   $('#j9-h-v').textContent='$'+h.toFixed(2);$('#j9-t-v').textContent=fmt(t);$('#j9-u-v').textContent=u+'%';$('#j9-a-v').textContent='$'+a.toFixed(2);
   const tph=t*3600*u/100,c=h/tph*1e6,be=100*h/(t*3600)*1e6/a;
-  $('#j9-say').className='say'+(c>a?' bad':'');$('#j9-say').innerHTML=`Useful tokens per hour: ${fmt(t)} × 3,600 × ${u}% = ${fmt(tph)}. Cost: $${h.toFixed(2)} ÷ ${fmt(tph)} × 1M = <b>$${c.toFixed(2)} per million</b>, against the API's $${a.toFixed(2)}. ${c<a?'Self-hosting is cheaper on GPU cost alone':'The API is cheaper'}. Self-hosting breaks even at about <b>${fmt(be,0)}% utilisation</b>${be>100?', which is impossible, so the API wins':''}. This leaves out on-call engineers, headroom and evaluations.`}
+  $('#j9-say').className='say'+(c>a?' bad':'');$('#j9-say').innerHTML=`Useful tokens per hour: ${fmt(t)} × 3,600 × ${u}% = ${fmt(tph)}. Cost: $${h.toFixed(2)} ÷ ${fmt(tph)} × 1M = <b>$${c.toFixed(2)} per million</b>, against the API's $${a.toFixed(2)}. ${c<a?'Self-hosting is cheaper on GPU cost alone':'The API is cheaper'}. Self-hosting breaks even where its cost per million equals the API price: full-use cost $${(h/(t*3600)*1e6).toFixed(2)} ÷ API $${a.toFixed(2)} = about <b>${fmt(be,0)}% utilisation</b>${be>100?', which is impossible, so the API wins':''}. This leaves out on-call engineers, headroom and evaluations.`}
   ids.forEach(i=>$('#j9-'+i).addEventListener('input',up));up()})();
 // J10 semantic cache threshold
 (function(){const P=[['How do I reset my password?','How can I reset my password?',0.97,1],['What is your refund policy?','What is your no-refund policy?',0.96,0],['Reset password for account A','Reset password for account B',0.98,0],['Store hours on Monday','Store hours on Sunday',0.95,0],['Do you ship to Canada?','Can you ship my order to Canada?',0.93,1],['Cancel my subscription','How do I cancel my subscription?',0.94,1],['Price of plan 10','Price of plan 100',0.97,0],['What payment methods do you accept?','Which payment options are accepted?',0.91,1]];
@@ -1460,7 +1487,7 @@ P(gap > short TTL) × cost of a rewrite > extra write premium</div><p>The 12-hou
 (function(){const ids=['r','c','t','s'];function up(){const r=+$('#j31-r').value,c=+$('#j31-c').value,t=+$('#j31-t').value,s=+$('#j31-s').value;
   $('#j31-r-v').textContent=r;$('#j31-c-v').textContent=fmt(c);$('#j31-t-v').textContent=fmt(t);$('#j31-s-v').textContent=s;
   const dc=r*c,dt=r*t,hc=c/s,ht=t/s;
-  $('#j31-say').innerHTML=`Chat: ${r} × ${fmt(c)} = <b>${fmt(dc)} decode tokens/s</b>; each request holds a KV slot for ${fmt(c)} ÷ ${s} ≈ ${fmt(hc,1)} s. Reasoning: ${r} × ${fmt(t)} = <b>${fmt(dt)} decode tokens/s</b>, ${fmt(dt/dc,1)}× the fleet's decode load; each request holds its slot for about ${fmt(ht,0)} s. So size in tokens, and remember the slots: at ${r} requests a second, about ${fmt(r*ht)} reasoning requests are in flight at once, against ${fmt(r*hc)} for chat.`}
+  $('#j31-say').innerHTML=`Chat: ${r} × ${fmt(c)} = <b>${fmt(dc)} decode tokens/s</b>; each request holds a KV slot for ${fmt(c)} ÷ ${s} ≈ ${fmt(hc,1)} s. Reasoning: ${r} × ${fmt(t)} = <b>${fmt(dt)} decode tokens/s</b>, ${fmt(dt/dc,1)}× the fleet's decode load; each request holds its slot for about ${fmt(ht,0)} s. So size in tokens, and remember the slots: at ${r} requests a second, about ${r} × ${fmt(ht)} s ≈ ${fmt(r*ht)} reasoning requests are in flight at once, against ${r} × ${fmt(hc)} s ≈ ${fmt(r*hc)} for chat (requests per second × seconds each one lasts).`}
   ids.forEach(i=>$('#j31-'+i).addEventListener('input',up));up()})();
 // J33 dollars per million at SLO
 (function(){const ids=['pa','ba','pb','bb','s'];function up(){const pa=+$('#j33-pa').value,ba=+$('#j33-ba').value,pb=+$('#j33-pb').value,bb=+$('#j33-bb').value,s=+$('#j33-s').value;
@@ -1475,6 +1502,260 @@ P(gap > short TTL) × cost of a rewrite > extra write premium</div><p>The 12-hou
   ids.forEach(i=>$('#j35-'+i).addEventListener('input',up));['g','o'].forEach(i=>$('#j35-'+i).addEventListener('change',up));up()})();
 </script>
 <script>
+/* ================= architecture diagrams and static pictures (added in the teaching pass) ================= */
+// A spec has zones [key,x,y,w,h,label], edges [key,pathD,label,lx,ly,dash] and nodes [key,x,y,w,h,label,opts].
+function _wrapL(s,max){const w=String(s).split(' ');const out=[];let l='';w.forEach(x=>{if((l+' '+x).trim().length>max&&l){out.push(l);l=x}else l=(l+' '+x).trim()});if(l)out.push(l);return out}
+function abox(x,y,w,h,label,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  const lines=_wrapL(label,Math.max(8,Math.floor(w/6.9)));const fs=o.fs||11.5,lh=14,y0=y+h/2-(lines.length-1)*lh/2+4;
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"/>`;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${fs}" fill="#222">${esc(l)}</text>`});return t+'</g>'}
+function ltxt(x,y,s,o={}){return `<text x="${x}" y="${y}" text-anchor="${o.a||'middle'}" font-size="${o.fs||10.5}" font-weight="${o.b?700:400}" fill="${o.c||'#555'}" paint-order="stroke" stroke="#fff" stroke-width="3.5" stroke-linejoin="round">${esc(s)}</text>`}
+function specSVG(sp,vis,hot,flow){const on=k=>!vis||vis.has(k),H=k=>!!(hot&&hot.has(k));let g='';
+  (sp.zones||[]).forEach(([k,x,y,w,h,l])=>{if(!on(k))return;g+=`<g class="${H(k)?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${H(k)?'#fff0f6':'#f8f8fb'}" stroke="${H(k)?'#e91e63':'#c4c4d4'}" stroke-width="${H(k)?1.8:1}" stroke-dasharray="6 4"/>${ltxt(x+8,y+15,l,{a:'start',fs:11,b:1,c:H(k)?'#e91e63':'#666'})}</g>`});
+  (sp.edges||[]).forEach(([k,d,l,lx,ly,dash])=>{if(!on(k))return;g+=`<path d="${d}" fill="none" stroke="${H(k)?'#e91e63':'#999'}" stroke-width="${H(k)?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${H(k)?'AHH':'AH'})"/>`});
+  (sp.nodes||[]).forEach(([k,x,y,w,h,l,o])=>{if(!on(k))return;g+=abox(x,y,w,h,l,H(k),o||{})});
+  (sp.edges||[]).forEach(([k,d,l,lx,ly])=>{if(!on(k)||!l)return;g+=ltxt(lx,ly,l,{c:H(k)?'#e91e63':'#555',b:H(k)})});
+  (flow||[]).forEach((k,i)=>{const e=(sp.edges||[]).find(x=>x[0]===k);if(!e)return;
+    g+=`<circle r="6" fill="#e91e63" stroke="#fff" stroke-width="1.5" opacity="0"><set attributeName="opacity" to="1" begin="${(i*0.55).toFixed(2)}s"/><animateMotion dur="0.6s" begin="${(i*0.55).toFixed(2)}s" fill="freeze" path="${e[1]}"/></circle>`});
+  return g}
+function staticFig(id,title,W,H,sp,caption){const el=document.getElementById(id);if(!el)return;el.className='figbox';
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  el.innerHTML=`<div class="fig-t">${title}</div><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="max-width:100%;height:auto" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs}${specSVG(sp).replace(/AHH/g,'ahh-'+id).replace(/AH\b/g,'ah-'+id)}</svg>${caption?`<div class="fig-c">${caption}</div>`:''}`}
+// steps: {add:[keys], hot:[keys] (defaults to add), flow:[edge keys a pink dot travels along, in order], caption, panel}
+function archWalk(id,title,W,H,sp,steps){const vis=new Set();
+  const slides=steps.map(s=>{(s.add||[]).forEach(k=>vis.add(k));const hot=new Set(s.hot||s.add||[]);(s.flow||[]).forEach(k=>hot.add(k));
+    return {svg:specSVG(sp,new Set(vis),hot,s.flow),caption:s.caption,panel:s.panel||''}});
+  return makeWidget(id,title,W,H,slides)}
+function archAll(sp){return [...(sp.zones||[]),...(sp.edges||[]),...(sp.nodes||[])].map(x=>x[0])}
+/* ================= added architectures and pictures (teaching pass) ================= */
+const TB=(h,rows)=>`<h3>${h}</h3><table>${rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>`;
+const YEL={fill:'#fff8e6',stroke:'#e0b54a'},GRN={fill:'#e8f5e9',stroke:'#66bb6a'},RED={fill:'#ffebee',stroke:'#e57373'};
+/* ---------- Q25 hybrid serving ---------- */
+(function(){
+  const sp={zones:[['zs',350,140,344,180,'Your own GPUs (self-hosted)']],
+   nodes:[['app',10,120,120,60,'Product features'],['rt',160,110,150,80,'Router: by task type, quality bar and data rules'],
+     ['api',360,20,330,56,'Frontier API: hard, low-volume reasoning paths'],['vpc',360,90,330,40,'VPC-deployed provider offering, when data rules require it'],
+     ['sm',365,170,150,62,'Small open models: classification, extraction'],['em',530,170,150,62,'Embedding model'],['ev',365,252,315,60,'Your evals decide which tasks an open model may take',YEL],
+     ['rev',10,250,300,60,'Quarterly review: move workloads whose API bill beats the cost of serving them',GRN]],
+   edges:[['e1','M130,150 H158','',0,0],['e2','M310,130 C335,130 335,48 358,48','hard',335,70],['e3','M310,145 C338,145 338,110 358,110','regulated',334,128],['e4','M310,165 C338,165 338,201 363,201','narrow, high volume',300,215],['e5','M310,175 C340,190 470,165 528,180','',0,0],['e6','M520,252 V234','',0,0,1],['e7','M160,250 V192','',0,0,1]]};
+  staticFig('fig-hybrid','A hybrid set-up: frontier API plus self-hosted small models',704,322,sp,'Each task type goes where it is cheapest at the quality it needs. Your own evals decide which tasks an open model is allowed to take, and a quarterly review moves workloads in-house once their API bill is bigger than the full cost of serving them.');
+  archWalk('w-hybrid','The hybrid set-up, built box by box',704,322,sp,[
+   {add:['app','rt','e1'],caption:'Every product feature calls one <b>router</b>, which picks where each task type runs.',panel:''},
+   {add:['api','e2'],caption:'Hard, low-volume reasoning goes to a <b>frontier API</b>, because the very best capability is usually only available there.',panel:''},
+   {add:['vpc','e3'],caption:'Regulated data can go to a <b>VPC-deployed provider offering</b> (Bedrock, Vertex, Azure), a middle path between public APIs and self-hosting.',panel:''},
+   {add:['zs','sm','em','e4','e5'],caption:'Narrow, high-volume tasks such as classification, extraction and embeddings run on <b>your own GPUs</b>, where steady traffic keeps utilisation high.',panel:TB('Cost per million (example values)',[['self-host, full use','$0.28'],['self-host, 10% use','$2.78'],['API at 5×','$1.39']])},
+   {add:['ev','e6'],caption:'<b>Your evals</b> decide which tasks an open model may take. If it clears the quality bar, the task can move.',panel:''},
+   {add:['rev','e7'],caption:'A <b>quarterly review</b> updates the router as models and prices change.',panel:''},
+   {flow:['e1','e4'],hot:['app','rt','sm'],caption:'<b>Trace 1.</b> A support ticket needs a category label. That is narrow and high volume, so it goes to the self-hosted classifier.',panel:''},
+   {flow:['e1','e2'],hot:['app','rt','api'],caption:'<b>Trace 2.</b> A user asks for a multi-step analysis of a contract. That is hard and low volume, so it goes to the frontier API.',panel:''},
+  ]);
+})();
+/* ---------- Q26 batch pipeline ---------- */
+(function(){
+  const sp={nodes:[['src',10,30,130,60,'Work with no user waiting: evals, backfills'],['q',165,30,130,60,'Queue with rate control'],['ch',320,30,140,60,'Dedupe and chunk; a custom_id on every request'],['sub',485,30,205,60,'Submit to the batch API: about 50% off, separate quota'],
+     ['js',485,120,205,52,'Job state store: submitted, in progress, completed, expired'],['wh',485,200,205,46,'Poll, or a webhook on completion'],['val',260,190,200,62,'Download and validate each result by custom_id'],
+     ['rec',10,190,225,62,'Reconcile: resubmit only failed or missing, with a retry cap'],['dl',10,290,225,44,'Dead-letter list for a person',RED],['com',260,290,200,44,'Commit downstream',GRN]],
+   edges:[['e1','M140,60 H163','',0,0],['e2','M295,60 H318','',0,0],['e3','M460,60 H483','',0,0],['e4','M588,90 V118','',0,0],['e5','M588,172 V198','',0,0],['e6','M485,223 C470,223 470,221 462,221','',0,0],
+     ['e7','M260,221 H237','failed',248,213],['e8','M360,252 V288','passed',388,272],['e9','M120,252 V288','still failing',160,272],['e10','M120,190 C120,120 380,120 390,92','resubmit',250,128,1]]};
+  staticFig('fig-batch','A pipeline around a batch API',704,342,sp,'Every request carries your own custom_id, because results come back in no particular order and some will be resubmitted. Only results that pass validation are committed; failures are resubmitted up to a cap and then sent to a person.');
+  archWalk('w-batcharch','A batch pipeline, built box by box',704,342,sp,[
+   {add:['src'],caption:'The input is <b>work with no user waiting</b>: eval suites, backfills, summarisation, enrichment, labelling, nightly reports.',panel:''},
+   {add:['q','e1'],caption:'A <b>queue with rate control</b> stops a spike of user actions from creating a million-request batch storm.',panel:''},
+   {add:['ch','e2'],caption:'Requests are <b>deduped and chunked</b> into bounded batches, and each gets your own <b>custom_id</b>.',panel:''},
+   {add:['sub','e3'],caption:'Each chunk is <b>submitted to the batch API</b>: about half price, done within up to about 24 hours, on a separate, larger quota.',panel:''},
+   {add:['js','e4'],caption:'A durable <b>job state store</b> tracks each batch: submitted, in progress, completed, expired or failed.',panel:''},
+   {add:['wh','e5'],caption:'The pipeline <b>polls</b>, or receives a <b>webhook</b>, when the batch is done.',panel:''},
+   {add:['val','e6'],caption:'Results are <b>downloaded and validated</b> one by one, matched by custom_id.',panel:''},
+   {add:['com','e8'],caption:'Results that pass validation are <b>committed downstream</b>.',panel:''},
+   {add:['rec','dl','e7','e9','e10'],caption:'Failed or missing requests are <b>reconciled</b>: resubmitted alone, up to a retry cap. Requests that keep failing go to a <b>dead-letter list</b> for a person.',panel:''},
+   {flow:['e3','e4','e5','e6','e7','e10'],hot:['sub','js','wh','val','rec','ch'],caption:'<b>Trace: a batch of 10,000 comes back 2% failed</b> (example values). 9,800 are committed, and the 200 failures go back as a small new batch with the same custom_ids.',panel:TB('Round by round (2% fail each round)',[['round 1','10,000 sent, 200 fail'],['round 2','200 sent, about 4 fail'],['round 3','about 4 sent, usually 0 fail']])},
+  ]);
+})();
+/* ---------- Q27 semantic cache ---------- */
+(function(){
+  const sp={nodes:[['qy',10,40,110,52,'New query'],['emb',145,40,130,52,'Embed the query'],['srch',300,30,150,72,'Search cached queries inside the tenant\'s scope'],['th',475,30,215,72,'Similarity above the threshold, such as 0.95?',YEL],
+     ['chk',475,130,215,80,'Check: same tenant, prompt version and corpus version; optional small verifier'],['srv',475,240,215,44,'Serve the stored answer',GRN],
+     ['mdl',145,150,230,56,'Call the model as usual'],['sto',145,240,230,56,'Store the query and answer, keyed by scope and versions'],['mon',10,316,680,40,'Monitor hit precision: sample hits and check that the served answer was right']],
+   edges:[['e1','M120,66 H143','',0,0],['e2','M275,66 H298','',0,0],['e3','M450,66 H473','',0,0],['e4','M582,102 V128','yes: candidate',624,118],['e5','M582,210 V238','passes',612,228],
+     ['e6','M475,90 C420,120 330,120 300,148','no',395,128],['e7','M475,170 C430,170 400,175 377,178','fails',428,162],['e8','M260,206 V238','',0,0],['e9','M582,284 V314','',0,0,1]]};
+  staticFig('fig-sem','A semantic cache, with the checks that stop false hits',704,364,sp,'A semantic hit only becomes an answer after the checks pass. Anything that changes the right answer, such as the tenant, the prompt version or the document set, is part of the key. Hit precision is the number to watch, because a high hit rate can hide wrong answers.');
+  archWalk('w-semarch','A semantic cache, built box by box',704,364,sp,[
+   {add:['qy','emb','e1'],caption:'A <b>new query</b> arrives and is <b>embedded</b>: turned into a list of numbers that describes its meaning.',panel:''},
+   {add:['srch','e2'],caption:'A nearest-neighbour <b>search</b> finds the closest cached queries, only inside the same tenant\'s scope.',panel:''},
+   {add:['th','e3'],caption:'If the best similarity is <b>above the threshold</b>, for example cosine 0.95, the stored answer becomes a candidate.',panel:''},
+   {add:['chk','e4'],caption:'The candidate is <b>checked</b>: same tenant, same system-prompt version, same corpus version, and optionally a small verifier model confirms it.',panel:''},
+   {add:['srv','e5'],caption:'Only then is the <b>stored answer served</b>, with no model call at all.',panel:''},
+   {add:['mdl','sto','e6','e7','e8'],caption:'Below the threshold, or if a check fails, the system <b>calls the model</b> and <b>stores</b> the new query and answer under its scope and versions.',panel:''},
+   {add:['mon','e9'],caption:'<b>Monitoring</b> samples hits and checks whether the served answer was right. That is hit precision.',panel:TB('From the threshold tool (example values)',[['hits at 0.95','5'],['false hits','4'],['hit precision','1 ÷ 5 = 20%']])},
+   {flow:['e1','e2','e3','e4','e5'],hot:['qy','emb','srch','th','chk','srv'],caption:'<b>Trace 1.</b> "How can I reset my password?" matches a cached "How do I reset my password?" at 0.97, passes the checks, and is served at once.',panel:''},
+   {flow:['e1','e2','e3','e4','e7','e8'],hot:['qy','th','chk','mdl','sto'],caption:'<b>Trace 2.</b> "Price of plan 100" scores 0.97 against "Price of plan 10". The verifier rejects it, so the model answers and the new pair is stored.',panel:''},
+  ]);
+})();
+/* ---------- Q28 streaming tool calls ---------- */
+(function(){
+  const sp={zones:[['zd',300,10,392,92,'Display path'],['zx',300,120,392,200,'Execution path']],
+   nodes:[['pv',10,120,130,60,'Provider stream: typed deltas'],['acc',160,105,125,90,'Accumulator: route each delta by index; one state per block'],
+     ['pp',315,40,175,52,'Best-effort partial parse'],['ui',510,40,172,52,'Progressive UI: rows, which tool'],
+     ['stop',315,150,175,52,'Block-stop event: the commit point'],['val',510,150,172,52,'Parse and check the schema'],['run',510,240,172,66,'Dispatch once, with an idempotency key',GRN],['rep',315,240,175,66,'Malformed: repair or retry, never execute',RED],
+     ['out',10,240,275,60,'Your API re-emits clean events: text delta, tool started, tool result, done']],
+   edges:[['e1','M140,150 H158','',0,0],['e2','M285,125 C300,125 300,66 313,66','fragments',300,100],['e3','M490,66 H508','',0,0],['e4','M285,165 C300,165 300,176 313,176','',0,0],['e5','M490,176 H508','',0,0],
+     ['e6','M596,202 V238','valid',620,222],['e7','M540,202 C520,222 470,225 455,238','invalid',488,214],['e8','M222,195 V238','',0,0]]};
+  staticFig('fig-tool','Streaming tool calls: one path for the screen, one for running the tool',704,330,sp,'The same fragments feed two paths. The display path may guess at incomplete JSON to show progress. The execution path waits for the block-stop event, validates the arguments, and runs the tool exactly once.');
+  archWalk('w-toolarch','Streaming tool calls, built box by box',704,330,sp,[
+   {add:['pv'],caption:'The <b>provider stream</b> sends typed deltas: text pieces, and pieces of tool-call arguments with an index.',panel:'<pre>{"loc   ation": "par   is"}</pre>'},
+   {add:['acc','e1'],caption:'An <b>accumulator</b> routes each delta to its block or tool call by index and joins the argument fragments. Text and tool calls can interleave, so it keeps one state per block.',panel:''},
+   {add:['zd','pp','ui','e2','e3'],caption:'The <b>display path</b> uses a best-effort partial parser that closes open brackets, so the <b>UI</b> can show progress from incomplete JSON.',panel:''},
+   {add:['zx','stop','e4'],caption:'The <b>execution path</b> waits for the <b>block-stop event</b>. That is the commit point.',panel:''},
+   {add:['val','e5'],caption:'Then the arguments are <b>parsed and checked against the tool\'s schema</b>.',panel:''},
+   {add:['run','e6'],caption:'A valid call is <b>dispatched once</b>, with an idempotency key so a replay can never run it twice.',panel:''},
+   {add:['rep','e7'],caption:'Malformed JSON goes to <b>repair or retry</b>. It is never executed.',panel:''},
+   {add:['out','e8'],caption:'If your backend proxies to clients, <b>your API re-emits clean, versioned events</b> instead of leaking each provider\'s format.',panel:''},
+   {flow:['e1','e4','e5','e6'],hot:['pv','acc','stop','val','run'],caption:'<b>Trace 1.</b> Five fragments arrive, the block stops, {"location": "paris"} parses and passes the schema, and the weather tool runs once.',panel:''},
+   {flow:['e1','e2','e3'],hot:['pv','acc','pp','ui'],caption:'<b>Trace 2.</b> The stream dies after three fragments. The screen showed the partial guess, but no block-stop arrived, so the tool never ran. The generation is retried.',panel:''},
+  ]);
+})();
+/* ---------- Q29 multi-LoRA serving ---------- */
+(function(){
+  const sp={zones:[['zr',240,10,452,220,'Replica 1 (one GPU)']],
+   nodes:[['req',10,30,200,56,'Requests, each naming its customer adapter'],['lb',10,120,200,70,'Router with adapter affinity: each replica gets a subset of adapters'],
+     ['base',255,40,190,52,'Base 8B weights, one copy, about 16 GB'],['ad',465,40,215,52,'Active adapters, up to max_loras'],['ker',255,110,425,52,'Grouped LoRA kernel: tokens sorted by adapter, one grouped multiply'],['kv',255,175,425,44,'KV cache per adapter: no prefix sharing across adapters'],
+     ['host',465,256,215,46,'Host RAM pool of adapters (max_cpu_loras)'],['obj',240,256,205,46,'Object storage: all 200 adapters'],['r2',10,256,200,46,'Replica 2: another subset']],
+   edges:[['e1','M110,86 V118','',0,0],['e2','M210,150 C228,150 230,90 253,66','',0,0],['e3','M110,190 V254','other adapters',150,222],['e4','M350,92 V108','',0,0],['e5','M572,92 V108','',0,0],['e6','M467,162 V173','',0,0],
+     ['e7','M680,279 H698 V66 H682','page in',676,168],['e8','M445,279 H463','cold fetch',454,272,1]]};
+  staticFig('fig-lora','Serving 200 fine-tunes with multi-LoRA',704,312,sp,'Each replica holds one copy of the base model and a few active adapters. The router keeps each customer on the replica that already has its adapter, so the number of distinct adapters per batch stays under the cap. Adapters come from host RAM quickly, and from object storage slowly the first time.');
+  archWalk('w-loraarch','Multi-LoRA serving, built box by box',704,312,sp,[
+   {add:['req'],caption:'Each <b>request</b> names the customer adapter it wants.',panel:''},
+   {add:['lb','e1'],caption:'A <b>router with adapter affinity</b> sends each customer to a replica that serves its adapter, so each replica only sees a subset of the 200.',panel:''},
+   {add:['zr','base','e2'],caption:'Each replica holds <b>one copy of the base 8B model</b>, about 16 GB.',panel:''},
+   {add:['ad','e5'],caption:'It also holds a few <b>active adapters</b>, up to the max_loras cap. Each adapter is tens of MB.',panel:TB('Memory (example adapter size)',[['200 full copies','200 × 16 GB = 3,200 GB'],['base + 200 adapters','16 + 200 × 0.03 = 22 GB']])},
+   {add:['ker','e4'],caption:'A <b>grouped LoRA kernel</b> sorts the batch\'s tokens by adapter and does one grouped multiply, so one batch can mix customers.',panel:''},
+   {add:['kv','e6'],caption:'The <b>KV cache is per adapter</b>: the same system prompt is cached once for each adapter, because the adapter changes K and V.',panel:''},
+   {add:['host','e7'],caption:'Inactive adapters wait in a <b>host RAM pool</b>, and page in quickly.',panel:''},
+   {add:['obj','e8'],caption:'All 200 adapters live in <b>object storage</b>. The first request for a cold adapter pays a visible fetch, so prefetch on session start.',panel:''},
+   {add:['r2','e3'],caption:'<b>Replica 2</b> serves another subset of adapters.',panel:''},
+   {flow:['e1','e2','e4','e6'],hot:['req','lb','base','ad','ker','kv'],caption:'<b>Trace</b> (example). Customer 17\'s request is routed to replica 1, which already has adapter 17 active. Its tokens join the grouped multiply with other customers\' tokens.',panel:''},
+  ]);
+})();
+/* ---------- Q30 load-test rig ---------- */
+(function(){
+  const sp={nodes:[['logs',10,30,160,60,'Production logs: real input and output lengths, prefix-sharing ratio'],['cor',195,30,150,60,'Prompt corpus sampled from them'],['gen',370,20,170,80,'Open-loop generator: Poisson arrivals at a target rate'],['svc',570,30,122,60,'Service under test'],
+     ['sw',370,130,170,52,'Sweep the rate from idle to saturation'],['wu',195,130,150,52,'Discard the warm-up window'],['met',10,130,160,72,'Collect TTFT and ITL per request'],
+     ['rep',10,230,330,62,'Report: goodput at the SLO, P50, P95 and P99, the knee',GRN],['ugly',370,220,322,72,'Then: past saturation, preemption rate, mixed tenants, a long soak']],
+   edges:[['e1','M170,60 H193','',0,0],['e2','M345,60 H368','',0,0],['e3','M540,60 H568','requests, not waiting on answers',555,14],['e4','M455,100 V128','',0,0],['e5','M631,90 V115 H90 V128','responses',360,110,1],['e6','M170,156 H193','',0,0],['e7','M90,202 V228','',0,0],['e8','M455,182 V218','',0,0]]};
+  staticFig('fig-load','A load test whose numbers mean something',704,302,sp,'The prompts come from real logs, the generator sends at a fixed random rate without waiting for answers, and the rate is swept up to saturation. The report gives percentiles and goodput at the SLO, never a mean.');
+  archWalk('w-loadarch','A load-test rig, built box by box',704,302,sp,[
+   {add:['logs','cor','e1'],caption:'The <b>prompt corpus</b> is sampled from <b>production logs</b>: real input and output lengths including the tail, and the real share of shared prefixes.',panel:'<p>Replaying one identical prompt gives about a 100% cache hit rate and a fantasy TTFT.</p>'},
+   {add:['gen','e2'],caption:'An <b>open-loop generator</b> sends requests at random (Poisson) times at a target rate, without waiting for answers.',panel:''},
+   {add:['svc','e3'],caption:'The <b>service under test</b> receives them. Because the sending never slows down, a queue that builds up is really measured.',panel:''},
+   {add:['met','e5'],caption:'Each response\'s <b>TTFT and ITL</b> are recorded.',panel:''},
+   {add:['wu','e6'],caption:'The <b>warm-up window</b> is thrown away: weight loading, CUDA graph capture and compilation make the first requests unrepresentative.',panel:''},
+   {add:['sw','e4'],caption:'The rate is <b>swept</b> from idle to saturation, to find the knee.',panel:''},
+   {add:['rep','e7'],caption:'The <b>report</b> gives goodput at the SLO and P50, P95 and P99, never the mean.',panel:''},
+   {add:['ugly','e8'],caption:'Then the <b>ugly parts</b>: behaviour past saturation, preemption rate, mixed tenants and a soak test that runs for hours.',panel:''},
+   {hot:['gen','svc'],caption:'<b>Why open loop.</b> In the Q22 simulator, with a slow patch, the open-loop test reported a P99 of 33.1 s while the closed-loop test reported 12.0 s on the same server.',panel:''},
+  ]);
+})();
+/* ---------- Q31 serving a reasoning model ---------- */
+(function(){
+  const sp={nodes:[['u',10,120,100,56,'Requests'],['rt',135,105,140,86,'Router by difficulty: cheap model first, escalate on hardness'],
+     ['chat',310,20,180,56,'Chat pool: fast model, tight P99'],['rs',310,110,180,76,'Reasoning pool: max_tokens and thinking-budget caps'],['bt',310,214,180,52,'Batch API path: no user waiting'],
+     ['ui',525,110,167,76,'Progress display, or a background job with a notice'],['mon',525,20,167,56,'Metrics: preemption rate, time to first answer token'],['cap',525,214,167,52,'Capacity planned in decode tokens']],
+   edges:[['e1','M110,148 H133','',0,0],['e2','M275,125 C292,125 292,48 308,48','easy',292,80],['e3','M275,148 H308','hard',292,140],['e4','M275,170 C292,170 292,240 308,240','not interactive',282,206],['e5','M490,148 H523','',0,0],['e6','M490,48 H523','',0,0],['e7','M490,240 H523','',0,0]]};
+  staticFig('fig-reason','Serving a reasoning model next to chat',704,276,sp,'Long reasoning generations get their own pool with hard caps, so they cannot wreck chat\'s P99. A router sends easy requests to the cheap fast model, and anything without a waiting user goes to the batch path.');
+  archWalk('w-reasonarch','Serving a reasoning model, built box by box',704,276,sp,[
+   {add:['u','rt','e1'],caption:'All requests meet a <b>router by difficulty</b>: a cheap non-reasoning model first, escalating on signs of hardness.',panel:''},
+   {add:['chat','e2'],caption:'Easy requests go to the <b>chat pool</b>, which keeps its tight P99.',panel:''},
+   {add:['rs','e3'],caption:'Hard requests go to a separate <b>reasoning pool</b>, with a hard max_tokens and the provider\'s thinking budget or effort setting.',panel:TB('Why separate (example values)',[['chat request','300 tokens, slot held about 6 s'],['reasoning request','3,000 tokens, slot held about 60 s']])},
+   {add:['bt','e4'],caption:'Anything not interactive goes to the <b>batch API path</b>.',panel:''},
+   {add:['ui','e5'],caption:'The reasoning pool\'s users see a <b>progress display</b>, or the work becomes a <b>background job</b> with a notification.',panel:''},
+   {add:['mon','e6'],caption:'<b>Metrics</b> change: time to first answer token and total time replace TTFT, and preemption rate becomes a headline number.',panel:''},
+   {add:['cap','e7'],caption:'<b>Capacity</b> is planned in decode tokens, not requests.',panel:TB('Fleet decode load (example values)',[['chat','100 × 300 = 30,000 tokens/s'],['reasoning','100 × 3,000 = 300,000 tokens/s']])},
+   {flow:['e1','e3','e5'],hot:['u','rt','rs','ui'],caption:'<b>Trace.</b> A hard planning question is escalated to the reasoning pool. It thinks for 3,000 tokens under a capped budget while the user watches a progress display.',panel:''},
+  ]);
+})();
+/* ---------- Q32 KV tiers ---------- */
+(function(){
+  const sp={zones:[['zg',10,10,330,190,'Replica A'],['zg2',362,10,330,190,'Replica B']],
+   nodes:[['hbm',25,40,150,52,'GPU HBM: hot KV blocks'],['ram',25,120,150,56,'Host RAM: about 50 GB/s over PCIe'],['nv',190,120,135,56,'Local NVMe: single-digit GB/s'],['eng',190,40,135,52,'Engine with a KV connector'],
+     ['hbm2',377,40,150,52,'GPU HBM'],['eng2',542,40,135,52,'Engine with a KV connector'],
+     ['net',100,230,500,50,'Shared network KV tier (for example LMCache): any replica can pull a prefix another one computed',GRN],
+     ['key',100,300,500,44,'Cache key: prefix tokens, model version, quantization, adapter, TP layout, positions',YEL]],
+   edges:[['e1','M175,66 H188','',0,0],['e2','M100,92 V118','evict',125,108],['e3','M175,148 H188','',0,0],['e4','M257,176 V228','',0,0],['e5','M610,92 V228','pull',632,180],['e6','M527,66 H540','',0,0],['e7','M350,280 V298','',0,0,1]]};
+  staticFig('fig-kvtier','KV cache tiers below the GPU',704,352,sp,'Evicted KV blocks move down to host RAM, then disk, then a shared network tier instead of being thrown away. Another replica can pull a prefix it never computed. The cache key must include everything that changes how K and V were computed.');
+  archWalk('w-kvtier','KV cache tiers, built box by box',704,352,sp,[
+   {add:['zg','hbm','eng','e1'],caption:'An <b>engine</b> keeps hot KV blocks in <b>GPU HBM</b>, which holds only a small working set.',panel:''},
+   {add:['ram','e2'],caption:'Evicted blocks drop to <b>host RAM</b> instead of being thrown away. Loading them back over PCIe at about 50 GB/s is fast.',panel:TB('Load versus recompute (source numbers)',[['load rate','50 GB/s ÷ 320 KB ≈ 156,250 tokens/s'],['recompute','a few thousand tokens/s']])},
+   {add:['nv','e3'],caption:'Below that, <b>local NVMe</b> at single-digit GB/s: a closer call against recomputing.',panel:''},
+   {add:['net','e4'],caption:'A <b>shared network tier</b> such as LMCache lets any replica pull a prefix that another replica computed an hour ago.',panel:''},
+   {add:['zg2','hbm2','eng2','e5','e6'],caption:'<b>Replica B</b> never saw this prefix, but can pull it from the shared tier through its KV connector.',panel:''},
+   {add:['key','e7'],caption:'The <b>cache key</b> must include everything that changes how K and V were computed. Serving KV made under a different config is a silent quality bug.',panel:''},
+   {flow:['e2','e3'],hot:['hbm','ram','nv'],caption:'<b>Trace 1.</b> A 20,000-token prefix is evicted from HBM to host RAM. The next turn loads it in about 128 ms instead of recomputing it in about 6.7 s at 3,000 tokens/s.',panel:''},
+   {flow:['e4','e5'],hot:['net','eng2','hbm2'],caption:'<b>Trace 2.</b> The same user\'s next request lands on replica B, which pulls the prefix from the shared tier instead of prefilling it again.',panel:''},
+  ]);
+})();
+/* ---------- Q34 edge plus cloud ---------- */
+(function(){
+  const sp={zones:[['zd',10,10,340,300,'On the device'],['zc',372,10,320,300,'In the cloud']],
+   nodes:[['app',25,40,150,52,'App'],['sm',25,120,310,62,'Small local model, 1–4B at 4-bit: classify, route, redact, draft'],['off',25,212,310,50,'Offline: local-only, with reduced features'],['red',190,40,145,52,'Redact before anything leaves'],
+     ['big',387,120,290,62,'Frontier model for hard queries'],['tel',387,212,290,62,'Opt-in telemetry: latency, errors, device type']],
+   edges:[['e1','M100,92 V118','',0,0],['e2','M335,140 C350,140 352,66 337,66','',0,0],['e3','M335,151 H385','hard queries, redacted',360,142],['e4','M180,182 V210','no network',220,198,1],['e5','M335,250 C360,250 360,243 385,243','',0,0,1]]};
+  staticFig('fig-edge','A hybrid of on-device and cloud models',704,320,sp,'The small local model handles what it is good at and protects privacy by redacting before anything leaves the device. Hard queries escalate to the cloud, and without a network the app falls back to local-only.');
+  archWalk('w-edgearch','Device and cloud, built box by box',704,320,sp,[
+   {add:['zd','app','sm','e1'],caption:'On the device, a <b>small local model</b> (about 1–4B parameters at 4-bit on phones) classifies, routes, redacts and drafts.',panel:TB('Phone limits (example values)',[['3B at 4-bit','1.5 GB of weights'],['60 GB/s bandwidth','about 60 ÷ 1.5 = 40 tokens/s']])},
+   {add:['red','e2'],caption:'It <b>redacts</b> private data before anything leaves the device.',panel:''},
+   {add:['zc','big','e3'],caption:'<b>Hard queries</b> escalate to a frontier model in the cloud.',panel:''},
+   {add:['off','e4'],caption:'With no network, the app falls back to <b>local-only</b> with reduced features.',panel:''},
+   {add:['tel','e5'],caption:'<b>Opt-in telemetry</b> records latency, errors and device type, because prompts and outputs are not visible by default.',panel:''},
+   {flow:['e1','e2','e3'],hot:['app','sm','red','big'],caption:'<b>Trace.</b> A user asks a hard question about their own notes. The local model removes their name and account number, then sends the question to the cloud model.',panel:''},
+   {flow:['e1','e4'],hot:['app','sm','off'],caption:'<b>Trace 2.</b> On a plane with no network, the same app still classifies and drafts locally.',panel:''},
+   {hot:['sm'],caption:'Evaluate the small model on your own tasks. It is often fine for extraction and classification, and poor for open-ended reasoning.',panel:''},
+  ]);
+})();
+/* ---------- Q35 host side of the engine ---------- */
+(function(){
+  const sp={zones:[['zc',10,10,430,250,'CPU (host)'],['zg',460,10,232,250,'GPU']],
+   nodes:[['http',25,40,190,52,'HTTP and streaming, own process'],['tok',230,40,195,52,'Tokenise and detokenise, own process'],['sch',25,120,400,56,'Engine core scheduler: choose the batch, update block tables, sample'],['ln',25,196,400,50,'Kernel launches: hundreds per step, or one CUDA graph replay'],
+     ['gpu',475,110,202,80,'GPU runs the decode step: reads weights from HBM'],['gr',475,205,202,46,'Captured CUDA graphs, one per batch-size bucket',GRN]],
+   edges:[['e1','M120,92 V118','',0,0],['e2','M327,92 V118','',0,0],['e3','M225,176 V194','',0,0],['e4','M425,221 C450,221 450,150 473,150','launch',448,170],['e5','M576,190 V203','',0,0],['e6','M475,130 C450,110 440,148 427,148','step done',448,104,1]]};
+  staticFig('fig-host','Where CPU overhead sits in a serving engine',704,270,sp,'Every decode step crosses from the CPU to the GPU. At small batch the GPU step is short, so the scheduler and hundreds of launches on the CPU can take longer than the GPU work. CUDA graphs turn the launches into one replay, and overlapped scheduling prepares the next step while the GPU runs this one.');
+  archWalk('w-hostarch','The host side of a decode step, box by box',704,270,sp,[
+   {add:['zc','http','tok'],caption:'<b>HTTP handling</b>, streaming and <b>tokenisation</b> run in their own processes, off the hot loop.',panel:''},
+   {add:['sch','e1','e2'],caption:'The <b>engine core scheduler</b> picks the batch, updates block tables and samples tokens, on the CPU, every step.',panel:''},
+   {add:['ln','e3'],caption:'The step is sent to the GPU as <b>kernel launches</b>: hundreds per step, each costing microseconds of CPU.',panel:TB('Example values',[['launch cost','400 × 5 µs = 2 ms'],['weight read','2 GB ÷ 3,350 GB/s ≈ 0.6 ms']])},
+   {add:['zg','gpu','e4','e6'],caption:'The <b>GPU runs the step</b>, then reports back. If the CPU work takes longer than the GPU work, the GPU sits idle between steps.',panel:''},
+   {add:['gr','e5'],caption:'<b>CUDA graphs</b>, captured once per batch-size bucket, replace hundreds of launches with one replay.',panel:''},
+   {hot:['sch','gpu'],caption:'<b>Overlapped scheduling</b> prepares step N + 1 on the CPU while the GPU runs step N, filling in the sampled token last.',panel:''},
+   {flow:['e3','e4','e6'],hot:['ln','gpu'],caption:'<b>Trace, eager mode</b> (example values): 2.5 ms of CPU, then 0.6 ms of GPU. The step takes 3.1 ms, about 323 tokens/s, far below the 1,675 tokens/s bandwidth ceiling.',panel:''},
+   {flow:['e4','e5','e6'],hot:['gr','gpu'],caption:'<b>Trace, with a CUDA graph and overlap.</b> One replay replaces the launches and the scheduling hides behind the GPU work, so the step moves toward the 0.6 ms the memory allows.',panel:''},
+  ]);
+})();
+/* ---------- Q36 tier routing ---------- */
+(function(){
+  const T=[['pro',20,'Provisioned throughput: up to the steady baseline',GRN],['std',85,'Standard: ordinary interactive traffic'],['pri',150,'Priority: the latency-critical slice'],['fast',215,'Fast mode: long sequential agent runs a person waits on'],['flex',280,'Flex or background window: within hours'],['bat',345,'Batch: deferrable, about half price']];
+  const sp={nodes:[['tr',10,150,140,80,'Traffic, tagged by latency tolerance and value'],['tab',180,140,160,100,'Routing table kept in config; each request tagged with its tier',YEL],...T.map(([k,y,l,o])=>[k,380,y,312,48,l,o]),['cost',10,330,330,56,'Cost attributed per tier; reserved capacity reviewed weekly']],
+   edges:[['e0','M150,190 H178','',0,0],...T.map(([k,y])=>['t'+k,`M340,190 C360,190 360,${y+24} 378,${y+24}`,'',0,0]),['ec','M260,240 V328','',0,0]]};
+  staticFig('fig-tier','Routing traffic to service tiers',704,402,sp,'The same model is sold at every tier. Each workload goes to the cheapest tier that still meets its need, and the table lives in configuration so prices and terms can change without a code change.');
+  archWalk('w-tierarch','Tier routing, built box by box',704,402,sp,[
+   {add:['tr','tab','e0'],caption:'Each request carries a tag for its <b>latency tolerance and business value</b>. A <b>routing table in config</b> maps tags to tiers.',panel:''},
+   {add:['pro','tpro'],caption:'<b>Provisioned throughput</b> is filled first, up to the sustained baseline, because it is paid whether used or not.',panel:''},
+   {add:['std','tstd'],caption:'Bursts above the baseline go to <b>standard</b>.',panel:''},
+   {add:['pri','tpri'],caption:'The slice where a P99 miss costs revenue goes to <b>priority</b>: scheduled first when the provider is busy.',panel:''},
+   {add:['fast','tfast'],caption:'<b>Fast mode</b> buys faster per-token decode at about 2× price. Judge it per completed task, for long sequential runs a person waits on.',panel:''},
+   {add:['flex','tflex','bat','tbat'],caption:'Deferrable work goes to <b>flex or background windows</b> (within hours) or <b>batch</b>, at a discount.',panel:''},
+   {add:['cost','ec'],caption:'<b>Cost is attributed per tier</b>, and reserved-capacity use is reviewed weekly, because an unused commitment is pure waste.',panel:''},
+   {flow:['e0','tpri'],hot:['tr','tab','pri'],caption:'<b>Trace.</b> A checkout-assistant request at peak is tagged critical and goes to priority.',panel:''},
+   {flow:['e0','tbat'],hot:['tr','tab','bat'],caption:'<b>Trace 2.</b> The nightly eval suite is tagged deferrable and goes to batch.',panel:''},
+  ]);
+})();
+/* ---------- Q37 breakpoint placement picture ---------- */
+(function(){
+  const S=[['a',10,150,'Tools and system prompt'],['b',170,150,'Large document'],['c',330,170,'Conversation so far'],['d',510,90,'New message']];
+  const sp={nodes:S.map(([k,x,w,l],i)=>[k,x,40,w-10,60,l,i===3?RED:(i===0?GRN:{})]),edges:[['b1','M155,120 V104','',0,0],['b2','M315,120 V104','',0,0],['b3','M495,120 V104','',0,0]]};
+  sp.nodes.push(['lab',10,150,580,40,'Breakpoints (arrows) after each stable part: everything before a breakpoint can be read from the cache',YEL]);
+  sp.edges=[['b1','M155,148 V104','breakpoint 1',155,140],['b2','M315,148 V104','breakpoint 2',315,140],['b3','M495,148 V104','breakpoint 3',495,140]];
+  staticFig('fig-bp','Breakpoints from stable to volatile',610,200,sp,'The green part changes least and the red part changes every call. A change anywhere invalidates everything to its right, so the most stable content goes first and each breakpoint sits after a part that will be reused.');
+})();
+
 /* ================= page behaviour ================= */
 const PAGE_KEY=document.body.dataset.key;
 const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
