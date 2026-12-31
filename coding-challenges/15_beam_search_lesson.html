@@ -185,7 +185,7 @@
   <p>Interviewers use this challenge to check four ideas. Click each card.</p>
   <div class="cards four" data-activity>
     <div class="flip"><div class="front"><div class="icon">➕</div><div class="t">Add log-probabilities</div>Why does the code never multiply probabilities?</div>
-      <div class="back">The chance of a whole answer is the product of its token chances. Over 800 tokens at 0.25 each that product is about 2 × 10<sup>−482</sup>, which a computer stores as exactly 0.0. The <b>sum of logarithms</b> is about −1,109, which it stores fine.</div><span class="hint">click to flip</span></div>
+      <div class="back">The chance of a whole answer is the product of its token chances. Over 800 tokens at 0.25 each that product is 0.25<sup>800</sup> = 10<sup>800 × (−0.602)</sup> = 10<sup>−481.6</sup>, about 2 × 10<sup>−482</sup>, which a computer stores as exactly 0.0. The <b>sum of logarithms</b> is 800 × ln(0.25) = 800 × (−1.386) ≈ −1,109, which it stores fine. Section 3 explains logarithms.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🎚️</div><div class="t">Beam width is one dial</div>What happens at the two ends of the dial?</div>
       <div class="back">A width of 1 is <b>greedy decoding</b>: always take the single best token. A width big enough to keep every possible answer is an exhaustive search. Everything in between is a shortcut with no promise of finding the best answer.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">📏</div><div class="t">Short answers look better than they are</div>Why does a plain beam search stop early?</div>
@@ -263,20 +263,20 @@
 
   <h2 id="algo">4. The algorithm</h2>
   <ol class="algo">
-    <li>Check the arguments. If <code>beam_width</code> or <code>max_len</code> is below 1, raise <code>ValueError</code>.</li>
+    <li>Check the arguments. If <code>beam_width</code> or <code>max_len</code> is below 1, raise <code>ValueError</code> (Python's built-in error for an input value that makes no sense).</li>
     <li>Start with one live beam: no tokens and a total of 0.0. Start with an empty <b>completed</b> list.</li>
     <li>Repeat for each step from 0 to <code>max_len − 1</code>. Stop early if no live beams are left.
       <ol type="a">
         <li>For each live beam, call <code>step_fn([start_token] + tokens)</code> to get V log-probabilities. Stack them into a table with one row per beam.</li>
         <li>Add each beam's running total to its row. Each cell is now the total of one candidate: that beam plus that token.</li>
         <li>Flatten the table into one list of B × V numbers. Let k = min(beam_width, number of candidates). Find the k largest with <code>np.argpartition</code>, then sort only those k, best first.</li>
-        <li>For each kept candidate, <code>divmod(index, V)</code> gives the beam it came from and the token it adds.</li>
+        <li>For each kept candidate, <code>divmod(index, V)</code> gives the beam it came from and the token it adds. <code>divmod</code> divides and returns the whole part and the remainder: with V = 4, index 6 gives divmod(6, 4) = (1, 2), because 6 = 1 × 4 + 2, so it is beam 1 plus token 2.</li>
         <li>If the new token is the end token, or this is the last step, put the beam in <b>completed</b>. Otherwise it becomes a live beam for the next step.</li>
       </ol></li>
     <li>Give every completed beam its score: total ÷ ((5 + length) ÷ 6) ** length_penalty.</li>
     <li>Sort the completed beams by score, best first, and return the first <code>beam_width</code>.</li>
   </ol>
-  <p><code>np.argpartition(values, k − 1)</code> is a numpy function that rearranges the positions so the k smallest values come first, without sorting the rest. The code passes the negated values, so the k largest come first. Finding them this way takes time in proportion to B × V. A full sort would take longer, as section 11 works out.</p>
+  <p><b>numpy</b> is the standard Python library for arrays of numbers. <code>np.argpartition(values, k − 1)</code> is a numpy function that rearranges the positions so the k smallest values come first, without sorting the rest. The code passes the negated values, so the k largest come first. Finding them this way takes time in proportion to B × V. A full sort would take longer, as section 11 works out.</p>
 
   <h2 id="w1">5. Walkthrough 1: greedy decoding on the tiny table</h2>
   <p>Greedy decoding is the simplest decoder, and the file's test 1 checks that beam search with a width of 1 gives exactly the same answer. Step through the file's <code>greedy_decode</code> on the tiny table.</p>
@@ -294,6 +294,13 @@
   <p>This walkthrough runs the file's test 3. It uses two tokens: 0 = END and 1 = A, and the text starts with A. On the first step, ending now has probability 0.6. If the model writes A instead, writing more A tokens is almost free (probability 0.99 each), and on the eighth token END becomes almost certain (0.99). The beam width is 2 and <code>max_len</code> is 8.</p>
 </div>
 <div id="w-lp"></div>
+<div class="text">
+  <h3 class="sub">7.1 Where beam search sits next to the model</h3>
+  <p>Beam search is the <b>decoder</b>: the loop that asks the model for next-token log-probabilities and decides which partial answers to keep. In this file the model is <code>step_fn</code>, a lookup table. In a real system it is a full pass through the network. The file's follow-ups name the other parts. All B prefixes go through the model together as one <b>batch</b>, and a <b>KV cache</b> (a store of the model's work on a prefix, so it is not repeated) is kept for each beam, shared between beams with the same start and copied only when they differ.</p>
+  <div class="box" style="padding:10px 12px"><div id="arch-static"></div></div>
+  <p>The walkthrough builds the picture one part at a time, then runs walkthrough 2's search through it.</p>
+</div>
+<div id="w-arch"></div>
 
 <div class="text">
   <h2 id="try">8. Try it</h2>
@@ -335,8 +342,8 @@
 
   <h2 id="cx">11. Complexity analysis</h2>
   <p>Use B for the beam width, V for the vocabulary size and L for <code>max_len</code>.</p>
-  <p><b>Time.</b> Each step builds a B × V table of candidates, finds the best B with <code>np.argpartition</code> in time proportional to B × V, and sorts only those B. Over L steps that is <b>O(L × B × V)</b>. The search also calls <code>step_fn</code> once per live beam per step, so at most L × B times. With a real model those calls cost far more than the arithmetic.</p>
-  <p>A worked example with example values: B = 4 and V = 32,000 give 4 × 32,000 = 128,000 candidates per step. Sorting all of them would take about 128,000 × log<sub>2</sub>(128,000) ≈ 128,000 × 17 ≈ 2.2 million comparisons. The partition looks at each of the 128,000 values only a few times on average, and sorting the 4 survivors takes about 4 × log<sub>2</sub>(4) = 8 comparisons. Over L = 100 steps, beam search scores 100 × 128,000 = 12,800,000 candidates and calls the model at most 100 × 4 = 400 times. Checking every possible answer of length 5 alone would mean 32,000<sup>5</sup> ≈ 3.4 × 10<sup>22</sup> answers.</p>
+  <p><b>Time.</b> Each step builds a B × V table of candidates, finds the best B with <code>np.argpartition</code> in time proportional to B × V, and sorts only those B. Over L steps that is <b>O(L × B × V)</b>. (<b>Big-O</b> notation says how the work grows: O(L × B × V) means doubling any one of L, B or V about doubles the work.) The search also calls <code>step_fn</code> once per live beam per step, so at most L × B times. With a real model those calls cost far more than the arithmetic, because each one is a full pass through the model on a <b>GPU</b>, the graphics chip that runs it.</p>
+  <p>A worked example with example values: B = 4 and V = 32,000 give 4 × 32,000 = 128,000 candidates per step. Sorting all of them would take about 128,000 × log<sub>2</sub>(128,000) ≈ 128,000 × 17 ≈ 2.2 million (log<sub>2</sub>(x) is the power of 2 that gives x, and 2<sup>17</sup> = 131,072 is close to 128,000) comparisons. The partition looks at each of the 128,000 values only a few times on average, and sorting the 4 survivors takes about 4 × log<sub>2</sub>(4) = 8 comparisons. Over L = 100 steps, beam search scores 100 × 128,000 = 12,800,000 candidates and calls the model at most 100 × 4 = 400 times. Checking every possible answer of length 5 alone would mean 32,000<sup>5</sup> = 3.2<sup>5</sup> × 10<sup>20</sup> = 335.5 × 10<sup>20</sup> ≈ 3.4 × 10<sup>22</sup> answers.</p>
   <p><b>Space.</b> The candidate table holds B × V numbers. For the example that is 128,000 × 8 bytes = 1,024,000 bytes, about 1 MB. The live beams hold at most B token lists of up to L tokens. The completed list gains at most B beams per step, so it holds at most B × L beams. Copying a beam's token list when it grows costs up to L tokens each time, which adds O(B × L²) in the worst case.</p>
   <table class="plain"><tr><th>Decoder</th><th>Candidates scored per step</th><th>Model calls per step</th><th>Finds the true best answer?</th></tr>
     <tr><td>Greedy (B = 1)</td><td class="num">V</td><td class="num">1</td><td>No promise</td></tr>
@@ -353,7 +360,7 @@
     <div class="flip"><div class="front"><div class="t">✋ A minimum length</div>How do you forbid answers shorter than min_len?</div><div class="back">Until the beam has min_len tokens, set the end token's log-probability to minus infinity. That candidate then can never be among the best, so no beam can end early.</div><span class="hint">click</span></div>
     <div class="flip"><div class="front"><div class="t">🎲 Search or sampling?</div>Why do chatbots sample instead?</div><div class="back">Search suits tasks with one right kind of answer, such as translation and speech-to-text. For open-ended writing, the most likely text tends to repeat itself (Holtzman et al., 2020), so those systems pick tokens at random from the probabilities instead.</div><span class="hint">click</span></div>
     <div class="flip"><div class="front"><div class="t">🖥️ Why chat servers rarely offer it</div>What does beam search cost a server?</div><div class="back">Each beam needs its own KV cache, so a width of B can use up to B times the memory. It also fits poorly with <b>continuous batching</b>, where a server mixes many users' requests in one batch and adds new ones as others finish.</div><span class="hint">click</span></div>
-    <div class="flip"><div class="front"><div class="t">🔁 Keeping B beams alive</div>The live set here shrinks as beams finish. Is that the only choice?</div><div class="back">Hugging Face transformers keeps the top 2 × B candidates per step, so B beams stay alive even when some finish. It spends more compute to miss fewer good answers.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🔁 Keeping B beams alive</div>The live set here shrinks as beams finish. Is that the only choice?</div><div class="back">Hugging Face transformers, a popular Python library for running models, keeps the top 2 × B candidates per step, so B beams stay alive even when some finish. It spends more compute to miss fewer good answers.</div><span class="hint">click</span></div>
     <div class="flip"><div class="front"><div class="t">🧮 Which length formula?</div>What should you say when you quote a length_penalty value?</div><div class="back">Say which formula it feeds. This file uses GNMT's ((5 + len) ÷ 6) ** alpha. The file notes that transformers divides by len ** alpha instead, so the same alpha means something different there.</div><span class="hint">click</span></div>
   </div>
 
@@ -1267,6 +1274,66 @@ buildQuiz('#mcq','#quiz-score',[
  ['With length_penalty = 0.0, what is the factor for an answer of 8 tokens?',['8','(5 + 8) / 6 ≈ 2.1667','1.0','0.0'],2,'((5 + 8) / 6) ** 0 = 1, because any number to the power 0 is 1. The score is the raw total.'],
  ['Why is a beam that writes END moved to the completed list?',['To save memory only','So it is never extended again, which would put END in the middle of an answer, and so its slot can go to beams that can still improve','Because its score is always the best','Because step_fn cannot read the END row'],1,'A finished answer is a result. Extending it would add tokens after END, which test 4 forbids.'],
  ['A wider beam always gives a better answer. True?',['True, because it looks at more candidates','False: any width below exhaustive is a shortcut with no guarantee, so a wider beam can still miss the best answer or score worse on the measure you care about','True, as long as alpha is 0','False, because a wider beam always picks shorter answers'],1,'In test 2, width 2 beats greedy (−4.5015 against −4.5569) and still misses the best answer (−3.9892).']]);
+
+/* ================= architecture diagrams: shared drawing helpers ================= */
+function archMake(A){
+  const P='#e91e63',PF='#ffc9de';
+  if(!document.getElementById('arch-css')){const st=document.createElement('style');st.id='arch-css';
+    st.textContent='svg .adraw{stroke-dasharray:700;stroke-dashoffset:700;animation:archdr .9s ease forwards}@keyframes archdr{to{stroke-dashoffset:0}}svg .aenter{animation:archin .6s ease}@keyframes archin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}';document.head.appendChild(st)}
+  const es=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const tx=(x,y,s,o={})=>`<text x="${x}" y="${y}" text-anchor="${o.a||'middle'}" font-size="${o.fs||12}" font-weight="${o.fw||400}" fill="${o.c||'#222'}">${es(s)}</text>`;
+  function box(k,hot,fresh){const [x,y,w,h,l,kind]=A.N[k];
+    const f=hot?PF:kind===2?'#fafafa':kind===1?'#f1f8f1':kind===3?'#fff8e1':'#eef0ff',sk=hot?P:kind===2?'#999':kind===1?'#66bb6a':kind===3?'#f9a825':'#9c8fe0';
+    let g=`<g class="${fresh?'aenter':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="${f}" stroke="${sk}" stroke-width="${hot?2.6:1.5}" ${kind===2?'stroke-dasharray="5 4"':''}/>`;
+    const top=y+h/2-(l.length-1)*7.5+4;l.forEach((t,i)=>g+=tx(x+w/2,top+i*15,t,{fs:i?10.5:12,fw:i?400:700,c:i?'#444':'#222'}));return g+'</g>'}
+  function edge(k,hot,suf){const e=A.E[k];const m=`url(#${hot?'archhh':'archh'}-${suf})`;
+    const common=`fill="none" stroke="${hot?P:'#999'}" stroke-width="${hot?2.6:1.4}" ${e.dash?'stroke-dasharray="5 4"':''} marker-end="${m}" class="${hot&&!e.dash?'adraw':''}"`;
+    let g=e.d?`<path d="${e.d}" ${common}/>`:`<line x1="${e.p[0]}" y1="${e.p[1]}" x2="${e.p[2]}" y2="${e.p[3]}" ${common}/>`;
+    if(e.lab)g+=tx(e.lx,e.ly,e.lab,{a:e.an||'middle',fs:10.5,c:hot?P:'#666',fw:hot?700:400});return g}
+  function svg(st,hot,suf){let g=`<defs><marker id="archh-${suf}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="archhh-${suf}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${P}"/></marker></defs>`;
+    st.z.forEach(k=>{const [x,y,w,h,lab]=A.Z[k];g+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="none" stroke="#bbb" stroke-dasharray="4 4"/>`+tx(x+8,y+15,lab,{a:'start',fs:11,c:'#777'})});
+    st.e.forEach(k=>g+=edge(k,hot.has(k),suf));st.n.forEach(k=>g+=box(k,hot.has(k),st.fresh&&st.fresh.has(k)));
+    if(st.note&&A.noteXY){const [nx,ny,an]=A.noteXY;st.note.forEach((t,i)=>g+=tx(nx,ny+i*16,t,{a:an||'middle',fs:i?11:11.5,fw:i?400:700,c:P}))}
+    return g}
+  function steps(list){const st={n:[],e:[],z:[],note:null};return list.map(s=>{(s.z||[]).forEach(k=>st.z.push(k));(s.n||[]).forEach(k=>st.n.push(k));(s.e||[]).forEach(k=>st.e.push(k));st.note=s.note||null;
+    const hot=new Set(s.hot||[...(s.n||[]),...(s.e||[])]);
+    return {svg:svg({n:st.n.slice(),e:st.e.slice(),z:st.z.slice(),note:st.note,fresh:new Set(s.n||[])},hot,A.id),caption:s.c,panel:s.p||'',line:s.line||[]}})}
+  function full(sel,label){const el=document.querySelector(sel);if(!el)return;
+    el.innerHTML=`<svg viewBox="0 0 ${A.W} ${A.H}" width="100%" style="max-width:${A.maxW||820}px;display:block;margin:0 auto" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12" role="img" aria-label="${es(label)}">${svg({n:Object.keys(A.N),e:Object.keys(A.E),z:Object.keys(A.Z||{}),note:null},new Set(),A.id+'-static')}</svg>`}
+  return {svg,steps,full}}
+
+/* ================= 7.1 architecture: the decoder and the model ================= */
+(function(){
+  const ln=t=>BEAM_CODE.findIndex(l=>l.includes(t))+1;
+  const A=archMake({id:'arch15',W:560,H:410,maxW:760,noteXY:[280,402],
+    Z:{dec:[6,108,368,284,'The decoder'],mod:[190,4,364,96,'The model']},
+    N:{req:[16,30,150,52,['Prompt','[start_token]']],model:[200,26,160,64,['Model: step_fn','V log-probs per prefix','one batched pass']],kv:[390,28,154,60,['KV cache','one per beam, shared,','copy-on-write'],2],
+       live:[16,130,150,60,['Live beams','at most B partial','answers + totals']],table:[200,130,160,60,['B × V candidates','beam total + its row']],
+       done:[16,230,150,58,['Completed list','wrote END, or','reached max_len']],topk:[200,230,160,58,['Keep the best B','np.argpartition','then sort those B']],
+       score:[16,326,150,58,['Length penalty','÷ ((5 + len) ÷ 6)','** alpha']],ans:[200,326,160,58,['Answers','best beam_width,','best score first']]},
+    E:{e1:{p:[91,82,91,130],lab:'one empty beam',lx:97,ly:100,an:'start'},e2:{p:[166,140,200,84]},e3:{p:[280,90,280,130],lab:'rows',lx:286,ly:114,an:'start'},
+       e4:{p:[166,165,200,165]},e5:{p:[280,190,280,230]},e6:{d:'M200,240 H183 V182 H166',lab:'',lx:0,ly:0},e7:{p:[200,272,166,272]},
+       e8:{p:[91,288,91,326]},e9:{p:[166,355,200,355]},e10:{p:[390,58,360,58],dash:1}}});
+  const P=(h,body)=>`<h3>${h}</h3>${body}`;
+  const steps=[
+    {n:['req'],line:[ln('def beam_search')],c:'The decoder starts from the <b>prompt</b>. Here that is only the start token, C. Every prefix sent to the model begins with it.',p:P('Walkthrough 2','<p>start_token = 3 (C), beam_width = 2, max_len = 4, eos_id = 0</p>')},
+    {z:['dec'],n:['live'],e:['e1'],line:[ln('live = [([], 0.0)]')],c:'The <b>live beams</b> are the partial answers still growing, each with its running total log-probability. At the start there is one empty beam with a total of 0.0.',p:''},
+    {z:['mod'],n:['model'],e:['e2'],line:[ln('rows = np.stack'),ln('for toks, _ in live')],c:'Each live beam\'s prefix goes to the <b>model</b>, which returns V log-probabilities for the next token. The follow-ups say to send all B prefixes through the model together, as one batch.',p:''},
+    {n:['kv'],e:['e10'],line:[],c:'A follow-up part: the <b>KV cache</b>. Each beam needs one, so a width of B can use up to B times the memory. Beams with the same start can share one and copy it only when they differ.',p:P('Why chat servers rarely offer beam search','<p>The notes give two reasons: up to B times the KV cache, and a poor fit with continuous batching.</p>')},
+    {n:['table'],e:['e3','e4'],line:[ln('running = np.array'),ln('candidates = rows + running')],c:'The rows come back to the decoder, and each beam\'s total is added to its own row. That gives the <b>B × V candidates</b>: every live beam extended by every token.',p:''},
+    {n:['topk'],e:['e5'],line:[ln('top = np.argpartition'),ln('top = top[np.argsort')],c:'<b>Keep the best B.</b> np.argpartition finds them without sorting the whole table, and only those B are sorted.',p:''},
+    {e:['e6'],line:[ln('survivors.append'),ln('live = survivors')],c:'A kept candidate whose new token is not END goes back to the <b>live beams</b> for the next step.',p:''},
+    {n:['done'],e:['e7'],line:[ln('if token == eos_id or step == max_len - 1'),ln('completed.append')],c:'A kept candidate that wrote END, or reached max_len, goes to the <b>completed list</b> and is never extended again.',p:''},
+    {n:['score'],e:['e8'],line:[ln('scored = [(t, lp / length_penalty_factor')],c:'At the end, every completed beam gets its <b>length-penalty</b> score: its total divided by ((5 + length) ÷ 6) ** alpha.',p:''},
+    {n:['ans'],e:['e9'],line:[ln('scored.sort'),ln('return scored[:beam_width]')],c:'The <b>answers</b> are the completed beams sorted by score, best first, cut to beam_width.',p:''},
+    {hot:['live','e2','model','e3','table','e5','topk','e6'],note:['Step 0: A (−0.6733) and B (−1.1712) stay live'],line:[ln('candidates = rows + running'),ln('top = np.argpartition')],c:'<b>Step 0.</b> One empty beam asks for the row after C. The best two are A at ln(0.51) = −0.6733 and B at ln(0.31) = −1.1712. Neither is END, so both stay live.',p:''},
+    {hot:['live','e2','model','table','topk','e6','e7','done'],note:['Step 1: A END (−1.1514) completes, B B (−1.6988) stays live'],line:[ln('if token == eos_id or step == max_len - 1')],c:'<b>Step 1.</b> Two prefixes go to the model together. The best two are A END at −0.6733 + (−0.4780) = −1.1514, which completes, and B B at −1.1712 + (−0.5276) = −1.6988, which stays live.',p:''},
+    {hot:['topk','e7','done'],note:['Steps 2 and 3: B B B B (−2.7541) and B B A END (−3.6465) complete'],line:[ln('completed.append')],c:'Steps 2 and 3 grow the B B beam. At the last step both kept candidates complete: B B B B at −2.7541 and B B A END at −3.6465.',p:''},
+    {hot:['done','e8','score','e9','ans'],note:['alpha = 0, so every factor is 1: A END (−1.1514), B B B B (−2.7541)'],line:[ln('scored.sort'),ln('return scored[:beam_width]')],c:'With alpha = 0 every factor is 1, so the scores are the totals. The two best, A END at −1.1514 and B B B B at −2.7541, are the answers.',p:''}];
+  const out=A.steps(steps).map(x=>({items:[{k:'arch',x:0,y:0,svg:x.svg}],caption:x.caption,panel:x.panel,line:x.line}));
+  makeWidget('w-arch','Where beam search sits next to the model, step by step',560,410,out,BEAM_CODE);
+  A.full('#arch-static','Architecture of a beam search decoder next to a model and its KV cache');
+})();
 </script>
 </body>
 </html>

@@ -201,7 +201,7 @@
   <div class="toc"><a href="#why">1. Why it matters</a><a href="#problem">2. The problem</a><a href="#concepts">3. Concepts</a><a href="#algo">4. The algorithm</a><a href="#walk1">5. Walkthrough: bytes to text</a><a href="#walk2">6. Walkthrough: lines to events</a><a href="#walk3">7. Walkthrough: tool calls</a><a href="#try">8. Try it</a><a href="#yourturn">9. Your turn</a><a href="#bugs">10. Spot the bug</a><a href="#cost">11. Complexity</a><a href="#follow">12. Follow-ups</a><a href="#check">13. Quiz</a></div>
 
   <h2 id="why">1. Why this matters</h2>
-  <p>When you call a model API with streaming switched on, the answer arrives a little at a time, so the user sees words appear while the model is still writing. The pieces are cut by the network, and the network does not care where a word, a line or even a letter ends. The README of this challenge folder says product-focused teams often ask for this streaming-parser exercise in interviews.</p>
+  <p>An <b>API</b> is a service your program calls over the network. A model API is one that runs a language model for you and sends back its answer. When you call a model API with streaming switched on, the answer arrives a little at a time, so the user sees words appear while the model is still writing. The pieces are cut by the network, and the network does not care where a word, a line or even a letter ends. The README of this challenge folder says product-focused teams often ask for this streaming-parser exercise in interviews.</p>
   <p>Click each card to see one idea this page teaches.</p>
   <div class="cards four" data-activity>
     <div class="flip"><div class="front"><div class="icon">✂️</div><div class="t">Pieces are cut anywhere</div>A piece of the stream can end in the middle of a line, or in the middle of one emoji.</div>
@@ -223,6 +223,7 @@
   <p>Feeding the three chunks one by one must give exactly one event, with data <code>hi 🚀</code>. Feeding all 15 bytes at once, or one byte at a time, must give the same single event.</p>
   <p>The second part of the challenge is about <b>tool calls</b>. A tool call is the model asking your program to run a function, for example <code>get_weather</code> with the arguments <code>{"location": "Paris"}</code>. The API streams the function's name first and then the arguments in small text fragments, each tagged with the call's <b>index</b> (0 for the first call, 1 for the second). Your assembler collects the fragments for each index and turns them into a finished call.</p>
   <h3 class="sub">Exact statement from the file</h3>
+  <p>The table uses <b>UTF-8</b>, the usual rule for storing letters as bytes. Section 3.1 explains it.</p>
   <table class="plain">
     <tr><th>Part</th><th>What you must write</th></tr>
     <tr><td><code>SSEParser.feed(chunk: bytes) -> list[SSEEvent]</code></td><td>Return complete events only. Keep partial lines and partial UTF-8 letters for the next call. Join several <code>data:</code> lines of one event with <code>"\n"</code>. Use the <code>event:</code> line as the type, defaulting to <code>"message"</code>. Ignore lines that start with <code>:</code>. Send an event when a blank line arrives. Mark <code>data: [DONE]</code> with <code>done == True</code>. Accept both <code>"\n"</code> and <code>"\r\n"</code> line ends. Any way of cutting the same bytes into chunks must give the identical list of events.</td></tr>
@@ -234,7 +235,7 @@
   <h2 id="concepts">3. Concepts, one at a time</h2>
   <h3 class="sub">3.1 Bytes, letters and UTF-8</h3>
   <p>Text is stored as bytes using an <b>encoding</b>, which is a fixed rule for turning letters into bytes and back. Streams of model output use <b>UTF-8</b>. In UTF-8, each letter has a number called its <b>code point</b>. The letter <code>h</code> is code point 104, and 🚀 is code point 128,640.</p>
-  <p>UTF-8 stores small code points (0 to 127, which covers English letters, digits and spaces) in 1 byte. Bigger code points take 2, 3 or 4 bytes. The first byte of a letter says how many bytes the letter has, by the bits it starts with:</p>
+  <p>UTF-8 stores small code points (0 to 127, which covers English letters, digits and spaces) in 1 byte. Bigger code points take 2, 3 or 4 bytes. The first byte of a letter says how many bytes the letter has, by the bits it starts with. A byte is 8 <b>bits</b>, and each bit is a 0 or a 1, so 0x68 is written 0110 1000.</p>
   <table class="plain"><tr><th>First byte starts with</th><th>Bytes in this letter</th><th>Example</th></tr>
     <tr><td><code>0</code></td><td>1</td><td><code>h</code> = 0x68 = 0110 1000</td></tr>
     <tr><td><code>110</code></td><td>2</td><td><code>é</code> = 0xC3 0xA9</td></tr>
@@ -329,6 +330,19 @@
   <p>These are the exact deltas from the file's test 6. Call 0 is <code>get_weather</code>, and its arguments arrive in three fragments. Call 1, <code>get_time</code>, arrives whole in the middle of call 0. The checks are the same <code>is_complete</code> calls the test makes.</p>
 </div>
 <div id="w-tools"></div>
+<div class="text">
+  <h3 class="sub">7.1 Where the parser and the assembler sit in a streaming client</h3>
+  <p>The three walkthroughs looked at one part at a time. In a real program, all of the parts run one after another on every chunk. The file's problem statement and interview notes name each part in the picture below:</p>
+  <ul>
+    <li>The provider's API sends Server-Sent Events over HTTP, the rules web requests follow. The network and any <b>proxies</b> on the way (machines in the middle of the network) deliver the bytes in chunks cut anywhere.</li>
+    <li>Inside your program, the parser has the two buffering layers: the incremental UTF-8 decoder turns bytes into text, and the text buffer turns text into whole lines. <code>_process_line</code> turns lines into events.</li>
+    <li>The code above the parser reads each event. Text goes to the rest of your code. Tool-call deltas go to the <code>ToolCallAssembler</code>.</li>
+    <li>When the provider signals that a call is finished, <code>finish()</code> reads the arguments as JSON. The notes then say to check them against the tool's <b>schema</b>, the list of fields the tool expects, before the tool runs.</li>
+  </ul>
+  <div class="box" style="padding:10px 12px"><div id="arch-static"></div></div>
+  <p>The walkthrough builds the same picture one part at a time, then follows four streams through it with the numbers from this page's examples and the file's tests.</p>
+</div>
+<div id="w-arch"></div>
 
 <div class="text">
   <h2 id="try">8. Try it yourself</h2>
@@ -359,7 +373,7 @@
   </div>
 
   <h2 id="yourturn">9. Your turn</h2>
-  <p>Write the two classes in the box below. The method names and their descriptions are given, and the bodies are empty. "Run tests" runs the file's own seven tests in your browser with Python (Pyodide), and says in plain words which pass. The first run downloads Python, which takes a few seconds.</p>
+  <p>Write the two classes in the box below. The method names and their descriptions are given, and the bodies are empty. "Run tests" runs the file's own seven tests in your browser with Python (<b>Pyodide</b>, a version of Python that runs inside a web page), and says in plain words which pass. The first run downloads Python, which takes a few seconds.</p>
   <div class="code" id="yt" data-rows="34"></div>
   <p><button class="hint-btn" data-h="0">Show hint 1</button> <button class="hint-btn" data-h="1">Show hint 2</button> <button class="hint-btn" data-h="2">Show hint 3</button> <button id="yt-sol">Show solution</button></p>
   <div id="yt-hints"></div>
@@ -387,7 +401,7 @@
     <div class="row"><label>Bytes in the long line</label><input type="range" id="cx-n" min="1000" max="300000" step="1000" value="10000"><span class="val" id="cx-n-v"></span></div>
     <div class="say" id="cx-say"></div>
   </div>
-  <p>Measured once on the laptop used to build this page, with the reference solution: a line of about 100,000 bytes fed one byte at a time took 0.38 seconds, and a line of about 300,000 bytes took 2.87 seconds. Three times the bytes took about 7.5 times as long, which is close to the 9 times that O(n²) predicts. Real model output has short lines, so this rarely matters, but an interviewer may ask. Remembering where the last search stopped would remove the repeated search.</p>
+  <p>Measured once on the laptop used to build this page, with the reference solution: a line of about 100,000 bytes fed one byte at a time took 0.38 seconds, and a line of about 300,000 bytes took 2.87 seconds. Three times the bytes took about 7.5 times as long, which is close to the 3 × 3 = 9 times that O(n²) predicts. Real model output has short lines, so this rarely matters, but an interviewer may ask. Remembering where the last search stopped would remove the repeated search.</p>
   <h3 class="sub">Space</h3>
   <p>The decoder holds at most 3 bytes, because the longest UTF-8 letter is 4 bytes and a complete letter is passed on at once. The text buffer holds at most one unfinished line plus whatever arrived in the current chunk. The pending event holds its data lines. So the memory is O(longest line + largest event).</p>
   <h3 class="sub">The tool-call assembler</h3>
@@ -398,7 +412,7 @@
   <div class="box" data-activity>
     <div class="tabs" id="fu-tabs">
       <div class="tabbar"><button class="on">id: and reconnecting</button><button>Lone \r and BOM</button><button>Backpressure</button><button>Parallel calls by index</button><button>Other wire formats</button></div>
-      <div class="tabpane on"><p>An SSE event may carry an <code>id:</code> line. The SSE standard says the browser remembers the last id it saw. If the connection drops, the browser reconnects and sends that id in a <code>Last-Event-ID</code> request header, so the server can continue from there instead of starting over. To support this, store the <code>id</code> field instead of skipping it, and expose the last one seen.</p></div>
+      <div class="tabpane on"><p>An SSE event may carry an <code>id:</code> line. The SSE standard says the browser remembers the last id it saw. If the connection drops, the browser reconnects and sends that id in a <code>Last-Event-ID</code> request header (a named value sent along with the request), so the server can continue from there instead of starting over. To support this, store the <code>id</code> field instead of skipping it, and expose the last one seen.</p></div>
       <div class="tabpane"><p>The SSE standard allows three line ends: <code>\r\n</code>, <code>\n</code>, and a lone <code>\r</code>. The reference solution only splits on <code>\n</code>, so a stream that uses lone <code>\r</code> would never produce a line. The standard also allows a <b>byte order mark</b> (BOM), the invisible character U+FEFF, at the very start of the stream. It must be removed, or the first field name would start with it and not match <code>data</code>. A lone <code>\r</code> at the end of a chunk is tricky: the next chunk may start with <code>\n</code>, and the pair must count as one line end.</p></div>
       <div class="tabpane"><p><b>Backpressure</b> means the reader controls how fast data is pulled in, so a slow consumer is not flooded. Instead of <code>feed()</code> returning a list, you can write a generator: a function that <code>yield</code>s one event at a time and only reads the next chunk when the caller asks for the next event.</p></div>
       <div class="tabpane"><p>A model can ask for two tools at once. Their deltas can arrive mixed together: a piece of call 0, then call 1, then more of call 0, as in walkthrough 3. Each delta carries its call's index, and the index decides which slot it belongs to. The order of arrival does not say which call a piece belongs to, so keying the slots by arrival order would mix the fragments of two calls.</p></div>
@@ -798,7 +812,7 @@ function arrowP(x1,y1,x2,y2){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="
 /* ================= tiny example box ================= */
 (function(){const st=TRACE.w1.stream,bd=TRACE.w1.bounds;let h='<div class="bytes">';
   st.forEach((b,i)=>{if(bd.includes(i)&&i>0)h+='<span class="cut"></span>';h+=`<span class="bc c${bd.filter(x=>x<=i).length-1}"><b>${hex2(b)}</b>${esc(showByte(b))}</span>`});
-  h+='</div><p class="sub" style="margin:6px 0 0">Each box is one byte: the top is its value in hexadecimal, the bottom is the letter it stands for. ␣ is a space, ↵ is a line feed, and · marks a byte that is only part of a letter. The four · bytes together are 🚀. The pink dashed lines are where the network cut the stream.</p>';
+  h+='</div><p class="sub" style="margin:6px 0 0">Each box is one byte: the top is its value in hexadecimal (a way of writing numbers with the digits 0–9 and A–F, explained in 3.1), the bottom is the letter it stands for. ␣ is a space, ↵ is a line feed, and · marks a byte that is only part of a letter. The four · bytes together are 🚀. The pink dashed lines are where the network cut the stream.</p>';
   $('#tiny-ex').innerHTML=h})();
 
 /* ================= walkthroughs 1 and 2: feed() ================= */
@@ -1161,7 +1175,7 @@ class JSParser{constructor(bug){this.bug=bug;this.dec=new TextDecoder('utf-8',{f
 
 /* ================= complexity numbers ================= */
 (function(){const n=$('#cx-n');function up(){const L=+n.value;$('#cx-n-v').textContent=fmt(L);const checks=L*(L+1)/2;
-  $('#cx-say').innerHTML=`The line is ${fmt(L)} bytes, so <code>feed()</code> is called ${fmt(L)} times. Call number k searches a buffer of up to k letters. In total: 1 + 2 + … + ${fmt(L)} = ${fmt(L)} × ${fmt(L+1)} ÷ 2 = <b>${fmt(checks)}</b> character checks, against <b>${fmt(L)}</b> if the whole line came in one chunk. That is ${fmt(checks/L)} times more work.`}
+  $('#cx-say').innerHTML=`The line is ${fmt(L)} bytes, so <code>feed()</code> is called ${fmt(L)} times. Call number k searches a buffer of up to k letters. In total: 1 + 2 + … + ${fmt(L)} = ${fmt(L)} × ${fmt(L+1)} ÷ 2 = <b>${fmt(checks)}</b> character checks, against <b>${fmt(L)}</b> if the whole line came in one chunk. That is ${fmt(checks)} ÷ ${fmt(L)} = ${(checks/L).toLocaleString('en-US',{maximumFractionDigits:1})} times more work, which is (${fmt(L)} + 1) ÷ 2.`}
   n.addEventListener('input',up);up()})();
 
 /* ================= Python runner (Pyodide) ================= */
@@ -1245,6 +1259,75 @@ tabs($('#fu-tabs'));
   $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');done++;if(i===ans)right++;b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');
    d.querySelector('.fb').innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;$('#mcq-score').textContent=`(${right} of ${done} right)`});root.appendChild(d)})})();
 
+
+/* ================= architecture diagrams: shared drawing helpers ================= */
+function archMake(A){
+  const P='#e91e63',PF='#ffc9de';
+  if(!document.getElementById('arch-css')){const st=document.createElement('style');st.id='arch-css';
+    st.textContent='svg .adraw{stroke-dasharray:700;stroke-dashoffset:700;animation:archdr .9s ease forwards}@keyframes archdr{to{stroke-dashoffset:0}}svg .aenter{animation:archin .6s ease}@keyframes archin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}';document.head.appendChild(st)}
+  const es=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const tx=(x,y,s,o={})=>`<text x="${x}" y="${y}" text-anchor="${o.a||'middle'}" font-size="${o.fs||12}" font-weight="${o.fw||400}" fill="${o.c||'#222'}">${es(s)}</text>`;
+  function box(k,hot,fresh){const [x,y,w,h,l,kind]=A.N[k];
+    const f=hot?PF:kind===2?'#fafafa':kind===1?'#f1f8f1':kind===3?'#fff8e1':'#eef0ff',sk=hot?P:kind===2?'#999':kind===1?'#66bb6a':kind===3?'#f9a825':'#9c8fe0';
+    let g=`<g class="${fresh?'aenter':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="${f}" stroke="${sk}" stroke-width="${hot?2.6:1.5}" ${kind===2?'stroke-dasharray="5 4"':''}/>`;
+    const top=y+h/2-(l.length-1)*7.5+4;l.forEach((t,i)=>g+=tx(x+w/2,top+i*15,t,{fs:i?10.5:12,fw:i?400:700,c:i?'#444':'#222'}));return g+'</g>'}
+  function edge(k,hot,suf){const e=A.E[k];const m=`url(#${hot?'archhh':'archh'}-${suf})`;
+    const common=`fill="none" stroke="${hot?P:'#999'}" stroke-width="${hot?2.6:1.4}" ${e.dash?'stroke-dasharray="5 4"':''} marker-end="${m}" class="${hot&&!e.dash?'adraw':''}"`;
+    let g=e.d?`<path d="${e.d}" ${common}/>`:`<line x1="${e.p[0]}" y1="${e.p[1]}" x2="${e.p[2]}" y2="${e.p[3]}" ${common}/>`;
+    if(e.lab)g+=tx(e.lx,e.ly,e.lab,{a:e.an||'middle',fs:10.5,c:hot?P:'#666',fw:hot?700:400});return g}
+  function svg(st,hot,suf){let g=`<defs><marker id="archh-${suf}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="archhh-${suf}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${P}"/></marker></defs>`;
+    st.z.forEach(k=>{const [x,y,w,h,lab]=A.Z[k];g+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="none" stroke="#bbb" stroke-dasharray="4 4"/>`+tx(x+8,y+15,lab,{a:'start',fs:11,c:'#777'})});
+    st.e.forEach(k=>g+=edge(k,hot.has(k),suf));st.n.forEach(k=>g+=box(k,hot.has(k),st.fresh&&st.fresh.has(k)));
+    if(st.note&&A.noteXY){const [nx,ny,an]=A.noteXY;st.note.forEach((t,i)=>g+=tx(nx,ny+i*16,t,{a:an||'middle',fs:i?11:11.5,fw:i?400:700,c:P}))}
+    return g}
+  function steps(list){const st={n:[],e:[],z:[],note:null};return list.map(s=>{(s.z||[]).forEach(k=>st.z.push(k));(s.n||[]).forEach(k=>st.n.push(k));(s.e||[]).forEach(k=>st.e.push(k));st.note=s.note||null;
+    const hot=new Set(s.hot||[...(s.n||[]),...(s.e||[])]);
+    return {svg:svg({n:st.n.slice(),e:st.e.slice(),z:st.z.slice(),note:st.note,fresh:new Set(s.n||[])},hot,A.id),caption:s.c,panel:s.p||'',line:s.line||[]}})}
+  function full(sel,label){const el=document.querySelector(sel);if(!el)return;
+    el.innerHTML=`<svg viewBox="0 0 ${A.W} ${A.H}" width="100%" style="max-width:${A.maxW||820}px;display:block;margin:0 auto" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12" role="img" aria-label="${es(label)}">${svg({n:Object.keys(A.N),e:Object.keys(A.E),z:Object.keys(A.Z||{}),note:null},new Set(),A.id+'-static')}</svg>`}
+  return {svg,steps,full}}
+
+/* ================= 7.1 architecture: a streaming client ================= */
+(function(){
+  const A=archMake({id:'arch13',W:560,H:430,maxW:780,noteXY:[280,418],
+    Z:{prov:[6,6,548,90,'The provider, over the network'],app:[6,106,548,300,'Your program']},
+    N:{api:[16,28,170,56,['LLM API','streams SSE over HTTP']],net:[226,28,190,56,['Network and proxies','cut the bytes anywhere']],
+       dec:[16,128,160,58,['UTF-8 decoder','bytes → text','keeps a split letter']],buf:[200,128,160,58,['Text buffer','text → whole lines','keeps a split line']],proc:[384,128,160,58,['_process_line','lines → events','skips comments']],
+       above:[200,226,160,58,['Code above','the parser','reads each event']],text:[16,226,160,58,['Your code','uses the answer text']],asm:[384,226,160,58,['ToolCallAssembler','joins pieces','per index']],
+       fin:[384,326,160,58,['finish()','read JSON, check','against the schema']],tool:[200,326,160,58,['Run the tool','for example','get_weather']]},
+    E:{e1:{p:[186,56,226,56],lab:'bytes',lx:206,ly:50},e2:{d:'M321,84 V106 H96 V128',lab:'chunks',lx:260,ly:120},e3:{p:[176,157,200,157]},e4:{p:[360,157,384,157]},
+       e5:{d:'M464,186 V206 H280 V226',lab:'events',lx:400,ly:202},e6:{p:[200,255,176,255]},e7:{p:[360,255,384,255]},
+       e8:{p:[464,284,464,326],lab:'done signal',lx:470,ly:309,an:'start'},e9:{p:[384,355,360,355]}}});
+  const P=(h,body)=>`<h3>${h}</h3>${body}`;
+  const steps=[
+    {z:['prov'],n:['api'],c:'The <b>LLM API</b> sends its answer as Server-Sent Events over HTTP: plain text lines such as <code>data: hi</code>, with a blank line after each event.',p:P('What it sends',`<div class="calc">data: hi 🚀↵
+↵</div><p>That is 15 bytes in the tiny example.</p>`)},
+    {n:['net'],e:['e1'],c:'The <b>network and any proxies</b> on the way deliver those bytes in chunks. A chunk can end anywhere, even in the middle of a letter.',p:P('The tiny example',`<div class="calc">15 bytes → chunks of 7, 4 and 4
+7 + 4 + 4 = 15</div><p>The second chunk ends after 2 of the 4 bytes of 🚀.</p>`)},
+    {z:['app'],n:['dec'],e:['e2'],c:'Each chunk goes into <code>feed()</code>. The first layer, the <b>incremental UTF-8 decoder</b>, turns complete letters into text and keeps the bytes of a split letter for the next chunk.',code:['feed',['self._decoder.decode(chunk)']],p:''},
+    {n:['buf'],e:['e3'],c:'The second layer, the <b>text buffer</b>, collects text until a line feed arrives, takes out each whole line, and keeps an unfinished line for later.',code:['feed',['self._text +=','while (nl := self._text.find("\\n")) != -1:']],p:''},
+    {n:['proc'],e:['e4'],c:'<code>_process_line</code> reads each line. A <code>data:</code> line adds to the pending event, a comment is skipped, and a blank line sends the event out.',code:['_process_line',['if line == "":','if line.startswith(":"):']],p:''},
+    {n:['above'],e:['e5'],c:'The events go up to the <b>code above the parser</b>. The notes say this code, not the parser, should decide when the answer is finished, by looking at each event\'s type.',p:P('Why',`<div class="calc">[DONE]            OpenAI Chat Completions
+message_stop      another API's typed event
+response.completed</div><p>The parser must work even if [DONE] never arrives.</p>`)},
+    {n:['text'],e:['e6'],c:'Text events go to the rest of <b>your code</b>, which uses the answer text as it arrives.',p:''},
+    {n:['asm'],e:['e7'],c:'Tool-call deltas go to the <b>ToolCallAssembler</b>. It stores each piece in the slot for its index and never reads a fragment as JSON on its own.',code:['add_delta',['slot = self._calls.setdefault(']],p:''},
+    {n:['fin'],e:['e8'],c:'When the provider signals that a call is finished, <code>finish()</code> joins the pieces for each index, in sorted order, and reads the arguments as JSON. The notes say to check them against the tool\'s schema next.',code:['finish',['for index in sorted(self._calls):','args = json.loads(raw) if raw else {}']],p:''},
+    {n:['tool'],e:['e9'],c:'Only then does your program <b>run the tool</b> with the finished arguments, for example <code>get_weather</code> with <code>{"location": "Paris", "unit": "c"}</code>.',p:''},
+    {hot:[],c:'That is the whole client. Now four streams travel through it.',p:P('The four streams',`<div class="calc">1. "hi 🚀" split inside the emoji
+2. a keep-alive comment
+3. two tool calls mixed together
+4. the end of the stream</div>`)},
+    {hot:['net','e2','dec','e3','buf','e4','proc','e5','above','e6','text'],note:['Stream 1: chunks of 7, 4 and 4 bytes → one event "hi 🚀"'],c:'<b>Stream 1.</b> The decoder holds 0xF0 0x9F after chunk 2 and finishes 🚀 when chunk 3 brings 0x9A 0x80. The blank line sends one event with data <code>hi 🚀</code>, and your code gets the text.',code:['feed',['self._decoder.decode(chunk)']],p:''},
+    {hot:['net','e2','dec','e3','buf','e4','proc'],note:['Stream 2: ": keep-alive ping" → no event'],c:'<b>Stream 2.</b> A line that starts with a colon, such as <code>: keep-alive ping</code>, is a comment. Proxies see traffic, so they keep the connection open, and <code>_process_line</code> drops the line. No event comes out.',code:['_process_line',['if line.startswith(":"):']],p:''},
+    {hot:['proc','e5','above','e7','asm'],note:['Stream 3: index 0 and index 1 pieces arrive mixed together'],c:'<b>Stream 3.</b> In the file\'s test 6, pieces of call 0 and call 1 arrive mixed together. Each piece carries its index, so the assembler puts it in the right slot.',code:['add_delta',['slot = self._calls.setdefault(','slot["args"].append(arguments)']],p:P('Test 6',`<div class="calc">index 0: "" + '{"loc' + 'ation": "Par'
+index 1: '{"tz": "UTC"}'
+index 0: + 'is", "unit": "c"}'</div>`)},
+    {hot:['asm','e8','fin','e9','tool'],note:['finish() → get_weather and get_time, in index order'],c:'On the done signal, <code>finish()</code> returns <code>get_weather</code> with <code>{"location": "Paris", "unit": "c"}</code>, then <code>get_time</code> with <code>{"tz": "UTC"}</code>. Each is checked, then run.',code:['finish',['for index in sorted(self._calls):','return calls']],p:''},
+    {hot:['proc','e5','above'],note:['Stream 4: data: [DONE] → done = True'],c:'<b>Stream 4.</b> The line <code>data: [DONE]</code> and a blank line make an event with <code>done</code> set to True. The code above the parser treats that, or a typed end event such as <code>message_stop</code>, as the end of the answer.',code:['_process_line',['done=(data == self.DONE_SENTINEL)']],p:''}];
+  makeWidget('w-arch','Where the parser and the assembler sit in a streaming client, step by step',560,430,A.steps(steps).map((x,i)=>Object.assign(x,{code:steps[i].code})));
+  A.full('#arch-static','Architecture of a streaming client with an SSE parser and a tool-call assembler');
+})();
 </script>
 </body>
 </html>

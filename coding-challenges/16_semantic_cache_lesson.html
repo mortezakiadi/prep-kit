@@ -186,11 +186,11 @@
     <div class="flip"><div class="front"><div class="icon">🎚️</div><div class="t">The threshold is a business decision</div>How similar must two questions be before they share an answer?</div>
       <div class="back">A miss costs one model call. A <b>false hit</b> serves a confident wrong answer. Support questions with a feedback button can use a loose threshold. Billing or legal answers need a tight one, or no semantic cache at all.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🗄️</div><div class="t">Both tiers share one store</div>Why keep the vectors and the answers together?</div>
-      <div class="back">If an answer is deleted from the exact lookup but its vector stays in the search index, the expired or invalidated answer keeps being served. The notes call this <b>the classic bug in naive semantic caches</b> for RAG.</div><span class="hint">click to flip</span></div>
+      <div class="back">The cache keeps each question as a <b>vector</b>, a list of numbers (section 3.3), in a search index next to the stored answer. If an answer is deleted from the exact lookup but its vector stays in the search index, the expired or invalidated answer keeps being served. The notes call this <b>the classic bug in naive semantic caches</b> for <b>RAG</b> (retrieval-augmented generation: a system that looks up documents and gives them to the model to answer from).</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">♻️</div><div class="t">Evict by use</div>Which entry goes when the cache is full?</div>
-      <div class="back">The one <b>least recently used</b>. Every hit and every write moves an entry to the back of an <code>OrderedDict</code>, and the front entry is removed. That is the whole trick.</div><span class="hint">click to flip</span></div>
+      <div class="back">The one <b>least recently used</b>. Every hit and every write moves an entry to the back of an <code>OrderedDict</code> (a Python dictionary that remembers order, section 3.6), and the front entry is removed. That is the whole trick.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🔑</div><div class="t">What goes into the key</div>Can two customers share a cached answer?</div>
-      <div class="back">Never across tenants, models or prompt versions. The notes' key is a hash of model id, decoding settings, prompt template version, tool schema version, tenant and the cleaned-up question. Anything that can change the answer goes in.</div><span class="hint">click to flip</span></div>
+      <div class="back">Never across tenants, models or prompt versions. A <b>tenant</b> is one customer organisation that shares the service with others. The notes' key is a <b>hash</b> (a short fixed-size number computed from text, the same text always giving the same number) of model id, decoding settings, prompt template version, tool schema version, tenant and the cleaned-up question. Anything that can change the answer goes in.</div><span class="hint">click to flip</span></div>
   </div>
 
   <h2 id="problem">2. The problem in plain English</h2>
@@ -226,7 +226,7 @@
   </div>
 
   <h3 class="sub">3.3 Turning text into a vector</h3>
-  <p>A <b>vector</b> is a list of numbers. An <b>embedder</b> turns a piece of text into a vector, so that similar texts get similar vectors. The file uses a simple fake embedder with 256 numbers. It pads the key with a space at each end and cuts it into overlapping 3-letter pieces called <b>trigrams</b>. Each trigram is turned into a fixed number by CRC-32, a standard checksum. That number picks one of the 256 slots, and one bit of it decides whether to add +1 or −1 there. Finally the vector is divided by its length so its length is 1, which is called <b>normalizing</b>.</p>
+  <p>A <b>vector</b> is a list of numbers. An <b>embedder</b> turns a piece of text into a vector, so that similar texts get similar vectors. The file uses a simple fake embedder with 256 numbers. It pads the key with a space at each end and cuts it into overlapping 3-letter pieces called <b>trigrams</b>. Each trigram is turned into a fixed number by CRC-32, a standard <b>checksum</b> (a number computed from the text, so the same text always gives the same number). That number picks one of the 256 slots, and one <b>bit</b> of it (one binary digit, a 0 or a 1) decides whether to add +1 or −1 there. Finally the vector is divided by its length so its length is 1, which is called <b>normalizing</b>.</p>
   <p>The file says this embedder scores letters in common, not meaning. That is why the test questions are near-twins in spelling.</p>
   <div class="box" data-activity id="cw-emb">
     <div class="pg-row"><input id="em-in" class="txt" value="How do I reset my password?" spellcheck="false"></div>
@@ -288,6 +288,20 @@
   <p>This runs the file's test 7. Two answers come from document 42. When that document is re-indexed, every answer built from it must go, and a paraphrase must not find it either.</p>
 </div>
 <div id="w-tag"></div>
+<div class="text">
+  <h3 class="sub">8.1 Where the cache sits in a service</h3>
+  <p>The four walkthroughs used the cache on its own. In a real service it sits between your users and the model. The file's interview notes name every part of the picture below:</p>
+  <ul>
+    <li>The <b>cache key</b> holds everything that can change the answer: the model id, the decoding settings, the prompt template version, the tool schema version, the tenant and the canonical key. The notes say one <b>namespace</b> per model, prompt version and tenant, so a version change drops a whole namespace at once.</li>
+    <li>The exact tier and the semantic tier read <b>one shared store</b>, so expiry and invalidation remove an answer from both at once.</li>
+    <li>The model is called only on a miss. Its answer is written back with <code>put</code> only once it is finished: not a stream that was cut off, not an error and not a refusal.</li>
+    <li>When the document pipeline re-indexes a document, it calls <code>invalidate</code> with that document's tag.</li>
+    <li>Two follow-up parts, drawn with dashed outlines: a shared Redis tier behind each server's own cache, and an ANN index split by namespace in place of the full scan.</li>
+  </ul>
+  <div class="box" style="padding:10px 12px"><div id="arch-static"></div></div>
+  <p>The walkthrough builds the picture one part at a time, then sends the file's test questions through it.</p>
+</div>
+<div id="w-arch"></div>
 
 <div class="text">
   <h2 id="try">9. Try it</h2>
@@ -337,7 +351,7 @@
   </div>
 
   <h2 id="cx">12. Complexity analysis</h2>
-  <p>Use N for the number of stored entries, d = 256 for the vector size and L for the length of the question in characters.</p>
+  <p><b>Big-O</b> notation says how the work grows: O(N) means twice the entries take about twice the time. Use N for the number of stored entries, d = 256 for the vector size and L for the length of the question in characters.</p>
   <table class="plain"><tr><th>Call</th><th>Time</th><th>Why</th></tr>
     <tr><td><code>get</code>, exact hit</td><td>O(N + L)</td><td>The expiry sweep looks at all N entries. The key takes O(L) to build, and a dictionary lookup takes about the same time whatever N is.</td></tr>
     <tr><td><code>get</code>, semantic path</td><td>O(N × d + L)</td><td>Embedding the key is O(L). Stacking N vectors and multiplying by the query vector is N × d multiplications.</td></tr>
@@ -349,7 +363,7 @@
   <p>The file lists these follow-ups and design points. Click a card for a plain explanation.</p>
   <div class="cards four" data-activity>
     <div class="flip"><div class="front"><div class="t">🧠 Prompt caching is different</div>Isn't the provider's prompt cache the same thing?</div><div class="back">Provider prompt caching reuses the model's stored work on a repeated start of a prompt. It cuts input cost and the time to the first token, but the model still writes a fresh answer. A response cache skips the model entirely, so it can be wrong. The notes say most systems want both.</div><span class="hint">click</span></div>
-    <div class="flip"><div class="front"><div class="t">🏢 Local tier plus shared Redis</div>What if the cache runs on many servers?</div><div class="back">Each server can keep a fast in-process tier, with a shared Redis tier behind it. The hard part is coherence: when one server invalidates an answer, the other servers' local copies must go too.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🏢 Local tier plus shared Redis</div>What if the cache runs on many servers?</div><div class="back">Each server can keep a fast in-process tier, with a shared <b>Redis</b> tier (a database held in memory that every server can reach) behind it. The hard part is coherence: when one server invalidates an answer, the other servers' local copies must go too.</div><span class="hint">click</span></div>
     <div class="flip"><div class="front"><div class="t">🔗 Store the new wording as an alias</div>Should a semantic hit add anything?</div><div class="back">The new question can be written in as another key for the entry that served it. The next identical question is then an exact hit, which needs no embedding.</div><span class="hint">click</span></div>
     <div class="flip"><div class="front"><div class="t">🚫 Negative caching</div>Can you cache "no answer"?</div><div class="back">Negative caching stores the fact that a lookup found nothing, so the same failing lookup is not repeated at full cost.</div><span class="hint">click</span></div>
     <div class="flip"><div class="front"><div class="t">🧭 An ANN index per namespace</div>What replaces the full scan at scale?</div><div class="back">An approximate nearest-neighbour index finds close vectors without comparing against all of them. Splitting it by namespace (model, prompt version, tenant) keeps tenants apart, and a version bump drops one namespace.</div><span class="hint">click</span></div>
@@ -1365,6 +1379,71 @@ buildQuiz('#mcq','#quiz-score',[
  ['An entry is written at time 0 with ttl 60 and rewritten at time 40. When does it expire?',['60','100','40','It never expires'],1,'A rewrite sets expires_at = 40 + 60 = 100. Test 5 checks this re-arming.'],
  ['Capacity is 3, the order is [password, water, audit], and you call get(password). Which entry does the next new put evict?',['password','water','audit','the new one'],1,'The hit moves password to the back, giving [water, audit, password]. The front entry, water, is evicted.'],
  ['Why must expiry and invalidation delete from the same store the semantic search reads?',['To save memory','Otherwise a paraphrase can still find the deleted vector and serve an expired or outdated answer','Because numpy cannot delete rows','Because tags are stored with the vector'],1,'That is the classic bug the notes describe, and it is why tests 5 and 7 probe with a paraphrase.']]);
+
+/* ================= architecture diagrams: shared drawing helpers ================= */
+function archMake(A){
+  const P='#e91e63',PF='#ffc9de';
+  if(!document.getElementById('arch-css')){const st=document.createElement('style');st.id='arch-css';
+    st.textContent='svg .adraw{stroke-dasharray:700;stroke-dashoffset:700;animation:archdr .9s ease forwards}@keyframes archdr{to{stroke-dashoffset:0}}svg .aenter{animation:archin .6s ease}@keyframes archin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}';document.head.appendChild(st)}
+  const es=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const tx=(x,y,s,o={})=>`<text x="${x}" y="${y}" text-anchor="${o.a||'middle'}" font-size="${o.fs||12}" font-weight="${o.fw||400}" fill="${o.c||'#222'}">${es(s)}</text>`;
+  function box(k,hot,fresh){const [x,y,w,h,l,kind]=A.N[k];
+    const f=hot?PF:kind===2?'#fafafa':kind===1?'#f1f8f1':kind===3?'#fff8e1':'#eef0ff',sk=hot?P:kind===2?'#999':kind===1?'#66bb6a':kind===3?'#f9a825':'#9c8fe0';
+    let g=`<g class="${fresh?'aenter':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="${f}" stroke="${sk}" stroke-width="${hot?2.6:1.5}" ${kind===2?'stroke-dasharray="5 4"':''}/>`;
+    const top=y+h/2-(l.length-1)*7.5+4;l.forEach((t,i)=>g+=tx(x+w/2,top+i*15,t,{fs:i?10.5:12,fw:i?400:700,c:i?'#444':'#222'}));return g+'</g>'}
+  function edge(k,hot,suf){const e=A.E[k];const m=`url(#${hot?'archhh':'archh'}-${suf})`;
+    const common=`fill="none" stroke="${hot?P:'#999'}" stroke-width="${hot?2.6:1.4}" ${e.dash?'stroke-dasharray="5 4"':''} marker-end="${m}" class="${hot&&!e.dash?'adraw':''}"`;
+    let g=e.d?`<path d="${e.d}" ${common}/>`:`<line x1="${e.p[0]}" y1="${e.p[1]}" x2="${e.p[2]}" y2="${e.p[3]}" ${common}/>`;
+    if(e.lab)g+=tx(e.lx,e.ly,e.lab,{a:e.an||'middle',fs:10.5,c:hot?P:'#666',fw:hot?700:400});return g}
+  function svg(st,hot,suf){let g=`<defs><marker id="archh-${suf}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="archhh-${suf}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${P}"/></marker></defs>`;
+    st.z.forEach(k=>{const [x,y,w,h,lab]=A.Z[k];g+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="none" stroke="#bbb" stroke-dasharray="4 4"/>`+tx(x+8,y+15,lab,{a:'start',fs:11,c:'#777'})});
+    st.e.forEach(k=>g+=edge(k,hot.has(k),suf));st.n.forEach(k=>g+=box(k,hot.has(k),st.fresh&&st.fresh.has(k)));
+    if(st.note&&A.noteXY){const [nx,ny,an]=A.noteXY;st.note.forEach((t,i)=>g+=tx(nx,ny+i*16,t,{a:an||'middle',fs:i?11:11.5,fw:i?400:700,c:P}))}
+    return g}
+  function steps(list){const st={n:[],e:[],z:[],note:null};return list.map(s=>{(s.z||[]).forEach(k=>st.z.push(k));(s.n||[]).forEach(k=>st.n.push(k));(s.e||[]).forEach(k=>st.e.push(k));st.note=s.note||null;
+    const hot=new Set(s.hot||[...(s.n||[]),...(s.e||[])]);
+    return {svg:svg({n:st.n.slice(),e:st.e.slice(),z:st.z.slice(),note:st.note,fresh:new Set(s.n||[])},hot,A.id),caption:s.c,panel:s.p||'',line:s.line||[]}})}
+  function full(sel,label){const el=document.querySelector(sel);if(!el)return;
+    el.innerHTML=`<svg viewBox="0 0 ${A.W} ${A.H}" width="100%" style="max-width:${A.maxW||820}px;display:block;margin:0 auto" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12" role="img" aria-label="${es(label)}">${svg({n:Object.keys(A.N),e:Object.keys(A.E),z:Object.keys(A.Z||{}),note:null},new Set(),A.id+'-static')}</svg>`}
+  return {svg,steps,full}}
+
+/* ================= 8.1 architecture: the cache in a service ================= */
+(function(){
+  const ln=t=>CODE.findIndex(l=>l.includes(t))+1;
+  const A=archMake({id:'arch16',W:560,H:448,maxW:780,noteXY:[280,438],
+    Z:{app:[6,6,370,418,'Your service'],prov:[384,6,170,92,'The model provider'],docz:[384,188,170,90,'Document pipeline'],fol:[384,290,170,134,'Follow-ups']},
+    N:{q:[16,30,160,52,['User question','from one tenant']],key:[200,26,166,60,['Cache key','model, prompt version,','tenant + canonical key']],
+       exact:[16,120,160,56,['Exact tier','dictionary lookup,','no embedding']],sem:[200,120,166,56,['Semantic tier','embed, then','cosine ≥ threshold']],
+       store:[16,214,350,52,['One store: an OrderedDict','each entry: answer, vector, tags, expires_at']],
+       ans:[16,306,160,52,['Answer','back to the user']],put:[200,306,166,52,['put(query, answer, tags)','only a finished answer']],
+       llm:[394,30,150,56,['LLM','called only on a miss']],docs:[394,210,150,58,['Document 42','re-indexed: calls','invalidate("doc:42")'],3],
+       redis:[394,312,150,46,['Shared Redis tier','behind each local cache'],2],ann:[394,368,150,46,['ANN index','split by namespace'],2]},
+    E:{e1:{p:[176,56,200,56]},e2:{d:'M240,86 V102 H96 V120'},e3:{p:[176,148,200,148]},e4:{p:[96,176,96,214]},e5:{p:[283,176,283,214]},
+       e6:{p:[60,266,60,306],lab:'hit',lx:66,ly:290,an:'start'},e7:{d:'M366,140 H380 V58 H394',lab:'miss',lx:386,ly:116,an:'start'},
+       e8:{d:'M469,86 V170 H380 V332 H366',lab:'answer',lx:386,ly:160,an:'start'},e9:{p:[283,306,283,266],lab:'write',lx:289,ly:290,an:'start'},e10:{p:[200,340,176,340]},
+       e11:{p:[394,240,366,240]}}});
+  const P=(h,body)=>`<h3>${h}</h3>${body}`;
+  const steps=[
+    {z:['app'],n:['q'],line:[],c:'A <b>user question</b> arrives at your service. Every question comes from one tenant.',p:P('The example from section 2','<p>"What is the retention period for audit logs on the enterprise plan?"</p>')},
+    {n:['key'],e:['e1'],line:[ln('key = canonical_key(query)')],c:'The service builds the <b>cache key</b>. The file\'s code uses the canonical key. The notes add the model id, decoding settings, prompt template version, tool schema version and tenant, so two tenants never share an answer.',p:''},
+    {n:['exact'],e:['e2'],line:[ln('entry = self._entries.get(key)')],c:'The <b>exact tier</b> looks the key up in a dictionary. It computes no vector, so an exact repeat costs almost nothing.',p:''},
+    {n:['sem'],e:['e3'],line:[ln('matrix = np.stack'),ln('scores = matrix @'),ln('if scores[best] >= self.threshold')],c:'If that fails, the <b>semantic tier</b> embeds the key, scores it against every stored vector, and takes the best one if it reaches the threshold.',p:''},
+    {n:['store'],e:['e4','e5'],line:[ln('self._entries = OrderedDict()')],c:'Both tiers read <b>one store</b>, an OrderedDict whose entries hold the answer, the vector, the tags and expires_at. Deleting an entry removes it from both tiers at once.',p:''},
+    {n:['ans'],e:['e6'],line:[ln('return entry.response'),ln('return self._entries[keys[best]].response')],c:'On a hit, the stored <b>answer</b> goes straight back to the user, and the model is not called.',p:''},
+    {z:['prov'],n:['llm'],e:['e7'],line:[ln('self._stats.misses += 1')],c:'On a miss, the service calls the <b>LLM</b>. This is the slow, paid step the cache exists to avoid.',p:''},
+    {n:['put'],e:['e8','e9','e10'],line:[ln('def put('),ln('self._entries.move_to_end(key)      # a write is a use'),ln('self._entries.popitem(last=False)')],c:'The answer goes to the user and is stored with <b>put</b>. The notes list three things never to store: a stream that has not finished, an error and a refusal. A full cache removes its least recently used entry.',p:''},
+    {z:['docz'],n:['docs'],e:['e11'],line:[ln('def invalidate'),ln('del self._entries[key]')],c:'The <b>document pipeline</b> re-indexes document 42 and calls <code>invalidate("doc:42")</code>. Every answer built from it is deleted from the one store.',p:''},
+    {z:['fol'],n:['redis','ann'],line:[],c:'Two <b>follow-up parts</b>. A shared Redis tier sits behind each server\'s own cache, and keeping the two in step is the hard part. An ANN index split by namespace replaces the full scan when there are many entries.',p:P('Why the scan stops working','<p>128 entries × 256 numbers = 32,768 multiplications per lookup. 100,000 entries × 256 = 25,600,000.</p>')},
+    {hot:[],line:[],c:'That is the whole service. Now the file\'s test questions go through it.',p:''},
+    {hot:['q','e1','key','e2','exact','e4','store','e6','ans'],note:['Test 1: " how do i RESET my password " → same canonical key → exact hit'],line:[ln('entry = self._entries.get(key)'),ln('self._stats.exact_hits += 1')],c:'<b>Test 1</b> stored "How do I reset my password?" and then asks " how do i RESET my password ". After lowercasing, removing punctuation and squeezing spaces, both give "how do i reset my password", so the exact tier answers. No vector is computed and the model is not called.',p:''},
+    {hot:['key','e2','exact','e3','sem','e5','store','e6','ans'],note:['Test 2: "in the enterprise plan" → cosine 0.9619 ≥ 0.92 → semantic hit'],line:[ln('scores = matrix @'),ln('self._stats.semantic_hits += 1')],c:'<b>Test 2</b> asks the audit question with "in" instead of "on". The canonical key differs, so the exact tier misses. The semantic tier scores 0.9619, which is at least 0.92, so the stored answer is served.',p:''},
+    {hot:['sem','e7','llm','e8','put','e9','store','e10','ans'],note:['Test 3: "boiling point of water" → 0.3069 < 0.92 → miss, call the LLM'],line:[ln('self._stats.misses += 1'),ln('def put(')],c:'<b>Test 3</b> asks about the boiling point of water. It scores only 0.3069. That is a miss, so the LLM answers and the finished answer is stored with put.',p:P('The hit rate after these three','<p>(1 + 1) ÷ 3 = 0.6667, and 2 of 3 model calls were saved.</p>')},
+    {hot:['docs','e11','store'],note:['Test 7: invalidate("doc:42") deletes 2 entries'],line:[ln('def invalidate'),ln('return len(doomed)')],c:'<b>Document 42 changes.</b> <code>invalidate("doc:42")</code> deletes the 2 answers built from it and returns 2. A paraphrase of the audit question now misses too, because its vector went with its entry.',p:''},
+    {hot:['q','e1','key'],note:['Another tenant asks the same question → different key → no shared answer'],line:[],c:'<b>A second tenant</b> asks the audit question word for word. The tenant is part of the key the notes describe, so the key differs and that tenant never receives the first tenant\'s answer.',p:P('Why the notes insist','<p>Keying on the question alone would serve tenant A\'s answer to tenant B, which the notes call a data leak.</p>')}];
+  const out=A.steps(steps).map(x=>({items:[{k:'arch',x:0,y:0,svg:x.svg}],caption:x.caption,panel:x.panel,line:x.line}));
+  makeWidget('w-arch','Where the cache sits in a service, step by step',560,448,out,CODE);
+  A.full('#arch-static','Architecture of a semantic cache in front of an LLM');
+})();
 </script>
 </body>
 </html>

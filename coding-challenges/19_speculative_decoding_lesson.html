@@ -241,11 +241,11 @@
     <div class="flip"><div class="front"><div class="icon">🎯</div><div class="t">The same output as the large model</div>Does the small model make the answers worse?</div>
       <div class="back">No. The accept-or-reject rule is built so that every emitted token follows the <b>large model's probabilities exactly</b>. There is no quality setting to tune and no approximation. Section 5 checks this with real numbers.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🧠</div><div class="t">Memory is the slow part</div>Why is one token so slow?</div>
-      <div class="back">To produce one token for one user, the GPU reads <b>every weight</b> of the model from its main memory (called <b>HBM</b>) and does only about one multiply-and-add per weight. So the arithmetic units sit idle while memory works. A <b>weight</b> is one learned number inside the model.</div><span class="hint">click to flip</span></div>
+      <div class="back">A <b>GPU</b> is the graphics chip that runs the model. To produce one token for one user, the GPU reads <b>every weight</b> of the model from its main memory (called <b>HBM</b>) and does only about one multiply-and-add per weight. So the arithmetic units sit idle while memory works. A <b>weight</b> is one learned number inside the model.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">📦</div><div class="t">One pass checks many guesses</div>Where does the speed come from?</div>
       <div class="back">The large model can score <b>gamma + 1</b> positions in one pass. It reads its weights once and does gamma + 1 times the arithmetic on them. The total arithmetic goes up, because rejected guesses are wasted work, but the waiting time goes down.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">⚖️</div><div class="t">It has a limit</div>Does it always help?</div>
-      <div class="back">No. With a big <b>batch</b> (many users served in the same pass) the arithmetic units are already busy, so wasted guesses cost real time. The challenge calls it a latency win for small-batch serving that can cut throughput on a saturated server. Very long contexts are the exception it names.</div><span class="hint">click to flip</span></div>
+      <div class="back">No. With a big <b>batch</b> (many users served in the same pass) the arithmetic units are already busy, so wasted guesses cost real time. The challenge calls it a <b>latency</b> win (less waiting for each answer) for small-batch serving that can cut <b>throughput</b> (answers per second for the whole server) on a saturated server. Very long <b>contexts</b> (a long text already in front of the model) are the exception it names.</div><span class="hint">click to flip</span></div>
   </div>
 
   <h2 id="problem">2. The problem in plain English</h2>
@@ -278,7 +278,7 @@
   </div>
 
   <h3 class="sub">3.2 Picking a token with one random number</h3>
-  <p>To <b>sample</b> a token means to pick one at random, following the distribution. The challenge's helper <code>sample_token</code> does it with one random number <i>u</i> between 0 and 1. It adds the probabilities up from left to right (a <b>cumulative sum</b>, or running total). The running totals split the line from 0 to 1 into pieces, one per token, and each piece is as long as that token's probability. The token whose piece contains <i>u</i> is picked. This is called <b>inverse-CDF sampling</b>. Move the slider to choose <i>u</i> yourself.</p>
+  <p>To <b>sample</b> a token means to pick one at random, following the distribution. The challenge's helper <code>sample_token</code> does it with one random number <i>u</i> between 0 and 1. It adds the probabilities up from left to right (a <b>cumulative sum</b>, or running total). The running totals split the line from 0 to 1 into pieces, one per token, and each piece is as long as that token's probability. The token whose piece contains <i>u</i> is picked. This is called <b>inverse-CDF sampling</b>, because the running totals are the <b>CDF</b> (cumulative distribution function), and the code works backwards from a point on it to the token. Move the slider to choose <i>u</i> yourself.</p>
   <div class="box" data-activity id="c2">
     <h4>Where does u land?</h4>
     <p class="sub">The distribution is the draft's row after "the": the 0.0, cat 0.8, sat 0.1, down 0.1.</p>
@@ -331,7 +331,7 @@
   </ol>
 
   <h2 id="walk">5. Step by step on the tiny example</h2>
-  <p>Each walkthrough runs the reference solution on the four-word example. The code on the left highlights the line being run. The picture shows the data, the panel on the right shows the exact arithmetic, and whatever just changed turns pink. The random numbers u come from numpy's generator with the seed named on each walkthrough, so you can rerun them yourself in the code box at the end of this section.</p>
+  <p>Each walkthrough runs the reference solution on the four-word example. The code on the left highlights the line being run. The picture shows the data, the panel on the right shows the exact arithmetic, and whatever just changed turns pink. The random numbers u come from the generator in <b>numpy</b> (the standard Python library for arrays of numbers) with the seed named on each walkthrough, so you can rerun them yourself in the code box at the end of this section.</p>
   <h3 class="sub">Walkthrough 1: how one token is sampled</h3>
 </div>
 <div id="w-sample"></div>
@@ -341,6 +341,18 @@
 <div id="w-bonus"></div>
 <div class="text"><h3 class="sub">Walkthrough 4: why the output follows the target exactly</h3></div>
 <div id="w-proof"></div>
+<div class="text">
+  <h3 class="sub">Walkthrough 5: where one round sits in a serving engine</h3>
+  <p>The walkthroughs ran one round with table models. On a real server the same round runs again and again for each answer. The challenge's interview notes and follow-ups name the parts around it:</p>
+  <ul>
+    <li>The target's <b>weights sit in HBM</b>, the GPU's main memory, and one target pass reads all of them once.</li>
+    <li>Both models keep a <b>KV cache</b>, a store of their work on the tokens they have already read. After a rejection, both caches must be cut back to the rejected position.</li>
+    <li>Two follow-up parts, drawn with dashed outlines: <b>ragged batching</b>, for a batch whose sequences keep different numbers of tokens, and a <b>gamma tuner</b>, because serving engines tune gamma per workload or change it while running.</li>
+  </ul>
+  <div class="box" style="padding:10px 12px"><div id="arch-static"></div></div>
+  <p>The walkthrough builds the picture one part at a time, then runs walkthrough 2's round and walkthrough 3's round through it.</p>
+</div>
+<div id="w-arch"></div>
 <div class="text">
   <h3 class="sub">Run the reference solution yourself</h3>
   <p>This is the challenge's reference code with the four-word example added at the bottom. Press Run. It prints the same rounds as the walkthroughs. Change a seed or gamma and run it again.</p>
@@ -1369,6 +1381,68 @@ async function runTests(code,host){host.innerHTML='';const say=t=>{host.innerHTM
   $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');done++;if(i===ans)right++;b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');
    d.querySelector('.fb').innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;$('#mcq-score').textContent=`(${right} of ${done} right)`});root.appendChild(d)})})();
 
+
+/* ================= architecture diagrams: shared drawing helpers ================= */
+function archMake(A){
+  const P='#e91e63',PF='#ffc9de';
+  if(!document.getElementById('arch-css')){const st=document.createElement('style');st.id='arch-css';
+    st.textContent='svg .adraw{stroke-dasharray:700;stroke-dashoffset:700;animation:archdr .9s ease forwards}@keyframes archdr{to{stroke-dashoffset:0}}svg .aenter{animation:archin .6s ease}@keyframes archin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}';document.head.appendChild(st)}
+  const es=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const tx=(x,y,s,o={})=>`<text x="${x}" y="${y}" text-anchor="${o.a||'middle'}" font-size="${o.fs||12}" font-weight="${o.fw||400}" fill="${o.c||'#222'}">${es(s)}</text>`;
+  function box(k,hot,fresh){const [x,y,w,h,l,kind]=A.N[k];
+    const f=hot?PF:kind===2?'#fafafa':kind===1?'#f1f8f1':kind===3?'#fff8e1':'#eef0ff',sk=hot?P:kind===2?'#999':kind===1?'#66bb6a':kind===3?'#f9a825':'#9c8fe0';
+    let g=`<g class="${fresh?'aenter':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="${f}" stroke="${sk}" stroke-width="${hot?2.6:1.5}" ${kind===2?'stroke-dasharray="5 4"':''}/>`;
+    const top=y+h/2-(l.length-1)*7.5+4;l.forEach((t,i)=>g+=tx(x+w/2,top+i*15,t,{fs:i?10.5:12,fw:i?400:700,c:i?'#444':'#222'}));return g+'</g>'}
+  function edge(k,hot,suf){const e=A.E[k];const m=`url(#${hot?'archhh':'archh'}-${suf})`;
+    const common=`fill="none" stroke="${hot?P:'#999'}" stroke-width="${hot?2.6:1.4}" ${e.dash?'stroke-dasharray="5 4"':''} marker-end="${m}" class="${hot&&!e.dash?'adraw':''}"`;
+    let g=e.d?`<path d="${e.d}" ${common}/>`:`<line x1="${e.p[0]}" y1="${e.p[1]}" x2="${e.p[2]}" y2="${e.p[3]}" ${common}/>`;
+    if(e.lab)g+=tx(e.lx,e.ly,e.lab,{a:e.an||'middle',fs:10.5,c:hot?P:'#666',fw:hot?700:400});return g}
+  function svg(st,hot,suf){let g=`<defs><marker id="archh-${suf}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="archhh-${suf}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${P}"/></marker></defs>`;
+    st.z.forEach(k=>{const [x,y,w,h,lab]=A.Z[k];g+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="none" stroke="#bbb" stroke-dasharray="4 4"/>`+tx(x+8,y+15,lab,{a:'start',fs:11,c:'#777'})});
+    st.e.forEach(k=>g+=edge(k,hot.has(k),suf));st.n.forEach(k=>g+=box(k,hot.has(k),st.fresh&&st.fresh.has(k)));
+    if(st.note&&A.noteXY){const [nx,ny,an]=A.noteXY;st.note.forEach((t,i)=>g+=tx(nx,ny+i*16,t,{a:an||'middle',fs:i?11:11.5,fw:i?400:700,c:P}))}
+    return g}
+  function steps(list){const st={n:[],e:[],z:[],note:null};return list.map(s=>{(s.z||[]).forEach(k=>st.z.push(k));(s.n||[]).forEach(k=>st.n.push(k));(s.e||[]).forEach(k=>st.e.push(k));st.note=s.note||null;
+    const hot=new Set(s.hot||[...(s.n||[]),...(s.e||[])]);
+    return {svg:svg({n:st.n.slice(),e:st.e.slice(),z:st.z.slice(),note:st.note,fresh:new Set(s.n||[])},hot,A.id),caption:s.c,panel:s.p||'',line:s.line||[]}})}
+  function full(sel,label){const el=document.querySelector(sel);if(!el)return;
+    el.innerHTML=`<svg viewBox="0 0 ${A.W} ${A.H}" width="100%" style="max-width:${A.maxW||820}px;display:block;margin:0 auto" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12" role="img" aria-label="${es(label)}">${svg({n:Object.keys(A.N),e:Object.keys(A.E),z:Object.keys(A.Z||{}),note:null},new Set(),A.id+'-static')}</svg>`}
+  return {svg,steps,full}}
+
+/* ================= Walkthrough 5: architecture of a speculative round ================= */
+(function(){
+  const SL=CODES.spec.lines,h=t=>{const i=SL.findIndex(l=>l.includes(t));if(i<0)throw new Error('arch line '+t);return i+1};
+  const A=archMake({id:'arch19',W:450,H:372,maxW:700,noteXY:[225,350],
+    Z:{fol:[6,256,290,76,'Follow-ups']},
+    N:{req:[12,28,130,48,['Prefix','tokens so far']],hbm:[160,28,130,48,['Target weights','in HBM, read once'],3],
+       draft:[12,104,130,56,['Draft model','small, fast:','gamma guesses']],target:[160,104,130,56,['Target model','one pass:','gamma + 1 rows']],check:[308,104,130,56,['Accept rule','keep if','u < min(1, p/q)']],
+       qstore:[12,190,130,48,['Kept q rows','one per guess']],kv:[160,190,130,48,['Both KV caches','cut back on a reject']],resid:[308,190,130,48,['Residual or bonus','one more token']],
+       tune:[14,280,134,44,['Gamma tuner','per workload'],2],batch:[156,280,134,44,['Ragged batching','different lengths'],2],out:[308,276,130,48,['Emitted tokens','1 to gamma + 1']]},
+    E:{e1:{p:[77,76,77,104]},e2:{p:[142,132,160,132]},e3:{p:[225,76,225,104]},e4:{p:[77,160,77,190]},
+       e5:{d:'M77,238 V248 H299 V150 H308'},e6:{p:[290,132,308,132]},e7:{p:[373,160,373,190]},e8:{p:[373,238,373,276]},
+       e10:{d:'M438,300 H444 V12 H77 V28',lab:'next round',lx:300,ly:9}}});
+  const P=(hd,b)=>`<h3>${hd}</h3>${b}`;
+  const steps=[
+    {n:['req'],ln:[h('def speculative_step')],c:'A round starts from the <b>prefix</b>, the tokens written so far.',p:''},
+    {n:['draft'],e:['e1'],ln:[h('drafted, q_probs = draft_tokens')],c:'The <b>draft model</b> makes gamma guesses, one after another, because each guess must follow the one before it.',p:''},
+    {n:['qstore'],e:['e4'],ln:[h('q_probs.append(q)')],c:'For every guess, the round <b>keeps the row q</b> the draft used. The accept rule needs it later.',p:''},
+    {n:['hbm'],ln:[],c:'The target\'s <b>weights sit in HBM</b>, the GPU\'s main memory. With an example 70 billion weights at 2 bytes each, that is 70 × 2 = 140 GB.',p:''},
+    {n:['target'],e:['e2','e3'],ln:[h('p_probs = target_probs_fn(prefix, drafted)')],c:'The <b>target model</b> reads the prefix and all the guesses in one pass. It reads its 140 GB of weights once and returns gamma + 1 rows of probabilities.',p:''},
+    {n:['check'],e:['e5','e6'],ln:[h('p, q = p_probs[i], q_probs[i]'),h('if rng.random() >= min(1.0')],c:'The <b>accept rule</b> checks the guesses in order, using p from the target\'s rows and q from the kept rows. A guess is kept if u < min(1, p ÷ q).',p:''},
+    {n:['resid'],e:['e7'],ln:[h('residual_distribution(p, q)'),h('sample_token(p_probs[gamma], rng)')],c:'One more token always comes out: from the <b>residual</b> at the first rejection, or a <b>bonus</b> token from the last row if every guess was kept.',p:''},
+    {n:['out'],e:['e8'],ln:[h('return out + [sample_token(p_probs[gamma]')],c:'The round <b>emits</b> between 1 and gamma + 1 tokens for exactly one target call.',p:''},
+    {n:['kv'],ln:[],c:'Both models keep a <b>KV cache</b>. After a rejection, both caches hold work for guesses that were thrown away, so both must be cut back to the rejected position.',p:''},
+    {e:['e10'],ln:[],c:'The emitted tokens join the prefix, and the <b>next round</b> starts.',p:''},
+    {z:['fol'],n:['tune','batch'],ln:[],c:'Two <b>follow-up parts</b>. A gamma tuner picks gamma per workload, because extra guesses stop paying at some point. Ragged batching handles a batch whose sequences kept different numbers of tokens.',p:''},
+    {hot:['req','e1','draft','e4','qstore'],note:['Walkthrough 2: the draft guesses cat, sat, down'],ln:[h('drafted, q_probs = draft_tokens')],c:'<b>Walkthrough 2\'s round</b>, seed 2, gamma = 3. From "the", the draft guesses cat (q = 0.8), sat (q = 0.7) and down (q = 0.6), in 3 draft calls.',p:''},
+    {hot:['hbm','e3','target','e2'],note:['one target pass: 4 rows, weights read once'],ln:[h('p_probs = target_probs_fn(prefix, drafted)')],c:'One target pass reads "the cat sat down" and returns 3 + 1 = 4 rows.',p:''},
+    {hot:['target','e6','check','e5'],note:['cat: 0.6 ÷ 0.8 = 0.75 kept · sat: min(1, 1.1429) = 1 kept','down: 0.2 ÷ 0.6 = 0.3333, u = 0.7286 → rejected'],ln:[h('if rng.random() >= min(1.0')],c:'The accept rule keeps cat (u = 0.0919 < 0.75) and sat (keep chance 1), and rejects down (u = 0.7286 ≥ 0.3333).',p:''},
+    {hot:['check','e7','resid','e8','out','kv'],note:['residual = (0.3, 0, 0.1, 0) ÷ 0.4 → "the"','emitted: cat sat the, 1 target call'],ln:[h('residual_distribution(p, q)')],c:'The residual after "sat" is max(p − q, 0) = (0.3, 0, 0.1, 0), divided by 0.3 + 0.1 = 0.4, giving the 0.75 and sat 0.25. It picks "the". The round emits cat sat the, and both KV caches are cut back past the discarded "down".',p:''},
+    {hot:['check','e7','resid','e8','out','e10'],note:['Walkthrough 3: both guesses kept, bonus "down"','emitted: cat sat down, 1 target call'],ln:[h('sample_token(p_probs[gamma], rng)')],c:'<b>Walkthrough 3\'s round</b>, seed 0, gamma = 2. Both guesses are kept, so the bonus token comes from row 2 and is "down". The round emits gamma + 1 = 3 tokens, the most a round can give, and the next round starts.',p:''}];
+  const out=A.steps(steps).map((x,i)=>({svg:x.svg,caption:x.caption,panel:x.panel,code:'spec',lines:steps[i].ln}));
+  makeWidget('w-arch','Where one round sits in a serving engine, step by step',450,372,out);
+  A.full('#arch-static','Architecture of speculative decoding in a serving engine');
+})();
 </script>
 </body>
 </html>

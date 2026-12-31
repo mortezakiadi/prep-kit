@@ -302,7 +302,7 @@
     <div class="calc" id="dot-calc"></div>
     <div class="say" id="dot-say"></div>
   </div>
-  <p>Real systems get embeddings from a trained model. This challenge uses a small stand-in that needs only numpy. It is called a <b>hashed character n-gram embedder</b>. It slides a window of 3 characters along the text. A <b>hash</b> is a function that turns any text into a fixed-looking number. The embedder hashes each 3-character piece with CRC-32, uses the hash to choose one of 256 slots, and adds 1 or subtracts 1 there, depending on the hash's top bit. Finally it L2-normalizes the vector. Texts that share many 3-character pieces get similar vectors, so "throttles" and "throttling" match. Type a word to see its pieces.</p>
+  <p>Real systems get embeddings from a trained model. This challenge uses a small stand-in that needs only <b>numpy</b>, the standard Python library for arrays of numbers. It is called a <b>hashed character n-gram embedder</b>. It slides a window of 3 characters along the text. A <b>hash</b> is a function that turns any text into a fixed-looking number. The embedder hashes each 3-character piece with CRC-32, uses the hash to choose one of 256 slots, and adds 1 or subtracts 1 there, depending on the hash's top <b>bit</b> (one binary digit, a 0 or a 1). Finally it L2-normalizes the vector. Texts that share many 3-character pieces get similar vectors, so "throttles" and "throttling" match. Type a word to see its pieces.</p>
   <div class="box" data-activity id="ngw">
     <h4>The 3-character pieces of a text</h4>
     <input class="text-in" id="ng-in" value="retry">
@@ -375,6 +375,19 @@
   <h3 class="sub">Walkthrough 3: MMR picks three of five documents</h3>
 </div>
 <div id="w-mmr"></div>
+<div class="text">
+  <h3 class="sub">Walkthrough 4: where the three pieces sit in a retrieval system</h3>
+  <p>The three walkthroughs ran each function on its own. In a real system they run one after another on every question, in front of the language model. The file's setup lines, tests and follow-ups name the parts:</p>
+  <ul>
+    <li><b>Indexing</b> happens once per corpus: every document is split into tokens for BM25, and every document gets an embedding.</li>
+    <li>For each <b>question</b>, BM25 and the embedder each produce a ranked list. Reciprocal rank fusion merges the two lists.</li>
+    <li>A <b>cross-encoder</b> can re-score the fused top 50. The file lists it as a follow-up, so it has a dashed outline.</li>
+    <li><b>MMR</b> removes near-duplicates, and the language model answers from the documents that are left.</li>
+  </ul>
+  <div class="box" style="padding:10px 12px"><div id="arch-static"></div></div>
+  <p>The walkthrough builds the picture one part at a time, then sends the file's three test questions through it.</p>
+</div>
+<div id="w-arch"></div>
 
 <div class="text">
   <h2 id="try">9. Try it yourself</h2>
@@ -437,7 +450,7 @@
   </div>
   <div class="box">
     <h4>RRF: O(L + D log D) time, O(D) space</h4>
-    <p>L is the total number of entries in all lists and D is the number of distinct ids. Each entry is one addition, and the final sort costs about D × log₂ D comparisons.</p>
+    <p>L is the total number of entries in all lists and D is the number of distinct ids. Each entry is one addition, and the final sort costs about D × log₂ D comparisons (log₂ D is the power of 2 that gives D: 2<sup>6.64</sup> ≈ 100).</p>
     <p>Worked example: two lists of 50 ids each give L = 100 additions. If no id is shared, D = 100, and sorting costs about 100 × log₂ 100 ≈ 100 × 6.64 ≈ 664 comparisons.</p>
   </div>
   <div class="box">
@@ -453,7 +466,7 @@
     <div class="flip"><div class="front"><div class="t">🎯 A second-stage reranker</div>What is a cross-encoder, and what does it cost?</div><div class="back">A <b>cross-encoder</b> is a model that reads the question and one document together and outputs one relevance score. It is run on the fused top 50 only, so it scores 50 pairs per query. That is 50 model calls inside your time limit, which is why it runs on a short list.</div><span class="hint">click</span></div>
     <div class="flip"><div class="front"><div class="t">🗂️ BM25F, per-field weights</div>A title match should count more than a body match.</div><div class="back">BM25F gives each field of a document, such as title and body, its own weight before computing BM25. A word in the title can then count, for example, three times as much as the same word in the body.</div><span class="hint">click</span></div>
     <div class="flip"><div class="front"><div class="t">🧠 Learned sparse retrieval</div>What is SPLADE?</div><div class="back">SPLADE is named in the file as a learned replacement for the lexical side. A model gives each word a learned weight instead of the idf formula, and the result can be searched like BM25.</div><span class="hint">click</span></div>
-    <div class="flip"><div class="front"><div class="t">🔀 MMR before or after the reranker?</div>And which relevance score should MMR use then?</div><div class="back">If MMR runs after a reranker, the reranker's score is the better measure of relevance, so it can take the place of sim(q, d). Redundancy still needs document-to-document similarity, which the reranker does not give, so the embeddings stay in use for that part.</div><span class="hint">click</span></div>
+    <div class="flip"><div class="front"><div class="t">🔀 MMR before or after the reranker?</div>And which relevance score should MMR use then?</div><div class="back">A <b>reranker</b> is a second-stage model, such as the cross-encoder above, that re-scores the short list. If MMR runs after a reranker, the reranker's score is the better measure of relevance, so it can take the place of sim(q, d). Redundancy still needs document-to-document similarity, which the reranker does not give, so the embeddings stay in use for that part.</div><span class="hint">click</span></div>
     <div class="flip"><div class="front"><div class="t">🧪 How do you test MMR quickly?</div>The file names the cheapest test.</div><div class="back">Set λ = 1.0. The redundancy part is multiplied by 0, so MMR must return exactly the plain top-k by similarity. The file's test checks this on the API key documents.</div><span class="hint">click</span></div>
   </div>
 
@@ -1645,6 +1658,72 @@ async function runTests(code,out,list){
   $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');done++;if(i===ans)right++;b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');
    d.querySelector('.fb').innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;$('#mcq-score').textContent=`(${right} of ${done} right)`});root.appendChild(d)})})();
 
+
+/* ================= architecture diagrams: shared drawing helpers ================= */
+function archMake(A){
+  const P='#e91e63',PF='#ffc9de';
+  if(!document.getElementById('arch-css')){const st=document.createElement('style');st.id='arch-css';
+    st.textContent='svg .adraw{stroke-dasharray:700;stroke-dashoffset:700;animation:archdr .9s ease forwards}@keyframes archdr{to{stroke-dashoffset:0}}svg .aenter{animation:archin .6s ease}@keyframes archin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}';document.head.appendChild(st)}
+  const es=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const tx=(x,y,s,o={})=>`<text x="${x}" y="${y}" text-anchor="${o.a||'middle'}" font-size="${o.fs||12}" font-weight="${o.fw||400}" fill="${o.c||'#222'}">${es(s)}</text>`;
+  function box(k,hot,fresh){const [x,y,w,h,l,kind]=A.N[k];
+    const f=hot?PF:kind===2?'#fafafa':kind===1?'#f1f8f1':kind===3?'#fff8e1':'#eef0ff',sk=hot?P:kind===2?'#999':kind===1?'#66bb6a':kind===3?'#f9a825':'#9c8fe0';
+    let g=`<g class="${fresh?'aenter':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="${f}" stroke="${sk}" stroke-width="${hot?2.6:1.5}" ${kind===2?'stroke-dasharray="5 4"':''}/>`;
+    const top=y+h/2-(l.length-1)*7.5+4;l.forEach((t,i)=>g+=tx(x+w/2,top+i*15,t,{fs:i?10.5:12,fw:i?400:700,c:i?'#444':'#222'}));return g+'</g>'}
+  function edge(k,hot,suf){const e=A.E[k];const m=`url(#${hot?'archhh':'archh'}-${suf})`;
+    const common=`fill="none" stroke="${hot?P:'#999'}" stroke-width="${hot?2.6:1.4}" ${e.dash?'stroke-dasharray="5 4"':''} marker-end="${m}" class="${hot&&!e.dash?'adraw':''}"`;
+    let g=e.d?`<path d="${e.d}" ${common}/>`:`<line x1="${e.p[0]}" y1="${e.p[1]}" x2="${e.p[2]}" y2="${e.p[3]}" ${common}/>`;
+    if(e.lab)g+=tx(e.lx,e.ly,e.lab,{a:e.an||'middle',fs:10.5,c:hot?P:'#666',fw:hot?700:400});return g}
+  function svg(st,hot,suf){let g=`<defs><marker id="archh-${suf}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="archhh-${suf}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${P}"/></marker></defs>`;
+    st.z.forEach(k=>{const [x,y,w,h,lab]=A.Z[k];g+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="none" stroke="#bbb" stroke-dasharray="4 4"/>`+tx(x+8,y+15,lab,{a:'start',fs:11,c:'#777'})});
+    st.e.forEach(k=>g+=edge(k,hot.has(k),suf));st.n.forEach(k=>g+=box(k,hot.has(k),st.fresh&&st.fresh.has(k)));
+    if(st.note&&A.noteXY){const [nx,ny,an]=A.noteXY;st.note.forEach((t,i)=>g+=tx(nx,ny+i*16,t,{a:an||'middle',fs:i?11:11.5,fw:i?400:700,c:P}))}
+    return g}
+  function steps(list){const st={n:[],e:[],z:[],note:null};return list.map(s=>{(s.z||[]).forEach(k=>st.z.push(k));(s.n||[]).forEach(k=>st.n.push(k));(s.e||[]).forEach(k=>st.e.push(k));st.note=s.note||null;
+    const hot=new Set(s.hot||[...(s.n||[]),...(s.e||[])]);
+    return {svg:svg({n:st.n.slice(),e:st.e.slice(),z:st.z.slice(),note:st.note,fresh:new Set(s.n||[])},hot,A.id),caption:s.c,panel:s.p||'',line:s.line||[]}})}
+  function full(sel,label){const el=document.querySelector(sel);if(!el)return;
+    el.innerHTML=`<svg viewBox="0 0 ${A.W} ${A.H}" width="100%" style="max-width:${A.maxW||820}px;display:block;margin:0 auto" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12" role="img" aria-label="${es(label)}">${svg({n:Object.keys(A.N),e:Object.keys(A.E),z:Object.keys(A.Z||{}),note:null},new Set(),A.id+'-static')}</svg>`}
+  return {svg,steps,full}}
+
+/* ================= Walkthrough 4: architecture of hybrid retrieval ================= */
+(function(){
+  const L=['CORPUS_TOKENS = [tokenize(doc) for doc in CORPUS]','DOC_VECS = EMBEDDER.embed_batch(CORPUS)','',
+    'lex = bm25_scores(tokenize("error code E4021"), CORPUS_TOKENS)','dense = DOC_VECS @ EMBEDDER.embed("error code E4021")',
+    'lex_rank, dense_rank = rank_by_score(lex), rank_by_score(dense)','assert reciprocal_rank_fusion([lex_rank, dense_rank])[0] == GOLD_CODE','',
+    'key_query = EMBEDDER.embed("how often should I rotate the api key")','balanced = mmr(key_query, DOC_VECS, candidates, lambda_=0.5, k=3)'];
+  const A=archMake({id:'arch17',W:540,H:474,maxW:760,noteXY:[270,448],
+    Z:{off:[6,6,528,92,'Indexing: once per corpus'],on:[6,108,528,326,'Each question']},
+    N:{lexidx:[16,30,160,56,['Word index','tokens of every doc']],corpus:[196,30,148,56,['Corpus','15 support documents']],vecidx:[364,30,160,56,['Vector index','one embedding per doc']],
+       q:[196,136,148,52,['Question','typed by the user']],bm25:[16,136,160,52,['BM25','word-match scores']],emb:[364,136,160,52,['Embedder','question → vector, cosine']],
+       lexrank:[16,220,160,52,['BM25 ranked list','score above 0 only']],rrf:[196,220,148,52,['Reciprocal','rank fusion']],denserank:[364,220,160,52,['Cosine ranked list','best first']],
+       rerank:[196,300,148,50,['Cross-encoder','re-scores the top 50'],2],mmr:[196,376,148,48,['MMR','drop near-duplicates']],llm:[364,376,160,48,['Language model','answers from them'],3]},
+    E:{c1:{p:[196,58,176,58]},c2:{p:[344,58,364,58]},i1:{p:[96,86,96,136]},i2:{p:[444,86,444,136]},
+       q1:{p:[196,162,176,162]},q2:{p:[344,162,364,162]},r1:{p:[96,188,96,220]},r2:{p:[444,188,444,220]},
+       f1:{p:[176,246,196,246]},f2:{p:[364,246,344,246]},f3:{p:[270,272,270,300],lab:'top 50',lx:276,ly:290,an:'start'},
+       f4:{p:[270,350,270,376]},f5:{p:[344,400,364,400]}}});
+  const P=(h,body)=>`<h3>${h}</h3>${body}`;
+  const steps=[
+    {z:['off'],n:['corpus'],hl:[],c:'Everything starts from the <b>corpus</b>: the 15 support documents in the file.',p:''},
+    {n:['lexidx'],e:['c1'],hl:[0],c:'Indexing splits every document into tokens once. BM25 reads this <b>word index</b> on every question.',p:''},
+    {n:['vecidx'],e:['c2'],hl:[1],c:'Indexing also gives every document one embedding. This <b>vector index</b> holds them, one row per document.',p:''},
+    {z:['on'],n:['q'],hl:[],c:'A <b>question</b> arrives. It goes to both searches at once.',p:''},
+    {n:['bm25'],e:['q1','i1'],hl:[3],c:'<b>BM25</b> scores every document by the words it shares with the question.',p:''},
+    {n:['lexrank'],e:['r1'],hl:[5],c:'The BM25 scores become a <b>ranked list</b>. rank_by_score keeps only documents with a score above 0, best first.',p:''},
+    {n:['emb'],e:['q2','i2'],hl:[4],c:'The <b>embedder</b> turns the question into a vector and takes its dot product with every document\'s vector.',p:''},
+    {n:['denserank'],e:['r2'],hl:[5],c:'The cosine scores become the second <b>ranked list</b>.',p:''},
+    {n:['rrf'],e:['f1','f2'],hl:[6],c:'<b>Reciprocal rank fusion</b> merges the two lists. Each document gets 1 ÷ (60 + rank) from each list it is in, and the totals are sorted.',p:''},
+    {n:['rerank'],e:['f3'],hl:[],c:'A follow-up part: a <b>cross-encoder</b> reads the question and each of the fused top 50 together and re-scores them. That is 50 model calls per question, so it only runs on the short list.',p:''},
+    {n:['mmr'],e:['f4'],hl:[9],c:'<b>MMR</b> picks the final few documents one at a time, trading relevance against repeating what is already picked.',p:''},
+    {n:['llm'],e:['f5'],hl:[],c:'The <b>language model</b> gets the picked documents and answers from them. As section 1 says, wrong documents here mean the model answers from the wrong facts.',p:''},
+    {hot:['q','q1','bm25','r1','lexrank','f1','rrf'],note:['"error code E4021": BM25 #1 is doc 0 (3.2676)'],hl:[3,5],c:'<b>Question 1</b>, "error code E4021". BM25 ranks doc 0 first with 3.2676, because doc 0 is the only one that contains E4021.',p:''},
+    {hot:['q2','emb','r2','denserank','f2','rrf'],note:['the embedder\'s #1 is doc 1 (0.4090), doc 0 is #2','RRF: doc 0 = 1/61 + 1/62 = 0.03252, first'],hl:[4,6],c:'The embedder puts doc 1 first (0.4090), because E4020 and E4022 look like E4021, and doc 0 second. RRF gives doc 0 1/(60 + 1) + 1/(60 + 2) = 0.03252, the highest total, so doc 0 comes first. The file\'s test 4 checks this.',p:P('The fused top two',mathView(['doc 0: 1/61 + 1/62 = 0.016393 + 0.016129 = 0.03252','doc 4: 1/64 + 1/63 = 0.015625 + 0.015873 = 0.03150']))},
+    {hot:['bm25','lexrank','emb','denserank','rrf'],note:['"throttling retried uploads": BM25 finds nothing','RRF still puts doc 6 first'],hl:[],c:'<b>Question 2</b>, "throttling retried uploads". No document contains those words, so the BM25 list is empty. RRF works with the cosine list alone and puts doc 6 first, as test 5 checks.',p:''},
+    {hot:['emb','denserank','rrf','f4','mmr','f5','llm'],note:['"how often should I rotate the api key"','plain top 3 = docs 12, 13, 14; MMR keeps one of them'],hl:[8,9],c:'<b>Question 3</b> asks about rotating the API key. Plain top-3 search returns the near-duplicates 12, 13 and 14. MMR with λ = 0.5 keeps only one of them, as test 8 checks, so the language model sees the fact once and gets two other documents too.',p:''}];
+  const out=A.steps(steps).map((x,i)=>({svg:x.svg,caption:x.caption,panel:'<h3>The wiring, from the file\'s setup and tests 4 and 8</h3>'+codeView(L,steps[i].hl)+(x.panel||'')}));
+  makeWidget('w-arch','Hybrid retrieval in front of a language model, step by step',540,474,out);
+  A.full('#arch-static','Architecture of hybrid retrieval with BM25, an embedder, RRF and MMR');
+})();
 </script>
 </body>
 </html>

@@ -210,11 +210,11 @@
   <div class="toc"><a href="#why">1. Why it matters</a><a href="#problem">2. The problem</a><a href="#concepts">3. Concepts</a><a href="#algo">4. The algorithm</a><a href="#walk1">5. Walkthrough: forward</a><a href="#walk2">6. Walkthrough: merge</a><a href="#walk3">7. Walkthrough: serving</a><a href="#try">8. Try it</a><a href="#yourturn">9. Your turn</a><a href="#bugs">10. Spot the bug</a><a href="#cost">11. Complexity</a><a href="#follow">12. Follow-ups</a><a href="#check">13. Quiz</a></div>
 
   <h2 id="why">1. Why this matters</h2>
-  <p>A large language model is mostly big tables of numbers called weights. <b>Fine-tuning</b> means training a model a little more on your own data, so it gets better at your task. Changing every weight needs a lot of memory, and each fine-tuned copy is as big as the whole model. <b>LoRA</b> (Low-Rank Adaptation, by Hu and others, 2021) trains a small add-on instead, and leaves the original weights untouched.</p>
+  <p>A large language model is mostly big tables of numbers called weights. <b>Fine-tuning</b> means training a model a little more on your own data, so it gets better at your task. Changing every weight needs a lot of memory, and each fine-tuned copy is as big as the whole model. <b>LoRA</b> (Low-Rank Adaptation, by Hu and others, 2021) trains a small add-on instead, and leaves the original weights untouched. The <b>pretrained model</b> is the original model, before any fine-tuning. A <b>token</b> is a piece of text, about a short word, and the model does its work one token at a time, so "cost per token" means the work for each piece of text. A <b>GPU</b> is the graphics chip that runs the model, and its memory is where the weights are kept.</p>
   <p>Click each card to see one idea this page teaches.</p>
   <div class="cards four" data-activity>
     <div class="flip"><div class="front"><div class="icon">🧊</div><div class="t">The big matrix stays frozen</div>The original weight matrix W is never changed.</div>
-      <div class="back">Only two thin matrices, <b>A</b> and <b>B</b>, are trained. For a 4096 × 4096 layer with r = 8 that is 65,536 trained numbers instead of 16,777,216, which is 0.39%.</div><span class="hint">click to flip</span></div>
+      <div class="back">Only two thin matrices, <b>A</b> and <b>B</b>, are trained. For a 4096 × 4096 layer with r = 8 that is 8 × (4096 + 4096) = 65,536 trained numbers instead of 4096 × 4096 = 16,777,216, and 65,536 ÷ 16,777,216 = 0.0039, which is 0.39%.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">0️⃣</div><div class="t">B starts at zero</div>On the first step, the LoRA layer gives exactly the old answer.</div>
       <div class="back">With B all zeros, the add-on adds exactly 0, so the model starts as the pretrained model. A is random, because if A were zero too, B would never get a training signal.</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🔗</div><div class="t">Merge or keep apart</div>The add-on can be folded into W, or kept separate.</div>
@@ -225,20 +225,20 @@
 
   <h2 id="problem">2. The problem in plain English</h2>
   <p>A <b>matrix</b> is a grid of numbers. Its <b>shape</b> (d, k) means d rows and k columns. A <b>vector</b> is a single row of numbers. A <b>linear layer</b> is the step <code>y = x @ W</code>: it takes an input row x of d numbers and gives an output row y of k numbers. The symbol <code>@</code> means matrix multiplication, explained in section 3.</p>
-  <div class="key"><b>What goes in:</b> a frozen base weight W of shape (d, k), a rank r, a number alpha and a seed.<br><b>What you build:</b> a layer whose output is <code>x @ W + (alpha / r) * (x @ A) @ B</code>, where A has shape (d, r) and B has shape (r, k). Then a merge, two parameter counts, and a function that serves a batch where each row may use a different adapter.</div>
+  <div class="key"><b>What goes in:</b> a frozen base weight W of shape (d, k), a rank r, a number alpha and a seed. <b>Frozen</b> means training never changes it. A <b>seed</b> is a number that fixes the random draws, so the same seed always gives the same random numbers.<br><b>What you build:</b> a layer whose output is <code>x @ W + (alpha / r) * (x @ A) @ B</code>, where A has shape (d, r) and B has shape (r, k). Then a merge, two parameter counts, and a function that serves a batch where each row may use a different adapter.</div>
   <p><b>A tiny example (example values).</b> Take d = 3, k = 2, r = 1 and alpha = 2:</p>
   <div id="tiny-ex" class="box"></div>
   <p>With B all zeros, the output is <code>x @ W</code> = [1, 6]. After training changes B to [0.5, −1], the output becomes [4, 0]. Walkthrough 1 computes both, one multiplication at a time.</p>
   <h3 class="sub">Exact statement from the file</h3>
   <table class="plain">
     <tr><th>Part</th><th>What you must write</th></tr>
-    <tr><td><code>LoRALinear(W, r, alpha, seed)</code></td><td>W has shape (d, k) and is frozen. A has shape (d, r), drawn from a normal distribution with mean 0 and variance 1/r. B has shape (r, k), all zeros. The scaling is alpha / r.</td></tr>
+    <tr><td><code>LoRALinear(W, r, alpha, seed)</code></td><td>W has shape (d, k) and is frozen. A has shape (d, r), drawn from a normal distribution with mean 0 and variance 1/r. (A <b>normal distribution</b> gives random numbers that cluster around the <b>mean</b>, here 0, in a bell shape. The <b>variance</b> measures how spread out they are, and its square root is the <b>standard deviation</b>. With r = 4 the variance is 1/4 = 0.25 and the standard deviation is √0.25 = 0.5.) B has shape (r, k), all zeros. The scaling is alpha / r.</td></tr>
     <tr><td><code>forward(x)</code></td><td><code>x @ W + (alpha / r) * (x @ A) @ B</code>. Keep the two thin multiplications. Forming <code>A @ B</code> here builds a d × k matrix on every step and throws away the point of the method.</td></tr>
     <tr><td><code>merge()</code></td><td>One (d, k) matrix, <code>W + (alpha / r) * A @ B</code>, leaving W alone.</td></tr>
     <tr><td><code>trainable_params()</code>, <code>param_ratio()</code></td><td>The number of entries in A and B, and that number divided by the number of entries in W.</td></tr>
     <tr><td><code>apply_adapters(x, base_W, adapters, request_ids)</code></td><td>x has shape (batch, d). <code>request_ids</code> gives one adapter number per row, and −1 means "base model, no adapter". Run the base multiplication once for the whole batch, then add each adapter's change to the rows that asked for it. A Python loop that multiplies by the base once per request is the wrong answer.</td></tr>
   </table>
-  <p>Constraints: numpy and the standard library only, 64-bit floating point numbers, and a fixed seed everywhere so results repeat.</p>
+  <p>Constraints: numpy (the standard Python library for arrays of numbers) and the standard library only, 64-bit floating point numbers, and a fixed seed everywhere so results repeat.</p>
 
   <h2 id="concepts">3. Concepts, one at a time</h2>
   <h3 class="sub">3.1 Matrix multiplication</h3>
@@ -265,7 +265,7 @@
     <li>If <b>B = 0</b>, the add-on <code>(x @ A) @ B</code> is exactly 0, so the layer starts as the pretrained layer, bit for bit.</li>
     <li>If <b>A = 0</b> as well, then <code>x @ A</code> = 0, so the gradient of B is 0 and B never moves. The adapter would stay at zero forever.</li>
   </ul>
-  <p>So one side starts at zero and the other side starts random. The interview notes add that the exact random distribution of A matters much less: the paper uses a Gaussian, Hugging Face PEFT defaults to Kaiming-uniform, and this file uses a normal distribution with variance 1/r because it is fixed and testable.</p>
+  <p>So one side starts at zero and the other side starts random. The interview notes add that the exact random distribution of A matters much less: the paper uses a Gaussian (another name for the normal distribution), Hugging Face PEFT (a popular Python library for this kind of fine-tuning) defaults to Kaiming-uniform (another standard way to draw random starting values), and this file uses a normal distribution with variance 1/r because it is fixed and testable.</p>
   <div class="box" data-activity id="c3">
     <h4>Try it: which starting values work?</h4>
     <p class="sub">The input is x = [2, 1, 1] and the example output gradient is dY = [1, −1]. Pick a start for A and for B.</p>
@@ -275,7 +275,7 @@
   </div>
 
   <h3 class="sub">3.4 The scaling alpha / r</h3>
-  <p>The add-on is multiplied by <code>alpha / r</code>. The interview notes give the reason: the paper wants a change of r to not need a fresh search for the learning rate, so it fixes alpha and tunes r. Many people instead set alpha = 2r, which keeps the scaling at 2. A later paper, rsLoRA (Kalajdzievski, 2023), shows that alpha / r shrinks the update too much at high rank and argues for alpha / √r. Hugging Face PEFT offers it as <code>use_rslora</code>.</p>
+  <p>The add-on is multiplied by <code>alpha / r</code>. The interview notes give the reason: the paper wants a change of r to not need a fresh search for the <b>learning rate</b> (how big a step training takes each time it changes a weight), so it fixes alpha and tunes r. Many people instead set alpha = 2r, which keeps the scaling at 2. A later paper, rsLoRA (Kalajdzievski, 2023), shows that alpha / r shrinks the update too much at high rank and argues for alpha / √r. Hugging Face PEFT offers it as <code>use_rslora</code>.</p>
   <div class="box" data-activity id="c4">
     <h4>Try it: the scaling for different r and alpha</h4>
     <div class="row"><label>Rank r</label><input type="range" id="c4-r" min="1" max="128" value="8"><span class="val" id="c4-r-v"></span></div>
@@ -321,6 +321,14 @@
   <p>Four requests share one base W. Rows 0 and 3 use adapter 0 (the one above, scaling 2). Row 2 uses adapter 1, with A = [1, 1, −1], B = [1, 1] and alpha = r = 1, so scaling 1. Row 1 uses no adapter (id −1). All values are example values.</p>
 </div>
 <div id="w-serve"></div>
+<div class="text">
+  <h3 class="sub">7.1 Where LoRA sits in a training and serving system</h3>
+  <p>The walkthroughs ran one layer and one batch. The file's interview notes and follow-ups describe the system around them in two parts. In <b>training</b>, the pretrained W stays frozen and only A and B change, so each fine-tune produces one small adapter. In <b>serving</b>, one server keeps a single copy of W and many adapters, one per customer, and answers a batch of requests that each name an adapter. The notes call keeping adapters separate <b>hot-swapping</b>: the server can switch which adapter a request uses without loading a new copy of the model.</p>
+  <p>Two parts come from the follow-ups. <b>S-LoRA</b> keeps the adapters in GPU memory in small blocks called pages. <b>Punica's SGMV</b> does the per-adapter step for many adapters in one GPU launch. The dashed box is the other way to deploy: <code>merge()</code> makes one matrix that serves one customer only.</p>
+  <div class="box" style="padding:10px 12px"><div id="arch-static"></div></div>
+  <p>The walkthrough builds the same picture one part at a time, then follows walkthrough 3's batch through it and compares it with the two alternatives.</p>
+</div>
+<div id="w-arch"></div>
 
 <div class="text">
   <h2 id="try">8. Try it yourself</h2>
@@ -345,7 +353,7 @@
   </div>
 
   <h2 id="yourturn">9. Your turn</h2>
-  <p>Write the class and the function in the box below. The method names and their descriptions are given, and the bodies are empty. "Run tests" runs the file's own eight tests in your browser with Python and numpy (Pyodide), and says in plain words which pass. The first run downloads Python and numpy, which takes several seconds.</p>
+  <p>Write the class and the function in the box below. The method names and their descriptions are given, and the bodies are empty. "Run tests" runs the file's own eight tests in your browser with Python and numpy (<b>Pyodide</b>, a version of Python that runs inside a web page), and says in plain words which pass. The first run downloads Python and numpy, which takes several seconds.</p>
   <div class="code" id="yt" data-rows="34"></div>
   <p><button class="hint-btn" data-h="0">Show hint 1</button> <button class="hint-btn" data-h="1">Show hint 2</button> <button class="hint-btn" data-h="2">Show hint 3</button> <button id="yt-sol">Show solution</button></p>
   <div id="yt-hints"></div>
@@ -362,7 +370,7 @@
   <p>A <b>multiplication count</b> is how many number-times-number steps a calculation takes. <code>x @ W</code> for one input row costs d × k multiplications, because each of the k outputs is a dot product of d pairs.</p>
   <div class="box" data-activity id="cx">
     <h4>Cost calculator</h4>
-    <p class="sub">The starting values d = k = 4096 and r = 8 are the file's own example.</p>
+    <p class="sub">The starting values d = k = 4096 and r = 8 are the file's own example. One <b>MiB</b> is 1,048,576 bytes (1,024 × 1,024).</p>
     <div class="row"><label>d (input size)</label><input type="range" id="cx-d" min="256" max="16384" step="256" value="4096"><span class="val" id="cx-d-v"></span></div>
     <div class="row"><label>k (output size)</label><input type="range" id="cx-k" min="256" max="16384" step="256" value="4096"><span class="val" id="cx-k-v"></span></div>
     <div class="row"><label>r (rank)</label><input type="range" id="cx-r" min="1" max="256" value="8"><span class="val" id="cx-r-v"></span></div>
@@ -370,9 +378,9 @@
   </div>
   <h3 class="sub">Parameters and training memory</h3>
   <p>LoRA trains r(d + k) numbers against d·k frozen ones. At d = k = 4096 and r = 8 that is 8 × (4096 + 4096) = 65,536 against 4096 × 4096 = 16,777,216, a ratio of 65,536 ÷ 16,777,216 = 0.00390625, which is 0.39%. Doubling r doubles the count, so it grows linearly in r (test 4).</p>
-  <p>The interview notes give the memory model for mixed-precision Adam fine-tuning: each trained number costs about 16 bytes (2 for the weight in 16-bit format, 2 for its gradient, and 12 for a 32-bit master copy and Adam's two running averages). A frozen weight only needs its 2 bytes, so LoRA saves about 14 of those 16 bytes on every frozen weight. The calculator above does this arithmetic for one layer. The memory for <b>activations</b> (the intermediate values kept for the backward pass) does not shrink, so long sequences still need tricks such as checkpointing.</p>
+  <p>The interview notes give the memory model for mixed-precision Adam fine-tuning. <b>Adam</b> is a common training method that keeps two running averages for every trained number. <b>Mixed precision</b> means the weights are used in a 16-bit format while a 32-bit master copy is kept for accuracy. In that setup each trained number costs about 16 bytes (2 for the weight in 16-bit format, 2 for its gradient, and 12 for a 32-bit master copy and Adam's two running averages). A frozen weight only needs its 2 bytes, so LoRA saves about 14 of those 16 bytes on every frozen weight. The calculator above does this arithmetic for one layer. The memory for <b>activations</b> (the intermediate values kept for the <b>backward pass</b>, the step of training that computes the gradients) does not shrink, so long sequences still need tricks such as <b>checkpointing</b>, which throws some activations away and computes them again when the backward pass needs them.</p>
   <h3 class="sub">Time per token</h3>
-  <p>Unmerged, each token pays d × k for the base plus d × r for <code>x @ A</code> and r × k for the multiplication by B. At 4096, 4096 and 8 that is 16,777,216 + 32,768 + 32,768: the add-on costs 0.39% more. Forming <code>A @ B</code> inside <code>forward()</code> would cost d × r × k = 134,217,728 multiplications on every call, eight times the base matmul for one row, and would also build a 4096 × 4096 matrix. Merged, the add-on costs nothing per token, and the merge itself costs those 134,217,728 multiplications once.</p>
+  <p>Unmerged, each token pays d × k for the base plus d × r for <code>x @ A</code> and r × k for the multiplication by B. At 4096, 4096 and 8 that is 16,777,216 + 32,768 + 32,768: the add-on costs 0.39% more. Forming <code>A @ B</code> inside <code>forward()</code> would cost d × r × k = 134,217,728 multiplications on every call, 134,217,728 ÷ 16,777,216 = 8 times the base <b>matmul</b> (matrix multiplication) for one row, and would also build a 4096 × 4096 matrix. Merged, the add-on costs nothing per token, and the merge itself costs those 134,217,728 multiplications once.</p>
   <h3 class="sub">Space</h3>
   <p>Each adapter stores r(d + k) numbers. One copy of W, plus N adapters, needs d·k + N·r(d + k) numbers. For 100 adapters at the file's sizes: 16,777,216 + 100 × 65,536 = 23,330,816 numbers. 100 merged copies would need 100 × 16,777,216 = 1,677,721,600.</p>
 
@@ -383,10 +391,10 @@
       <div class="tabbar"><button class="on">DoRA</button><button>QLoRA</button><button>Which layers, which r</button><button>AdaLoRA</button><button>Stacking adapters</button><button>S-LoRA and Punica</button></div>
       <div class="tabpane on"><p><b>DoRA</b> splits the weight update into two parts: a <b>magnitude</b>, which says how large the change is, and a <b>direction</b>, which says which way it points. Plain LoRA learns one update with both mixed together. An interviewer may ask you to explain the difference.</p></div>
       <div class="tabpane"><p><b>QLoRA</b> stores the frozen base in a 4-bit format called NF4, and keeps the adapters in higher precision. The adapter is trained against the quantized base. That is why the notes say merging into a quantized base is lossy: the base sits on a coarse grid of allowed values, the update does not, and after you add them you must round again. That rounding is not the one the adapter trained against. Keep the adapter unmerged, or merge before quantizing.</p></div>
-      <div class="tabpane"><p>A transformer layer has several linear layers ("projections"), for example the ones that make queries, keys, values and outputs in attention, and the ones in the feed-forward part. You can put an adapter on some or all of them. Adapting more projections with a small r and adapting fewer with a large r can cost the same number of parameters, so the question is how to spend a fixed budget.</p></div>
+      <div class="tabpane"><p>A <b>transformer</b> is the kind of network that LLMs are built from. Each transformer layer has several linear layers ("projections"), for example the ones that make queries, keys, values and outputs in <b>attention</b> (the step where each token looks at the tokens before it), and the ones in the <b>feed-forward</b> part (the step that processes each token on its own). You can put an adapter on some or all of them. Adapting more projections with a small r and adapting fewer with a large r can cost the same number of parameters, so the question is how to spend a fixed budget.</p></div>
       <div class="tabpane"><p><b>Rank scheduling</b>, as in AdaLoRA, gives different layers different ranks and changes them during training, instead of one fixed r everywhere. Layers that need more change get more rank.</p></div>
       <div class="tabpane"><p>You can add several adapters to the same layer at once, for example one for a language and one for a task. Their updates are simply added, so they can <b>interfere</b>: each was trained alone, and the sum may behave unlike either one.</p></div>
-      <div class="tabpane"><p>A real multi-adapter server holds many adapters in GPU memory. <b>S-LoRA</b> manages that memory in pages, so adapters can be loaded and evicted in small blocks. <b>Punica's SGMV</b> is a GPU kernel (a small program that runs on the GPU) that does the gathered low-rank multiplication for many adapters in one launch, instead of one loop step per adapter as in this file. The notes say this approach is behind multi-LoRA serving in vLLM and SGLang.</p></div>
+      <div class="tabpane"><p>A real multi-adapter server holds many adapters in GPU memory. <b>S-LoRA</b> manages that memory in pages, so adapters can be loaded and evicted in small blocks. <b>Punica's SGMV</b> is a GPU kernel (a small program that runs on the GPU) that does the gathered low-rank multiplication for many adapters in one launch, instead of one loop step per adapter as in this file. The notes say this approach is behind multi-LoRA serving in vLLM and SGLang, two open-source programs that serve LLMs.</p></div>
     </div>
   </div>
 
@@ -1032,8 +1040,8 @@ ${r.groups.map(g=>`adapter ${g.id}: rows [${g.rows.join(', ')}] gathered, change
 <tr><td>Frozen weights in W</td><td>d × k = ${fmt(d)} × ${fmt(k)} = <b>${fmt(full)}</b></td></tr>
 <tr><td>Trained numbers in A and B</td><td>r × (d + k) = ${r} × (${fmt(d)} + ${fmt(k)}) = <b>${fmt(tp)}</b></td></tr>
 <tr><td>Ratio</td><td>${fmt(tp)} ÷ ${fmt(full)} = ${(ratio).toPrecision(4)} = <b>${(100*ratio).toPrecision(3)}%</b></td></tr>
-<tr><td>Training memory, full fine-tune</td><td>${fmt(full)} × 16 bytes = ${MB(full*16)}</td></tr>
-<tr><td>Training memory, LoRA</td><td>${fmt(full)} × 2 bytes + ${fmt(tp)} × 16 bytes = ${MB(full*2+tp*16)}</td></tr>
+<tr><td>Training memory, full fine-tune</td><td>${fmt(full)} × 16 bytes = ${fmt(full*16)} bytes<br>${fmt(full*16)} ÷ 1,048,576 = ${MB(full*16)}</td></tr>
+<tr><td>Training memory, LoRA</td><td>${fmt(full)} × 2 bytes + ${fmt(tp)} × 16 bytes<br>= ${fmt(full*2)} + ${fmt(tp*16)} = ${fmt(full*2+tp*16)} bytes<br>${fmt(full*2+tp*16)} ÷ 1,048,576 = ${MB(full*2+tp*16)}</td></tr>
 <tr><td>Extra multiplications per token, unmerged</td><td>d × r + r × k = ${fmt(d*r)} + ${fmt(r*k)} = ${fmt(tp)}, on top of ${fmt(full)} (${(100*ratio).toPrecision(3)}% more)</td></tr>
 <tr><td>Forming A @ B (the mistake, or a one-time merge)</td><td>d × r × k = ${fmt(d)} × ${r} × ${fmt(k)} = ${fmt(d*r*k)}</td></tr></table>`}
   ['cx-d','cx-k','cx-r'].forEach(i=>$('#'+i).addEventListener('input',up));up()})();
@@ -1113,6 +1121,67 @@ tabs($('#fu-tabs'));
   $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');done++;if(i===ans)right++;b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');
    d.querySelector('.fb').innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;$('#mcq-score').textContent=`(${right} of ${done} right)`});root.appendChild(d)})})();
 
+
+/* ================= architecture diagrams: shared drawing helpers ================= */
+function archMake(A){
+  const P='#e91e63',PF='#ffc9de';
+  if(!document.getElementById('arch-css')){const st=document.createElement('style');st.id='arch-css';
+    st.textContent='svg .adraw{stroke-dasharray:700;stroke-dashoffset:700;animation:archdr .9s ease forwards}@keyframes archdr{to{stroke-dashoffset:0}}svg .aenter{animation:archin .6s ease}@keyframes archin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}';document.head.appendChild(st)}
+  const es=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const tx=(x,y,s,o={})=>`<text x="${x}" y="${y}" text-anchor="${o.a||'middle'}" font-size="${o.fs||12}" font-weight="${o.fw||400}" fill="${o.c||'#222'}">${es(s)}</text>`;
+  function box(k,hot,fresh){const [x,y,w,h,l,kind]=A.N[k];
+    const f=hot?PF:kind===2?'#fafafa':kind===1?'#f1f8f1':kind===3?'#fff8e1':'#eef0ff',sk=hot?P:kind===2?'#999':kind===1?'#66bb6a':kind===3?'#f9a825':'#9c8fe0';
+    let g=`<g class="${fresh?'aenter':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="${f}" stroke="${sk}" stroke-width="${hot?2.6:1.5}" ${kind===2?'stroke-dasharray="5 4"':''}/>`;
+    const top=y+h/2-(l.length-1)*7.5+4;l.forEach((t,i)=>g+=tx(x+w/2,top+i*15,t,{fs:i?10.5:12,fw:i?400:700,c:i?'#444':'#222'}));return g+'</g>'}
+  function edge(k,hot,suf){const e=A.E[k];const m=`url(#${hot?'archhh':'archh'}-${suf})`;
+    const common=`fill="none" stroke="${hot?P:'#999'}" stroke-width="${hot?2.6:1.4}" ${e.dash?'stroke-dasharray="5 4"':''} marker-end="${m}" class="${hot&&!e.dash?'adraw':''}"`;
+    let g=e.d?`<path d="${e.d}" ${common}/>`:`<line x1="${e.p[0]}" y1="${e.p[1]}" x2="${e.p[2]}" y2="${e.p[3]}" ${common}/>`;
+    if(e.lab)g+=tx(e.lx,e.ly,e.lab,{a:e.an||'middle',fs:10.5,c:hot?P:'#666',fw:hot?700:400});return g}
+  function svg(st,hot,suf){let g=`<defs><marker id="archh-${suf}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="archhh-${suf}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${P}"/></marker></defs>`;
+    st.z.forEach(k=>{const [x,y,w,h,lab]=A.Z[k];g+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="none" stroke="#bbb" stroke-dasharray="4 4"/>`+tx(x+8,y+15,lab,{a:'start',fs:11,c:'#777'})});
+    st.e.forEach(k=>g+=edge(k,hot.has(k),suf));st.n.forEach(k=>g+=box(k,hot.has(k),st.fresh&&st.fresh.has(k)));
+    if(st.note&&A.noteXY){const [nx,ny,an]=A.noteXY;st.note.forEach((t,i)=>g+=tx(nx,ny+i*16,t,{a:an||'middle',fs:i?11:11.5,fw:i?400:700,c:P}))}
+    return g}
+  function steps(list){const st={n:[],e:[],z:[],note:null};return list.map(s=>{(s.z||[]).forEach(k=>st.z.push(k));(s.n||[]).forEach(k=>st.n.push(k));(s.e||[]).forEach(k=>st.e.push(k));st.note=s.note||null;
+    const hot=new Set(s.hot||[...(s.n||[]),...(s.e||[])]);
+    return {svg:svg({n:st.n.slice(),e:st.e.slice(),z:st.z.slice(),note:st.note,fresh:new Set(s.n||[])},hot,A.id),caption:s.c,panel:s.p||'',line:s.line||[]}})}
+  function full(sel,label){const el=document.querySelector(sel);if(!el)return;
+    el.innerHTML=`<svg viewBox="0 0 ${A.W} ${A.H}" width="100%" style="max-width:${A.maxW||820}px;display:block;margin:0 auto" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12" role="img" aria-label="${es(label)}">${svg({n:Object.keys(A.N),e:Object.keys(A.E),z:Object.keys(A.Z||{}),note:null},new Set(),A.id+'-static')}</svg>`}
+  return {svg,steps,full}}
+
+/* ================= 7.1 architecture: training and serving with adapters ================= */
+(function(){
+  const A=archMake({id:'arch14',W:560,H:440,maxW:780,noteXY:[280,428],
+    Z:{tr:[6,6,548,112,'Training: once per fine-tune'],sv:[6,128,548,290,'Serving: one server, one copy of W']},
+    N:{base:[16,30,150,64,['Pretrained W','d × k numbers, frozen']],train:[196,30,160,64,['Training','changes only A and B']],ad:[386,30,158,64,['One adapter','A and B: r(d + k) numbers']],
+       reqs:[16,154,150,64,['Requests','each names an adapter','(−1 = none)']],batch:[196,154,160,64,['The batch','rows of x','+ request_ids']],pool:[386,154,158,64,['Adapter memory','many adapters','(S-LoRA: in pages)']],
+       merged:[16,252,150,58,['Merged W + delta','one customer only'],2],basemm:[196,252,160,58,['y = x @ base_W','the one copy of W,','once per batch']],gather:[386,252,158,58,['For each adapter in use','gather rows, add change','(Punica SGMV)']],
+       out:[196,346,160,58,['Outputs y','one row per request']]},
+    E:{t1:{p:[166,62,196,62]},t2:{p:[356,62,386,62]},t3:{p:[465,94,465,154],lab:'stored',lx:471,ly:132,an:'start'},
+       s1:{p:[166,186,196,186]},s2:{p:[276,218,276,252]},s3:{p:[356,281,386,281],lab:'y',lx:371,ly:275},s4:{p:[465,218,465,252]},
+       s5:{d:'M356,206 H372 V262 H386'},s6:{d:'M465,310 V375 H356',lab:'y with changes',lx:470,ly:345,an:'start'},
+       m1:{p:[166,281,196,281],dash:1}}});
+  const P=(h,body)=>`<h3>${h}</h3>${body}`,C=t=>`<div class="calc">${t}</div>`;
+  const steps=[
+    {z:['tr'],n:['base'],c:'Training starts from the <b>pretrained W</b>. It is frozen: training never writes to it.',code:['__init__',['self.W = W']],p:P('At the file\'s sizes',C('4,096 × 4,096 = 16,777,216 numbers'))},
+    {n:['train'],e:['t1'],c:'<b>Training</b> changes only A and B. B starts at zero, so the first step gives exactly the pretrained output, and A starts random, so B gets a gradient.',code:['__init__',['self.A = rng.normal','self.B = np.zeros']],p:''},
+    {n:['ad'],e:['t2'],c:'The result is <b>one adapter</b>: the trained A and B, and nothing else. Each customer\'s fine-tune is one such adapter.',p:P('Its size',C('r × (d + k) = 8 × (4,096 + 4,096)\n            = 65,536 numbers'))},
+    {z:['sv'],n:['pool'],e:['t3'],c:'The server keeps many adapters in <b>adapter memory</b>. The S-LoRA follow-up manages that memory in pages, so adapters can be loaded and removed in small blocks.',p:''},
+    {n:['reqs'],c:'<b>Requests</b> arrive from many customers. Each one names the adapter it wants, or −1 for the plain base model.',p:P('Walkthrough 3',C('request_ids = [0, −1, 1, 0]'))},
+    {n:['batch'],e:['s1'],c:'The server puts the requests together as <b>one batch</b>: the rows of x, plus one id per row.',code:['apply_adapters',['ids = np.asarray(request_ids']],p:''},
+    {n:['basemm'],e:['s2'],c:'The expensive step runs <b>once for the whole batch</b>: y = x @ base_W, using the server\'s one copy of W.',code:['apply_adapters',['y = x @ base_W']],p:''},
+    {n:['gather'],e:['s3','s4','s5'],c:'Then, <b>for each adapter in use</b>, the server gathers that adapter\'s rows, computes scaling × (rows @ A) @ B, and adds the change into those rows. Punica\'s SGMV does this step for many adapters in one GPU launch.',code:['apply_adapters',['for adapter_id in np.unique(ids):','rows = np.flatnonzero(ids == adapter_id)','y[rows] +=']],p:''},
+    {n:['out'],e:['s6'],c:'The <b>outputs</b> go back, one row per request.',code:['apply_adapters',['return y']],p:''},
+    {n:['merged'],e:['m1'],c:'The dashed box is the other way to deploy. <code>merge()</code> folds one adapter into W. One plain multiplication then does everything, but that matrix serves only one customer.',code:['merge',['return self.W + self.delta()']],p:''},
+    {hot:[],c:'That is the whole system. Now walkthrough 3\'s batch goes through it, and then the two alternatives.',p:P('Three runs',C('1. the batched server (walkthrough 3)\n2. a loop over requests (the mistake)\n3. a merged matrix per customer'))},
+    {hot:['reqs','s1','batch','s2','basemm'],note:['Run 1: the base W is multiplied once for 4 rows'],c:'<b>Run 1.</b> Four requests with ids [0, −1, 1, 0] form one batch, and x @ base_W runs once for all four rows.',code:['apply_adapters',['y = x @ base_W']],p:''},
+    {hot:['basemm','s3','pool','s4','s5','gather'],note:['adapter 0 → rows [0, 3], adapter 1 → row [2], id −1 skipped'],c:'np.unique gives [−1, 0, 1]. Id −1 is skipped. Adapter 0 changes rows 0 and 3, and adapter 1 changes row 2. The loop ran 2 times, once per adapter in use.',code:['apply_adapters',['if adapter_id < 0:','y[rows] +=']],p:''},
+    {hot:['gather','s6','out'],note:['y = [[4, 0], [0, 3], [−3, 2], [0, 6]]'],c:'The outputs are [[4, 0], [0, 3], [−3, 2], [0, 6]]. Row 0 is [4, 0], the same as walkthrough 1, and row 1 kept its base output [0, 3].',p:''},
+    {hot:['reqs','basemm'],note:['Run 2: a loop over requests multiplies W 4 times'],c:'<b>Run 2.</b> A loop that handles each request on its own gives the same numbers, but multiplies by W 4 times for 4 requests instead of once. Test 6 rejects it.',p:P('Base multiplications',C('batched:  1\nper request: 4 (one per row)'))},
+    {hot:['merged','m1','basemm'],note:['Run 3: 100 merged copies vs 1 W + 100 adapters'],c:'<b>Run 3.</b> Merging gives each customer a full copy of W. For 100 customers that is 100 × 16,777,216 = 1,677,721,600 numbers, against 16,777,216 + 100 × 65,536 = 23,330,816 for one W and 100 adapters.',p:P('Memory for 100 customers',C('merged:   100 × 16,777,216\n        = 1,677,721,600\nadapters: 16,777,216 + 100 × 65,536\n        = 16,777,216 + 6,553,600\n        = 23,330,816'))}];
+  makeWidget('w-arch','Where LoRA sits in training and serving, step by step',560,440,A.steps(steps).map((x,i)=>Object.assign(x,{code:steps[i].code})));
+  A.full('#arch-static','Architecture of LoRA training and multi-adapter serving');
+})();
 </script>
 </body>
 </html>

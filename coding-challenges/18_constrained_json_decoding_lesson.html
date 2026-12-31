@@ -228,7 +228,7 @@
   <div class="toc"><a href="#why">Why it matters</a><a href="#problem">The problem</a><a href="#tokens">Tokens</a><a href="#softmax">Softmax</a><a href="#mask">Masking</a><a href="#dfa">State machine</a><a href="#algo">Algorithm</a><a href="#walk">Walkthroughs</a><a href="#try">Try it</a><a href="#turn">Your turn</a><a href="#bugs">Spot the bug</a><a href="#complexity">Complexity</a><a href="#followups">Follow-ups</a><a href="#quiz">Quiz</a></div>
 
   <h2 id="why">1. Why this matters</h2>
-  <p>Programs often ask a model for JSON, such as <span class="mono">{"name":"bob","age":41,"active":false}</span>, and then read the fields. If one brace is missing, or the age comes back as text, the program crashes. Constrained decoding makes broken output impossible. Click each card.</p>
+  <p><b>JSON</b> is a standard text format for data with named fields. Programs often ask a model for JSON, such as <span class="mono">{"name":"bob","age":41,"active":false}</span>, and then read the fields. If one brace is missing, or the age comes back as text, the program crashes. Constrained decoding makes broken output impossible. Click each card.</p>
   <div class="cards four" data-activity>
     <div class="flip"><div class="front"><div class="icon">🎲</div><div class="t">Noise in, valid JSON out</div>What does the file's main test do?</div>
       <div class="back">It feeds the decoder a "model" that returns random numbers. With the mask, all 500 runs produce JSON that matches the schema. Without the mask, none of the 500 runs matches, and at most 5 are even valid JSON.</div><span class="hint">click to flip</span></div>
@@ -244,7 +244,7 @@
   <p>A <b>schema</b> here is a list of field names, each with a type: string, integer or boolean. The file's example schema is <span class="mono">{"name": "string", "age": "integer", "active": "boolean"}</span>. You write three pieces.</p>
   <table class="plain">
     <tr><th>Piece</th><th>What goes in</th><th>What comes out</th></tr>
-    <tr><td><b>SchemaWalker</b></td><td>The schema, the longest allowed string (8) and the most digits allowed in an integer (4)</td><td>An object with two methods. <span class="mono">allowed_next()</span> returns the ids of the tokens that are legal next. <span class="mono">advance(token)</span> takes one token, or raises ValueError if the token is illegal.</td></tr>
+    <tr><td><b>SchemaWalker</b></td><td>The schema, the longest allowed string (8) and the most digits allowed in an integer (4)</td><td>An object with two methods. <span class="mono">allowed_next()</span> returns the ids of the tokens that are legal next. <span class="mono">advance(token)</span> takes one token, or raises ValueError (Python's built-in error for an input value that makes no sense) if the token is illegal.</td></tr>
     <tr><td><b>mask_logits</b></td><td>The model's 42 scores and the set of allowed ids</td><td>A copy of the scores with every other entry set to minus infinity</td></tr>
     <tr><td><b>constrained_decode</b></td><td>A model function, a walker, a length limit and a random number generator</td><td>The list of token ids, ending with the end token</td></tr>
   </table>
@@ -324,6 +324,20 @@
   <h3 class="sub">Walkthrough 3: a model that wants to stop is held to the schema</h3>
 </div>
 <div id="w-dec"></div>
+<div class="text">
+  <h3 class="sub">Walkthrough 4: where the walker sits in a serving engine</h3>
+  <p>The walkthroughs ran the walker, the mask and the decode loop on their own. The file's interview notes and follow-ups place them in a serving engine:</p>
+  <ul>
+    <li>Your program sends a prompt and a schema. The notes say to describe the schema in the prompt as well as masking.</li>
+    <li>A <b>grammar compiler</b> turns the schema into a state machine: a DFA for a flat schema, a pushdown automaton for nested JSON. The notes name XGrammar and llguidance as engines that do this.</li>
+    <li>Each step, the model on the GPU returns logits, the walker's allowed set masks them, and the sampler picks one token, which also moves the walker on.</li>
+    <li>Production systems keep a <b>mask cache</b> with one mask per walker state, worked out ahead of time, so each step is a lookup.</li>
+    <li>The engine returns JSON with the right shape. Your program still checks the values against its business rules, because the mask cannot know them.</li>
+  </ul>
+  <div class="box" style="padding:10px 12px"><div id="arch-static"></div></div>
+  <p>The walkthrough builds the picture one part at a time, then runs walkthrough 3's decode through it.</p>
+</div>
+<div id="w-arch"></div>
 
 <div class="text">
   <h2 id="try">9. Try it yourself</h2>
@@ -339,7 +353,7 @@
     <div class="say" id="kb-say"></div>
   </div>
   <h3 class="sub">Playground 2: the masking lab</h3>
-  <p>Five tokens with logits you can change. Tick the tokens the grammar allows, then pick a masking method.</p>
+  <p>Five tokens with logits you can change. Tick the tokens the grammar allows, then pick a masking method. The last line shows the <b>KL divergence</b>, a number that measures how far the masked probabilities are from the model's own: 0 means no change. With the correct mask it is −ln(kept mass), where the kept mass is the share of the model's own probability that was on the allowed tokens. For example, a kept mass of 0.5 gives −ln(0.5) = 0.693.</p>
   <div class="box" data-activity id="ml">
     <div id="ml-rows"></div>
     <div class="tabbar" id="ml-meth"><button class="on" data-m="inf">−inf before softmax (correct)</button><button data-m="zero">0.0 before softmax</button><button data-m="post">Zero after softmax</button><button data-m="renorm">Zero after softmax, then divide by the sum</button></div>
@@ -356,7 +370,7 @@
   </div>
 
   <h2 id="turn">10. Your turn</h2>
-  <p>Fill in <span class="mono">allowed_next</span>, <span class="mono">advance</span>, <span class="mono">mask_logits</span> and <span class="mono">constrained_decode</span>. The vocabulary, the walker's constructor and state fields, and <span class="mono">softmax</span> are already written. Press <b>Run tests</b> to run the file's own tests in your browser. The first run downloads Python and numpy, which takes a few seconds.</p>
+  <p>Fill in <span class="mono">allowed_next</span>, <span class="mono">advance</span>, <span class="mono">mask_logits</span> and <span class="mono">constrained_decode</span>. The vocabulary, the walker's constructor and state fields, and <span class="mono">softmax</span> are already written. Press <b>Run tests</b> to run the file's own tests in your browser. The first run downloads Python and <b>numpy</b> (the standard Python library for arrays of numbers), which takes a few seconds.</p>
   <div class="box" data-activity id="yt">
     <div class="code" id="yt-code"><div class="bar"><span>solution.py · Python 3 with numpy</span><span><button id="yt-reset">Reset</button> <button class="primary" id="yt-run">Run tests</button></span></div><textarea id="yt-ta" spellcheck="false" rows="24"></textarea><pre class="out" id="yt-out">Press Run tests to check your code.</pre></div>
     <ul class="tests" id="yt-tests"></ul>
@@ -380,7 +394,7 @@
   <div class="box">
     <h4>Each step: O(V) time and O(V) space</h4>
     <p><span class="mono">allowed_next</span> builds a set of at most 37 ids here: the string state allows the 36 letters and digits plus the closing quote. <span class="mono">mask_logits</span> copies V logits and writes a V-sized True/False array, and softmax reads all V entries. So a step costs about 3 × V simple operations, plus the model call.</p>
-    <p>Worked example: here V = 42, so one step is about 3 × 42 = 126 operations. With a real vocabulary of V = 100,000, one step is about 300,000 operations, and a 500-token answer needs 500 × 300,000 = 150,000,000. The file notes that this is a visible part of each step's time. Production systems cache the mask for each walker state, work out token-to-state moves ahead of time, and build the next mask on the CPU while the GPU runs the model.</p>
+    <p>Worked example: here V = 42, so one step is about 3 × 42 = 126 operations. With a real vocabulary of V = 100,000, one step is about 300,000 operations, and a 500-token answer needs 500 × 300,000 = 150,000,000. The file notes that this is a visible part of each step's time. Production systems cache the mask for each walker state, work out token-to-state moves ahead of time, and build the next mask on the <b>CPU</b> (the computer's main processor) while the <b>GPU</b> (the graphics chip that runs the model) runs the model.</p>
   </div>
   <div class="box">
     <h4>The whole decode: O(L × V) time</h4>
@@ -2196,6 +2210,71 @@ async function runTests(code,out,list){
   $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');done++;if(i===ans)right++;b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');
    d.querySelector('.fb').innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;$('#mcq-score').textContent=`(${right} of ${done} right)`});root.appendChild(d)})})();
 
+
+/* ================= architecture diagrams: shared drawing helpers ================= */
+function archMake(A){
+  const P='#e91e63',PF='#ffc9de';
+  if(!document.getElementById('arch-css')){const st=document.createElement('style');st.id='arch-css';
+    st.textContent='svg .adraw{stroke-dasharray:700;stroke-dashoffset:700;animation:archdr .9s ease forwards}@keyframes archdr{to{stroke-dashoffset:0}}svg .aenter{animation:archin .6s ease}@keyframes archin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}';document.head.appendChild(st)}
+  const es=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const tx=(x,y,s,o={})=>`<text x="${x}" y="${y}" text-anchor="${o.a||'middle'}" font-size="${o.fs||12}" font-weight="${o.fw||400}" fill="${o.c||'#222'}">${es(s)}</text>`;
+  function box(k,hot,fresh){const [x,y,w,h,l,kind]=A.N[k];
+    const f=hot?PF:kind===2?'#fafafa':kind===1?'#f1f8f1':kind===3?'#fff8e1':'#eef0ff',sk=hot?P:kind===2?'#999':kind===1?'#66bb6a':kind===3?'#f9a825':'#9c8fe0';
+    let g=`<g class="${fresh?'aenter':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="${f}" stroke="${sk}" stroke-width="${hot?2.6:1.5}" ${kind===2?'stroke-dasharray="5 4"':''}/>`;
+    const top=y+h/2-(l.length-1)*7.5+4;l.forEach((t,i)=>g+=tx(x+w/2,top+i*15,t,{fs:i?10.5:12,fw:i?400:700,c:i?'#444':'#222'}));return g+'</g>'}
+  function edge(k,hot,suf){const e=A.E[k];const m=`url(#${hot?'archhh':'archh'}-${suf})`;
+    const common=`fill="none" stroke="${hot?P:'#999'}" stroke-width="${hot?2.6:1.4}" ${e.dash?'stroke-dasharray="5 4"':''} marker-end="${m}" class="${hot&&!e.dash?'adraw':''}"`;
+    let g=e.d?`<path d="${e.d}" ${common}/>`:`<line x1="${e.p[0]}" y1="${e.p[1]}" x2="${e.p[2]}" y2="${e.p[3]}" ${common}/>`;
+    if(e.lab)g+=tx(e.lx,e.ly,e.lab,{a:e.an||'middle',fs:10.5,c:hot?P:'#666',fw:hot?700:400});return g}
+  function svg(st,hot,suf){let g=`<defs><marker id="archh-${suf}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="archhh-${suf}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${P}"/></marker></defs>`;
+    st.z.forEach(k=>{const [x,y,w,h,lab]=A.Z[k];g+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="none" stroke="#bbb" stroke-dasharray="4 4"/>`+tx(x+8,y+15,lab,{a:'start',fs:11,c:'#777'})});
+    st.e.forEach(k=>g+=edge(k,hot.has(k),suf));st.n.forEach(k=>g+=box(k,hot.has(k),st.fresh&&st.fresh.has(k)));
+    if(st.note&&A.noteXY){const [nx,ny,an]=A.noteXY;st.note.forEach((t,i)=>g+=tx(nx,ny+i*16,t,{a:an||'middle',fs:i?11:11.5,fw:i?400:700,c:P}))}
+    return g}
+  function steps(list){const st={n:[],e:[],z:[],note:null};return list.map(s=>{(s.z||[]).forEach(k=>st.z.push(k));(s.n||[]).forEach(k=>st.n.push(k));(s.e||[]).forEach(k=>st.e.push(k));st.note=s.note||null;
+    const hot=new Set(s.hot||[...(s.n||[]),...(s.e||[])]);
+    return {svg:svg({n:st.n.slice(),e:st.e.slice(),z:st.z.slice(),note:st.note,fresh:new Set(s.n||[])},hot,A.id),caption:s.c,panel:s.p||'',line:s.line||[]}})}
+  function full(sel,label){const el=document.querySelector(sel);if(!el)return;
+    el.innerHTML=`<svg viewBox="0 0 ${A.W} ${A.H}" width="100%" style="max-width:${A.maxW||820}px;display:block;margin:0 auto" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12" role="img" aria-label="${es(label)}">${svg({n:Object.keys(A.N),e:Object.keys(A.E),z:Object.keys(A.Z||{}),note:null},new Set(),A.id+'-static')}</svg>`}
+  return {svg,steps,full}}
+
+/* ================= Walkthrough 4: architecture of constrained decoding ================= */
+(function(){
+  const R=SRC('py-ref').split('\n');const i0=R.findIndex(l=>l.startsWith('def constrained_decode'));let i1=i0+1;while(i1<R.length&&(R[i1].startsWith(' ')||!R[i1].trim()))i1++;
+  const L=R.slice(i0,i1);while(!L[L.length-1].trim())L.pop();const h=t=>{const i=L.findIndex(l=>l.includes(t));if(i<0)throw new Error('arch line '+t);return i};
+  const A=archMake({id:'arch18',W:520,H:430,maxW:740,noteXY:[260,418],
+    Z:{app:[6,6,508,92,'Your application'],eng:[6,108,508,290,'The serving engine']},
+    N:{app:[16,30,160,56,['Your program','prompt + schema']],check:[340,30,164,56,['Your checks','business rules on values']],
+       comp:[16,132,160,56,['Grammar compiler','schema → walker (DFA)']],cache:[196,132,140,56,['Mask cache','one mask per state'],2],
+       walker:[16,222,160,56,['SchemaWalker','state → allowed_next()']],mask:[196,222,140,56,['mask_logits','−inf on blocked ids']],model:[366,222,138,56,['Model on the GPU','42 logits per step'],3],
+       kl:[16,310,160,52,['KL monitor','price of the mask'],2],soft:[196,310,140,52,['softmax + sample','rng.choice']],out:[366,310,138,52,['Token ids so far','ends with EOS']]},
+    E:{a1:{p:[96,86,96,132]},a2:{p:[96,188,96,222]},a3:{p:[176,160,196,160],dash:1},a4:{p:[266,188,266,222],dash:1},
+       a5:{p:[176,250,196,250]},a6:{p:[366,250,336,250]},
+       a7:{p:[266,278,266,310]},a8:{p:[336,336,366,336]},a9:{p:[435,310,435,278],lab:'text so far',lx:441,ly:298,an:'start'},
+       a10:{d:'M435,362 V384 H186 V270 H176',lab:'advance(token)',lx:300,ly:378},a11:{p:[196,336,176,336],dash:1},
+       a12:{d:'M504,336 H510 V58 H504',lab:'JSON',lx:506,ly:206,an:'end'}}});
+  const P=(h,b)=>`<h3>${h}</h3>${b}`;
+  const steps=[
+    {z:['app'],n:['app'],hl:[],c:'<b>Your program</b> sends a prompt and a schema, for example {"ok": "boolean"}. The notes say to describe the schema in the prompt too, so the model and the mask agree as much as possible.',p:''},
+    {z:['eng'],n:['comp'],e:['a1'],hl:[],c:'The <b>grammar compiler</b> turns the schema into a state machine. A flat schema needs only a DFA. Nested JSON needs a stack, so engines such as XGrammar and llguidance use a pushdown automaton or an Earley-style parser.',p:''},
+    {n:['walker'],e:['a2'],hl:[h('allowed = walker.allowed_next()')],c:'The result is a <b>SchemaWalker</b>. At each step it says which token ids are allowed next.',p:''},
+    {n:['model'],hl:[h('model_fn(out)')],c:'The <b>model</b> runs on the GPU. Each step it reads the text so far and returns one logit per token, 42 here and more than 100,000 in real vocabularies.',p:''},
+    {n:['mask'],e:['a5','a6'],hl:[h('mask_logits(')],c:'<b>mask_logits</b> takes the logits from the model and the allowed set from the walker, and writes −inf into every blocked logit.',p:''},
+    {n:['soft'],e:['a7'],hl:[h('probs = softmax('),h('rng.choice')],c:'<b>softmax</b> turns the masked logits into probabilities, and the sampler picks one token. Blocked tokens have probability exactly 0.',p:''},
+    {n:['out'],e:['a8','a9'],hl:[h('out.append(token_id)')],c:'The token is added to the <b>output so far</b>, which the model reads on the next step.',p:''},
+    {e:['a10'],hl:[h('walker.advance(token_id)')],c:'The same token <b>moves the walker on</b> to its next state, so the next step gets a new allowed set.',p:''},
+    {n:['cache'],e:['a3','a4'],hl:[],c:'A production part: the <b>mask cache</b>. The notes say engines keep one mask per walker state, work out token-to-state moves ahead of time, and build the next mask on the CPU while the GPU runs the model.',p:P('Why it matters','<p>With V = 100,000, one step is about 3 × 100,000 = 300,000 operations, and a 500-token answer is 500 × 300,000 = 150,000,000.</p>')},
+    {n:['kl'],e:['a11'],hl:[],c:'A follow-up part: a <b>KL monitor</b> measures how far the masked probabilities are from the model\'s own, at each step, to put a number on the quality cost of the mask.',p:''},
+    {n:['check'],e:['a12'],hl:[h('return out')],c:'The engine returns JSON with the right shape. <b>Your checks</b> still test the values, because an age of 9999 or a name of "zzz" passes the mask.',p:''},
+    {hot:[],hl:[],c:'That is the whole engine. Now walkthrough 3\'s decode runs through it: a model from the file\'s test 4 that always wants to stop.',p:''},
+    {hot:['walker','a5','mask','model','a6'],note:['Step 1: the model wants EOS (p = 0.999955), the walker allows only {'],hl:[h('allowed = walker.allowed_next()'),h('mask_logits(')],c:'<b>Step 1.</b> The model\'s logits are EOS = 50, } = 40 and −10 for every other token, so on its own it would stop. The walker allows only {, so the mask blocks everything else.',p:''},
+    {hot:['mask','a7','soft','a8','out','a10'],note:['p({) = 1, so { is written and the walker moves on'],hl:[h('probs = softmax('),h('walker.advance(token_id)')],c:'Only one token is left, so softmax gives it probability 1 and the sampler writes {. The walker moves on and the next step allows only ".',p:''},
+    {hot:['walker','mask','soft','out'],note:['Step 7: t or f, each 0.5 → the sampler picks f'],hl:[h('rng.choice')],c:'<b>Step 7.</b> After {"ok": the walker allows t or f. Both have the logit −10, so each gets 0.5, and the sampler picks f. The walker then forces a, l, s and e.',p:''},
+    {hot:['walker','mask','soft','out','a12','check'],note:['Step 13: EOS is finally allowed → output {"ok":false}'],hl:[h('if token_id == EOS'),h('return out')],c:'<b>Step 13.</b> After } the walker allows EOS, the model\'s favourite. The loop stops and the engine returns {"ok":false}, valid for the schema although the model wanted to stop at every step.',p:''}];
+  const out=A.steps(steps).map((x,i)=>({svg:x.svg,caption:x.caption,panel:'<h3>The decode loop in the file</h3>'+codeView(L,steps[i].hl)+(x.panel||'')}));
+  makeWidget('w-arch','Where the walker sits in a serving engine, step by step',520,430,out);
+  A.full('#arch-static','Architecture of constrained JSON decoding in a serving engine');
+})();
 </script>
 </body>
 </html>
