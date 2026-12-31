@@ -215,6 +215,10 @@
   .wrap .work{flex:1;min-width:0}
   .two{display:grid;grid-template-columns:260px 1fr;gap:16px;align-items:start}
 
+  /* added: static figures */
+  .fig{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:14px 0;background:#fff}
+  .fig .fh{font-weight:600;font-size:15px;margin-bottom:4px}
+  .fig .cap{font-size:14px;color:#555;margin:6px 0 0;line-height:1.55}
 </style>
 </head>
 <body>
@@ -229,23 +233,23 @@
 
   <h2 id="what">1. What this topic is</h2>
   <p>Machine learning (ML) means a program learns its behaviour from examples, and deep learning is the part of ML that uses neural networks with many layers. The source says every AI engineer interview loop still opens with these foundations, because they separate people who only run models from people who understand them. At this level the questions are depth probes, often asked after you claim experience with large language models (LLMs). You still do not need research maths, but you must explain each idea clearly and connect it to how modern transformers are trained and served.</p>
-  <p>This page uses the words from the basic and intermediate pages: model, weights, loss, gradient, learning rate, logit (the raw score before softmax), softmax, cross-entropy, precision and recall, calibration and AdamW. Each is explained there in plain sentences, and the cards below repeat the essentials.</p>
+  <p>This page uses the words from the basic and intermediate pages: model, weights, loss, gradient, learning rate, logit (the raw score before softmax), softmax, cross-entropy, precision and recall, calibration and AdamW. Each is explained there in plain sentences, and the cards below repeat the essentials. A few more words are used everywhere here. A <b>neural network</b> is a model built from layers of small units that multiply their inputs by weights and add them up; an <b>activation</b> is the number one unit outputs. A <b>token</b> is a word or a piece of a word, the unit a language model reads and writes. A <b>transformer</b> is the network design behind today's LLMs. <b>Inference</b>, or <b>serving</b>, means running a trained model to answer real requests. A <b>checkpoint</b> is a saved copy of the weights during training. <b>Pretraining</b> is the first, huge training run, and <b>fine-tuning</b> is further training on a smaller dataset for one task.</p>
 
   <h3 class="sub">Six key ideas from the crash course</h3>
   <p>The folder's README starts with a short crash course. These cards hold the parts this page builds on. Click each card to flip it.</p>
   <div class="cards" data-activity>
     <div class="flip"><div class="front"><div class="icon">📉</div><div class="t">The modern caveat on overfitting</div>Bigger can generalise better.</div>
-      <div class="back">Under squared-error loss, expected test error splits exactly into bias² + variance + irreducible noise; for other losses the split is only an analogy. Heavily overparameterized networks break the classic U-shaped curve: past the <b>interpolation threshold</b>, bigger models often generalise better. This is <b>double descent</b>, and it is part of why scaling works (question 45).</div><span class="hint">click to flip</span></div>
+      <div class="back"><b>Bias</b> is error from a model too simple for the real pattern. <b>Variance</b> is error from a model that fits the random noise of its own training set, so its answers change a lot when it is trained on different data. A common way to score a mistake is <b>squared-error loss</b>: subtract the right answer from the prediction and square the result. A prediction of 8 when the right answer is 10 scores (8 &minus; 10)&sup2; = 4. When mistakes are scored this way, the average error on new data splits exactly into three parts that add up: bias&sup2;, variance, and noise in the real answers that no model can remove. For other losses the split is only a rough analogy. Heavily overparameterized networks break the classic U-shaped curve: past the <b>interpolation threshold</b>, bigger models often generalise better. This is <b>double descent</b>, and it is part of why scaling works (question 45).</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🧮</div><div class="t">Mixed precision and loss spikes</div>bf16, fp16, FP8.</div>
-      <div class="back">Train in <b>bf16</b>: it keeps fp32's 8 exponent bits, so no loss scaling is needed. <b>fp16</b> has a narrow range and needs dynamic loss scaling so small gradients do not underflow. Keep fp32 master weights and optimizer states either way. Large runs push matmuls to <b>FP8</b> with fine-grained per-block scaling (DeepSeek-V3 reported this). When the loss spikes, suspect the data batch first, then lower the peak LR or lengthen warmup, clip tighter, lower β₂, add QK-norm or a z-loss, and rewind to a pre-spike checkpoint while skipping the bad batches (question 46).</div><span class="hint">click to flip</span></div>
+      <div class="back"><b>Mixed precision</b> means doing most of the arithmetic in short number formats to save memory and time. <b>fp32</b> is the standard 32-bit format. <b>bf16</b> is a 16-bit format that keeps fp32's 8 exponent bits (the bits that set how large or tiny a number can be), so it covers the same range of sizes and needs no extra tricks. <b>fp16</b> is a 16-bit format with a much narrower range, so tiny gradients round to 0 unless you use <b>loss scaling</b>: multiply the loss by a big factor before the backward pass and divide the gradients back afterwards. Either way, keep an fp32 master copy of the weights and of the optimizer's running averages. Large runs push the big matrix multiplications down to the 8-bit <b>FP8</b> format, with a separate scale for each small block of numbers (DeepSeek-V3 reported this). When the loss suddenly spikes, suspect the data batch first. Then lower the peak learning rate or lengthen warmup, clip gradients harder, lower Adam's β₂, add QK-norm (normalizing attention's queries and keys) or a z-loss (a small penalty that keeps softmax totals from drifting), and go back to a checkpoint from before the spike while skipping the bad batches (question 46).</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🌊</div><div class="t">Distribution shift</div>When the world moves under the model.</div>
-      <div class="back"><b>Covariate shift</b>: the inputs change. <b>Label or prior shift</b>: class frequencies change. <b>Concept drift</b>: the link from input to label changes. Monitor input-feature statistics (PSI or KL against a reference window), embedding drift, prediction drift and delayed-label metrics, plus fixed golden or canary sets for LLM apps, where an upstream model version bump is itself a shift. <b>Training-serving skew</b> is the self-made cousin: design it out with one shared feature pipeline and log served features (question 42).</div><span class="hint">click to flip</span></div>
+      <div class="back"><b>Covariate shift</b>: the inputs change. <b>Label or prior shift</b>: class frequencies change. <b>Concept drift</b>: the link from input to label changes. Monitor input-feature statistics against a reference window, using PSI or KL (two scores of how far one distribution has moved from another; question 42 computes PSI), embedding drift (live inputs' embeddings moving away from the reference ones), prediction drift (the model's outputs changing) and metrics on labels that arrive late. For LLM apps also replay fixed <b>golden</b> or canary sets (test questions with known good answers) on a schedule, because a provider updating the model you call is itself a shift. <b>Training-serving skew</b> is the self-made cousin: design it out with one shared feature pipeline and log served features (question 42).</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🧭</div><div class="t">Muon, the AdamW challenger</div>Updates shaped as matrices.</div>
-      <div class="back"><b>Muon</b> orthogonalises the momentum update of each 2D weight matrix with a few Newton-Schulz iterations. It has run at trillion-parameter scale (Moonshot's Kimi K2, as MuonClip). Even in Muon runs, embeddings, the LM head and norm gains usually stay on AdamW, so know AdamW cold first. Schedules: linear warmup, then cosine decay to about 10% of peak, or warmup-stable-decay (WSD) when you want to keep training from intermediate checkpoints (question 54).</div><span class="hint">click to flip</span></div>
+      <div class="back"><b>Muon</b> is an optimizer that treats each weight table as a whole matrix. It reshapes the momentum update so that every direction in the matrix gets a step of the same size (this is called orthogonalising it), using a few rounds of a cheap formula called Newton-Schulz iteration. It has run at trillion-parameter scale, in Moonshot's Kimi K2, in a version called MuonClip. Even in Muon runs, the embeddings, the LM head (the last layer, which turns the network's numbers into a score for every token) and the normalization scale numbers usually stay on AdamW, so know AdamW well first. Learning-rate schedules: a linear warmup, then cosine decay (a smooth half-wave fall) to about 10% of the peak, or warmup-stable-decay (WSD) when you want to keep training from intermediate checkpoints (question 54).</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🔗</div><div class="t">Losses are likelihoods</div>Cross-entropy, MSE, InfoNCE.</div>
-      <div class="back"><b>Cross-entropy is MLE</b>: maximising the likelihood of a categorical distribution equals minimising cross-entropy. Its gradient through softmax is p − y and never saturates on confident mistakes, unlike MSE with a sigmoid. <b>MSE</b> is MLE under Gaussian noise: right for regression, wrong for classification. <b>InfoNCE</b> trains embedding models (CLIP, sentence embedders): cross-entropy over similarity scores where the positive pair must beat in-batch negatives, sharpened by a temperature τ (questions 39, 40, 44).</div><span class="hint">click to flip</span></div>
+      <div class="back"><b>MLE</b> (maximum likelihood estimation) picks the weights that make the training data most probable. For class labels this is exactly minimising <b>cross-entropy</b>, the loss −ln(probability given to the right answer); a right-class probability of 0.7 costs −ln 0.7 = 0.357. Through softmax its gradient is p − y (predicted probabilities minus the 1-and-0 answers), which stays large on confident mistakes, unlike MSE after a sigmoid (an S-curve squashing a score into 0 to 1), whose push fades there. <b>MSE</b> (mean squared error) is MLE when the errors follow a bell curve (Gaussian noise): right for predicting numbers, wrong for classification. <b>InfoNCE</b> trains embedding models such as CLIP (which matches images with captions) and sentence embedders. It is cross-entropy over similarity scores in which each true pair must beat the other items in the same batch (the in-batch negatives), sharpened by dividing by a temperature τ (questions 39, 40, 44).</div><span class="hint">click to flip</span></div>
     <div class="flip"><div class="front"><div class="icon">🗺️</div><div class="t">How LLM training maps onto classic ML</div>Four kinds of learning in one stack.</div>
-      <div class="back">Pretraining is <b>self-supervised</b> (next-token labels come from the data itself). SFT is plain <b>supervised</b> learning. RLHF (PPO against a learned reward model) and RL on verifiable rewards (often with GRPO) are <b>reinforcement learning</b>. DPO-style preference optimisation is an offline loss derived from the RL objective. Contrastive embedding training is self-supervised too. Clustering user queries to find intents is the rare truly <b>unsupervised</b> step.</div><span class="hint">click to flip</span></div>
+      <div class="back">Pretraining is <b>self-supervised</b> (next-token labels come from the data itself). SFT (supervised fine-tuning on prompt and response pairs) is plain <b>supervised</b> learning. RLHF (reinforcement learning from human feedback, usually with an RL method called PPO against a reward model, a model trained to predict which answer people prefer) and RL on verifiable rewards (answers a program can check, often with a method called GRPO) are <b>reinforcement learning</b>. DPO-style preference optimisation (direct preference optimization) trains on pairs of a better and a worse answer with an ordinary loss derived from the RL objective, without running RL. Contrastive embedding training is self-supervised too. Clustering user queries to find intents is the rare truly <b>unsupervised</b> step.</div><span class="hint">click to flip</span></div>
   </div>
 
   <h2 id="nav">2. The questions on this page</h2>
@@ -270,7 +274,7 @@
     <li>Cross-entropy's gradient through a sigmoid or softmax is p − y, with no σ′ factor: the derivative of the log exactly cancels the sigmoid's saturation. Confident errors get the largest updates.</li>
     <li>This also makes MSE-on-sigmoid <b>non-convex</b> in z for each example, with bad flat regions, while CE is <b>convex</b> in the logits (it has one bowl-shaped minimum, with no traps).</li>
     <li>Probabilistic: <b>the wrong noise model</b>. Every loss is a negative log-likelihood under some assumption about noise. MSE equals Gaussian noise with fixed variance, a model for continuous targets that can be "off by 0.3".</li>
-    <li>Class labels are categorical events. Their correct likelihood is Bernoulli or categorical, whose negative log-likelihood <i>is</i> cross-entropy.</li>
+    <li>Class labels are categorical events. Their correct likelihood is Bernoulli (the distribution of one yes/no outcome with probability p) or categorical (the same for several classes), whose negative log-likelihood <i>is</i> cross-entropy.</li>
     <li>Using MSE says that predicting 0.7 for a true label 1 is penalised like a regression miss. It also caps the worst penalty, for total confidence in the wrong class, at 1.0, while CE's penalty has no limit (−log p → ∞).</li>
     <li>Training with CE <i>is</i> maximum likelihood, which is why probabilities trained under CE have a clean probabilistic meaning.</li>
     <li>Nuance to volunteer: the <b>Brier score</b> (MSE on probabilities) <i>is</i> a proper scoring rule and is used to evaluate calibration. The objection is about training dynamics and the correct likelihood. MSE on probabilities is still meaningful.</li>
@@ -306,14 +310,14 @@
     <li><b>InfoNCE</b> turns that into cross-entropy over similarities. For a query q with a positive (matching) key k⁺ among a set of keys {kᵢ}: L = −log [ exp(sim(q, k⁺)/τ) ÷ Σᵢ exp(sim(q, kᵢ)/τ) ].</li>
     <li>In words, it is an N-way classification where the "correct class" is the true partner.</li>
     <li>sim is usually cosine. <b>τ</b>, the temperature, is typically about 0.05 to 0.1; CLIP learns it, starting at 0.07. A small τ sharpens the softmax so the loss concentrates on the hardest, most confusable negatives.</li>
-    <li>In theory InfoNCE is a lower bound on the <b>mutual information</b> between the paired views (from the Contrastive Predictive Coding paper). In practice people treat it as a "softmax retrieval loss".</li>
+    <li>In theory InfoNCE is a lower bound on the <b>mutual information</b> between the paired views, which measures how much knowing one item of a pair tells you about the other (from the Contrastive Predictive Coding paper). In practice people treat it as a "softmax retrieval loss".</li>
     <li>Where the positives and negatives come from decides almost everything. <b>CLIP</b>: positives are (image, caption) pairs from web data. Negatives are all the other pairs in the batch, called <b>in-batch negatives</b>. That gives an N × N similarity matrix with a symmetric loss in both directions (images to captions and captions to images).</li>
     <li>Batch size is critical because it sets how many negatives there are and how hard they are. CLIP used about 32,000.</li>
-    <li><b>Text embedding and retrieval models</b> (E5, GTE and BGE styles, from the DPR line): positives are (query, relevant passage) pairs. In-batch negatives are joined by <b>hard negatives</b> mined with BM25 (a classic keyword search score) or an earlier model: passages that are on topic but wrong, which teach fine distinctions.</li>
+    <li><b>Text embedding and retrieval models</b> (E5, GTE and BGE styles, descended from DPR, Dense Passage Retrieval, an early learned retriever for question answering): positives are (query, relevant passage) pairs. In-batch negatives are joined by <b>hard negatives</b> mined with BM25 (a classic keyword search score) or an earlier model: passages that are on topic but wrong, which teach fine distinctions.</li>
     <li>A common recipe: large-scale, weakly supervised contrastive pretraining on mined pairs, then fine-tuning on curated data with hard negatives, sometimes distilling from a <b>cross-encoder</b> reranker (a model that reads the query and passage together).</li>
     <li><b>SimCLR-style</b> self-supervised vision: the positives are two augmented versions of the same image.</li>
     <li>Failure mode one: <b>false negatives</b>, in-batch "negatives" that are actually relevant. They cap the quality you can reach on noisy data.</li>
-    <li>Failure mode two: small batches give easy negatives and mushy embeddings. Memory banks and MoCo-style queues were built to fake bigger pools of negatives.</li>
+    <li>Failure mode two: small batches give easy negatives and mushy embeddings. Memory banks and MoCo-style queues (MoCo, Momentum Contrast, keeps the embeddings of recent batches in a queue and reuses them as extra negatives) were built to fake bigger pools of negatives.</li>
     <li>Failure mode three: if you train with cosine and τ, you must serve with cosine. Normalize before indexing.</li>
   </ol>
 </div>
@@ -349,11 +353,11 @@
     <li>It limits how far the weights travel from their starting values. For quadratic losses it is formally equivalent to L2 regularization, with a strength inversely related to training time.</li>
     <li>It is free, since you monitor validation loss anyway, and it is the standard in fine-tuning. Caveat: it spends the validation set, because the checkpoint you pick is tuned to it.</li>
     <li>LLM-era note: single-epoch pretraining rarely overfits in the classic sense, but SFT on 10,000 examples certainly does. 1 to 3 epochs with checkpoint selection on held-out evaluations is the norm.</li>
-    <li><b>Data augmentation</b> encodes <b>invariances</b> (changes that should not change the label) as extra data: crops, flips and colour jitter in vision; paraphrase and back-translation in classic NLP; SpecAugment in speech.</li>
+    <li><b>Data augmentation</b> encodes <b>invariances</b> (changes that should not change the label) as extra data: crops, flips and colour jitter in vision; paraphrase and back-translation (translating a sentence into another language and back to get a reworded copy) in classic NLP (natural language processing, ML on text); SpecAugment (masking strips of time and frequency in the audio's spectrum) in speech.</li>
     <li>It is a prior expressed through data instead of through the loss. It is often the strongest regularizer available, because it directly attacks variance with (pseudo-)new samples.</li>
     <li>The LLM analogue is less "augmentation" and more generating training data with models and varying prompt formats during SFT, which guards against overfitting to one format.</li>
     <li><b>Label smoothing</b> replaces the one-hot target with 1 − ε on the true class and ε/(K − 1) on each of the other K − 1 classes, with ε ≈ 0.1.</li>
-    <li>It stops the model chasing infinitely large logit gaps, improves calibration in supervised classification, and was standard in Inception-era vision and in machine translation.</li>
+    <li>It stops the model chasing infinitely large logit gaps, improves calibration in supervised classification, and was standard in vision models of the Inception era (Google's image networks from about 2015) and in machine translation.</li>
     <li>Caveats: it slightly distorts what the probabilities mean, and it is known to hurt distillation, because the teacher's information about non-target classes gets flattened.</li>
     <li>It is generally not used for LLM pretraining, where matching the data distribution, including its real uncertainty, is the goal.</li>
     <li>Also in the family: dropout, weight decay, the gradient noise of small batches, and the most underrated one, <b>more data</b>. That is why "collect and clean data" beats clever regularizers in most production settings.</li>
@@ -380,7 +384,7 @@
     <li><b>Covariate shift</b>: P(x) changes while P(y|x) stays the same. Examples: new user demographics, new device types, a change in the traffic mix. The model sees inputs unlike its training data.</li>
     <li><b>Label or prior shift</b>: P(y) changes. Example: the fraud rate doubles during holidays. Class frequencies move while the behaviour within each class holds.</li>
     <li><b>Concept drift</b>: P(y|x) itself changes, so the same input now means something else. Adversarial domains (fraud, spam, abuse) drift <i>because</i> your model exists: attackers adapt to it.</li>
-    <li>Monitoring, ordered by how fast each signal arrives. Layer 1, immediate: <b>input drift</b>. Compare live feature distributions to a training or reference window with PSI, KL divergence or <b>Kolmogorov-Smirnov</b> tests per feature. For unstructured inputs, monitor drift in <b>embedding space</b> (the distance between live and reference embedding distributions).</li>
+    <li>Monitoring, ordered by how fast each signal arrives. Layer 1, immediate: <b>input drift</b>. Compare live feature distributions to a training or reference window with PSI, KL divergence or <b>Kolmogorov-Smirnov</b> tests per feature (KS measures the biggest gap between the two cumulative distributions, the curves of what share of values lie below each point). For unstructured inputs, monitor drift in <b>embedding space</b> (the distance between live and reference embedding distributions).</li>
     <li>Layer 2, immediate: <b>prediction drift</b>. Shifts in the output score distribution or in the mix of predicted classes often flag trouble before labels arrive.</li>
     <li>Layer 3, fast: <b>proxy and behavioural metrics</b>: click-through rate, user corrections, thumbs-down rates, escalation-to-human rates, retry rates.</li>
     <li>Layer 4, delayed: <b>ground-truth metrics</b>, true accuracy or precision and recall once labels land, such as chargebacks at 60 days or churn at 90. That delay is why layers 1 to 3 exist.</li>
@@ -400,6 +404,9 @@
     <div class="lines" id="ps-out"></div>
     <div class="say" id="ps-say"></div>
   </div>
+  <h3 class="sub">The design as a system</h3>
+  <p class="walklead">The monitoring layers in steps 5 to 12 form a system around the deployed model. The walkthrough builds it box by box, then follows a holiday prior shift and an LLM provider update through it.</p>
+  <div id="w-arch42"></div>
   <h3 class="sub">Follow-up questions</h3>
   <div class="cards">
     <div class="flip"><div class="front"><div class="t">How do you distinguish concept drift from a data-pipeline bug?</div></div><div class="back">From step 12 and question 31: replay logged requests through the training pipeline and diff the features. A broken pipeline shows feature differences; real drift shows matching features with changed outcomes.</div><span class="hint">click</span></div>
@@ -417,8 +424,8 @@
   <ol class="baby">
     <li>Cosine similarity is only as meaningful as the geometry of the space it is computed in, and several problems corrupt that geometry.</li>
     <li><b>Anisotropy</b>: raw hidden states of language models sit in a narrow cone instead of spreading over the sphere. The average cosine between <i>random</i> sentences can be very high.</li>
-    <li>That is why early "BERT embeddings via mean pooling" did worse than plain averaged GloVe vectors on similarity tasks, as the Sentence-BERT paper showed. The consequence: absolute cosine values cannot be interpreted, and 0.8 might just be the noise floor.</li>
-    <li>Contrastive fine-tuning (the SimCSE line, and all modern embedders) spreads the space on purpose. The InfoNCE loss has a <b>uniformity</b> term that pushes points apart and an <b>alignment</b> term that pulls positives together.</li>
+    <li>That is why early "BERT embeddings via mean pooling" did worse than plain averaged GloVe vectors (fixed word vectors from 2014, one per word) on similarity tasks, as the Sentence-BERT paper showed. Mean pooling means averaging a model's per-token vectors into one vector for the sentence. The consequence: absolute cosine values cannot be interpreted, and 0.8 might just be the noise floor.</li>
+    <li>Contrastive fine-tuning (the SimCSE line of sentence-embedding papers, and all modern embedders) spreads the space on purpose. The InfoNCE loss has a <b>uniformity</b> term that pushes points apart and an <b>alignment</b> term that pulls positives together.</li>
     <li>Practical rule: never ship nearest-neighbour search on base-LLM activations; use a contrastively trained embedder.</li>
     <li><b>Hubness</b>: in high dimensions, some points become "hubs" that appear in the k-nearest-neighbour lists of a disproportionate share of queries, an artefact of distances concentrating. Symptom: the same handful of chunks is retrieved for everything.</li>
     <li>Mitigations for hubness: better embedders, normalizing scores per candidate, and reranking with a cross-encoder.</li>
@@ -456,7 +463,7 @@
     <li><b>MAP</b> (maximum a posteriori) adds a prior: maximise log p(data | θ) + log p(θ).</li>
     <li>A zero-mean Gaussian prior on the weights adds −λ‖θ‖², which is <b>L2 / weight decay</b>. A Laplace prior adds −λ‖θ‖₁, which is <b>L1</b>. Regularization is literally a prior belief that the weights should be small; the Bayesian and the penalised-optimisation views are the same maths.</li>
     <li>Properties worth citing: MLE is <b>consistent</b> and <b>asymptotically efficient</b> under regularity conditions (with enough data it finds the truth, as precisely as possible). With finite data it overfits: it happily gives probability 1 to events seen once. That was the smoothing problem in classical n-gram language models. Priors and regularization are the finite-data correction.</li>
-    <li>A modern wrinkle: RLHF-style objectives leave the MLE framework. They optimise expected reward with a <b>KL leash</b> back to the MLE-trained reference model. That KL term is there to anchor the policy to the distribution MLE learned.</li>
+    <li>A modern wrinkle: RLHF-style objectives leave the MLE framework. They optimise expected reward with a <b>KL leash</b> back to the MLE-trained reference model: a penalty that grows as the model being trained, called the policy, drifts away from the model it started from. That KL term is there to anchor the policy to the distribution MLE learned.</li>
   </ol>
 </div>
   <div id="w-mle"></div>
@@ -488,7 +495,7 @@
     <li>The caveat a strong candidate adds: one-epoch pretraining on trillions of tokens sits far from the interpolation regime anyway. Memorisation concerns there are about privacy and contamination; test loss is not the worry.</li>
   </ol>
   <h3 class="sub">Worked numbers: where the threshold sits</h3>
-  <p>Take the 10 training points from question 1 on the basic page. A polynomial with p adjustable numbers can fit all 10 exactly once p reaches 10, so p = 10 (degree 9) is the interpolation threshold for that data. On that page, degree 9 had training error 0 and validation error 1.1057, the worst of all the degrees: the peak of the first curve. Double descent says that with far more parameters than 10 and a learner that prefers smooth fits, validation error can fall again. Adding 10 more training points would move the threshold to p = 20, which is how more data can briefly hurt a model whose size sits near 20 (step 7).</p>
+  <p>Take the 10 training points from question 1 on the basic page. A polynomial with p adjustable numbers can fit all 10 exactly once p reaches 10, so p = 10 (degree 9) is the interpolation threshold for that data. On that page, degree 9 had training error 0 and validation error 1.1057 in the playground (the walkthrough there, which rounds each prediction to 2 decimals, shows 1.1076), the worst of all the degrees: the peak of the first curve. Double descent says that with far more parameters than 10 and a learner that prefers smooth fits, validation error can fall again. Adding 10 more training points would move the threshold to p = 20, which is how more data can briefly hurt a model whose size sits near 20 (step 7).</p>
   <h3 class="sub">Follow-up questions</h3>
   <div class="cards">
     <div class="flip"><div class="front"><div class="t">Where does the implicit bias of SGD enter this story?</div></div><div class="back">From step 5: among the many fits that interpolate, SGD-family methods prefer low-norm, smooth ones, which generalise well.</div><span class="hint">click</span></div>
@@ -509,14 +516,14 @@
     <li>How <i>often</i> clipping fires is itself a health metric. Clipping on every step means your learning rate is too high.</li>
     <li>Defence two: <b>mixed precision done right</b>. <b>fp16</b> has a tiny <b>dynamic range</b> (the span of sizes it can store): its maximum is about 65,000, and underflow (small numbers rounding to zero) is the bigger danger.</li>
     <li>fp16 therefore needs <b>loss scaling</b>: multiply the loss by a factor so small gradients survive in fp16, divide it back out before the optimizer step, and skip steps whose gradients contain inf or NaN. <b>Dynamic loss scaling</b> automates this.</li>
-    <li><b>bf16</b> keeps fp32's 8 exponent bits, with less precision in the mantissa (the digits), so no loss scaling is needed. It is the standard mixed-precision format on current GPUs and TPUs.</li>
+    <li><b>bf16</b> keeps fp32's 8 exponent bits, with less precision in the mantissa (the digits), so no loss scaling is needed. It is the standard mixed-precision format on current GPUs and TPUs (Google's own machine-learning chips).</li>
     <li>Large runs increasingly push the matrix multiplications further down to <b>FP8</b> with fine-grained, per-block scaling, as DeepSeek-V3 reported, while keeping sensitive operations in higher precision.</li>
     <li>In every case keep <b>fp32 master weights and optimizer states</b>, and add up large sums in fp32.</li>
-    <li>Defence three: stabilisers in the architecture and objective. Pre-norm placement, <b>QK-norm</b> to stop attention logits growing, and an auxiliary <b>z-loss</b> (used in PaLM, about 1e-4 · log²Z, where Z is the softmax's normalizer) that stops the normalizer drifting.</li>
+    <li>Defence three: stabilisers in the architecture and objective. Pre-norm placement, <b>QK-norm</b> to stop attention logits growing, and an auxiliary <b>z-loss</b> (used in PaLM, Google's 2022 LLM: about 1e-4 · log²Z, where Z is the softmax's normalizer, the sum of exp of all the logits) that stops the normalizer drifting.</li>
     <li>Defence four: warmup, a sane peak learning rate, and β₂ ≈ 0.95. A shorter memory of squared gradients reacts faster to changes in gradient scale than 0.999 does.</li>
     <li>The playbook when a spike hits: check the gradient-norm and per-layer norm logs. A gradient-norm spike <i>before</i> the loss spike points to optimization. No gradient spike points to data.</li>
     <li>Inspect the offending batch: corrupt documents or pathological repetition. Data problems are the most common cause.</li>
-    <li>Standard remedies, in escalating order: rely on clipping and let it recover; <b>rewind to the last good checkpoint and skip the offending data batches</b> (the PaLM paper describes exactly this, and OPT's public logbook records repeated rollbacks); lower the peak learning rate; add stabilisers (QK-norm, z-loss).</li>
+    <li>Standard remedies, in escalating order: rely on clipping and let it recover; <b>rewind to the last good checkpoint and skip the offending data batches</b> (the PaLM paper describes exactly this, and the public training logbook of OPT, Meta's 2022 open LLM, records repeated rollbacks); lower the peak learning rate; add stabilisers (QK-norm, z-loss).</li>
     <li>Also rule out infrastructure: a flaky GPU producing silent NaNs looks exactly like an optimization problem. Logging the gradient norm per rank (per GPU process) finds it.</li>
   </ol>
 </div>
@@ -566,6 +573,9 @@
   <h3 class="sub">Worked numbers: one day at 0.1% prevalence</h3>
   <p>Say there are 500,000 payments a day, so 500 are fraud at 0.1% (example values). The review team handles 500 alerts a day. If the top 500 scores hold 200 frauds, precision@500/day = 200 ÷ 500 = 40% and recall there = 200 ÷ 500 frauds = 40%. With an average fraud loss of $300 and a review-plus-friction cost of $5 per false alarm, the day costs 300 missed frauds × $300 + 300 false alarms × $5 = $90,000 + $1,500 = $91,500. A 0.1% exploration sample lets 500 random payments through un-actioned each day, and about 0.5 of them will be fraud, so estimating recall from it takes many days of data.</p>
   <div class="sketch" data-sketch="q47"></div>
+  <h3 class="sub">The design as a system</h3>
+  <p class="walklead">The four parts of the answer (metrics, thresholds, validation, monitoring) fit together into one system with an offline path, an online decision path and three sources of labels. The walkthrough builds it box by box, then follows a reviewed payment and an exploration payment.</p>
+  <div id="w-arch47"></div>
   <h3 class="sub">Follow-up questions</h3>
   <div class="cards">
     <div class="flip"><div class="front"><div class="t">How exactly does the selective-labels problem bias naive retraining?</div></div><div class="back">From step 14: the model only gets labels for what it chose to investigate, so retraining learns from a sample the old model picked. The source's fix is an exploration sample.</div><span class="hint">click</span></div>
@@ -582,7 +592,7 @@
   <h3 class="sub">The answer, step by step</h3>
   <ol class="baby">
     <li>Split the problem into seven hypotheses and attack them in order of cost, because most are cheaper to check than "retrain the model".</li>
-    <li>Hypothesis 1: <b>the experiment is broken</b>. Check sample ratio mismatch and exposure logging first. If the split is off, or exposures are logged for treatment only, every number is fiction.</li>
+    <li>Hypothesis 1: <b>the experiment is broken</b>. Check sample ratio mismatch (the two groups are not the sizes you configured) and exposure logging (the record of which users actually saw each version) first. If the split is off, or exposures are logged for treatment only, every number is fiction.</li>
     <li>Hypothesis 2: <b>training-serving skew</b>. Compare the online prediction distribution against offline; skew shows up at once as a shifted histogram. Then replay logged feature vectors through the training pipeline and diff. A nonzero diff rate means a bug.</li>
     <li>Hypothesis 3: <b>the offline metric is the wrong metric</b>. AUC measures ranking across the whole population, but you only act on the top 1%. It says nothing about calibration or about the threshold you deployed. Precision at the operating point may be terrible while AUC looks great.</li>
     <li>Hypothesis 4: <b>the decision layer eats the model</b>. Capacity limits, a business rule overriding predictions, a threshold nobody retuned. The model can be right and never get to act.</li>
@@ -612,14 +622,14 @@
   <ol class="baby">
     <li>An <b>inductive bias</b> is an assumption built into a model before it sees data. Convolution hardcodes <b>locality</b> (nearby inputs matter) and <b>translation equivariance</b> (a pattern means the same thing wherever it appears), with weight sharing. Attention hardcodes almost nothing and instead <i>learns</i> which positions interact, with mixing weights computed from the content itself.</li>
     <li>Mechanically, a convolution layer applies a fixed <b>kernel</b> (a small grid of weights) that does not depend on the input content, over a fixed local window.</li>
-    <li>Its <b>receptive field</b> (how much of the input one output can see) grows linearly with depth, or exponentially with dilation. Its parameter count is O(k·C<sub>in</sub>·C<sub>out</sub>) whatever the input size, where k is the kernel size and C the channel counts.</li>
+    <li>Its <b>receptive field</b> (how much of the input one output can see) grows linearly with depth, or exponentially with dilation (spacing the kernel's taps further apart in each layer). Its parameter count is O(k·C<sub>in</sub>·C<sub>out</sub>) whatever the input size, where k is the kernel size and C the channel counts.</li>
     <li>Self-attention computes an all-pairs mixing matrix that depends on the input: dynamic weights and a global receptive field in a single layer. It is permutation-equivariant, so position must be added explicitly.</li>
     <li>The bill: O(n²·d) for attention against O(n·k·d) for convolution, where n is the sequence length and d the width.</li>
     <li>The governing principle is the <b>bias/data trade-off</b>: a strong prior is worth a lot when data is scarce and costs you when data is abundant.</li>
     <li>Vision transformers do worse than CNNs when trained from scratch on ImageNet-scale data and overtake them once pretrained on much larger corpora. DeiT later closed much of the small-data gap with heavy augmentation and distillation, which is another way of supplying the prior.</li>
     <li>The prior a CNN gives you for free is something attention can learn if you show it enough examples. That is the lesson of the last decade in one comparison: general architectures plus scale beat hand-built priors past a data threshold, and below that threshold the prior wins.</li>
     <li>Attention can express convolution (by learning a local mask that depends only on position) but pays a quadratic cost for it.</li>
-    <li>So in practice everything converged on hybrids: convolution stems and patchify layers in vision transformers, depthwise convolutions mixed with attention in speech models, and sliding-window and local attention in long-context LLMs.</li>
+    <li>So in practice everything converged on hybrids: convolution stems (a few convolution layers at the input) and patchify layers (cutting an image into small square patches that become the tokens) in vision transformers, depthwise convolutions (cheap convolutions that filter each channel separately) mixed with attention in speech models, and sliding-window and local attention in long-context LLMs.</li>
     <li>That last one literally brings back the locality prior, because the quadratic cost became the binding constraint. The state-space and linear-attention line does the same with a recurrent prior to recover O(n).</li>
     <li>What this changes in decisions: with thousands of examples and a strongly local signal, use a convolution or a pretrained convolutional backbone. With a pretrained transformer available and long-range or content-dependent interactions, use attention. Data volume and compute budget decide, whatever is in fashion.</li>
   </ol>
@@ -649,12 +659,16 @@
     <li>Evaluate with <b>Qini</b> or uplift curves on a randomized test set. AUC is the wrong yardstick here.</li>
     <li>The four-group framing is worth naming: <b>persuadables</b> (stay only if treated), <b>sure things</b> (stay anyway), <b>lost causes</b> (leave anyway) and <b>sleeping dogs</b> (leave <i>because</i> you contacted them).</li>
     <li>Sleeping dogs are the real hazard: you actively damage their retention by reminding them you exist. A P(churn) ranking cannot tell them from persuadables; an uplift model gives them negative lift.</li>
-    <li>When randomization is impossible: propensity weighting or matching, difference-in-differences with an explicit parallel-trends check, instrumental variables, or regression discontinuity.</li>
+    <li>When randomization is impossible: propensity weighting or matching (reweight or pair customers so that treated and untreated look alike on what you measured), difference-in-differences with an explicit parallel-trends check (compare how each group changed over the same period, assuming they would have moved in parallel), instrumental variables (use something that changes who gets the discount but has no other effect on churn), or regression discontinuity (compare customers just above and just below a cut-off that decided who got it).</li>
     <li>All of these rest on untestable assumptions, mainly that there are no unmeasured confounders, so state the assumption instead of pretending the estimate is clean.</li>
-    <li>Draw the <b>DAG</b> (a diagram of what causes what) before choosing controls, because conditioning on a <b>mediator</b> or a <b>collider</b> creates bias where none existed.</li>
+    <li>Draw the <b>DAG</b> (a diagram of what causes what) before choosing controls, because conditioning on a <b>mediator</b> (a step between cause and effect, such as usage between discount and staying) or a <b>collider</b> (something caused by both of the things you compare) creates bias where none existed.</li>
     <li>The framing to leave them with: incrementality is the metric. Campaigns that "target high-converters" routinely have near-zero incremental lift, and a holdout is the only way to know.</li>
   </ol>
-  <div class="box" data-activity id="upbox">
+  
+  <div class="fig"><div class="fh">Picture: the four kinds of customer in the top 5%</div>
+  <svg width="100%" viewBox="0 0 640 222" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12"><text x="335" y="18" text-anchor="middle" font-weight="600" fill="#333">Without the discount, does the customer stay?</text><text x="245" y="38" text-anchor="middle" fill="#555">yes</text><text x="485" y="38" text-anchor="middle" fill="#555">no</text><text x="30" y="135" text-anchor="middle" fill="#333" font-weight="600" transform="rotate(-90 30 135)">With the discount, stays?</text><text x="110" y="92" text-anchor="end" fill="#555">yes</text><text x="110" y="178" text-anchor="end" fill="#555">no</text><rect x="130" y="48" width="230" height="78" rx="8" fill="#f3f3f6" stroke="#9e9e9e" stroke-width="1.4"/><text x="245" y="74" text-anchor="middle" font-weight="600" font-size="13" fill="#222">Sure things</text><text x="245" y="93" text-anchor="middle" fill="#444">stay either way: discount wasted</text><text x="245" y="112" text-anchor="middle" fill="#666" font-size="11.5">500 of the top 5,000</text><rect x="370" y="48" width="230" height="78" rx="8" fill="#ffc9de" stroke="#e91e63" stroke-width="1.4"/><text x="485" y="74" text-anchor="middle" font-weight="600" font-size="13" fill="#222">Persuadables</text><text x="485" y="93" text-anchor="middle" fill="#444">stay only if given the discount</text><text x="485" y="112" text-anchor="middle" fill="#666" font-size="11.5">1,000 of the top 5,000</text><rect x="130" y="134" width="230" height="78" rx="8" fill="#ffe0b2" stroke="#fb8c00" stroke-width="1.4"/><text x="245" y="160" text-anchor="middle" font-weight="600" font-size="13" fill="#222">Sleeping dogs</text><text x="245" y="179" text-anchor="middle" fill="#444">leave because you contacted them</text><text x="245" y="198" text-anchor="middle" fill="#666" font-size="11.5">1,000 of the top 5,000</text><rect x="370" y="134" width="230" height="78" rx="8" fill="#f3f3f6" stroke="#9e9e9e" stroke-width="1.4"/><text x="485" y="160" text-anchor="middle" font-weight="600" font-size="13" fill="#222">Lost causes</text><text x="485" y="179" text-anchor="middle" fill="#444">leave either way: discount wasted</text><text x="485" y="198" text-anchor="middle" fill="#666" font-size="11.5">2,500 of the top 5,000</text></svg>
+  <p class="cap">Each customer sits in one box depending on two answers: do they stay without the discount, and do they stay with it. The counts are the playground's starting example values. Only the pink box is worth paying for, and the orange box is harmed by the offer. A P(churn) ranking sees only that all four groups look likely to leave, so it cannot tell the boxes apart.</p></div>
+<div class="box" data-activity id="upbox">
     <h4>Try it: what the top 5% is really made of</h4>
     <p class="sub">The top 5% of 100,000 customers is 5,000 people. Split them into the four groups (example values) and set the discount's cost and how much each group's chance of staying changes when it gets the discount. The page counts the extra customers kept.</p>
     <div class="row"><label>Lost causes (leave anyway)</label><input type="range" id="up-l" min="0" max="5000" step="100" value="2500"><span class="val" id="up-l-v"></span></div>
@@ -685,13 +699,13 @@
     <li><b>Autoregressive decode</b> (writing one token at a time) at small batch is bandwidth-bound, because every token reads all the weights. So <b>weight-only quantization</b> (storing weights in fewer bits) gives close to linear speedup.</li>
     <li>As you raise the batch size to hit the throughput target, decode drifts toward compute-bound, and the <b>KV cache</b> becomes the memory you are actually reading.</li>
     <li><b>Prefill</b> (reading the prompt) is compute-bound, so it needs lower-precision <i>math</i>; smaller weights alone do little there. Getting this backwards is how people quantize aggressively and see no latency win.</li>
-    <li>Order of operations, cheapest first. Step 1: <b>serving-level wins that cost no quality</b>: continuous batching, a paged KV cache, prefix caching for shared system prompts, and speculative decoding with a small draft model.</li>
+    <li>Order of operations, cheapest first. Step 1: <b>serving-level wins that cost no quality</b>: <b>continuous batching</b> (new requests join the running batch as soon as others finish, instead of waiting for the whole batch), a <b>paged KV cache</b> (the stored attention keys and values are kept in small fixed-size pages, so memory is not wasted), <b>prefix caching</b> for shared system prompts (the keys and values of a prompt start that many requests share are computed once and reused), and <b>speculative decoding</b> with a small draft model (the small model guesses several tokens and the big model checks them all in one pass).</li>
     <li><b>Speculative decoding</b> is lossless: its accept/reject rule keeps the target model's output distribution exactly. Do all of step 1 before touching the weights.</li>
-    <li>Step 2: <b>post-training quantization (PTQ)</b>. 8-bit weight-only is typically a rounding error in quality. 4-bit with group-wise scales (GPTQ or AWQ style) costs more and needs a real evaluation.</li>
-    <li>FP8 on Hopper-class and newer GPUs gives a compute speedup as well as smaller size. Blackwell-class hardware adds block-scaled 4-bit formats (NVFP4, MXFP4) for teams willing to run the evaluation. Quantizing the KV cache matters especially for long context, where it can dominate memory.</li>
+    <li>Step 2: <b>post-training quantization (PTQ)</b>. 8-bit weight-only is typically a rounding error in quality. 4-bit with group-wise scales (one scale number for each small group of weights; GPTQ and AWQ are two common methods) costs more and needs a real evaluation.</li>
+    <li>FP8 on Hopper-class and newer GPUs (Hopper is NVIDIA's H100 generation) gives a compute speedup as well as smaller size. Blackwell-class hardware (the generation after Hopper) adds block-scaled 4-bit formats (NVFP4, MXFP4) for teams willing to run the evaluation. Quantizing the KV cache matters especially for long context, where it can dominate memory.</li>
     <li>Step 3: <b>distillation into a smaller model</b>. The biggest win and the biggest project. Train the student on the teacher's outputs, ideally soft logits or on-policy sequences over <i>your</i> task distribution.</li>
     <li>Task-specific distillation goes much further than general distillation: a small student on a narrow task can match a much larger generalist.</li>
-    <li>Step 4: <b>structured pruning or layer dropping</b>, plus a healing fine-tune. Unstructured sparsity rarely pays off without hardware support for it.</li>
+    <li>Step 4: <b>structured pruning or layer dropping</b>, plus a healing fine-tune (a short training run that lets the smaller model recover). Structured means removing whole layers, heads or channels. Unstructured sparsity, zeroing scattered single weights, rarely pays off without hardware support for it.</li>
     <li>PTQ against <b>QAT</b> (quantization-aware training): PTQ takes hours with a calibration set. QAT costs a training run but recovers quality at aggressive bit widths. Start with PTQ, and escalate only when the evaluation says you must.</li>
     <li>Insist on an evaluation per technique on your golden set <i>plus</i> a tail regression check. Compression damages rare capabilities and long-context behaviour first, and benchmark averages hide exactly that.</li>
     <li>Measure p95 under realistic concurrency instead of one request at a time.</li>
@@ -700,6 +714,9 @@
   <h3 class="sub">Worked numbers: why weight-only quantization helps decode</h3>
   <p>A 7-billion-parameter model in 16-bit weights is 7 × 10⁹ × 2 bytes = 14 GB. At small batch, each decoded token reads all 14 GB. On a GPU that moves about 2 TB per second (an example value), that is 14 ÷ 2,000 = 0.007 s, so at most about 140 tokens per second. In 8-bit the weights are 7 GB, giving about 0.0035 s per token; in 4-bit, 3.5 GB and about 0.00175 s. The time per token falls roughly in proportion to the bytes, which is the "close to linear speedup" from step 2. The target asks for 4 s ÷ 0.4 s = 10 times lower p95 and 10 times the throughput at once, which no single technique delivers.</p>
   <div class="sketch" data-sketch="q51"></div>
+  <h3 class="sub">The design as a system</h3>
+  <p class="walklead">The plan describes a serving system: a router, a small and a large model, a serving engine with the free wins, and a release gate. The walkthrough builds it box by box, then follows an easy and a hard request.</p>
+  <div id="w-arch51"></div>
   <h3 class="sub">Follow-up questions</h3>
   <div class="cards">
     <div class="flip"><div class="front"><div class="t">Your 4-bit model matches on aggregate benchmarks but users complain. How do you find what broke?</div></div><div class="back">From step 13: compression damages rare capabilities and long-context behaviour first. Run your golden set and a tail regression check, sliced by task type and context length.</div><span class="hint">click</span></div>
@@ -716,8 +733,8 @@
   <ol class="baby">
     <li>The first ~2,000 labels go to a <b>random sample</b>. You need an unbiased evaluation set and a baseline before any selection strategy means anything. Skip this and you cannot know whether active learning helped.</li>
     <li><b>Active learning</b> means choosing which examples to label next based on the current model. Then iterate against that baseline.</li>
-    <li>Option: <b>uncertainty sampling</b> (by margin, entropy or least confidence). Cheap and effective, but it collects redundant near-duplicates and over-samples outliers and mislabels.</li>
-    <li>Option: <b>diversity / coverage</b> (core-set, or cluster then sample in embedding space). It complements uncertainty.</li>
+    <li>Option: <b>uncertainty sampling</b> (by margin, the gap between the top two class probabilities; entropy, how spread out all the probabilities are; or least confidence, how low the top probability is). Cheap and effective, but it collects redundant near-duplicates and over-samples outliers and mislabels.</li>
+    <li>Option: <b>diversity / coverage</b> (core-set, which picks a set of examples that covers the whole data as evenly as possible, or cluster then sample in embedding space). It complements uncertainty.</li>
     <li>Option: <b>hybrid batch-mode selection</b>, maximising uncertainty subject to diversity. This is what actually works, because you label in batches of thousands, and pure uncertainty gives you a thousand copies of the same confusing case.</li>
     <li>Option: <b>ensemble disagreement</b> as the uncertainty signal when raw confidence is uncalibrated, which it usually is.</li>
     <li>Trap 1: <b>the labelled set becomes non-iid</b>. You cannot use it as a test set and you cannot estimate prevalence from it. The random evaluation set stays separate.</li>
@@ -738,6 +755,9 @@
     <div class="say" id="au-say"></div>
   </div>
   <div class="sketch" data-sketch="q52"></div>
+  <h3 class="sub">The design as a system</h3>
+  <p class="walklead">The answer describes a labelling pipeline with three human buckets around a model that pre-labels everything. The walkthrough builds it box by box, then follows one hard item through it.</p>
+  <div id="w-arch52"></div>
   <h3 class="sub">Follow-up questions</h3>
   <div class="cards">
     <div class="flip"><div class="front"><div class="t">How do you estimate the true error rate of 10M model-generated labels from an audit sample, and how big does the sample need to be?</div></div><div class="back">From step 12: label a random audit sample by hand and count errors. The playground shows the interval: with 1,000 audited items and 4% errors, ±1.2 points; the needed size depends on how tight you want it.</div><span class="hint">click</span></div>
@@ -760,7 +780,7 @@
     <li><b>Stacking</b> fits a meta-learner on the <b>out-of-fold</b> predictions of diverse base models (predictions made on data each base model did not train on). It must be out-of-fold, or you leak.</li>
     <li>Plain probability averaging is a strong baseline, usually within a hair of stacking, with none of the leakage risk.</li>
     <li>Cheap variants: <b>snapshot ensembles</b> taken along a cyclic learning-rate schedule, and MC dropout. Lower cost, and correspondingly lower diversity.</li>
-    <li><b>Weight averaging</b> (SWA, model soups) is different: it produces one model at inference, so there is no serving cost at all.</li>
+    <li><b>Weight averaging</b> (SWA, stochastic weight averaging, averages the weights from several points of one training run; model soups average the weights of several fine-tuned copies) is different: it produces one model at inference, so there is no serving cost at all.</li>
     <li>When it is not worth it: 10× the inference cost for about 1 point is a bad trade in production. Ensembles are also harder to monitor, debug and calibrate; averaging well-calibrated models gives an under-confident result.</li>
     <li>The usual right move: ensemble offline to find the achievable ceiling, then distil the ensemble into a single model.</li>
     <li>In the LLM era ensembling is alive under new names. <b>Self-consistency</b> (sample k reasoning chains and take a majority vote) is bagging over random decodes. <b>Best-of-n with a verifier or reward model</b> is a selection ensemble. <b>Multi-model juries</b> for evaluations reduce the quirks of any single model.</li>
@@ -801,11 +821,12 @@
     <li>It keeps one state buffer instead of Adam's two, roughly halving optimizer memory for those parameters.</li>
     <li>Scaling it up needed extra work: decoupled weight decay, and per-matrix update scaling so the update size matches AdamW's and existing learning-rate schedules carry over.</li>
     <li>Moonshot's <b>MuonClip</b> adds <b>QK-clip</b>: rescaling the query and key weights when attention logits grow too large. Moonshot credits it for a spike-free Kimi K2 pretraining run.</li>
-    <li>Evidence: Muon set records in NanoGPT speedrun-style benchmarks by reaching the target loss in fewer steps, and Moonshot and Zhipu report using it to pretrain Kimi K2 and GLM-4.5.</li>
+    <li>Evidence: Muon set records in NanoGPT speedrun-style benchmarks (public races to train a small GPT-2-sized model to a target loss as fast as possible) by reaching the target loss in fewer steps, and Moonshot and Zhipu report using it to pretrain Kimi K2 and GLM-4.5.</li>
     <li>Costs: Newton-Schulz adds compute every step, and each orthogonalization needs the full matrix, which complicates sharded training.</li>
     <li>AdamW remains the safe default and the baseline for fine-tuning. What interviewers probe is the reasoning: matrix geometry instead of elementwise scaling.</li>
   </ol>
 </div>
+  <p class="walklead">The walkthrough uses the simplest Newton-Schulz formula, which needs about 8 rounds on this matrix. Muon itself uses a tuned fifth-power version of the same formula that gets close enough in about 5 rounds, as step 6 says.</p>
   <div id="w-muon"></div>
 <div class="text">
   <div class="sketch" data-sketch="q54"></div>
@@ -827,7 +848,7 @@
     <li><b>Superposition</b> is the hypothesis that a network represents more <b>features</b> (concepts it tracks) than it has neurons, by storing them as nearly orthogonal directions in activation space instead of one feature per neuron.</li>
     <li>High-dimensional spaces hold far more than d nearly orthogonal directions. If features are <b>sparse</b> (rarely active together), the interference between them is tolerable.</li>
     <li>The visible symptom is <b>polysemantic neurons</b>: one unit fires for unrelated concepts, so interpreting neuron by neuron fails.</li>
-    <li>A <b>sparse autoencoder (SAE)</b> is <b>dictionary learning</b> aimed at undoing that. Collect activations from one layer, often the residual stream.</li>
+    <li>A <b>sparse autoencoder (SAE)</b> is <b>dictionary learning</b> aimed at undoing that. Collect activations from one layer, often the <b>residual stream</b>, the running vector for each token that every transformer block reads from and adds its output to. Dictionary learning means finding a large set of directions (the dictionary) such that each activation is a sum of just a few of them.</li>
     <li>Train an encoder-decoder many times wider than the layer to reconstruct those activations through a hidden layer forced to be sparse, with an L1 penalty or a hard <b>TopK</b> constraint (only the k largest units may be non-zero).</li>
     <li>Each hidden unit is a candidate feature with its own decoder direction.</li>
     <li>Anthropic, OpenAI and Google DeepMind scaled this to large models (Claude 3 Sonnet, GPT-4, the Gemma 2 family) and found many features that read as <b>monosemantic</b> (one concept each) and that can be clamped up or down to steer behaviour.</li>
@@ -835,7 +856,7 @@
     <li><b>Features depend on choices</b>: dictionary size, sparsity strength and layer change which features appear, and large dictionaries split one concept into many near-duplicates.</li>
     <li><b>Labels are interpretations</b>: feature names come from humans or another model reading the top activations, and can be confidently wrong.</li>
     <li><b>Downstream utility is mixed</b>: Google DeepMind's interpretability team reported in 2025 that SAE-based probes did worse than plain <b>linear probes</b> (a single linear classifier trained on the activations) at detecting harmful intent out of distribution, and deprioritised fundamental SAE work as a result.</li>
-    <li>The working picture: SAEs and their successors (transcoders, attribution-graph circuit tracing) are good exploratory tools for generating hypotheses about mechanisms.</li>
+    <li>The working picture: SAEs and their successors (transcoders, which learn sparse features that rebuild a layer's output from its input, and attribution-graph circuit tracing, which follows how such features feed each other through the model) are good exploratory tools for generating hypotheses about mechanisms.</li>
     <li>When you have labels for the concept you care about, a linear probe is the cheap, strong baseline to beat.</li>
   </ol>
   <h3 class="sub">Worked numbers: how sparse activations make room</h3>
@@ -1218,6 +1239,183 @@ const transpose=M=>M[0].map((_,j)=>M.map(r=>r[j]));
   ['#en-r','#en-m'].forEach(x=>$(x).addEventListener('input',up));up()})();
 
 /* ================= checks, quiz, sketches ================= */
+/* ================= diagram walkthrough (boxes, zones and arrows built step by step) ================= */
+function diagramWalk(id,title,W,H,spec){
+  const N=spec.nodes||{},Z=spec.zones||{},E=spec.edges||{};
+  const on=new Set(),txt={};
+  const tw=(s,fs)=>String(s).length*fs*0.56;
+  function zone(k,hot){const [x,y,w,h,l]=Z[k];return `<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${hot?'#fff0f6':'#fbfbfe'}" stroke="${hot?'#e91e63':'#b9b4d6'}" stroke-dasharray="5 4" stroke-width="${hot?1.8:1.2}"/></g>`}
+  function zlabel(k,hot){const [x,y,w,h,l]=Z[k];return `<text x="${x+8}" y="${y+14}" font-size="11" font-weight="600" fill="${hot?'#c2185b':'#6b6790'}" stroke="#fff" stroke-width="3" paint-order="stroke">${esc(l)}</text>`}
+  function node(k,hot){const [x,y,w,h,l0,o={}]=N[k];const l=txt[k]||l0;const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+    let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${o.rx||8}" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2.2:1.3}" ${o.dash?'stroke-dasharray="4 3"':''}/>`;
+    const lh=14,y0=y+h/2-(l.length-1)*lh/2+4;
+    l.forEach((s,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${i===0?12:11}" font-weight="${i===0?600:400}" fill="#222">${esc(s)}</text>`});
+    return t+'</g>'}
+  function edge(k,hot){const e=E[k];const d=e.d||`M${e.p[0]},${e.p[1]} L${e.p[2]},${e.p[3]}`;
+    let g=`<path d="${d}" fill="none" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${e.dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`;
+    if(hot)g+=`<circle r="4.5" fill="#e91e63"><animateMotion dur="1.1s" fill="freeze" path="${d}"/></circle>`;
+    if(e.l){const fs=10.5,ls=String(e.l).split('|');ls.forEach((s,i)=>{const lw=tw(s,fs)+6,y=e.ly+i*13;
+      g+=`<rect x="${e.lx-lw/2}" y="${y-10}" width="${lw}" height="13" rx="3" fill="#fff" opacity="0.92"/><text x="${e.lx}" y="${y}" text-anchor="middle" font-size="${fs}" fill="${hot?'#c2185b':'#555'}" font-weight="${hot?600:400}">${esc(s)}</text>`})}
+    return g}
+  const slides=spec.steps.map(st=>{(st.show||[]).forEach(k=>on.add(k));(st.hide||[]).forEach(k=>on.delete(k));Object.assign(txt,st.set||{});
+    const hot=new Set(st.hot||st.show||[]);let g='';
+    [...on].filter(k=>Z[k]).forEach(k=>g+=zone(k,hot.has(k)));
+    [...on].filter(k=>E[k]).forEach(k=>g+=edge(k,hot.has(k)));
+    [...on].filter(k=>N[k]).forEach(k=>g+=node(k,hot.has(k)));
+    [...on].filter(k=>Z[k]).forEach(k=>g+=zlabel(k,hot.has(k)));
+    if(st.extra)g+=st.extra;
+    return {svg:g,caption:st.cap,math:st.math||''}});
+  const api=makeWalk(id,title,W,H,slides);
+  if(W>540){const st=document.getElementById(id).querySelector('.stage');st.style.flexDirection='column';st.querySelector('.work').style.maxWidth='760px'}
+  return api;
+}
+/* ================= added: architecture of drift monitoring ================= */
+(function(){
+  const nodes={
+    tr:[16,44,120,40,['Live traffic','requests']],
+    pin:[166,30,150,40,['Pinned versions','model + prompt']],
+    mdl:[166,90,150,40,['Deployed model','classic or LLM']],
+    out:[346,90,120,40,['Outputs','scores or text']],
+    usr:[496,90,130,40,['Users and','business systems']],
+    m1:[16,186,140,48,['1. Input drift','PSI, KL, KS, embeddings']],
+    m2:[176,186,140,48,['2. Prediction drift','scores, length, refusals']],
+    m3:[336,186,140,48,['3. Proxy metrics','thumbs-down, escalations']],
+    m4:[496,186,130,48,['4. Delayed labels','true precision, recall']],
+    gold:[16,268,140,40,['5. Golden set','replayed on schedule']],
+    al:[226,268,180,40,['Alert and triage','pipeline bug or real shift?']],
+    r1:[16,346,170,40,['Fix the data pipeline']],
+    r2:[216,346,170,40,['Recalibrate thresholds']],
+    r3:[416,346,170,40,['Retrain on recent data']]};
+  const edges={
+    e1:{p:[136,64,166,108]},e2:{p:[241,70,241,90]},e3:{p:[316,110,346,110]},e4:{p:[466,110,496,110]},
+    f1:{d:'M76,84 L76,186',l:'inputs',lx:100,ly:150},f2:{d:'M406,130 L246,186',l:'outputs',lx:300,ly:156},f3:{d:'M560,130 L406,186',l:'behaviour',lx:500,ly:156},f4:{d:'M600,130 L600,186',l:'labels, weeks later',lx:584,ly:150},
+    g1:{d:'M156,288 L176,288 L176,110 L166,110',dash:true,l:'',lx:0,ly:0},
+    a1:{d:'M86,234 L280,268'},a2:{p:[246,234,300,268]},a3:{p:[406,234,330,268]},a4:{d:'M560,234 L380,268'},a5:{p:[156,296,226,296]},
+    r1e:{d:'M260,308 L101,346'},r2e:{p:[301,308,301,346]},r3e:{d:'M350,308 L501,346'}};
+  const zones={run:[8,20,626,122,'The running system'],mon:[8,160,626,156,'Monitoring, fastest signals on the left'],resp:[8,330,626,64,'Responses']};
+  const steps=[
+   {show:['run','tr','mdl','e1','out','e3','usr','e4'],cap:'The running system takes live requests, the model answers, and the answers reach users and business systems.',math:`<h3>The system being watched</h3><p>It could be a fraud model or an LLM support bot. The monitoring around it is the same shape.</p>`},
+   {show:['pin','e2'],cap:'The model and prompt versions are pinned, so any change to them is deliberate and tested.',math:`<h3>Pinned versions</h3><p>For LLM apps a provider updating a hosted model is itself a shift. Pinning turns it into a release that runs the evaluation suite first.</p>`},
+   {show:['mon','m1','f1'],cap:'Layer 1 compares live input features with a reference window, immediately.',math:`<h3>Input drift</h3><p>PSI, KL or KS per feature, and embedding drift for text or images. The PSI walkthrough above computes 0.2282 for a shift from 25% per bin to 10/20/30/40%.</p>`},
+   {show:['m2','f2'],cap:'Layer 2 watches the model\'s own outputs, also immediately.',math:`<h3>Prediction drift</h3><p>Score histograms and the mix of predicted classes; for LLMs, answer length, refusal rate, tool-call rate and judge scores.</p>`},
+   {show:['m3','f3'],cap:'Layer 3 watches fast proxy signals from user behaviour.',math:`<h3>Proxy metrics</h3><p>Click-through rate, user corrections, thumbs-down rate, escalation to a human, retries.</p>`},
+   {show:['m4','f4'],cap:'Layer 4 computes the true metrics once labels arrive, which can take weeks.',math:`<h3>Delayed ground truth</h3><p>Chargebacks at 60 days, churn at 90. That delay is why layers 1 to 3 exist.</p>`},
+   {show:['gold','g1'],cap:'Layer 5 replays a fixed golden set through the model on a schedule, independently of traffic.',math:`<h3>Golden or canary set</h3><p>The same questions every time, so a change in the score means the system changed, never the traffic.</p>`},
+   {show:['al','a1','a2','a3','a4','a5'],cap:'Every layer feeds one alert-and-triage step that first asks whether a pipeline broke or the world changed.',math:`<h3>Triage</h3><p>The source says a surprising share of drift alerts are broken feature pipelines. Replaying logged requests through the training pipeline tells the two apart (question 31).</p>`},
+   {show:['resp','r1','r2','r3','r1e','r2e','r3e'],cap:'The response is one of three: fix the pipeline, recalibrate thresholds, or retrain on recent data.',math:`<h3>Responses</h3><p>Recalibrating is cheap and often enough for prior shift, where only the class frequencies moved.</p>`},
+   {show:[],hot:['tr','f1','m1','a1','al','r2e','r2'],cap:'Follow a holiday prior shift: the fraud rate doubles, input drift fires first, and recalibrating the thresholds fixes it.',math:`<h3>Trace 1: prior shift (example)</h3>`+F(['fraud rate 0.5% → 1.0%','layer 1 fires on day 1','labels would take 60 days','response: recalibrate thresholds'],[1,3])},
+   {show:[],hot:['pin','e2','mdl','f2','m2','gold','a2','al','r1e','r1','r3e','r3'],cap:'Follow an LLM provider update: refusal rate jumps in layer 2, the golden set confirms a regression, and the team pins back or re-tunes.',math:`<h3>Trace 2: the model changed under you</h3>`+F(['refusal rate rises in layer 2','golden-set score drops in layer 5','not a data pipeline, the model changed'],[0,1,2])}];
+  diagramWalk('w-arch42','Architecture: monitoring a deployed model in five layers, box by box',642,400,{nodes,edges,zones,steps});
+})();
+/* ================= added: architecture of the fraud evaluation design ================= */
+(function(){
+  const nodes={
+    hist:[16,44,140,48,['Historical payments','months 1 to 12']],
+    split:[176,44,140,48,['Temporal split','9 | 1 | 2 months']],
+    grp:[336,44,140,48,['Group by card,','account, device']],
+    sc:[496,44,130,48,['Scorer, then','calibration']],
+    pay:[16,150,140,40,['Live payment']],
+    live:[176,150,140,40,['Calibrated score','probability p']],
+    th:[336,144,140,52,['Expected-cost','thresholds']],
+    blk:[496,128,130,32,['Block (high p)']],
+    rev:[496,168,130,32,['Review queue']],
+    alw:[496,208,130,32,['Allow (low p)']],
+    exp:[336,250,140,40,['0.1% exploration','passes un-actioned']],
+    an:[496,262,130,40,['Analyst labels','precision daily']],
+    cb:[176,262,140,40,['Chargebacks','30 to 90 days']],
+    mon:[16,262,140,40,['Drift and alert','volume monitors']]};
+  const edges={
+    e1:{p:[156,68,176,68]},e2:{p:[316,68,336,68]},e3:{p:[476,68,496,68]},e4:{d:'M561,92 L561,112 L246,112 L246,150',l:'deploy',lx:400,ly:107},
+    p1:{p:[156,170,176,170]},p2:{p:[316,170,336,170]},p3:{d:'M476,160 L496,144'},p4:{p:[476,176,496,184]},p5:{d:'M476,190 L496,224'},
+    x1:{d:'M406,196 L406,250',l:'random 0.1%',lx:440,ly:226},r1:{p:[561,200,561,262]},
+    c1:{d:'M496,224 L486,224 L486,320 L246,320 L246,302',dash:true,l:'allowed payments: fraud shows up late',lx:350,ly:334},x2:{d:'M336,270 L316,282',dash:true},
+    m1:{d:'M86,190 L86,262',l:'',lx:0,ly:0},bk:{d:'M176,282 L156,282'},bk2:{d:'M626,282 L640,282 L640,30 L86,30 L86,44',dash:true,l:'labels for retraining',lx:360,ly:26}};
+  const zones={off:[8,22,626,78,'Offline: build and validate the scorer'],on:[8,120,626,122,'Online: one decision per payment'],lab:[8,244,626,100,'Where labels come from']};
+  const steps=[
+   {show:['off','hist'],cap:'Start from historical payments with their fraud labels, 0.1% of them positive.',math:`<h3>The data</h3><p>At 500,000 payments a day, 0.1% is 500 frauds a day (example values).</p>`},
+   {show:['split','e1'],cap:'Split by time: train on months 1 to 9, validate on month 10, test on months 11 and 12.',math:`<h3>Temporal split</h3><p>Fraud drifts and attackers adapt, so random splits would let the model learn from the future.</p>`},
+   {show:['grp','e2'],cap:'Keep every card, account and device inside one split, so the model cannot recognise entities.',math:`<h3>Group leakage</h3><p>The same card in training and test makes the score look better than production.</p>`},
+   {show:['sc','e3'],cap:'Train the scorer, then calibrate its probabilities on held-out data.',math:`<h3>Calibration</h3><p>Recalibrate after any class reweighting or resampling, which biases the probabilities.</p>`},
+   {show:['on','pay','live','p1','e4'],cap:'Online, each live payment gets a calibrated fraud probability.',math:`<h3>Scoring</h3><p>The deployed scorer comes from the offline path above.</p>`},
+   {show:['th','p2'],cap:'Thresholds chosen to minimise expected cost decide what happens next.',math:`<h3>Expected cost</h3>`+F(['cost = missed frauds × $300 + false alarms × $5','(example values from the worked numbers)'],[0])},
+   {show:['blk','rev','alw','p3','p4','p5'],cap:'Very high scores are blocked, a middle band goes to human review, and the rest are allowed.',math:`<h3>Two thresholds</h3><p>The review band is sized to the team's capacity of 500 alerts a day.</p>`},
+   {show:['lab','an','r1'],cap:'Analysts label the reviewed alerts every day, which gives a live precision estimate.',math:`<h3>Fast labels</h3>`+F(['200 frauds in 500 reviewed alerts','precision = 200 ÷ 500 = 40%'],[1])},
+   {show:['cb','c1'],cap:'Chargebacks on allowed payments arrive 30 to 90 days later and give recall, with that lag.',math:`<h3>Slow labels</h3><p>Recent months have incomplete labels, so evaluate on a window old enough for chargebacks to arrive.</p>`},
+   {show:['exp','x1','x2'],cap:'A random 0.1% of payments pass with no action, so their true fraud rate can be measured without the model\'s influence.',math:`<h3>The exploration sample</h3><p>Blocked payments never get labels. This is the selective-labels problem, and the exploration sample is the only unbiased view of recall.</p>`},
+   {show:['mon','m1','bk','bk2'],cap:'Drift and alert-volume monitors watch the live path, and all the labels flow back as retraining data.',math:`<h3>Monitoring and retraining</h3><p>Retrain when drift alarms fire, as well as on a calendar.</p>`},
+   {show:[],hot:['pay','p1','live','p2','th','p4','rev','r1','an'],cap:'Follow a middle-band payment: it is sent to review, and the analyst\'s verdict becomes a label the same day.',math:`<h3>Trace 1</h3>`+F(['p in the review band → review queue','analyst: fraud or not → label today'],[0,1])},
+   {show:[],hot:['pay','p1','live','p2','th','x1','exp','x2','cb'],cap:'Follow an exploration payment: it passes un-actioned, and a chargeback weeks later shows whether the model would have missed it.',math:`<h3>Trace 2</h3>`+F(['500 exploration payments a day','about 500 × 0.001 = 0.5 frauds among them','so unbiased recall needs many days of data'],[1,2])}];
+  diagramWalk('w-arch47','Architecture: the fraud model\'s evaluation and monitoring, box by box',648,350,{nodes,edges,zones,steps});
+})();
+/* ================= added: architecture of the compressed serving stack ================= */
+(function(){
+  const nodes={
+    req:[16,46,120,40,['User requests']],
+    rt:[166,46,140,40,['Router','uncertainty signal']],
+    small:[336,26,150,40,['Small distilled model','easy majority']],
+    big:[336,96,150,40,['Large model','quantized weights']],
+    sched:[16,180,150,48,['Continuous batching','scheduler']],
+    kv:[186,180,140,48,['Paged KV cache','(can be quantized)']],
+    pre:[346,180,140,48,['Prefix cache','shared system prompt']],
+    draft:[506,180,120,48,['Draft model','speculative decoding']],
+    gold:[16,300,160,40,['Golden set +','tail regression eval']],
+    p95:[206,300,160,40,['p95 under realistic','concurrency']],
+    gate:[396,300,150,40,['Release gate']]};
+  const edges={
+    e1:{p:[136,66,166,66]},e2:{p:[306,60,336,46],l:'easy',lx:320,ly:40},e3:{p:[306,74,336,112],l:'hard',lx:318,ly:104},
+    e4:{d:'M520,46 L600,46 L600,140',l:'answers',lx:600,ly:40},e5:{d:'M486,116 L600,116 L600,140'},
+    s1:{d:'M411,136 L411,160 L91,160 L91,180',l:'runs inside',lx:250,ly:156},s2:{p:[166,204,186,204]},s3:{p:[326,204,346,204]},s4:{p:[486,204,506,204]},
+    g1:{p:[176,320,206,320]},g2:{p:[366,320,396,320]},g3:{d:'M471,300 L471,260 L560,260 L560,136 L486,124',dash:true,l:'only passing versions ship',lx:560,ly:280}};
+  const zones={route:[8,20,626,124,'Request path'],eng:[8,166,626,70,'Serving engine: free wins, no quality cost'],ev:[8,282,626,66,'Checks before any compressed model ships']};
+  const steps=[
+   {show:['route','req'],cap:'Requests arrive with a 400 ms p95 target, ten times lower than today\'s 4 s, at ten times the traffic.',math:`<h3>The target</h3>`+F(['4 s ÷ 0.4 s = 10 times faster at p95','and 10 times the throughput'],[0])},
+   {show:['eng','sched'],cap:'The serving engine first adds continuous batching, which lets new requests join the running batch at once.',math:`<h3>Step 1 of the plan</h3><p>These serving wins cost no quality, so they go before touching the weights.</p>`},
+   {show:['kv','s2'],cap:'A paged KV cache stores each request\'s attention keys and values in small pages, so far more requests fit in memory.',math:`<h3>Paged KV cache</h3><p>At large batch the KV cache becomes the memory being read, and quantizing it helps long contexts.</p>`},
+   {show:['pre','s3'],cap:'A prefix cache computes the shared system prompt once and reuses it for every request.',math:`<h3>Prefix caching</h3><p>Every request that starts with the same system prompt skips that part of the prefill.</p>`},
+   {show:['draft','s4'],cap:'A small draft model guesses several tokens ahead, and the large model checks them in one pass.',math:`<h3>Speculative decoding</h3><p>Its accept-or-reject rule keeps the large model's output distribution exactly, so it is lossless.</p>`},
+   {show:['big','e3','s1'],cap:'The large model runs inside that engine with quantized weights, such as 8-bit or 4-bit.',math:`<h3>Quantized weights (example GPU at 2 TB/s)</h3>`+F(['16-bit 7B model: 14 GB → 0.007 s per token','8-bit: 7 GB → 0.0035 s','4-bit: 3.5 GB → 0.00175 s'],[1,2])},
+   {show:['rt','e1'],cap:'A router in front sends each request to a small or a large model using an uncertainty signal.',math:`<h3>Routing</h3><p>The source says routing often beats degrading every answer uniformly.</p>`},
+   {show:['small','e2','e4','e5'],cap:'The small model, distilled from the large one on this task, handles the easy majority.',math:`<h3>Distilled student</h3><p>Task-specific distillation lets a small model match a much larger generalist on a narrow task.</p>`},
+   {show:['ev','gold','p95','g1'],cap:'Before a compressed model ships, it must pass the golden set, a tail regression check and a p95 test under realistic load.',math:`<h3>Evaluation per technique</h3><p>Compression damages rare capabilities and long contexts first, and averages hide that.</p>`},
+   {show:['gate','g2','g3'],cap:'A release gate lets only versions that pass reach the request path.',math:`<h3>Release gate</h3><p>Start with post-training quantization, and move to quantization-aware training only when the evaluation says you must.</p>`},
+   {show:[],hot:['req','e1','rt','e2','small','e4'],cap:'Follow an easy request: the router sends it to the small model, which answers fast and cheaply.',math:`<h3>Trace 1: easy request</h3><p>Most traffic should take this path.</p>`},
+   {show:[],hot:['req','e1','rt','e3','big','s1','sched','kv','pre','draft','e5'],cap:'Follow a hard request: it goes to the large quantized model, which runs with batching, both caches and the draft model.',math:`<h3>Trace 2: hard request</h3><p>Every serving win from step 1 applies to this path.</p>`}];
+  diagramWalk('w-arch51','Architecture: a serving stack that meets 400 ms at 10 times the traffic, box by box',640,356,{nodes,edges,zones,steps});
+})();
+/* ================= added: architecture of the labelling pipeline ================= */
+(function(){
+  const nodes={
+    pool:[16,46,140,40,['10M unlabelled','examples']],
+    rnd:[186,20,150,40,['Random 2,000']],
+    llm:[186,86,150,40,['Strong LLM','pre-labels all 10M']],
+    gold:[366,20,150,40,['Gold evaluation set','human, adjudicated']],
+    dis:[366,86,150,40,['Disagreement filter','ensemble, self-consistency']],
+    hum:[366,156,150,40,['Human labels','about 17,000 hard items']],
+    aud:[186,156,150,40,['Audit sample 1,000','human-checked']],
+    err:[16,156,140,40,['Pre-label error','with 95% interval']],
+    train:[546,86,90,40,['Training','data']],
+    mdl:[546,156,90,40,['Model']],
+    chk:[366,236,270,40,['Evaluate on the gold set:','did selection beat random?']]};
+  const edges={
+    e1:{d:'M156,58 L186,40'},e2:{d:'M156,74 L186,106'},e3:{p:[336,40,366,40]},e4:{p:[336,106,366,106]},e5:{p:[441,126,441,156]},
+    e6:{p:[261,126,261,156],l:'random sample',lx:300,ly:146},e7:{p:[186,176,156,176]},
+    e8:{d:'M516,106 L546,106',l:'',lx:0,ly:0},e9:{d:'M516,176 L530,176 L530,116 L546,116'},e10:{d:'M336,100 L350,100 L350,72 L560,72 L560,86',dash:true,l:'pre-labels',lx:460,ly:68},
+    e11:{p:[591,126,591,156]},e12:{d:'M591,196 L591,236'},e13:{d:'M441,60 L441,72 L620,72 L620,236',dash:true}};
+  const zones={z:[8,8,630,276,'Budget: 20,000 human labels']};
+  const steps=[
+   {show:['z','pool'],cap:'The starting point is 10 million unlabelled examples and money for 20,000 human labels.',math:`<h3>The budget</h3><p>Human labels are the scarce resource. The plan decides where each one goes.</p>`},
+   {show:['rnd','e1','gold','e3'],cap:'The first 2,000 labels go to a random sample, which becomes the gold evaluation set.',math:`<h3>Bucket 1: 2,000</h3><p>It must stay random and untouched, so it can tell whether any later selection strategy helped.</p>`},
+   {show:['llm','e2'],cap:'A strong LLM pre-labels all 10 million examples cheaply.',math:`<h3>Pre-labels</h3><p>This is the source's 2026 reframing: the model does the bulk labelling, and humans check it.</p>`},
+   {show:['aud','e6','err','e7'],cap:'An audit sample of 1,000 pre-labels is checked by humans to estimate the pre-label error rate with a confidence interval.',math:`<h3>Bucket 2: 1,000 (example split)</h3>`+F(['errors found: 4.0% (example value)','standard error = √(0.04 × 0.96 ÷ 1,000) = 0.0062','95% interval: 2.79% to 5.21%'],[2])},
+   {show:['dis','e4'],cap:'A disagreement filter finds the items where models disagree or the same model answers inconsistently.',math:`<h3>Where model labels are least trustworthy</h3><p>Ensemble disagreement, or low self-consistency when the same model is asked several times.</p>`},
+   {show:['hum','e5'],cap:'The remaining human budget, about 17,000 labels, goes to those hard items.',math:`<h3>Bucket 3</h3>`+F(['20,000 − 2,000 − 1,000 = 17,000'],[0])},
+   {show:['train','e10','e9'],cap:'Training data is the pre-labels, with the human labels replacing them on the hard items.',math:`<h3>Training data</h3><p>10 million labels whose error rate is now measured.</p>`},
+   {show:['mdl','e11'],cap:'A model is trained on that data.',math:`<h3>The model</h3><p>Any architecture; trap 4 warns that labels chosen by one model family may carry its blind spots.</p>`},
+   {show:['chk','e12','e13'],cap:'The model is evaluated on the random gold set, which also answers whether the selection beat random labelling.',math:`<h3>The check</h3><p>Without bucket 1, nobody could answer this.</p>`},
+   {show:[],hot:['pool','e2','llm','e4','dis','e5','hum','e9','train'],cap:'Follow one ambiguous item: three model samples disagree, so a human labels it and that label goes into training.',math:`<h3>Trace: one hard item</h3>`+F(['LLM answers: A, B, A (example)','low self-consistency → human queue','human label replaces the pre-label'],[1,2])}];
+  diagramWalk('w-arch52','Architecture: spending 20,000 labels on 10 million examples, box by box',646,290,{nodes,edges,zones,steps});
+})();
+
 initPage({
  checks:{
   39:['For a sigmoid output with MSE loss, why does a confidently wrong example learn slowly?',['Its loss is zero','The gradient includes σ′(z) = p(1 − p), which is near 0 when the output saturates','MSE has no gradient','The learning rate is too low'],1,'At z = −4, σ′ = 0.0177, so MSE\'s gradient is only −0.035 against cross-entropy\'s −0.982.'],
