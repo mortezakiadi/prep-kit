@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Designing a Quiz Question Writer with Reinforcement Learning</title>
+<style>
+
+  body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#fff;color:#222}
+  .page{max-width:1100px;margin:0 auto;padding:28px 24px 80px}
+  .text{max-width:830px}
+  .crumb{font-size:13px;color:#777;margin-bottom:6px}
+  h1.title{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .lede{font-size:16px;line-height:1.6;color:#444;border-left:4px solid #4f46e5;padding:4px 0 4px 14px;margin:0 0 18px}
+  .source{font-size:13px;color:#777;margin:0 0 18px}
+  .source a{color:#4f46e5}
+  h2{font-size:22px;margin:40px 0 10px}
+  h3.sub{font-size:17px;margin:24px 0 8px}
+  p,li{font-size:16px;line-height:1.7}
+  li{margin-bottom:6px}
+  blockquote{margin:12px 0;padding:10px 16px;background:#f7f7fb;border-left:4px solid #9fa0e8;font-size:16px;line-height:1.6;font-style:italic}
+  .eq{font-family:Menlo,Consolas,monospace;font-size:14px;background:#f7f7fb;border:1px solid #e6e4f5;border-radius:6px;padding:10px 16px;margin:12px 0;line-height:1.8}
+  .callout{background:#fff8e6;border:1px solid #f3d58a;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15px;line-height:1.6}
+  .callout b{color:#8a5a00}
+  .key{background:#eef0ff;border:1px solid #c9cdf6;border-radius:6px;padding:10px 14px;margin:16px 0;font-size:15.5px;line-height:1.6}
+  table.plain{border-collapse:collapse;margin:12px 0;width:100%}
+  table.plain td,table.plain th{border:1px solid #ddd;padding:7px 10px;text-align:left;font-size:14.5px;vertical-align:top;line-height:1.5}
+  table.plain th{background:#f3f2fb}
+  code{font-family:Menlo,Consolas,monospace;font-size:13.5px;background:#f2f2f6;padding:1px 5px;border-radius:4px}
+  .toc{font-size:14px;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:10px 16px;margin-bottom:10px;line-height:1.9}
+  .toc a{color:#4f46e5;text-decoration:none;margin-right:14px;white-space:nowrap}
+  /* slide widget */
+  .wrap{margin:16px 0 8px;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .wrap header{padding:12px 20px;border-bottom:1px solid #eee}
+  .wrap h1{font-size:17px;margin:0}
+  .wrap header p{margin:3px 0 0;color:#777;font-size:12.5px}
+  .stage{display:flex;gap:18px;padding:14px 20px 4px;min-height:400px}
+  .chart{flex:0 0 auto}
+  .work{flex:1;font-size:13.5px;line-height:1.55;min-width:0}
+  .work h3{font-size:13.5px;margin:0 0 6px;color:#444}
+  .work p{font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  .work table{border-collapse:collapse;margin-bottom:8px;width:100%}
+  .work td,.work th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  .work th{background:#ece9fb}
+  .work td{background:#faf9ff}
+  .work td.num{text-align:right}
+  .work pre{font-family:Menlo,Consolas,monospace;font-size:11.5px;background:#1e1e2e;color:#e4e4ef;padding:8px 10px;border-radius:6px;white-space:pre-wrap;margin:0 0 8px;line-height:1.45}
+  .work pre .tag{color:#ffb86c}.work pre .hl{background:#ff4f93;color:#fff}
+  .f{font-family:Menlo,Consolas,monospace;font-size:12px;margin:4px 0;padding:5px 8px;border-radius:4px;background:#fafafa;border:1px solid #eee;line-height:1.45}
+  .hot,tr.hot td{background:#ffc9de !important;transition:background .4s}
+  .f.hot{border-color:#f48fb1}
+  .badge{display:inline-block;font-size:11px;font-weight:700;padding:0 6px;border-radius:3px;color:#fff}
+  .b-allow{background:#2e7d32}.b-deny{background:#c62828}.b-info{background:#5c6bc0}
+  .caption{padding:10px 20px 14px;font-size:15px;line-height:1.55;min-height:66px}
+  .wrap footer{display:flex;align-items:center;justify-content:space-between;padding:9px 20px;border-top:1px solid #eee;gap:10px}
+  .wrap footer select{font-size:14px;padding:5px 6px;border-radius:6px;border:1px solid #ccc}
+  button{border:1px solid #ccc;background:#fff;border-radius:6px;padding:6px 14px;font-size:14.5px;cursor:pointer}
+  button.primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  button:disabled{opacity:.4;cursor:default}
+  .counter{font-size:14px;color:#444}
+  .fade-in{animation:fi .45s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  svg .pop{animation:pp .5s ease}
+  @keyframes pp{from{opacity:0}to{opacity:1}}
+  svg .draw{stroke-dasharray:900;stroke-dashoffset:900;animation:dr .9s ease forwards}
+  @keyframes dr{to{stroke-dashoffset:0}}
+  /* code runner */
+  .code{border:1px solid #ddd;border-radius:8px;overflow:hidden;margin:14px 0}
+  .code .bar{display:flex;justify-content:space-between;align-items:center;background:#f3f3f6;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;color:#555}
+  .code textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:none;resize:vertical;padding:12px 14px;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;background:#1e1e2e;color:#e4e4ef;tab-size:4}
+  .code pre.out{margin:0;padding:12px 14px;background:#0f1117;color:#b9f6ca;font-family:Menlo,Consolas,monospace;font-size:13px;min-height:40px;white-space:pre-wrap;border-top:1px solid #333}
+  .code button{font-size:13px;padding:4px 12px}
+  details.q{border:1px solid #e3e3ea;border-radius:6px;padding:10px 14px;margin:10px 0}
+  details.q summary{cursor:pointer;font-weight:600;font-size:15.5px;line-height:1.5}
+  details.q p{margin:8px 0 0}
+
+  /* interactive pieces */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+  .cards.four{grid-template-columns:repeat(2,1fr)}
+  .flip{border:1px solid #d7d3ee;border-radius:10px;padding:14px 16px 28px;cursor:pointer;background:#faf9ff;min-height:120px;position:relative;transition:transform .15s,box-shadow .15s;font-size:15px;line-height:1.55}
+  .flip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(79,70,229,.12)}
+  .flip .icon{font-size:26px}
+  .flip .t{font-weight:700;font-size:16px;margin:4px 0}
+  .flip .hint{position:absolute;bottom:8px;right:12px;font-size:12px;color:#7a7aa0}
+  .flip .back{display:none}
+  .flip.on{background:#fff;border-color:#4f46e5}
+  .flip.on .front{display:none}.flip.on .back{display:block;animation:fi .35s ease}
+  .flip .back b{color:#3730a3}
+  .box{border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:16px 0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .box h4{margin:0 0 4px;font-size:16px}
+  .box .sub{font-size:13.5px;color:#666;margin:0 0 10px}
+  .row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14.5px}
+  .row label{flex:0 0 290px}
+  .row input[type=range]{flex:1}
+  .row .val{flex:0 0 100px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .stat{background:#f5f3ff;border-radius:8px;padding:8px;text-align:center}
+  .stat .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:#555}
+  .stat.warn{background:#ffebee}
+  .say{background:#eef7ee;border-left:4px solid #43a047;padding:8px 12px;margin-top:12px;font-size:15px;line-height:1.55;border-radius:4px}
+  .say.bad{background:#fdf1f1;border-color:#e53935}
+  .qa{margin:6px 0}
+  .qa .qbtn{display:block;width:100%;text-align:left;font-size:15px;border-radius:8px;background:#faf9ff;border-color:#d7d3ee}
+  .qa .qbtn:before{content:"💬 "}
+  .qa .qans{display:none;margin:4px 0 10px 26px;padding:8px 12px;background:#eef0ff;border-radius:8px;font-size:15px;line-height:1.55}
+  .qa.on .qans{display:block;animation:fi .3s ease}
+  .qa.on .qbtn{border-color:#4f46e5}
+  .item{border:1px solid #e3e3ea;border-radius:8px;padding:9px 12px;margin:7px 0;font-size:15px}
+  .item .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .item .btns{flex:0 0 auto}
+  .item .btns button{margin-left:6px;font-size:13px;padding:4px 10px}
+  .item.right{border-color:#43a047;background:#f1f8f1}
+  .item.wrong{border-color:#e53935;background:#fdf1f1}
+  .item .why{font-size:14px;color:#333;margin-top:6px;display:none}
+  .item.right .why,.item.wrong .why{display:block}
+  .score{font-weight:700;color:#3730a3}
+  .tabbar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabbar button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .tabpane{display:none;font-size:15px;line-height:1.6}
+  .tabpane.on{display:block;animation:fi .3s ease}
+  .tabpane ul{margin:6px 0;padding-left:20px}
+  .kv{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0}
+  .pg-wrap{position:relative;margin:8px 0}
+  .pg-wrap input,.pg-over{font-family:Menlo,Consolas,monospace;font-size:15px;padding:10px 12px;border:1px solid #bbb;border-radius:6px;width:100%;box-sizing:border-box;white-space:pre;line-height:20px}
+  .pg-over{position:absolute;inset:0;pointer-events:none;border-color:transparent;overflow:hidden}
+  .pg-typed{color:transparent}.pg-g{color:#9aa0b8;font-style:italic}
+  .pg-log{white-space:pre;font-size:13px;font-family:Menlo,Consolas,monospace;background:#f7f7fb;border-radius:6px;padding:6px 10px;min-height:96px;margin-top:8px;line-height:1.6}
+  .chk{display:flex;align-items:center;gap:8px;font-size:14.5px;margin:5px 0}
+  .chk .tok{margin-left:auto;color:#666;font-variant-numeric:tabular-nums}
+  .meter{height:18px;background:#eee;border-radius:9px;overflow:hidden;margin:10px 0 4px;position:relative}
+  .meter i{display:block;height:100%;background:#7e57c2;transition:width .3s}
+  .meter.over i{background:#e53935}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  textarea.red{width:100%;box-sizing:border-box;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:10px;border:1px solid #bbb;border-radius:6px;min-height:150px}
+  pre.redout{font-family:Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:10px;background:#1e1e2e;color:#e4e4ef;border-radius:6px;min-height:150px;margin:0;white-space:pre-wrap}
+  pre.redout mark{background:#ff4f93;color:#fff;border-radius:3px;padding:0 2px}
+  .policy{font-size:13.5px;background:#f7f7fb;border-radius:8px;padding:8px 12px;margin-bottom:8px;line-height:1.6}
+  .call{font-family:Menlo,Consolas,monospace;font-size:13.5px}
+  .bars .br{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13.5px}
+  .bars .br span:first-child{flex:0 0 190px;text-align:right}
+  .bars .br .track{flex:1;height:18px;background:#f1f1f5;border-radius:4px;overflow:hidden}
+  .bars .br .track i{display:block;height:100%;background:#7e57c2;transition:width .3s}
+  .bars .br .track i.grey{background:#bdbdbd}
+  .bars .br span:last-child{flex:0 0 100px;font-variant-numeric:tabular-nums;font-weight:600}
+  .steps{display:flex;gap:0;margin:10px 0}
+  .steps button{flex:1;border-radius:0;border-right:none;font-size:13.5px;padding:8px 4px}
+  .steps button:first-child{border-radius:6px 0 0 6px}.steps button:last-child{border-radius:0 6px 6px 0;border-right:1px solid #ccc}
+  .steps button.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+  .mcq{border:1px solid #e3e3ea;border-radius:8px;padding:10px 14px;margin:10px 0}
+  .mcq .q{font-weight:600;font-size:15.5px;margin-bottom:6px}
+  .mcq .opt{display:block;width:100%;text-align:left;margin:5px 0;font-size:14.5px}
+  .mcq .opt.right{background:#e8f5e9;border-color:#43a047}
+  .mcq .opt.wrong{background:#ffebee;border-color:#e53935}
+  .mcq .fb{font-size:14.5px;margin-top:6px;display:none}
+  .mcq.done .fb{display:block}
+  details.show-code{margin:10px 0}
+  details.show-code summary{cursor:pointer;color:#4f46e5;font-weight:600;font-size:15px}
+  .progress{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eee;padding:6px 0;margin:0 -24px 8px;padding-left:24px;font-size:13px;color:#555;display:flex;gap:14px;align-items:center}
+  .progress .pbar{flex:0 0 220px;height:6px;background:#eee;border-radius:3px;overflow:hidden}
+  .progress .pbar i{display:block;height:100%;background:#43a047;width:0;transition:width .3s}
+
+  pre.dark{font-family:Menlo,Consolas,monospace;font-size:12.5px;background:#1e1e2e;color:#e4e4ef;padding:10px 12px;border-radius:6px;white-space:pre-wrap;margin:8px 0;line-height:1.5}
+  input.txt{font-family:Menlo,Consolas,monospace;font-size:14px;padding:8px 10px;border:1px solid #bbb;border-radius:6px;width:100%;box-sizing:border-box;margin:6px 0}
+  textarea.red.sm{min-height:120px}
+  table.mini{border-collapse:collapse;width:100%}
+  table.mini td,table.mini th{border:1px solid #d7d3ee;padding:3px 7px;font-size:12.5px;text-align:left;font-variant-numeric:tabular-nums}
+  table.mini th{background:#ece9fb}table.mini td.num{text-align:right}
+  table.mini tr.hot td{background:#ffc9de}
+  .item .call{font-size:12.5px;word-break:break-word}
+  .item .top>span:first-child{min-width:0}
+  #rk .bars .br span:first-child{text-align:left}
+  .sbar{display:flex;height:26px;border-radius:6px;overflow:hidden;margin:10px 0 6px}
+  .sbar i{display:block;height:100%}
+  .sleg{font-size:14px;margin:3px 0;display:flex;align-items:center;gap:8px}
+  .sleg em{font-style:normal}
+  .sleg span{display:inline-block;width:14px;height:14px;border-radius:3px}
+  #em-pre button{font-size:12.5px;padding:4px 8px;font-family:Menlo,Consolas,monospace}
+  #rk-presets button{font-size:13px}
+</style><style>.say:empty{display:none}</style>
+</head>
+<body>
+<div class="page">
+  <div class="progress"><span>Activities done: <b id="pdone">0</b> of <b id="ptotal">0</b></span><span class="pbar"><i id="pfill"></i></span></div>
+<div class="text">
+  <div class="crumb">AI system design · Case study 11</div>
+  <h1 class="title">Designing a Quiz Question Writer with Reinforcement Learning</h1>
+  <p class="lede">A training organization wants a small model to write knowledge-check questions that a reviewer would accept with no edits. You will build the reward, read the real results and see what training could not fix.</p>
+  <p class="source">Based on a project I built and ran. The measured numbers come from real runs; numbers marked as example values do not.</p>
+  <div class="toc"><a href="#s1">1. Problem</a><a href="#s2">2. Questions</a><a href="#s3">3. Requirements</a><a href="#s4">4. Architecture</a><a href="#s5">5. Reward</a><a href="#s6">6. Results</a><a href="#s7">7. Experiments</a><a href="#s8">8. Cost</a><a href="#s9">9. Failures</a><a href="#s10">10. Follow-ups</a><a href="#s11">11. Check</a></div>
+<h2 id="s1">1. The problem</h2><blockquote>"We are a training organization. Writers draft quiz questions by hand and reviewers send many back. Can a small model write questions we accept as they are?"</blockquote><p>A <b>language model</b> writes text. <b>Reinforcement learning</b> (RL) improves a model by scoring what it writes and pushing it toward answers with higher scores. The score is called the <b>reward</b>.</p><div class="cards four" data-activity><div class="flip"><div class="front"><div class="icon">✌️</div><div class="t">Two right answers</div>One wrong option is also true.</div><div class="back">A reviewer must reject the question, because a learner who picks that option is marked wrong unfairly.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front"><div class="icon">🅱️</div><div class="t">Same letter</div>The answer keeps landing on B.</div><div class="back">A learner can guess without knowing anything.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front"><div class="icon">🙃</div><div class="t">Obvious wrong option</div>One choice is silly.</div><div class="back">The question stops testing anything.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front"><div class="icon">📝</div><div class="t">Thin feedback</div>It only names the right letter.</div><div class="back">The learner does not find out why an option is wrong.</div><span class="hint">click to flip</span></div></div><h2 id="s2">2. Ask the interviewer first</h2><p>Click each question to hear the answer.</p><div id="qa" data-activity></div><h2 id="s3">3. What it must do</h2><div class="box"><div class="tabs" data-activity><div class="tabbar"><button class="on">What it does</button><button class="">How well</button></div><div class="tabpane on"><ul><li>Writes one question from a topic, an objective and three facts.</li><li>Gives four options, one marked answer and feedback for each option.</li></ul></div><div class="tabpane"><ul><li>The marked answer must be true according to the facts.</li><li>It must work on products it never saw in training.</li><li>It must run on one modest GPU.</li></ul></div></div></div><h2 id="s4">4. The architecture, one box at a time</h2><p>Click Next to build the system.</p></div><div id="w-arch"></div><div class="text"><h2 id="s5">5. Try the reward</h2><p>The real reward has five parts: objective, question, options, answer and feedback. This simpler version with example values shows the two ideas that matter.</p><div class="box" data-activity><h4>A simplified reward</h4><p class="sub">Score = half code checks + half judge questions. A wrong marked answer halves the total.</p><div class="row"><label>Code checks passed (of 17)</label><input type="range" id="q-c" min="0" max="17" step="1" value="17"><span class="val" id="q-c-v"></span></div><div class="row"><label>Judge questions passed (of 5)</label><input type="range" id="q-j" min="0" max="5" step="1" value="3"><span class="val" id="q-j-v"></span></div><div class="chk"><input type="checkbox" id="q-w"> <label for="q-w">The marked answer is wrong</label></div><div class="stats"><div class="stat"><div class="v" id="q-code"></div><div class="l">code part</div></div><div class="stat"><div class="v" id="q-judge"></div><div class="l">judge part</div></div><div class="stat"><div class="v" id="q-total"></div><div class="l">score</div></div></div><div class="say" id="calc-say"></div></div><h2 id="s6">6. What the runs measured</h2><p>One run with the judge took 18 minutes on one L40S GPU. The trained runs were scored on the same 40 unseen prompts.</p><div class="box"><h4>Final score (0 to 1)</h4><p class="sub">Higher is better.</p><div class="bars" id="res"></div></div><div class="box"><h4>Share of answers that are true</h4><p class="sub">Code checks alone did not help here.</p><div class="bars" id="cor"></div></div><h2 id="s7">7. What happened next</h2><p>Each later round tested one change, with the bar for success written down before the run.</p><table class="plain"><tr><th>Change tested</th><th>Verdict</th><th>Decision</th></tr><tr><td>Train the model to spread the answer over A to D</td><td>not a win</td><td>Use a program instead</td></tr><tr><td>A program reorders the options</td><td>win</td><td>Keep it</td></tr><tr><td>Make the judge check each wrong option so a stronger labeller agrees (3 rounds)</td><td>bar missed</td><td>Keep only the "is it wrong?" half</td></tr><tr><td>Train on that wrong-option check</td><td>not a win</td><td>Stop GPU runs on it</td></tr><tr><td>Keep the first of 4 answers that passes the checks</td><td>not a win</td><td>Correct answers rose, second right options did not fall enough</td></tr></table><h2 id="s8">8. Cost</h2><div class="box" data-activity><h4>Training cost calculator</h4><p class="sub">18 minutes on one GPU was measured. The GPU price and the other values are example values.</p><div class="row"><label>Minutes per run</label><input type="range" id="c-m" min="5" max="120" step="1" value="18"><span class="val" id="c-m-v"></span></div><div class="row"><label>GPU price per hour ($)</label><input type="range" id="c-p" min="0.5" max="5" step="0.1" value="2.2"><span class="val" id="c-p-v"></span></div><div class="row"><label>Runs (methods × seeds)</label><input type="range" id="c-r" min="1" max="30" step="1" value="4"><span class="val" id="c-r-v"></span></div><div class="stats"><div class="stat"><div class="v" id="c-one"></div><div class="l">per run</div></div><div class="stat"><div class="v" id="c-all"></div><div class="l">all runs</div></div></div><div class="say" id="calc-say"></div></div><h2 id="s9">9. What can go wrong?</h2><p>Think of a fix, then click.</p><div class="cards four" data-activity><div class="flip"><div class="front"><div class="icon">🎯</div><div class="t">The model games the judge</div>Scores rise, quality does not.</div><div class="back"><b>Fix:</b> test with a different, stronger judge and read samples.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front"><div class="icon">⚖️</div><div class="t">The judge is wrong</div>Training learns the noise.</div><div class="back"><b>Fix:</b> measure agreement with a second labeller before training.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front"><div class="icon">🎲</div><div class="t">A lucky seed</div>One run looks great.</div><div class="back"><b>Fix:</b> run at least two seeds and report the range.</div><span class="hint">click to flip</span></div><div class="flip"><div class="front"><div class="icon">🧮</div><div class="t">Training the wrong thing</div>GPU money spent on letter order.</div><div class="back"><b>Fix:</b> ask first whether a short program can do it.</div><span class="hint">click to flip</span></div></div><h2 id="s10">10. Interviewer follow-ups</h2><p>Answer first, then click.</p><div id="fu" data-activity></div><h2 id="s11">11. Check yourself <span class="score" id="mcq-score"></span></h2><div id="mcq" data-activity></div>
+<h2>Summary</h2><ul><li>A reward that only checks format teaches format.</li><li>Adding a judge to the reward raised the score from 0.36 to 0.685 and true answers from 36% to 72%.</li><li>Check the judge against a second labeller before training on it.</li><li>Use a program, with no training, for what a program can do exactly.</li><li>Write the success bar before each run, and count noise between seeds.</li></ul>
+</div>
+</div>
+<script>
+/* ================= slide widget engine ================= */
+const ACTIVE={w:null};
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+const SPEEDS=[['Slow',4200],['Normal',2600],['Fast',1300]];
+function makeWidget(id,title,W,H,slides){
+  const root=document.getElementById(id); root.className='wrap';
+  root.innerHTML=`<header><h1>${title}</h1><p>Click Next or Play, or press the arrow keys while the pointer is over this illustration. Whatever just changed turns pink.</p></header>
+   <div class="stage"><div class="chart"></div><div class="work"></div></div><div class="caption"></div>
+   <footer><span><button class="restart">&#8635; Start again</button> <button class="play">&#9654; Play</button> <select class="speed" aria-label="Play speed">${SPEEDS.map(([l,ms])=>`<option value="${ms}"${l==='Normal'?' selected':''}>${l}</option>`).join('')}</select></span><span class="counter"></span><span><button class="prev">&#8249; Back</button> <button class="next primary">Next &#8250;</button></span></footer>`;
+  const q=s=>root.querySelector(s); let cur=0;
+  const defs=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker><marker id="ahh-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e91e63"/></marker></defs>`;
+  function show(i){cur=Math.max(0,Math.min(slides.length-1,i));const s=slides[cur];
+    q('.chart').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="12">${defs.replace(/MARK/g,id)}${s.svg.replace(/AHH/g,'ahh-'+id).replace(/AH/g,'ah-'+id)}</svg>`;
+    q('.work').innerHTML=s.panel||'';
+    const c=q('.caption');c.innerHTML=s.caption;c.classList.remove('fade-in');void c.offsetWidth;c.classList.add('fade-in');
+    q('.counter').textContent=(cur+1)+' / '+slides.length;q('.prev').disabled=cur===0;q('.next').disabled=cur===slides.length-1}
+  let timer=null;
+  function stop(){if(timer)clearInterval(timer);timer=null;q('.play').innerHTML='&#9654; Play'}
+  function tick(){show(cur+1);if(cur>=slides.length-1)stop()}
+  function play(){if(cur>=slides.length-1)show(0);q('.play').innerHTML='&#10074;&#10074; Pause';timer=setInterval(tick,+q('.speed').value)}
+  const api={next:()=>{stop();show(cur+1)},prev:()=>{stop();show(cur-1)},stop,get cur(){return cur},get n(){return slides.length},get playing(){return !!timer}};
+  q('.next').onclick=()=>{ACTIVE.w=api;stop();show(cur+1)};q('.prev').onclick=()=>{ACTIVE.w=api;stop();show(cur-1)};q('.restart').onclick=()=>{stop();show(0)};
+  q('.play').onclick=()=>{ACTIVE.w=api;timer?stop():play()};
+  q('.speed').onchange=()=>{if(timer){clearInterval(timer);timer=setInterval(tick,+q('.speed').value)}};
+  root._api=api;
+  root.addEventListener('mouseenter',()=>ACTIVE.w=api);root.addEventListener('mouseleave',()=>{if(ACTIVE.w===api)ACTIVE.w=null});
+  const m=location.hash.match(/^#([\w-]+)-s(\d+)$/); show(m&&m[1]===id?(+m[2])-1:0);
+  if(m&&m[1]===id) setTimeout(()=>root.scrollIntoView(),0);
+  return api;
+}
+document.addEventListener('keydown',e=>{if(/TEXTAREA|INPUT/.test(e.target.tagName)||!ACTIVE.w)return;
+  if(e.key==='ArrowRight'){e.preventDefault();ACTIVE.w.next()} if(e.key==='ArrowLeft'){e.preventDefault();ACTIVE.w.prev()}});
+// Build slides from a mutable state: snap(caption, hot, panel)
+function builder(){const S={};const out=[];return {S,out,snap(caption,hot,panel){out.push({S:JSON.parse(JSON.stringify(S)),caption,hot:new Set(hot||[]),panel})}}}
+function box(x,y,w,h,lines,hot,o={}){const fill=hot?'#ffc9de':(o.fill||'#f5f3ff'),stroke=hot?'#e91e63':(o.stroke||'#9c8fe0');
+  let t=`<g class="${hot?'pop':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${hot?2:1.2}"/>`;
+  const lh=14,y0=y+h/2-(lines.length-1)*lh/2+4;
+  lines.forEach((l,i)=>{t+=`<text x="${x+w/2}" y="${y0+i*lh}" text-anchor="middle" font-size="${i===0?12:11}" font-weight="${i===0?600:400}" fill="#222">${esc(l)}</text>`});
+  return t+'</g>'}
+function arrow(x1,y1,x2,y2,hot,dash){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})" class="${hot?'draw':''}"/>`}
+function pathArrow(d,hot,dash){return `<path d="${d}" fill="none" stroke="${hot?'#e91e63':'#999'}" stroke-width="${hot?2.6:1.4}" ${dash?'stroke-dasharray="5 4"':''} marker-end="url(#${hot?'AHH':'AH'})"/>`}
+
+const D={"qa": [["Who uses the questions?", "Course writers. Reviewers accept or reject each question, and rejected questions cost writer time."], ["What goes wrong today?", "Two options are both right, the answer sits at the same letter, one option is obviously wrong, or the feedback only names the right letter."], ["Why not use a large hosted model for everything?", "Cost per question. The aim is a cheap open model that can do this one job."], ["What data is there?", "240 prompts: 200 for training and 40 held out for testing."], ["How good is the untrained model?", "It scores 0.36 out of 1 and marks a true answer only 36% of the time."]], "fu": [["Would you fix the answer position with training?", "No. A program that reorders the options after generation put 98.1% of answers at the asked letter. Two training runs reached 52.5% and 68.8%."], ["Which training library would you pick?", "TRL, veRL and OpenRLHF gave mean scores of 0.530, 0.535 and 0.599 with the same settings. Two seeds of one library differed about as much, so this run cannot separate them."], ["What if you only have accept and reject decisions?", "I compared KTO, DPO and SFT on 800 decisions from a judge standing in for reviewers. None beat the untrained model, probably in part because only 10% of the decisions were accepts."], ["How do you know the judge is right?", "Compare it with a second, stronger labeller first. On wrong options the two first agreed on only 25 of 40 items, so I rewrote the question before training on it."]], "mcq": [["Training with code checks alone gave good format. What about correctness?", ["It also rose a lot", "It stayed low (27% to 52% of answers true)", "It could not be measured"], 1, "Nothing in a code-only reward knows whether the marked answer is true."], ["Why score the test with a different judge?", ["It is cheaper", "So the model cannot win by pleasing its training judge", "It runs faster"], 1, "The test judge must be independent of the reward."], ["Two seeds of one method differ by 16 points. What does a 5-point gap between methods show?", ["A clear winner", "Nothing reliable", "A bug"], 1, "The gap is smaller than the noise."]], "nodes": [["p", ["Prompts", "topic, objective,", "three facts"]], ["m", ["Small model", "writes a question"]], ["c", ["Code checks", "17 rules"]], ["j", ["Judge model", "yes or no questions"]], ["g", ["GRPO update", "rewards the better", "answers"]], ["f", ["Final judge", "stronger model,", "40 unseen prompts"]], ["s", ["Serving", "vLLM or SGLang"]]], "steps": [["Each <b>prompt<\/b> asks for one question.", "One prompt", "<p>It names a product, a learning objective, a difficulty level and three facts copied word for word from the product's public documentation. A program checks that every fact really is on the page.<\/p>"], ["The <b>small model<\/b>, Qwen2.5-1.5B-Instruct, writes the question.", "What it writes", "<p>A question, four options, the correct answer, and feedback that explains every option.<\/p>"], ["<b>Code checks<\/b> test what a program can test.", "Examples", "<p>Four options, one marked answer, no \"all of the above\", options of similar length.<\/p>"], ["A <b>judge model<\/b> tests what a program cannot.", "Its questions", "<p>Is the marked answer correct and supported by the facts? Does the question test the objective? Would a reviewer accept it? If the marked answer is wrong, the whole score is halved.<\/p>"], ["<b>GRPO<\/b> updates the model.", "How GRPO works", "<p>The model writes several answers to the same prompt. Each gets a score. The update makes answers that beat their group more likely.<\/p>"], ["A <b>stronger judge<\/b> scores the test.", "Why a different judge", "<p>If the training judge also graded the test, a model that had learned to please it would look good. The 40 test prompts cover five products that never appear in training.<\/p>"], ["The best model is <b>served<\/b> on a GPU.", "Measured", "<p>At one request at a time vLLM and SGLang ran at 191 and 192 tokens per second. At 64 requests in flight vLLM had 21% more throughput.<\/p>"]], "archTitle": "From facts to a trained writer, step by step", "bars": [["res", [["Untrained model", 0.36, true], ["Code checks, seed 1", 0.504], ["Code checks, seed 2", 0.555], ["Code checks + judge", 0.685]], 1, 3, ""], ["cor", [["Untrained model", 36, true], ["Code checks, seed 1", 27], ["Code checks, seed 2", 34], ["Code checks + judge", 72.5]], 100, 1, "%"]]};
+
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const acts=$$('[data-activity]');$('#ptotal').textContent=acts.length;
+function markDone(el){const a=el.closest('[data-activity]');if(a&&!a.dataset.done){a.dataset.done=1;const d=acts.filter(x=>x.dataset.done).length;$('#pdone').textContent=d;$('#pfill').style.width=(100*d/acts.length)+'%'}}
+document.addEventListener('click',e=>{if(e.target.closest('button,.flip,input'))markDone(e.target)});
+document.addEventListener('input',e=>markDone(e.target));
+$$('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('on')));
+$$('.tabs').forEach(root=>{const bs=$$('.tabbar button',root),ps=$$('.tabpane',root);bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(x=>x.classList.remove('on'));ps.forEach(x=>x.classList.remove('on'));b.classList.add('on');ps[i].classList.add('on')})});
+function qaList(root,items){items.forEach(([q,a])=>{const d=document.createElement('div');d.className='qa';d.innerHTML=`<button class="qbtn">${q}</button><div class="qans">${a}</div>`;d.querySelector('button').onclick=()=>d.classList.toggle('on');root.appendChild(d)})}
+qaList($('#qa'),D.qa);qaList($('#fu'),D.fu);
+(function(){let right=0,done=0;const root=$('#mcq');
+D.mcq.forEach(([q,opts,ans,why],qi)=>{const d=document.createElement('div');d.className='mcq';d.innerHTML=`<div class="q">${qi+1}. ${q}</div>`+opts.map(o=>`<button class="opt">${o}</button>`).join('')+`<div class="fb"></div>`;
+ $$('.opt',d).forEach((b,i)=>b.onclick=()=>{if(d.classList.contains('done'))return;d.classList.add('done');done++;if(i===ans)right++;b.classList.add(i===ans?'right':'wrong');$$('.opt',d)[ans].classList.add('right');
+ d.querySelector('.fb').innerHTML=(i===ans?'✅ Right. ':'❌ Not quite. ')+why;$('#mcq-score').textContent=`(${right} of ${done} right)`});root.appendChild(d)})})();
+(function(){const b=builder();const S=b.S;S.n=0;const N=D.nodes;
+ D.steps.forEach(([cap,head,body],i)=>{S.n=i+1;b.snap(cap,[N[i][0]],`<h3>${head}</h3>${body}`)});
+ const pos=i=>[20+(i%3)*215,20+Math.floor(i/3)*110];
+ function svg(st,hot){let g='';for(let i=0;i<st.n;i++){const [x,y]=pos(i);if(i){const [px,py]=pos(i-1);const h=hot.has(N[i][0]);
+   g+=py===y?arrow(px+180,y+32,x,y+32,h):pathArrow(`M${px+90},${py+64} V${py+87} H${x+90} V${y}`,h)}
+   g+=box(x,y,180,64,N[i][1],hot.has(N[i][0]))}return g}
+ makeWidget('w-arch',D.archTitle,660,N.length>6?310:200,b.out.map(s=>({svg:svg(s.S,s.hot),caption:s.caption,panel:s.panel})));})();
+function bars(id,rows,max,f){$(id).innerHTML=rows.map(([l,v,grey])=>`<div class="br"><span>${l}</span><div class="track"><i class="${grey?'grey':''}" style="width:${Math.max(0,100*v/max)}%"></i></div><span>${f(v)}</span></div>`).join('')}
+D.bars.forEach(([id,rows,max,dec,suf])=>bars('#'+id,rows,max,v=>v.toFixed(dec)+suf));
+
+(function(){function up(){const c=+$('#q-c').value,j=+$('#q-j').value,w=$('#q-w').checked;$('#q-c-v').textContent=c;$('#q-j-v').textContent=j;const a=.5*c/17,b=.5*j/5,t=(a+b)*(w?.5:1);$('#q-code').textContent=a.toFixed(2);$('#q-judge').textContent=b.toFixed(2);$('#q-total').textContent=t.toFixed(2);
+$('#calc-say').textContent=w?'The answer is wrong, so a well formatted question loses half its score.':'With the format perfect, only the judge part can still move the score.'}['#q-c','#q-j','#q-w'].forEach(s=>$(s).addEventListener('input',up));up()})();
+(function(){function up(){const m=+$('#c-m').value,p=+$('#c-p').value,r=+$('#c-r').value;$('#c-m-v').textContent=m;$('#c-p-v').textContent='$'+p.toFixed(1);$('#c-r-v').textContent=r;$('#c-one').textContent='$'+(m/60*p).toFixed(2);$('#c-all').textContent='$'+(m/60*p*r).toFixed(2);document.querySelectorAll('#calc-say').forEach(()=>0)}['#c-m','#c-p','#c-r'].forEach(s=>$(s).addEventListener('input',up));up()})();
+</script>
+</body>
+</html>
